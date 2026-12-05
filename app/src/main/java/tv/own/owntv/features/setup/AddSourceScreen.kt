@@ -130,7 +130,7 @@ fun AddSourceScreen(
             when (initial?.type) {
                 SourceType.XTREAM -> SourceKind.XTREAM
                 SourceType.STALKER -> SourceKind.STALKER
-                SourceType.M3U, null -> SourceKind.M3U
+                else -> SourceKind.M3U
             },
         )
     }

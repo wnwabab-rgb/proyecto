@@ -220,6 +220,9 @@ fun HomeScreen(
     val showHeroFallback = heroVisible && state.heroItems.isEmpty() && !hasNonHeroContent
     val renderRows = orderedRows.filter { rowCanRender(it, state, showHeroFallback, sportsCards.size) }
     val firstDataRow = renderRows.firstOrNull { it != HomeRow.HERO && rowHasData(it, state, sportsCards.size) }
+    val hasCatalogRecs = state.recentFeatured.isNotEmpty() ||
+        state.recentlyAddedMovies.isNotEmpty() ||
+        state.recentlyAddedSeries.isNotEmpty()
     val showAllHiddenState = orderedRows.isEmpty()
     val showEmptyState = orderedRows.isNotEmpty() && renderRows.isEmpty() && !hasCatalogRecs
     val fullBleed = renderRows.firstOrNull() == HomeRow.TRENDING &&
@@ -227,9 +230,6 @@ fun HomeScreen(
     val showRecentHero = !fullBleed && state.recentFeatured.isNotEmpty()
     var activeFeaturedIndex by remember { mutableIntStateOf(0) }
     val featuredHeroFocus = remember { FocusRequester() }
-    val hasCatalogRecs = state.recentFeatured.isNotEmpty() ||
-        state.recentlyAddedMovies.isNotEmpty() ||
-        state.recentlyAddedSeries.isNotEmpty()
     // Trending layout = Posters only: the folded line on top follows the focused poster.
     val posterHero = renderRows.firstOrNull() == HomeRow.TRENDING &&
         state.config.trendingStyle == HomeTrendingStyle.POSTERS
