@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,9 +36,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,8 +84,6 @@ internal fun formatTime(ms: Long): String = tv.own.owntv.ui.components.formatTim
 @Composable
 internal fun mmss(sec: Int): String = tv.own.owntv.ui.components.formatTimestamp(sec * 1000L)
 
-// ---------------- Buttons ----------------
-
 @Composable
 internal fun hudFocus(ring: Color) = tv.own.owntv.ui.theme.StageAccent(hudAccent, hudOnAccent, ring)
 
@@ -97,7 +94,7 @@ internal fun CircleButton(icon: OwnTVIcon, size: Int, modifier: Modifier = Modif
         radius = (size / 2f).dp,
         modifier = modifier.size(size.dp),
         focusStyle = StageFocus.FILLED,
-        idle = Modifier.background(if (primary) hudInk.copy(alpha = 0.96f) else hudInk.copy(alpha = 0.12f), CircleShape),
+        idle = Modifier.background(if (primary) hudInk.copy(alpha = 0.95f) else hudInk.copy(alpha = 0.12f), CircleShape),
         accent = hudFocus(ring = hudInk),
         contentAlignment = Alignment.Center,
     ) { focused ->
@@ -109,69 +106,39 @@ internal fun CircleButton(icon: OwnTVIcon, size: Int, modifier: Modifier = Modif
                 else -> hudInk
             },
             filled = true,
-            modifier = Modifier.size((size * 0.42f).dp),
+            modifier = Modifier.size((size * 0.44f).dp),
         )
     }
 }
 
 @Composable
-internal fun TransportCapsule(
-    modifier: Modifier = Modifier,
-    style: PlayerHudStyle = PlayerHudStyle.PREMIUM,
-    content: @Composable RowScope.() -> Unit,
-) {
-    val bg = when (style) {
-        PlayerHudStyle.CINEMA -> Color.Transparent
-        PlayerHudStyle.OTT_BAR -> Color(0xCC0D0F14)
-        else -> Color(0xBF0C0E14)
-    }
-    val borderModifier = if (style == PlayerHudStyle.CINEMA) {
-        Modifier
-    } else {
-        Modifier.border(1.dp, hudInk.copy(alpha = 0.13f), RoundedCornerShape(44.dp))
-    }
-    Row(
-        modifier
-            .clip(RoundedCornerShape(44.dp))
-            .background(bg)
-            .then(borderModifier)
-            .padding(horizontal = 12.dp, vertical = 9.dp)
-            .focusGroup(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        content = content,
-    )
-}
-
-@Composable
 internal fun Dock(
     modifier: Modifier = Modifier,
-    style: PlayerHudStyle = PlayerHudStyle.PREMIUM,
+    style: PlayerHudStyle = PlayerHudStyle.UNIFIED_BAR,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val radius = when (style) {
-        PlayerHudStyle.OTT_BAR -> 18.dp
-        PlayerHudStyle.COMPACT -> 24.dp
+        PlayerHudStyle.MINIMAL_COMPACT -> 22.dp
+        PlayerHudStyle.CINEMA_GLASS -> 18.dp
         else -> 20.dp
     }
     val bg = when (style) {
-        PlayerHudStyle.CINEMA -> Color.Transparent
-        PlayerHudStyle.OTT_BAR -> Color(0xDC0B0D12)
-        PlayerHudStyle.COMPACT -> Color(0xD40D0F16)
-        PlayerHudStyle.PREMIUM -> Color(0xD00B0D13)
+        PlayerHudStyle.CINEMA_GLASS -> Color(0x990A0C12)
+        PlayerHudStyle.MINIMAL_COMPACT -> Color(0xDC0B0D14)
+        PlayerHudStyle.SEPARATED_EPG -> Color(0xD90B0D13)
+        PlayerHudStyle.UNIFIED_BAR -> Color(0xE00A0C12)
     }
     val rim = when (style) {
-        PlayerHudStyle.CINEMA -> Modifier
-        PlayerHudStyle.OTT_BAR -> Modifier.border(1.dp, hudInk.copy(alpha = 0.14f), RoundedCornerShape(radius))
-        else -> Modifier.border(1.dp, hudInk.copy(alpha = 0.12f), RoundedCornerShape(radius))
+        PlayerHudStyle.CINEMA_GLASS -> Modifier.border(1.dp, hudInk.copy(alpha = 0.08f), RoundedCornerShape(radius))
+        else -> Modifier.border(1.dp, hudInk.copy(alpha = 0.14f), RoundedCornerShape(radius))
     }
     Column(
         modifier
             .background(bg, RoundedCornerShape(radius))
             .then(rim)
             .padding(
-                horizontal = if (style == PlayerHudStyle.CINEMA) 8.dp else 20.dp,
-                vertical = if (style == PlayerHudStyle.OTT_BAR) 14.dp else 13.dp,
+                horizontal = if (style == PlayerHudStyle.MINIMAL_COMPACT) 18.dp else 22.dp,
+                vertical = if (style == PlayerHudStyle.UNIFIED_BAR) 16.dp else 14.dp,
             ),
         content = content,
     )
@@ -179,21 +146,17 @@ internal fun Dock(
 
 @Composable
 internal fun TimeCap(text: String, alignment: Alignment.Horizontal) {
-    Column(Modifier.width(64.dp), horizontalAlignment = alignment) {
+    Column(Modifier.width(68.dp), horizontalAlignment = alignment) {
         Text(
             text,
-            style = tv.own.owntv.ui.theme.stageText(22, 700).copy(textDirection = TextDirection.Content),
-            color = hudInk.copy(alpha = 0.78f),
+            style = tv.own.owntv.ui.theme.stageText(21, 700).copy(textDirection = TextDirection.Content),
+            color = hudInk.copy(alpha = 0.80f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/**
- * Only shown when rewound behind the live edge (timeshift offset).
- * Normal live playback omits the "LIVE" label for a clean premium look.
- */
 @Composable
 internal fun LiveStateBadge(offsetSec: Int?) {
     val behind = offsetSec != null && offsetSec > 1
@@ -214,7 +177,7 @@ internal fun LiveStateBadge(offsetSec: Int?) {
         )
         Text(
             stringResource(R.string.player_live_offset, mmss(offsetSec!!)),
-            style = tv.own.owntv.ui.theme.stageText(19, 700).copy(textDirection = TextDirection.Content),
+            style = tv.own.owntv.ui.theme.stageText(18, 700).copy(textDirection = TextDirection.Content),
             color = Color(0xFF14110A),
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -238,7 +201,7 @@ internal fun GoLivePill(enabled: Boolean, onClick: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val tint = if (focused) hudOnAccent else Color.White
             OwnTVIcon(OwnTVIcon.LIVE_DOT, tint = tint, filled = true, modifier = Modifier.size(14.dp))
-            Text(stringResource(R.string.player_go_live), style = tv.own.owntv.ui.theme.stageText(23, 700), color = tint, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.player_go_live), style = tv.own.owntv.ui.theme.stageText(22, 700), color = tint, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -259,7 +222,7 @@ private fun ExpandingLabel(visible: Boolean, label: String, value: String?, tint
         ) {
             Text(
                 label,
-                style = tv.own.owntv.ui.theme.stageText(24, 600),
+                style = tv.own.owntv.ui.theme.stageText(22, 600),
                 color = tint,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -267,62 +230,19 @@ private fun ExpandingLabel(visible: Boolean, label: String, value: String?, tint
                 modifier = Modifier.widthIn(max = TOOL_LABEL_MAX_DP.dp),
             )
             if (value != null) {
-                Text(value, style = tv.own.owntv.ui.theme.stageText(23, 600), color = tint.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(value, style = tv.own.owntv.ui.theme.stageText(21, 600), color = tint.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
-private const val TOOL_LABEL_MAX_DP = 132
-
-@Composable
-internal fun SpeedButton(label: String, active: Boolean, toolLabel: String, onClick: () -> Unit) {
-    StageSurface(
-        onClick = onClick,
-        radius = 12.dp,
-        modifier = Modifier.heightIn(min = 44.dp),
-        focusStyle = StageFocus.FX,
-        idle = Modifier.background(hudInk.copy(alpha = 0.06f), RoundedCornerShape(12.dp)),
-        accent = hudFocus(ring = hudAccent),
-        contentAlignment = Alignment.Center,
-    ) { focused ->
-        val tint = if (active) hudAccent else if (focused) hudInk else hudInk.copy(alpha = 0.82f)
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = tv.own.owntv.ui.theme.stageText(24, 600), color = tint, fontWeight = FontWeight.SemiBold)
-            ExpandingLabel(focused, toolLabel, value = null, tint = tint)
-        }
-    }
-}
+private const val TOOL_LABEL_MAX_DP = 152
 
 @Composable
 internal fun formatSpeed(speed: Double): String = if (speed == 1.0) {
     stringResource(R.string.player_speed_normal_short)
 } else {
     stringResource(R.string.player_speed, localizedDecimal(speed))
-}
-
-@Composable
-internal fun EngineToggle(label: String, active: Boolean, toolLabel: String, onClick: () -> Unit) {
-    StageSurface(
-        onClick = onClick,
-        radius = 12.dp,
-        modifier = Modifier.heightIn(min = 44.dp),
-        focusStyle = StageFocus.FX,
-        idle = Modifier.background(hudInk.copy(alpha = 0.06f), RoundedCornerShape(12.dp)),
-        accent = hudFocus(ring = hudAccent),
-        contentAlignment = Alignment.Center,
-    ) { focused ->
-        Row(
-            Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            val tint = if (active) hudAccent else if (focused) hudInk else hudInk.copy(alpha = 0.82f)
-            OwnTVIcon(OwnTVIcon.SWAP, tint = tint, filled = true, modifier = Modifier.size(16.dp))
-            Text(label, style = tv.own.owntv.ui.theme.stageText(24, 600), color = tint, fontWeight = FontWeight.SemiBold)
-            ExpandingLabel(focused, toolLabel, value = null, tint = tint)
-        }
-    }
 }
 
 @Composable
@@ -333,6 +253,8 @@ internal fun CtrlButton(
     activeTint: Color = hudAccent,
     label: String,
     value: String? = null,
+    alwaysShowLabel: Boolean = false,
+    modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -340,27 +262,28 @@ internal fun CtrlButton(
         onClick = onClick,
         onLongClick = onLongClick,
         radius = 12.dp,
-        modifier = Modifier.height(44.dp).widthIn(min = 44.dp),
+        modifier = modifier.height(44.dp).widthIn(min = 44.dp),
         focusStyle = StageFocus.FX,
-        idle = Modifier.background(hudInk.copy(alpha = 0.06f), RoundedCornerShape(12.dp)),
+        idle = Modifier.background(hudInk.copy(alpha = 0.07f), RoundedCornerShape(12.dp)),
         accent = hudFocus(ring = hudAccent),
         contentAlignment = Alignment.Center,
     ) { focused ->
-        val pad by animateDpAsState(if (focused) 12.dp else 0.dp, ownTvTween(140), label = "toolPadding")
-        val tint = if (active) activeTint else if (focused) hudInk else hudInk.copy(alpha = 0.82f)
+        val showText = focused || alwaysShowLabel
+        val pad by animateDpAsState(if (showText) 12.dp else 0.dp, ownTvTween(140), label = "toolPadding")
+        val tint = if (active) activeTint else if (focused) hudInk else hudInk.copy(alpha = 0.84f)
         Row(Modifier.padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) {
             Box(contentAlignment = Alignment.Center) {
-                OwnTVIcon(icon, tint = tint, filled = true, modifier = Modifier.size(22.dp))
-                if (badge != null && !focused) {
+                OwnTVIcon(icon, tint = tint, filled = true, modifier = Modifier.size(21.dp))
+                if (badge != null && !showText) {
                     Box(
                         Modifier.align(Alignment.TopEnd).size(15.dp).clip(CircleShape).background(hudAccent),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(stringResource(R.string.common_number_grouped, badge), style = tv.own.owntv.ui.theme.stageText(18, 700), color = hudOnAccent, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.common_number_grouped, badge), style = tv.own.owntv.ui.theme.stageText(16, 700), color = hudOnAccent, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-            ExpandingLabel(focused, label, value ?: badge?.let { stringResource(R.string.common_number_grouped, it) }, tint)
+            ExpandingLabel(showText, label, value ?: badge?.let { stringResource(R.string.common_number_grouped, it) }, tint)
         }
     }
 }
@@ -384,7 +307,7 @@ internal fun PlayerStyleDialog(
         ) {
             StageMenu(
                 modifier = Modifier
-                    .width(560.mpx)
+                    .width(620.mpx)
                     .trapAllFocusExit()
                     .focusGroup(),
             ) {
@@ -407,8 +330,6 @@ internal fun PlayerStyleDialog(
         }
     }
 }
-
-// ---------------- Seekbar ----------------
 
 @Composable
 private fun BoxScope.Playhead(frac: Float) {
@@ -455,7 +376,7 @@ internal fun SeekBar(
                     ) {
                         Text(
                             stringResource(R.string.player_time_remaining, formatTime((durationMs - positionMs).coerceAtLeast(0))),
-                            style = tv.own.owntv.ui.theme.stageText(22, 700).copy(textDirection = TextDirection.Content),
+                            style = tv.own.owntv.ui.theme.stageText(21, 700).copy(textDirection = TextDirection.Content),
                             color = hudInk,
                         )
                     }
@@ -541,7 +462,7 @@ internal fun LiveTimelineBar(
                                 offsetSec <= 1 -> atClock
                                 else -> stringResource(R.string.player_live_offset, mmss(offsetSec))
                             },
-                            style = tv.own.owntv.ui.theme.stageText(22, 700).copy(textDirection = TextDirection.Content),
+                            style = tv.own.owntv.ui.theme.stageText(21, 700).copy(textDirection = TextDirection.Content),
                             color = hudInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

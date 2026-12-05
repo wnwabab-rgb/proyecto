@@ -3,12 +3,18 @@ package tv.own.owntv.player
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -43,20 +50,368 @@ import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.components.displayLabel
 import tv.own.owntv.ui.format.localizedDecimal
 
-/**
- * Every dialog the HUD opens — tracks, speed, zoom, volume and subtitle timing — plus the scaffold and
- * row they share. Split out of [PlayerHud]; behaviour unchanged.
- */
-
 private val SPEEDS = listOf(0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
-
-/** A/V-sync nudge step, kept identical to the Settings stepper so a value found in the player can be
- *  reproduced there exactly. */
 private const val AV_SYNC_STEP_MS = 25
-
-/** Subtitle timing: 0.1 s per ◀ ▶, up to a minute either way. */
 private const val SUB_DELAY_STEP_MS = 100
 private const val SUB_DELAY_MAX_MS = 60_000
+
+/**
+ * Unified Audio & Subtitles dialog: two clean side-by-side columns so users pick audio and
+ * subtitles in a single visit without exiting and reopening separate menus.
+ */
+@Composable
+internal fun AudioSubtitleDialog(
+    audioTracks: List<TrackOption>,
+    subTracks: List<TrackOption>,
+    initialFocusSubs: Boolean = false,
+    onSelectAudio: (TrackOption) -> Unit,
+    onSelectSub: (TrackOption) -> Unit,
+    onSubOff: () -> Unit,
+    onDismiss: () -> Unit,
+    audioDelayMs: Int? = null,
+    onAdjustAudioDelay: ((Int) -> Unit)? = null,
+    audioDelayRemembered: Boolean = false,
+    onToggleRememberAudioDelay: (() -> Unit)? = null,
+    onSearchSubtitles: (() -> Unit)? = null,
+    onSelectLocalSubtitle: (() -> Unit)? = null,
+    onFindSubtitleInFolder: (() -> Unit)? = null,
+    subDelayMs: Int = 0,
+    onAdjustSubDelay: ((Int) -> Unit)? = null,
+    onResetSubDelay: () -> Unit = {},
+) {
+    val audioFocus = remember { FocusRequester() }
+    val subFocus = remember { FocusRequester() }
+    val audioListState = rememberLazyListState()
+    val subListState = rememberLazyListState()
+    BackHandler { onDismiss() }
+
+    val selectedAudioIdx = audioTracks.indexOfFirst { it.selected }
+    val selectedSubIdx = subTracks.indexOfFirst { it.selected }
+
+    LaunchedEffect(audioTracks.size, subTracks.size, initialFocusSubs) {
+        val targetRequester = if (initialFocusSubs) subFocus else audioFocus
+        repeat(10) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (selectedAudioIdx >= 0) runCatching { audioListState.scrollToItem(selectedAudioIdx) }
+            if (selectedSubIdx >= 0) runCatching { subListState.scrollToItem(selectedSubIdx + 1) }
+            if (runCatching { targetRequester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            if (runCatching { (if (initialFocusSubs) audioFocus else subFocus).requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            delay(50)
+        }
+    }
+
+    tv.own.owntv.ui.stage.StagePopup(
+        onDismiss = onDismiss,
+        title = PlayerStyleCopy.audioSubsDialogTitle,
+        eyebrow = null,
+        width = 1080.mpx,
+        scroll = false,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 560.mpx),
+            horizontalArrangement = Arrangement.spacedBy(20.mpx),
+        ) {
+            // Left column: Audio
+            Column(Modifier.weight(1f)) {
+                tv.own.owntv.ui.stage.StagePopupLabel(
+                    PlayerStyleCopy.audioColumnTitle.uppercase(),
+                    Modifier.padding(bottom = 8.mpx),
+                )
+                LazyColumn(
+                    state = audioListState,
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(4.mpx),
+                ) {
+                    if (audioTracks.isEmpty()) {
+                        item {
+                            Text(
+                                stringResource(R.string.player_no_tracks),
+                                style = stageText(18, 400),
+                                color = StageColors.Muted,
+                                modifier = Modifier.padding(vertical = 10.mpx),
+                            )
+                        }
+                    }
+                    items(audioTracks.size) { index ->
+                        val track = audioTracks[index]
+                        val isTarget = index == selectedAudioIdx || (selectedAudioIdx < 0 && index == 0)
+                        OptionRow(
+                            label = track.displayLabel(),
+                            selected = track.selected,
+                            modifier = if (isTarget) Modifier.focusRequester(audioFocus) else Modifier,
+                            onClick = { onSelectAudio(track) },
+                        )
+                    }
+                    if (onAdjustAudioDelay != null) {
+                        item {
+                            tv.own.owntv.ui.stage.StagePopupLabel(
+                                stringResource(R.string.player_adjust),
+                                Modifier.padding(top = 12.mpx),
+                            )
+                        }
+                        item {
+                            StepperRow(
+                                title = stringResource(R.string.player_av_sync),
+                                value = formatDelay(audioDelayMs ?: 0),
+                                step = AV_SYNC_STEP_MS,
+                                canStep = { it in -5_000..5_000 },
+                                current = audioDelayMs ?: 0,
+                                onStep = onAdjustAudioDelay,
+                            )
+                        }
+                        if (onToggleRememberAudioDelay != null) {
+                            item {
+                                tv.own.owntv.ui.stage.StagePopupOption(
+                                    title = stringResource(R.string.player_av_sync_remember),
+                                    onClick = onToggleRememberAudioDelay,
+                                    leading = { f -> tv.own.owntv.ui.stage.StagePopupCheck(audioDelayRemembered, f) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Box(
+                Modifier
+                    .width(1.mpx)
+                    .fillMaxHeight()
+                    .background(Color.White.copy(alpha = 0.10f)),
+            )
+
+            // Right column: Subtitles
+            Column(Modifier.weight(1f)) {
+                tv.own.owntv.ui.stage.StagePopupLabel(
+                    PlayerStyleCopy.subsColumnTitle.uppercase(),
+                    Modifier.padding(bottom = 8.mpx),
+                )
+                LazyColumn(
+                    state = subListState,
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(4.mpx),
+                ) {
+                    item {
+                        OptionRow(
+                            label = stringResource(R.string.common_off),
+                            selected = selectedSubIdx < 0,
+                            modifier = if (selectedSubIdx < 0) Modifier.focusRequester(subFocus) else Modifier,
+                            onClick = onSubOff,
+                        )
+                    }
+                    items(subTracks.size) { index ->
+                        val track = subTracks[index]
+                        OptionRow(
+                            label = if (!track.image) track.displayLabel() else stringResource(R.string.player_image_track, track.displayLabel()),
+                            selected = track.selected,
+                            modifier = if (index == selectedSubIdx) Modifier.focusRequester(subFocus) else Modifier,
+                            onClick = { onSelectSub(track) },
+                        )
+                    }
+                    if (onSearchSubtitles != null || onSelectLocalSubtitle != null || onFindSubtitleInFolder != null) {
+                        item {
+                            tv.own.owntv.ui.stage.StagePopupLabel(
+                                stringResource(R.string.player_add_subtitles),
+                                Modifier.padding(top = 12.mpx),
+                            )
+                        }
+                        if (onSearchSubtitles != null) {
+                            item { ActionRow(stringResource(R.string.player_search_subtitles), OwnTVIcon.SEARCH, onSearchSubtitles) }
+                        }
+                        if (onSelectLocalSubtitle != null) {
+                            item { ActionRow(stringResource(R.string.player_select_local_subtitle), OwnTVIcon.FOLDER, onSelectLocalSubtitle) }
+                        }
+                        if (onFindSubtitleInFolder != null) {
+                            item { ActionRow(stringResource(R.string.player_subtitle_find_in_folder), OwnTVIcon.FOLDER, onFindSubtitleInFolder) }
+                        }
+                    }
+                    if (onAdjustSubDelay != null) {
+                        item {
+                            tv.own.owntv.ui.stage.StagePopupLabel(
+                                stringResource(R.string.player_adjust),
+                                Modifier.padding(top = 12.mpx),
+                            )
+                        }
+                        item {
+                            StepperRow(
+                                title = stringResource(R.string.player_subtitle_timing),
+                                value = formatSubDelay(subDelayMs),
+                                step = SUB_DELAY_STEP_MS,
+                                canStep = { it in -SUB_DELAY_MAX_MS..SUB_DELAY_MAX_MS },
+                                current = subDelayMs,
+                                onStep = onAdjustSubDelay,
+                                onClick = onResetSubDelay,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Unified Parameters menu: groups secondary controls (Decoder Hardware/Software, Quality, Speed,
+ * Sleep Timer, Mini Player, Audio Only, Multiview, Record, Technical Info) so the main player bar
+ * stays clean and intuitive for everyday users.
+ */
+@Composable
+internal fun PlayerParamsDialog(
+    isLive: Boolean,
+    decoderLabel: String?,
+    onToggleDecoder: (() -> Unit)?,
+    hasQuality: Boolean,
+    qualityValue: String,
+    onOpenQuality: () -> Unit,
+    speedValue: String,
+    onOpenSpeed: () -> Unit,
+    zoomValue: String,
+    onOpenZoom: () -> Unit,
+    styleValue: String,
+    onOpenStyle: () -> Unit,
+    hasSources: Boolean,
+    onOpenSources: () -> Unit,
+    sleepRunning: Boolean,
+    onOpenSleepTimer: () -> Unit,
+    onPip: (() -> Unit)?,
+    onAudioMode: (() -> Unit)?,
+    onMultiview: (() -> Unit)?,
+    onRecordThis: (() -> Unit)?,
+    recordingThis: Boolean,
+    infoOn: Boolean,
+    onToggleInfo: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { requestFocusRetrying(focus) }
+    BackHandler { onDismiss() }
+
+    DialogScaffold(title = PlayerStyleCopy.paramsDialogTitle, onDismiss = onDismiss) {
+        var firstFocused = false
+        fun firstMod(): Modifier {
+            if (!firstFocused) {
+                firstFocused = true
+                return Modifier.focusRequester(focus)
+            }
+            return Modifier
+        }
+        if (onToggleDecoder != null && decoderLabel != null) {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = PlayerStyleCopy.decoderLabel,
+                    value = decoderLabel,
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.SWAP) },
+                    modifier = firstMod(),
+                    onClick = { onToggleDecoder(); onDismiss() },
+                )
+            }
+        }
+        if (hasQuality) {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = stringResource(R.string.player_tool_quality),
+                    value = qualityValue,
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.VIDEO) },
+                    modifier = firstMod(),
+                    onClick = { onDismiss(); onOpenQuality() },
+                )
+            }
+        }
+        item {
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = stringResource(R.string.player_tool_aspect),
+                value = zoomValue,
+                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.ASPECT) },
+                modifier = firstMod(),
+                onClick = { onDismiss(); onOpenZoom() },
+            )
+        }
+        if (!isLive) {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = stringResource(R.string.player_tool_speed),
+                    value = speedValue,
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.FORWARD) },
+                    modifier = firstMod(),
+                    onClick = { onDismiss(); onOpenSpeed() },
+                )
+            }
+        }
+        if (hasSources) {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = stringResource(R.string.player_tool_sources),
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.PLAYLIST) },
+                    modifier = firstMod(),
+                    onClick = { onDismiss(); onOpenSources() },
+                )
+            }
+        }
+        item {
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = PlayerStyleCopy.dialogTitle,
+                value = styleValue,
+                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.SPARKLE) },
+                modifier = firstMod(),
+                onClick = { onDismiss(); onOpenStyle() },
+            )
+        }
+        item {
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = stringResource(R.string.player_sleep_timer),
+                value = if (sleepRunning) stringResource(R.string.common_on) else null,
+                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.BEDTIME) },
+                modifier = firstMod(),
+                onClick = { onDismiss(); onOpenSleepTimer() },
+            )
+        }
+        if (onPip != null) {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = stringResource(R.string.player_tool_mini),
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.PIP) },
+                    onClick = { onDismiss(); onPip() },
+                )
+            }
+        }
+        if (onAudioMode != null) {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = stringResource(R.string.player_tool_audio_only),
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.HEADPHONES) },
+                    onClick = { onDismiss(); onAudioMode() },
+                )
+            }
+        }
+        if (onMultiview != null) {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = stringResource(R.string.multiview_button),
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.LIST_GRID) },
+                    onClick = { onDismiss(); onMultiview() },
+                )
+            }
+        }
+        if (onRecordThis != null) {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = stringResource(if (recordingThis) R.string.recording_stop else R.string.recording_record),
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.REC) },
+                    onClick = { onDismiss(); onRecordThis() },
+                )
+            }
+        }
+        item {
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = stringResource(R.string.player_tool_info),
+                value = stringResource(if (infoOn) R.string.common_on else R.string.common_off),
+                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.INFO) },
+                onClick = { onToggleInfo(); onDismiss() },
+            )
+        }
+    }
+}
 
 @Composable
 internal fun TrackDialog(
@@ -65,41 +420,22 @@ internal fun TrackDialog(
     onSelect: (TrackOption) -> Unit,
     onOff: (() -> Unit)?,
     onDismiss: () -> Unit,
-    audioDelayMs: Int? = null,                 // non-null on the Audio dialog (VOD) → show the A/V-sync nudge
+    audioDelayMs: Int? = null,
     onAdjustAudioDelay: ((Int) -> Unit)? = null,
-    // Whether this item already has a remembered A/V-sync offset, and the action that remembers or
-    // forgets it. Both accompany [onAdjustAudioDelay].
     audioDelayRemembered: Boolean = false,
     onToggleRememberAudioDelay: (() -> Unit)? = null,
-    // Non-null on the Subtitles dialog for a movie/episode → an "ADD SUBTITLES" row that opens the
-    // OpenSubtitles search. Absent for Live TV and when no item context exists.
     onSearchSubtitles: (() -> Unit)? = null,
-    // Non-null on the Subtitles dialog for a movie/episode → "Select local subtitle file".
     onSelectLocalSubtitle: (() -> Unit)? = null,
-    // Non-null on the Subtitles dialog for a movie/episode → "Find in folder".
     onFindSubtitleInFolder: (() -> Unit)? = null,
-    // Non-null on the Subtitles dialog when timing adjustment applies to the active track →
-    // an "ADJUST" section with a "Subtitle timing" row: ◀ ▶ nudge it, OK sets it back to zero.
     subDelayMs: Int = 0,
     onAdjustSubDelay: ((Int) -> Unit)? = null,
     onResetSubDelay: () -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
     BackHandler { onDismiss() }
-    // Open with focus on the CURRENTLY-selected track (so re-opening to change it lands on the right row),
-    // else the "Off" row if nothing's selected, else the first track. The requestFocus must run from
-    // INSIDE the target row (below) — a top-level LaunchedEffect fires before the LazyColumn has composed
-    // that row, so requestFocus would throw "not initialized" and focus would fall back to the first item.
     val selectedIndex = tracks.indexOfFirst { it.selected }
     val focusOff = onOff != null && selectedIndex < 0
-    // Safety net: the per-row one-shot requestFocus below can fire while the dialog window is still
-    // mid-transition (seen on HDR/HDR10/DTS streams, whose surface re-layout delays window focus) or
-    // before the engine has reported the tracks at all — leaving the dialog with NO focused row and
-    // the D-pad locked out. Retry over a few frames, and re-run whenever the track list (re)arrives.
-    // The selected row can sit beyond the LazyColumn viewport (e.g. subtitle 11 of 20): it never
-    // composes, its focusRequester never attaches, and focus falls back to the first row ("Off").
-    // Scroll it into view before requesting focus.
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = rememberLazyListState()
     LaunchedEffect(tracks.size, focusOff) {
         val target = if (selectedIndex >= 0) selectedIndex + (if (onOff != null) 1 else 0) else 0
         repeat(10) {
@@ -124,15 +460,12 @@ internal fun TrackDialog(
             val focusThis = index == selectedIndex || (selectedIndex < 0 && onOff == null && index == 0)
             if (focusThis) LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos {}; runCatching { focus.requestFocus() } }
             OptionRow(
-                // Image-based subs (PGS/VOBSUB/DVB) play via the ExoPlayer handoff on VOD — mark them so
-                // it's clear they're a different kind of track, but they're fully selectable.
                 label = if (!track.image) track.displayLabel() else stringResource(R.string.player_image_track, track.displayLabel()),
                 selected = track.selected,
                 modifier = if (focusThis) Modifier.focusRequester(focus) else Modifier,
                 onClick = { onSelect(track) },
             )
         }
-        // ADD SUBTITLES (subtitles dialog, movie/episode only) — OpenSubtitles search + local file.
         if (onSearchSubtitles != null || onSelectLocalSubtitle != null || onFindSubtitleInFolder != null) {
             item { tv.own.owntv.ui.stage.StagePopupLabel(stringResource(R.string.player_add_subtitles), Modifier.padding(top = 12.mpx)) }
             if (onSearchSubtitles != null) {
@@ -145,7 +478,6 @@ internal fun TrackDialog(
                 item { ActionRow(stringResource(R.string.player_subtitle_find_in_folder), OwnTVIcon.FOLDER, onFindSubtitleInFolder) }
             }
         }
-        // ADJUST (subtitles dialog): timing panel for the active subtitle.
         if (onAdjustSubDelay != null) {
             item { tv.own.owntv.ui.stage.StagePopupLabel(stringResource(R.string.player_adjust), Modifier.padding(top = 12.mpx)) }
             item {
@@ -160,11 +492,8 @@ internal fun TrackDialog(
                 )
             }
         }
-        // A/V-sync nudge (audio dialog, VOD only) — fixes a badly-muxed file where audio leads/lags the video.
         if (onAdjustAudioDelay != null) {
             item {
-                // 25 ms steps, matching Settings: what this corrects is the display's own picture-processing
-                // delay, which lands in the tens of milliseconds — 50 ms could bracket it but not hit it.
                 StepperRow(
                     title = stringResource(R.string.player_av_sync),
                     value = formatDelay(audioDelayMs ?: 0),
@@ -174,8 +503,6 @@ internal fun TrackDialog(
                     onStep = onAdjustAudioDelay,
                 )
             }
-            // Lip-sync error belongs to the stream, not to the user: this keeps the offset for THIS
-            // film or channel, so it comes back next time without following you onto anything else.
             if (onToggleRememberAudioDelay != null) {
                 item {
                     tv.own.owntv.ui.stage.StagePopupOption(
@@ -189,10 +516,6 @@ internal fun TrackDialog(
     }
 }
 
-/**
- * Requests [focus] with retries: dialog-window content composes a frame or two after the calling
- * effect starts, so a one-shot requestFocus can fire before the target row exists and silently fail.
- */
 private suspend fun requestFocusRetrying(focus: FocusRequester) {
     repeat(10) {
         androidx.compose.runtime.withFrameNanos {}
@@ -227,16 +550,9 @@ internal fun SpeedDialog(current: Double, onSelect: (Double) -> Unit, onDismiss:
     }
 }
 
-/**
- * The sleep timer's choices, the phone's sheet in the television's dialog: Off while one is
- * running, the shared minute choices, "End of programme" only when the guide says when that is, and
- * "End of movie / episode" only while one plays.
- * The title turns into the countdown while a timer runs, so re-opening it says what is set.
- */
 @Composable
 internal fun SleepTimerDialog(
     timer: SleepTimer,
-    /** When the programme on air ends; null offers no such row. */
     programmeEndMs: Long?,
     onDismiss: () -> Unit,
 ) {
@@ -247,7 +563,6 @@ internal fun SleepTimerDialog(
     val title = remaining?.let {
         stringResource(R.string.player_sleep_timer_remaining, stringResource(R.string.player_duration_minutes, SleepTimer.minutesLeft(it)))
     } ?: stringResource(R.string.player_sleep_timer)
-    // Read once, as the dialog opens: the rows must not change under the D-pad while it is up.
     val running = remember { remaining != null }
     val endKind = remember { timer.itemEndKind() }
     DialogScaffold(title = title, onDismiss = onDismiss) {
@@ -292,10 +607,6 @@ internal fun SleepTimerDialog(
     }
 }
 
-/**
- * "Also turn off the screen": ticked is the system grant itself ([ScreenOff]), so it is re-read after
- * the system screen answers rather than stored. A set with no such screen says so instead.
- */
 @Composable
 private fun ScreenOffRow(screenOff: ScreenOff = koinInject()) {
     val context = LocalContext.current
@@ -322,9 +633,7 @@ internal fun ZoomDialog(current: ZoomMode, onSelect: (ZoomMode) -> Unit, onDismi
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { requestFocusRetrying(focus) }
     BackHandler { onDismiss() }
-    // Land focus on the current mode (not always the first row) so re-opening starts on your selection.
     val selectedIndex = ZoomMode.entries.indexOf(current).coerceAtLeast(0)
-    // Opened by holding OK on the aspect button: the hold's repeats must not pick the focused row.
     DialogScaffold(
         title = stringResource(R.string.settings_player_zoom),
         onDismiss = onDismiss,
@@ -337,12 +646,6 @@ internal fun ZoomDialog(current: ZoomMode, onSelect: (ZoomMode) -> Unit, onDismi
     }
 }
 
-/** Auto (Settings → Maximum video quality), then every height this stream offers, highest first. */
-/**
- * "Sources": the playing channel and its other versions, best picture first, the one on screen ringed.
- * Each row names the version, then its category and playlist, with the provider's quality marks at the
- * end. Opens once the list is read (a quick indexed lookup, then cached for the channel).
- */
 @Composable
 internal fun SourcesDialog(sources: HudSources, onDismiss: () -> Unit) {
     val versions by produceState<List<tv.own.owntv.core.live.ChannelVersion>?>(null) { value = sources.load() }
@@ -366,7 +669,6 @@ internal fun SourcesDialog(sources: HudSources, onDismiss: () -> Unit) {
                 onClick = { onDismiss(); if (!playing) sources.onPick(v.channel) },
             )
         }
-        // Only the channel itself: say so, rather than leave a list of one that looks like a fault.
         if (list.size <= 1) item {
             tv.own.owntv.ui.stage.StagePopupOption(title = stringResource(R.string.player_sources_none), onClick = onDismiss, enabled = false)
         }
@@ -396,13 +698,10 @@ internal fun QualityDialog(heights: List<Int>, current: Int?, onSelect: (Int?) -
 @Composable
 internal fun VolumeDialog(player: PlaybackEngine, onDismiss: () -> Unit) {
     val volume by player.volume.collectAsStateWithLifecycle()
-    // Mute the channel and "–" disables; without the shared guard focus died there (see
-    // [tv.own.owntv.ui.components.rememberStepperFocus]).
     val steppers = tv.own.owntv.ui.components.rememberStepperFocus(
         plusEnabled = volume < 150,
         minusEnabled = volume > 0,
     )
-    // Real dialog window for the same focus isolation as DialogScaffold (see there).
     tv.own.owntv.ui.stage.StagePopup(
         onDismiss = onDismiss, title = stringResource(R.string.player_volume), eyebrow = null, width = 640.mpx,
         buttons = {
@@ -425,10 +724,6 @@ private fun formatSubDelay(ms: Int): String = when {
     else -> stringResource(R.string.player_subtitle_delay_negative, -ms / 1000.0)
 }
 
-/**
- * The settings-row stepper in a popup: the row holds focus, ◀ ▶ move [current] by [step] while
- * [canStep] allows the result, and the value sits on the right as "− 0 ms +".
- */
 @Composable
 private fun StepperRow(title: String, value: String, step: Int, canStep: (Int) -> Boolean, current: Int, onStep: (Int) -> Unit, onClick: () -> Unit = {}) {
     tv.own.owntv.ui.stage.StagePopupOption(
@@ -447,26 +742,17 @@ private fun StepperRow(title: String, value: String, step: Int, canStep: (Int) -
     )
 }
 
-/** A round − / + on the volume popup: a Stage button, dimmed while it can go no further. */
 @Composable
 private fun StepButton(label: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     tv.own.owntv.ui.stage.StageButton(label, onClick = { if (enabled) onClick() }, round = true, height = 72.mpx, textSize = 30, modifier = modifier.alpha(if (enabled) 1f else 0.45f))
 }
 
-/**
- * The player's pick-one popups (tracks, speed, zoom, quality, sleep timer) as Stage popups: the title,
- * then `.opt` rows. A REAL dialog window, not an in-place overlay: it owns the D-pad focus scope, so
- * nothing in the HUD behind it (play button, catch-all focusable, stream-info chips) can compete for or
- * steal focus — which is what intermittently locked the subtitle/audio pickers out of focus on
- * codec-heavy (HDR/DTS) streams. Back is handled by the window itself via onDismissRequest.
- */
 @Composable
 private fun DialogScaffold(
     title: String,
     onDismiss: () -> Unit,
-    // Applied to the list, so it sees the rows' keys first (a guard against a still-held OK).
     modifier: Modifier = Modifier,
-    state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
+    state: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     tv.own.owntv.ui.stage.StagePopup(onDismiss = onDismiss, title = title, eyebrow = null, width = 640.mpx, scroll = false) {
@@ -474,7 +760,6 @@ private fun DialogScaffold(
     }
 }
 
-/** `.opt` with a radio: one of a list, the current one ringed. */
 @Composable
 private fun OptionRow(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     tv.own.owntv.ui.stage.StagePopupOption(
@@ -483,7 +768,6 @@ private fun OptionRow(label: String, selected: Boolean, modifier: Modifier = Mod
     )
 }
 
-/** `.opt` that opens something (search, a file, the timing panel): its icon instead of a radio. */
 @Composable
 private fun ActionRow(label: String, icon: OwnTVIcon, onClick: () -> Unit) {
     tv.own.owntv.ui.stage.StagePopupOption(title = label, onClick = onClick, leading = { tv.own.owntv.ui.stage.StagePopupIcon(icon) })

@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,23 +28,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,11 +59,62 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import tv.own.owntv.R
+import tv.own.owntv.core.database.entity.ChannelEntity
+import tv.own.owntv.core.database.entity.EpisodeEntity
+import tv.own.owntv.core.epg.displayLogoUrl
+import tv.own.owntv.core.live.ProviderTags
 import tv.own.owntv.ui.components.OwnTVIcon
+import tv.own.owntv.ui.stage.StageFocus
+import tv.own.owntv.ui.stage.StageSurface
 import tv.own.owntv.ui.theme.OwnTVTheme
 import tv.own.owntv.ui.theme.animationsOn
 
-// ---------------- Top bar ----------------
+// ---------------- Frameless PNG Channel Logo ----------------
+
+@Composable
+internal fun ChannelLogo(
+    logoUrl: String?,
+    title: String?,
+    heightDp: Int = 58,
+    modifier: Modifier = Modifier,
+) {
+    val maxWidthDp = (heightDp * 2.25f).toInt()
+    Box(
+        modifier = modifier
+            .height(heightDp.dp)
+            .widthIn(min = heightDp.dp, max = maxWidthDp.dp)
+            .drawBehind {
+                // Soft radial halo so dark PNG logos stay readable without any box or border
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
+                        center = Offset(size.width / 2f, size.height / 2f),
+                        radius = maxOf(size.width, size.height) * 0.62f,
+                    ),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!logoUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = logoUrl,
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxHeight().widthIn(max = maxWidthDp.dp),
+            )
+        } else {
+            Text(
+                (title ?: "?").take(4).uppercase(),
+                style = tv.own.owntv.ui.theme.stageText(22, 800),
+                color = hudAccent,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+// ---------------- Clean Top Bar (VOD Info Banner or Back Only on Live) ----------------
 
 @Composable
 internal fun TopBar(
@@ -65,212 +124,251 @@ internal fun TopBar(
     duration: Long,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
-    centre: (@Composable () -> Unit)? = null,
-    below: (@Composable () -> Unit)? = null,
-    style: PlayerHudStyle = PlayerHudStyle.PREMIUM,
+    vodPlot: String? = null,
+    vodArtworkUrl: String? = null,
+    vodArtworkLandscape: Boolean = false,
+    vodYear: Int? = null,
+    vodRating: Double? = null,
 ) {
-    if (style == PlayerHudStyle.OTT_BAR) {
+    if (isLive) {
+        // On Live TV, channel info, EPG and clock live cleanly inside the unified bottom banner
         Row(
             modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircleButton(OwnTVIcon.BACK, size = 40, onClick = onBack)
-            Spacer(Modifier.weight(1f))
-            centre?.invoke()
         }
         return
     }
 
+    // VOD Info Banner (EPG-style header for Movies & Series: poster/episode backdrop + title + metadata + plot)
     val meta by player.currentMeta.collectAsStateWithLifecycle()
     val displayTitle = meta.title?.takeIf { it.isNotBlank() }
         ?: meta.episodeNumber?.let { stringResource(R.string.player_episode_number, it) }
         ?: ""
     val localizedSubtitle = meta.localizedSubtitle()
-    val titleArt = meta.titleLogoUrl.takeUnless { isLive }
+    val titleArt = meta.titleLogoUrl
     var titleArtFailed by remember(titleArt) { mutableStateOf(false) }
     val showTitleArt = titleArt != null && !titleArtFailed
-    val episode = meta.seasonNumber != null || meta.episodeNumber != null
+    val isEpisode = meta.seasonNumber != null || meta.episodeNumber != null
     val res by player.videoRes.collectAsStateWithLifecycle()
-    val ultraHdBadge = !isLive && isUltraHd(res)
-    val vodSubtitle = if (isLive) {
-        meta.subtitle
-    } else {
-        buildList {
-            localizedSubtitle?.takeIf { it.isNotBlank() && !(showTitleArt && episode) }?.let(::add)
-            meta.seasonNumber?.let { add(stringResource(R.string.player_season_number, it)) }
-        }.joinToString(stringResource(R.string.content_metadata_separator)).ifBlank { null }
-    }
+    val ultraHdBadge = isUltraHd(res)
+    val seasonEpisodeBadge = if (isEpisode) {
+        buildString {
+            meta.seasonNumber?.let { append("${PlayerStyleCopy.seasonShortPrefix}$it") }
+            if (meta.seasonNumber != null && meta.episodeNumber != null) append(" · ")
+            meta.episodeNumber?.let { append("${PlayerStyleCopy.episodeShortPrefix}$it") }
+        }.takeIf { it.isNotBlank() }
+    } else null
 
-    val horizontalPad = if (style == PlayerHudStyle.COMPACT) 36.dp else 24.dp
-    val logoSize = if (style == PlayerHudStyle.COMPACT) 42 else 48
+    val effectiveYear = meta.year?.takeIf { it.isNotBlank() } ?: vodYear?.toString()
+    val effectiveRating = vodRating?.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.ROOT, "★ %.1f", it) }
 
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = horizontalPad, vertical = 20.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 28.dp, vertical = 22.dp),
         verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            CircleButton(OwnTVIcon.BACK, size = 40, onClick = onBack)
-            Spacer(Modifier.width(14.dp))
-            if (isLive) {
-                ChannelLogo(meta.logoUrl, displayTitle, size = logoSize)
-                Spacer(Modifier.width(14.dp))
+        CircleButton(OwnTVIcon.BACK, size = 40, onClick = onBack)
+
+        if (!vodArtworkUrl.isNullOrBlank()) {
+            val artMod = if (vodArtworkLandscape) {
+                Modifier.height(92.dp).aspectRatio(16f / 9f)
+            } else {
+                Modifier.height(112.dp).aspectRatio(2f / 3f)
             }
-            Column(Modifier.weight(1f)) {
-                val chipRow: @Composable () -> Unit = {
-                    TechChipStrip(
-                        isLive = isLive,
-                        year = meta.year,
-                        duration = duration,
-                        chips = chips,
-                        res = res,
-                        ultraHdBadge = ultraHdBadge,
-                        premiumPills = style == PlayerHudStyle.PREMIUM,
+            AsyncImage(
+                model = vodArtworkUrl,
+                contentDescription = displayTitle,
+                contentScale = ContentScale.Crop,
+                modifier = artMod
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, hudInk.copy(alpha = 0.16f), RoundedCornerShape(12.dp)),
+            )
+        }
+
+        Column(Modifier.weight(1f)) {
+            if (isEpisode && !localizedSubtitle.isNullOrBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        localizedSubtitle,
+                        style = tv.own.owntv.ui.theme.stageText(20, 700),
+                        color = hudAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-                if (isLive) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        meta.subtitle?.takeIf { it.isNotBlank() }?.let {
-                            Text(
-                                it,
-                                style = tv.own.owntv.ui.theme.stageText(30, 700),
-                                color = hudAccent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.width(10.dp))
+                    seasonEpisodeBadge?.let { tag ->
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(hudAccent.copy(alpha = 0.20f))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(tag, style = tv.own.owntv.ui.theme.stageText(17, 800), color = hudAccent)
                         }
-                        Text(
-                            displayTitle,
-                            style = tv.own.owntv.ui.theme.stageText(32, 700),
-                            color = hudInk,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    chipRow()
-                    below?.invoke()
-                } else {
-                    if (showTitleArt && titleArt != null) {
-                        tv.own.owntv.ui.stage.StageTitleArt(
-                            url = titleArt,
-                            contentDescription = if (episode) meta.subtitle else displayTitle,
-                            onFailed = { titleArtFailed = true },
-                            modifier = Modifier.padding(bottom = 4.dp).widthIn(max = 420.dp).fillMaxWidth().height(72.dp),
-                        )
-                    }
-                    vodSubtitle?.let {
-                        Text(it, style = tv.own.owntv.ui.theme.stageText(22, 600), color = hudInk.copy(alpha = 0.58f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (!showTitleArt || episode) {
-                        Text(displayTitle, style = tv.own.owntv.ui.theme.stageText(32, 700), color = hudInk, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    chipRow()
                 }
+                Spacer(Modifier.height(2.dp))
             }
-        }
-        if (centre != null) {
-            Spacer(Modifier.width(20.dp))
-            centre()
-            Spacer(Modifier.width(20.dp))
-        }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Top) {
-            if (trailing != null) trailing()
+
+            if (showTitleArt && titleArt != null && !isEpisode) {
+                tv.own.owntv.ui.stage.StageTitleArt(
+                    url = titleArt,
+                    contentDescription = displayTitle,
+                    onFailed = { titleArtFailed = true },
+                    modifier = Modifier.padding(bottom = 4.dp).widthIn(max = 380.dp).fillMaxWidth().height(58.dp),
+                )
+            } else {
+                Text(
+                    displayTitle,
+                    style = tv.own.owntv.ui.theme.stageText(30, 800),
+                    color = hudInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(Modifier.height(5.dp))
+            CleanBadgeStrip(
+                isLive = false,
+                year = effectiveYear,
+                rating = effectiveRating,
+                duration = duration,
+                chips = chips,
+                res = res,
+                ultraHdBadge = ultraHdBadge,
+            )
+
+            vodPlot?.takeIf { it.isNotBlank() }?.let { plot ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    plot,
+                    style = tv.own.owntv.ui.theme.stageText(19, 400),
+                    color = hudInk.copy(alpha = 0.78f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 820.dp),
+                )
+            }
         }
     }
 }
 
+/** Clean user-friendly quality/metadata pills — never displays technical engine codes (EXO/MPV). */
 @Composable
-private fun TechChipStrip(
+private fun CleanBadgeStrip(
     isLive: Boolean,
     year: String?,
+    rating: String?,
     duration: Long,
     chips: List<String>,
     res: String?,
     ultraHdBadge: Boolean,
-    premiumPills: Boolean,
 ) {
+    val cleanChips = remember(chips) {
+        chips.mapNotNull { simplifyTechChip(it) }.distinct().take(4)
+    }
     FlowRow(
         maxLines = 1,
         itemVerticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (premiumPills) 6.dp else 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        if (ultraHdBadge) res?.let { UltraHdBadge(it) }
+        if (ultraHdBadge) UltraHdBadge("4K")
         val durMin = (duration / 60000)
         val parts = buildList {
             year?.takeIf { it.isNotBlank() }?.let { add(it) }
+            rating?.takeIf { it.isNotBlank() }?.let { add(it) }
             if (!isLive && durMin > 0) add(stringResource(R.string.player_duration_minutes, durMin))
-            addAll(if (ultraHdBadge) chips.filterNot { it == res } else chips)
+            addAll(if (ultraHdBadge) cleanChips.filterNot { it == "4K" || it == "UHD" } else cleanChips)
         }
-        parts.forEachIndexed { i, label ->
-            if (premiumPills) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(hudInk.copy(alpha = 0.09f))
-                        .border(0.8.dp, hudInk.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        label,
-                        style = tv.own.owntv.ui.theme.stageText(19, 700),
-                        color = hudInk.copy(alpha = 0.80f),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (i > 0) Box(Modifier.size(3.dp).clip(CircleShape).background(hudInk.copy(alpha = 0.3f)))
-                    Text(
-                        label,
-                        style = tv.own.owntv.ui.theme.stageText(21, 700),
-                        color = hudInk.copy(alpha = 0.58f),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        parts.forEach { label ->
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(hudInk.copy(alpha = 0.10f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    label,
+                    style = tv.own.owntv.ui.theme.stageText(17, 700),
+                    color = hudInk.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
 }
 
+private fun simplifyTechChip(raw: String): String? {
+    val t = raw.trim()
+    val u = t.uppercase()
+    if (u.isEmpty() || u == "EXO" || u == "MPV" || u == "HW" || u == "SW" || u.contains("FPS") || u.contains("HZ")) {
+        return null
+    }
+    return when {
+        u.contains("2160") || u == "4K" || u == "UHD" -> "4K"
+        u.contains("1080") || u == "FHD" -> "FHD"
+        u.contains("720") || u == "HD" -> "HD"
+        u.contains("480") || u.contains("576") || u == "SD" -> "SD"
+        u.contains("DOLBY") || u == "DV" -> "Dolby Vision"
+        u.contains("HDR") -> "HDR"
+        u.contains("ATMOS") -> "Atmos"
+        u.contains("5.1") -> "5.1"
+        u.contains("7.1") -> "7.1"
+        else -> null
+    }
+}
+
 @Composable
-private fun OttUnifiedHeader(
-    player: PlaybackEngine,
-    isLive: Boolean,
+private fun UltraHdBadge(label: String) {
+    Text(
+        label,
+        style = tv.own.owntv.ui.theme.stageText(17, 800),
+        color = Color(0xFF1A1300),
+        modifier = Modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(Color(0xFFE2B23C))
+            .padding(horizontal = 8.dp, vertical = 1.dp),
+    )
+}
+
+// ---------------- Unified Live Channel + EPG + Clock Header ----------------
+
+@Composable
+internal fun LiveEpgBannerContent(
+    title: String,
+    numberLabel: String?,
+    logoUrl: String?,
     chips: List<String>,
-    duration: Long,
+    watchingWallMs: Long?,
     liveEpgCard: (@Composable () -> Unit)?,
     matchLine: (@Composable () -> Unit)?,
+    compact: Boolean = false,
 ) {
-    val meta by player.currentMeta.collectAsStateWithLifecycle()
-    val res by player.videoRes.collectAsStateWithLifecycle()
-    val displayTitle = meta.title?.takeIf { it.isNotBlank() }
-        ?: meta.episodeNumber?.let { stringResource(R.string.player_episode_number, it) }
-        ?: ""
-    val localizedSubtitle = meta.localizedSubtitle()
-    val ultraHdBadge = !isLive && isUltraHd(res)
-
+    val cleanTitle = remember(title) { ProviderTags.parse(title).name.ifBlank { title } }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (isLive) {
-            ChannelLogo(meta.logoUrl, displayTitle, size = 50)
-            Spacer(Modifier.width(14.dp))
-        }
+        ChannelLogo(
+            logoUrl = logoUrl,
+            title = cleanTitle,
+            heightDp = if (compact) 54 else 64,
+        )
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isLive && !meta.subtitle.isNullOrBlank()) {
+                numberLabel?.takeIf { it.isNotBlank() }?.let { num ->
                     Text(
-                        meta.subtitle!!,
-                        style = tv.own.owntv.ui.theme.stageText(28, 700),
+                        num,
+                        style = tv.own.owntv.ui.theme.stageText(if (compact) 25 else 28, 800),
                         color = hudAccent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -278,127 +376,83 @@ private fun OttUnifiedHeader(
                     Spacer(Modifier.width(10.dp))
                 }
                 Text(
-                    displayTitle,
-                    style = tv.own.owntv.ui.theme.stageText(30, 700),
+                    cleanTitle,
+                    style = tv.own.owntv.ui.theme.stageText(if (compact) 26 else 30, 800),
                     color = hudInk,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (!isLive && !localizedSubtitle.isNullOrBlank()) {
-                Text(
-                    localizedSubtitle,
-                    style = tv.own.owntv.ui.theme.stageText(20, 600),
-                    color = hudInk.copy(alpha = 0.62f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            if (chips.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                CleanBadgeStrip(
+                    isLive = true,
+                    year = null,
+                    rating = null,
+                    duration = 0L,
+                    chips = chips,
+                    res = null,
+                    ultraHdBadge = chips.any { it.contains("2160") || it.equals("4K", true) },
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            TechChipStrip(
-                isLive = isLive,
-                year = meta.year,
-                duration = duration,
-                chips = chips,
-                res = res,
-                ultraHdBadge = ultraHdBadge,
-                premiumPills = true,
-            )
             matchLine?.invoke()
         }
-        if (isLive && liveEpgCard != null) {
-            Spacer(Modifier.width(18.dp))
-            Box(Modifier.widthIn(max = 460.dp)) { liveEpgCard() }
-        }
-    }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(hudInk.copy(alpha = 0.10f)),
-    )
-    Spacer(Modifier.height(10.dp))
-}
-
-@Composable
-private fun UltraHdBadge(label: String) {
-    Text(
-        label,
-        style = tv.own.owntv.ui.theme.stageText(18, 800),
-        color = Color(0xFF1A1300),
-        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xFFE2B23C)).padding(horizontal = 8.dp, vertical = 1.dp),
-    )
-}
-
-@Composable
-private fun ChannelLogo(logoUrl: String?, title: String?, size: Int, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .size(size.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xE614161D))
-            .border(1.dp, hudInk.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!logoUrl.isNullOrBlank()) {
-            AsyncImage(model = logoUrl, contentDescription = null, modifier = Modifier.fillMaxSize().padding(4.dp))
-        } else {
-            Text(
-                (title ?: "?").take(3).uppercase(),
-                style = tv.own.owntv.ui.theme.stageText(20, 700),
-                color = hudInk.copy(alpha = 0.85f),
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun ChannelOsdCard(
-    title: String?,
-    subtitle: String?,
-    logoUrl: String?,
-    modifier: Modifier = Modifier,
-    guide: (@Composable () -> Unit)? = null,
-) {
-    Row(
-        modifier = modifier
-            .widthIn(max = if (guide != null) 460.dp else 360.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xE0101218))
-            .border(1.dp, hudInk.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
-            Modifier
-                .width(3.dp)
-                .height(38.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(hudAccent),
-        )
-        ChannelLogo(logoUrl = logoUrl, title = title, size = 46)
-        Column {
-            Text(title ?: "", style = tv.own.owntv.ui.theme.stageText(25, 700), color = hudInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            subtitle?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = tv.own.owntv.ui.theme.stageText(19, 600), color = hudAccent.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (liveEpgCard != null) {
+            Spacer(Modifier.width(16.dp))
+            Box(Modifier.widthIn(max = 520.dp)) {
+                liveEpgCard()
             }
-            guide?.invoke()
         }
+        Spacer(Modifier.width(16.dp))
+        PlayerClock(watchingMs = watchingWallMs)
     }
 }
 
+/**
+ * Unified Zapping Banner (shown at the bottom when switching channels with HUD hidden):
+ * uses the exact same frameless logo + EPG + clock design as the player's own EPG bar.
+ */
 @Composable
-internal fun ChannelCard(player: PlaybackEngine, modifier: Modifier = Modifier, guide: (@Composable () -> Unit)? = null) {
+internal fun UnifiedZapBanner(
+    player: PlaybackEngine,
+    zapChannel: DirectTuneChannelInfo?,
+    chips: List<String>,
+    watchingWallMs: Long?,
+    liveEpgCard: (@Composable () -> Unit)?,
+    zapGuide: (@Composable () -> Unit)?,
+    matchLine: (@Composable () -> Unit)?,
+    style: PlayerHudStyle,
+    modifier: Modifier = Modifier,
+) {
     val meta by player.currentMeta.collectAsStateWithLifecycle()
-    val displayTitle = meta.title?.takeIf { it.isNotBlank() }
-        ?: meta.episodeNumber?.let { stringResource(R.string.player_episode_number, it) }
-        ?: ""
-    ChannelOsdCard(title = displayTitle, subtitle = meta.localizedSubtitle(), logoUrl = meta.logoUrl, modifier = modifier, guide = guide)
+    val title = zapChannel?.name?.takeIf { it.isNotBlank() } ?: meta.title.orEmpty()
+    val numberLabel = zapChannel?.number?.let { stringResource(R.string.player_channel_number, it) }
+        ?: meta.subtitle?.takeIf { it.isNotBlank() }
+    val logoUrl = zapChannel?.logoUrl ?: meta.logoUrl
+    val compact = style == PlayerHudStyle.MINIMAL_COMPACT
+
+    val dockMod = if (compact) {
+        modifier.fillMaxWidth(0.86f).padding(bottom = 24.dp)
+    } else {
+        modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 22.dp)
+    }
+
+    Dock(modifier = dockMod, style = style) {
+        LiveEpgBannerContent(
+            title = title,
+            numberLabel = numberLabel,
+            logoUrl = logoUrl,
+            chips = chips,
+            watchingWallMs = watchingWallMs,
+            liveEpgCard = liveEpgCard ?: zapGuide,
+            matchLine = matchLine,
+            compact = compact,
+        )
+    }
 }
 
+/** Direct-tune digit entry card. */
 @Composable
 internal fun ChannelNumberCard(digits: String, modifier: Modifier = Modifier, error: String? = null) {
     val caretAlpha = if (!animationsOn) 1f else {
@@ -423,7 +477,7 @@ internal fun ChannelNumberCard(digits: String, modifier: Modifier = Modifier, er
             .widthIn(min = 148.dp, max = 340.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0xE0101218))
-            .border(1.dp, hudInk.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+            .border(1.dp, hudInk.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
             .drawWithContent {
                 drawContent()
                 val barHeight = 3.dp.toPx()
@@ -436,13 +490,13 @@ internal fun ChannelNumberCard(digits: String, modifier: Modifier = Modifier, er
         Column(Modifier.padding(start = 16.dp, end = 20.dp, top = 12.dp, bottom = 12.dp)) {
             Text(
                 stringResource(R.string.player_channel_label),
-                style = tv.own.owntv.ui.theme.stageText(20, 500), color = accent, fontWeight = FontWeight.Bold,
+                style = tv.own.owntv.ui.theme.stageText(19, 600), color = accent, fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp,
             )
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     digits,
-                    style = tv.own.owntv.ui.theme.stageText(43, 400), color = hudInk, fontWeight = FontWeight.Bold,
+                    style = tv.own.owntv.ui.theme.stageText(42, 700), color = hudInk, fontWeight = FontWeight.Bold,
                     letterSpacing = 3.sp,
                 )
                 if (error == null) {
@@ -453,285 +507,470 @@ internal fun ChannelNumberCard(digits: String, modifier: Modifier = Modifier, er
                 }
             }
             error?.let {
-                Text(it, style = tv.own.owntv.ui.theme.stageText(22, 700), color = Color(0xFFFF8A80), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(it, style = tv.own.owntv.ui.theme.stageText(21, 700), color = Color(0xFFFF8A80), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
-// ---------------- Center transport ----------------
-
-@Composable
-internal fun CenterControls(
-    player: PlaybackEngine,
-    nav: NavState,
-    isPlaying: Boolean,
-    isLive: Boolean,
-    onRewindLive: (() -> Unit)?,
-    onForwardLive: (() -> Unit)?,
-    timeshiftOffset: () -> Int?,
-    playFocus: FocusRequester,
-    modifier: Modifier = Modifier,
-    style: PlayerHudStyle = PlayerHudStyle.PREMIUM,
-) {
-    val seekStep by player.seekStepMs.collectAsStateWithLifecycle()
-    val rewindMode = onRewindLive != null
-    val timeshiftOffsetSec = timeshiftOffset()
-    val timeshifting = timeshiftOffsetSec != null
-    val playSize = if (style == PlayerHudStyle.COMPACT) 58 else 64
-    val stepSize = if (style == PlayerHudStyle.COMPACT) 42 else 46
-
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (timeshifting) {
-            Text(
-                if (timeshiftOffsetSec <= 1) stringResource(R.string.player_at_live_edge) else stringResource(R.string.player_behind_live, mmss(timeshiftOffsetSec)),
-                style = tv.own.owntv.ui.theme.stageText(24, 600),
-                color = hudAccent,
-            )
-            Spacer(Modifier.height(12.dp))
-        }
-        TransportCapsule(style = style) {
-            if (nav.hasPrev) CircleButton(OwnTVIcon.SKIP_PREVIOUS, size = stepSize) { player.previous() }
-            when {
-                rewindMode -> CircleButton(OwnTVIcon.REWIND, size = stepSize) { onRewindLive() }
-                !isLive -> CircleButton(OwnTVIcon.REWIND, size = stepSize) { player.seekBy(-seekStep) }
-            }
-            CircleButton(
-                if (isPlaying) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
-                size = playSize,
-                primary = true,
-                modifier = Modifier.focusRequester(playFocus),
-            ) { player.togglePlayPause() }
-            when {
-                rewindMode && timeshifting -> CircleButton(OwnTVIcon.FORWARD, size = stepSize) { onForwardLive?.invoke() }
-                !isLive && !rewindMode -> CircleButton(OwnTVIcon.FORWARD, size = stepSize) { player.seekBy(seekStep) }
-            }
-            if (nav.hasNext) CircleButton(OwnTVIcon.SKIP_NEXT, size = stepSize) { player.next() }
-        }
-    }
-}
-
-// ---------------- Bottom bar ----------------
+// ---------------- Bottom Bar (Unified / Separated / Cinema / Compact — NO center pause button!) ----------------
 
 @Composable
 internal fun BottomBar(
     player: PlaybackEngine,
+    nav: NavState,
+    isPlaying: Boolean,
     isLive: Boolean,
     position: () -> Long,
     duration: Long,
-    volume: Int,
     audioCount: Int,
     subCount: Int,
     zoomMode: ZoomMode,
-    speedLabel: String,
+    onRewindLive: (() -> Unit)?,
+    onForwardLive: (() -> Unit)?,
     onScrubLive: ((Int) -> Unit)?,
     timeshiftOffset: () -> Int?,
     onGoToLive: (() -> Unit)?,
     onOpenJumpBack: (() -> Unit)?,
+    primaryFocus: FocusRequester,
     modifier: Modifier = Modifier,
     jumpBackIsArchive: Boolean = false,
     liveProgrammes: List<LiveProgramme> = emptyList(),
     liveGaps: () -> List<LongRange> = { emptyList() },
-    compatMode: Boolean?,
-    onToggleCompatMode: (() -> Unit)?,
-    vodOnExo: Boolean?,
-    onToggleVodEngine: (() -> Unit)?,
-    onInfo: (() -> Unit)? = null,
-    infoOn: Boolean = false,
-    onReport: (() -> Unit)? = null,
     favorite: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
     onPreviousChannel: (() -> Unit)? = null,
+    onOpenChannelList: (() -> Unit)? = null,
+    onOpenGuide: (() -> Unit)? = null,
     onOtherChannels: (() -> Unit)? = null,
     otherChannelsCount: Int = 0,
-    hasSources: Boolean = false,
     onOpenDialog: (HudDialog) -> Unit,
-    onPip: (() -> Unit)?,
-    onAudioMode: (() -> Unit)?,
-    onMultiview: (() -> Unit)? = null,
-    onRecordThis: (() -> Unit)? = null,
-    recordingThis: Boolean = false,
     seekFocus: FocusRequester? = null,
     seekUpFocus: FocusRequester? = null,
-    onBack: () -> Unit,
-    style: PlayerHudStyle = PlayerHudStyle.PREMIUM,
+    style: PlayerHudStyle = PlayerHudStyle.UNIFIED_BAR,
     chips: List<String> = emptyList(),
+    watchingWallMs: Long? = null,
     liveEpgCard: (@Composable () -> Unit)? = null,
     matchLine: (@Composable () -> Unit)? = null,
     onCycleStyle: (() -> Unit)? = null,
-    onOpenStyleDialog: (() -> Unit)? = null,
+    recentChannels: List<ChannelEntity> = emptyList(),
+    recentNowPlaying: Map<Long, String> = emptyMap(),
+    onSelectRecentChannel: ((ChannelEntity) -> Unit)? = null,
+    showRecentStrip: Boolean = false,
+    onToggleRecentStrip: (() -> Unit)? = null,
+    recentStripFocus: FocusRequester? = null,
+    vodEpisodes: List<EpisodeEntity> = emptyList(),
+    currentEpisodeId: Long? = null,
+    onSelectEpisode: ((EpisodeEntity) -> Unit)? = null,
+    showEpisodesStrip: Boolean = false,
+    onToggleEpisodesStrip: (() -> Unit)? = null,
+    episodesStripFocus: FocusRequester? = null,
 ) {
     val timeshiftOffsetSec = timeshiftOffset()
-    val sleepLeft = org.koin.compose.koinInject<SleepTimer>().remainingMs.collectAsStateWithLifecycle()
-    val sleepRunning by remember { androidx.compose.runtime.derivedStateOf { sleepLeft.value != null } }
-    val qualities by player.videoQualities.collectAsStateWithLifecycle()
-    val qualityPick by player.videoQualityPick.collectAsStateWithLifecycle()
+    val meta by player.currentMeta.collectAsStateWithLifecycle()
+    val seekStep by player.seekStepMs.collectAsStateWithLifecycle()
+    val posNow = position()
+    val vodEndsAtMs = if (!isLive && duration > 0L) {
+        System.currentTimeMillis() + (duration - posNow).coerceAtLeast(0L)
+    } else null
 
-    val dockModifier = when (style) {
-        PlayerHudStyle.COMPACT -> modifier.fillMaxWidth(0.86f).padding(bottom = 22.dp)
-        PlayerHudStyle.OTT_BAR -> modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)
-        else -> modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 20.dp)
+    val hasRecent = isLive && recentChannels.isNotEmpty() && onSelectRecentChannel != null
+    val hasEpisodes = !isLive && vodEpisodes.size > 1 && onSelectEpisode != null
+    val totalTracksBadge = (if (audioCount > 1) audioCount else 0) + subCount
+    val compact = style == PlayerHudStyle.MINIMAL_COMPACT
+
+    val containerModifier = if (compact) {
+        modifier.fillMaxWidth(0.86f).padding(bottom = 20.dp)
+    } else {
+        modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp)
     }
 
-    Dock(modifier = dockModifier, style = style) {
-        if (style == PlayerHudStyle.OTT_BAR) {
-            OttUnifiedHeader(
-                player = player,
-                isLive = isLive,
-                chips = chips,
-                duration = duration,
-                liveEpgCard = liveEpgCard,
-                matchLine = matchLine,
-            )
+    val downTarget = when {
+        showRecentStrip && recentStripFocus != null -> recentStripFocus
+        showEpisodesStrip && episodesStripFocus != null -> episodesStripFocus
+        else -> null
+    }
+
+    Column(
+        modifier = containerModifier,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Separated EPG style: channel + EPG + clock sit in an independent sleek card above the control dock
+        if (isLive && style == PlayerHudStyle.SEPARATED_EPG) {
+            Dock(modifier = Modifier.fillMaxWidth(), style = style) {
+                LiveEpgBannerContent(
+                    title = meta.title.orEmpty(),
+                    numberLabel = meta.subtitle?.takeIf { it.isNotBlank() },
+                    logoUrl = meta.logoUrl,
+                    chips = chips,
+                    watchingWallMs = watchingWallMs,
+                    liveEpgCard = liveEpgCard,
+                    matchLine = matchLine,
+                    compact = false,
+                )
+            }
         }
 
-        // Band A — Timeline (never shows an ugly "LIVE" badge on normal live channels)
-        when {
-            onScrubLive != null -> {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        LiveTimelineBar(
-                            offsetSec = timeshiftOffsetSec ?: 0,
-                            programmes = liveProgrammes,
-                            liveEdgeMs = System.currentTimeMillis(),
-                            onScrub = onScrubLive,
-                            focusRequester = seekFocus,
-                            gaps = liveGaps,
-                        )
-                    }
-                    if (timeshiftOffsetSec != null && timeshiftOffsetSec > 1) {
-                        Spacer(Modifier.width(12.dp))
-                        LiveStateBadge(timeshiftOffsetSec)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-            !isLive && duration > 0 -> {
-                VodTimeline(player, position, duration, seekFocus, seekUpFocus)
-                Spacer(Modifier.height(12.dp))
-            }
-            isLive && timeshiftOffsetSec != null && timeshiftOffsetSec > 1 -> {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    LiveStateBadge(timeshiftOffsetSec)
-                }
+        Dock(modifier = Modifier.fillMaxWidth(), style = style) {
+            // Unified / Cinema / Compact: channel + EPG + clock integrated inside the player dock
+            if (isLive && style != PlayerHudStyle.SEPARATED_EPG) {
+                LiveEpgBannerContent(
+                    title = meta.title.orEmpty(),
+                    numberLabel = meta.subtitle?.takeIf { it.isNotBlank() },
+                    logoUrl = meta.logoUrl,
+                    chips = chips,
+                    watchingWallMs = watchingWallMs,
+                    liveEpgCard = liveEpgCard,
+                    matchLine = matchLine,
+                    compact = compact,
+                )
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(hudInk.copy(alpha = 0.10f)))
                 Spacer(Modifier.height(10.dp))
             }
-        }
 
-        // Band B — Organized tool clusters with subtle separators
-        val hasNavGroup = (onGoToLive != null && onScrubLive != null && (timeshiftOffsetSec ?: 0) > 1) ||
-            onPreviousChannel != null || onOpenJumpBack != null || hasSources || onOtherChannels != null
-        val hasActionGroup = onToggleFavorite != null || onPip != null || onAudioMode != null ||
-            onMultiview != null || onRecordThis != null
-
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().focusGroup()) {
-            // Left cluster: Live/Nav -> Tracks & Playback
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (onGoToLive != null && onScrubLive != null) {
-                    GoLivePill(enabled = (timeshiftOffsetSec ?: 0) > 1) { onGoToLive() }
+            // Timeline band
+            when {
+                onScrubLive != null -> {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            LiveTimelineBar(
+                                offsetSec = timeshiftOffsetSec ?: 0,
+                                programmes = liveProgrammes,
+                                liveEdgeMs = System.currentTimeMillis(),
+                                onScrub = onScrubLive,
+                                focusRequester = seekFocus,
+                                gaps = liveGaps,
+                            )
+                        }
+                        if (timeshiftOffsetSec != null && timeshiftOffsetSec > 1) {
+                            Spacer(Modifier.width(12.dp))
+                            LiveStateBadge(timeshiftOffsetSec)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
-                if (onPreviousChannel != null) {
-                    CtrlButton(OwnTVIcon.HISTORY, label = stringResource(R.string.player_previous_channel)) { onPreviousChannel() }
+                !isLive && duration > 0 -> {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            VodTimeline(player, position, duration, seekFocus, seekUpFocus)
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        PlayerClock(watchingMs = null, endsAtMs = vodEndsAtMs)
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
-                if (onOpenJumpBack != null) {
-                    CtrlButton(
-                        OwnTVIcon.CATCHUP,
-                        label = stringResource(if (jumpBackIsArchive) R.string.content_channel_archive else R.string.player_tool_catchup),
-                    ) { onOpenJumpBack() }
+                !isLive -> {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        PlayerClock(watchingMs = null, endsAtMs = null)
+                    }
+                    Spacer(Modifier.height(10.dp))
                 }
-                if (hasSources) {
-                    CtrlButton(OwnTVIcon.PLAYLIST, label = stringResource(R.string.player_tool_sources)) { onOpenDialog(HudDialog.SOURCES) }
-                }
-                if (onOtherChannels != null) {
-                    CtrlButton(OwnTVIcon.LIST, label = stringResource(R.string.sports_other_channels_count, otherChannelsCount)) { onOtherChannels() }
-                }
-
-                if (hasNavGroup) ToolClusterDivider()
-
-                // Core tracks & picture controls in consistent order
-                CtrlButton(OwnTVIcon.AUDIO, badge = audioCount.takeIf { it > 1 }, label = stringResource(R.string.player_tool_audio)) { onOpenDialog(HudDialog.AUDIO) }
-                CtrlButton(OwnTVIcon.SUBTITLE, badge = subCount.takeIf { it > 0 }, label = stringResource(R.string.player_tool_subtitles)) { onOpenDialog(HudDialog.SUBS) }
-                if (qualities.isNotEmpty()) {
-                    CtrlButton(OwnTVIcon.VIDEO, active = qualityPick != null, label = stringResource(R.string.player_tool_quality)) { onOpenDialog(HudDialog.QUALITY) }
-                }
-                CtrlButton(
-                    OwnTVIcon.ASPECT,
-                    active = zoomMode != ZoomMode.FIT,
-                    label = stringResource(R.string.player_tool_aspect),
-                    value = stringResource(zoomMode.labelRes),
-                    onLongClick = { onOpenDialog(HudDialog.ZOOM) },
-                ) { player.setZoomModeByUser(ZoomMode.entries[(zoomMode.ordinal + 1) % ZoomMode.entries.size]) }
-                if (!isLive) {
-                    SpeedButton(
-                        label = speedLabel,
-                        active = speedLabel != stringResource(R.string.player_speed_normal_short),
-                        toolLabel = stringResource(R.string.player_tool_speed),
-                    ) { onOpenDialog(HudDialog.SPEED) }
-                }
-                CtrlButton(volumeIcon(volume), label = stringResource(R.string.player_tool_volume)) { onOpenDialog(HudDialog.VOLUME) }
             }
 
-            Spacer(Modifier.weight(1f))
+            // Clean, focused tool bar
+            val rowFocusMod = if (downTarget != null) {
+                Modifier.fillMaxWidth().focusProperties { down = downTarget }.focusGroup()
+            } else {
+                Modifier.fillMaxWidth().focusGroup()
+            }
 
-            // Right cluster: Quick Actions -> Engine, HUD Style & Diagnostics
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (onToggleFavorite != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = rowFocusMod) {
+                // Left cluster: essential user actions
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isLive) {
+                        if (onGoToLive != null && onScrubLive != null) {
+                            GoLivePill(enabled = (timeshiftOffsetSec ?: 0) > 1) { onGoToLive() }
+                        }
+                        if (onOpenGuide != null) {
+                            CtrlButton(
+                                OwnTVIcon.EPG,
+                                label = PlayerStyleCopy.guideToolLabel,
+                                alwaysShowLabel = true,
+                                modifier = Modifier.focusRequester(primaryFocus),
+                            ) { onOpenGuide() }
+                        }
+                        if (onOpenChannelList != null) {
+                            CtrlButton(
+                                OwnTVIcon.LIST,
+                                label = PlayerStyleCopy.channelsToolLabel,
+                                modifier = if (onOpenGuide == null) Modifier.focusRequester(primaryFocus) else Modifier,
+                            ) { onOpenChannelList() }
+                        }
+                        CtrlButton(
+                            OwnTVIcon.AUDIO,
+                            badge = totalTracksBadge.takeIf { it > 0 },
+                            label = PlayerStyleCopy.audioSubsToolLabel,
+                            modifier = if (onOpenGuide == null && onOpenChannelList == null) Modifier.focusRequester(primaryFocus) else Modifier,
+                        ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
+
+                        if (onRewindLive != null) {
+                            CtrlButton(OwnTVIcon.REWIND, label = stringResource(R.string.player_tool_catchup)) { onRewindLive() }
+                        }
+                        if (onForwardLive != null && (timeshiftOffsetSec ?: 0) > 1) {
+                            CtrlButton(OwnTVIcon.FORWARD, label = stringResource(R.string.player_go_live)) { onForwardLive() }
+                        }
+                        if (onOpenJumpBack != null) {
+                            CtrlButton(
+                                OwnTVIcon.CATCHUP,
+                                label = stringResource(if (jumpBackIsArchive) R.string.content_channel_archive else R.string.player_tool_catchup),
+                            ) { onOpenJumpBack() }
+                        }
+                        if (onPreviousChannel != null) {
+                            CtrlButton(OwnTVIcon.HISTORY, label = stringResource(R.string.player_previous_channel)) { onPreviousChannel() }
+                        }
+                        if (hasRecent && onToggleRecentStrip != null) {
+                            CtrlButton(
+                                OwnTVIcon.LIVE_TV,
+                                active = showRecentStrip,
+                                label = PlayerStyleCopy.recentToolLabel,
+                            ) { onToggleRecentStrip() }
+                        }
+                        if (onOtherChannels != null) {
+                            CtrlButton(OwnTVIcon.LIST_GRID, label = stringResource(R.string.sports_other_channels_count, otherChannelsCount)) { onOtherChannels() }
+                        }
+                    } else {
+                        // VOD controls inside bottom bar (no giant center overlay!)
+                        if (nav.hasPrev) {
+                            CircleButton(OwnTVIcon.SKIP_PREVIOUS, size = 42) { player.previous() }
+                        }
+                        CircleButton(OwnTVIcon.REWIND, size = 42) { player.seekBy(-seekStep) }
+                        CircleButton(
+                            if (isPlaying) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
+                            size = 48,
+                            primary = true,
+                            modifier = Modifier.focusRequester(primaryFocus),
+                        ) { player.togglePlayPause() }
+                        CircleButton(OwnTVIcon.FORWARD, size = 42) { player.seekBy(seekStep) }
+                        if (nav.hasNext) {
+                            CircleButton(OwnTVIcon.SKIP_NEXT, size = 42) { player.next() }
+                        }
+
+                        ToolClusterDivider()
+
+                        CtrlButton(
+                            OwnTVIcon.AUDIO,
+                            badge = totalTracksBadge.takeIf { it > 0 },
+                            label = PlayerStyleCopy.audioSubsToolLabel,
+                            alwaysShowLabel = true,
+                        ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
+
+                        if (hasEpisodes && onToggleEpisodesStrip != null) {
+                            CtrlButton(
+                                OwnTVIcon.LIST,
+                                active = showEpisodesStrip,
+                                label = PlayerStyleCopy.episodesToolLabel,
+                                alwaysShowLabel = true,
+                            ) { onToggleEpisodesStrip() }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.weight(1f))
+
+                // Right cluster: Favorite, Aspect, Style, Parameters
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onToggleFavorite != null) {
+                        CtrlButton(
+                            OwnTVIcon.FAVORITE,
+                            active = favorite,
+                            activeTint = OwnTVTheme.colors.favorite,
+                            label = stringResource(R.string.player_tool_favorite),
+                        ) { onToggleFavorite() }
+                    }
                     CtrlButton(
-                        OwnTVIcon.FAVORITE,
-                        active = favorite,
-                        activeTint = OwnTVTheme.colors.favorite,
-                        label = stringResource(R.string.player_tool_favorite),
-                    ) { onToggleFavorite() }
-                }
-                if (onPip != null) {
-                    CtrlButton(OwnTVIcon.PIP, label = stringResource(R.string.player_tool_mini)) { onPip() }
-                }
-                if (onAudioMode != null) {
-                    CtrlButton(OwnTVIcon.HEADPHONES, label = stringResource(R.string.player_tool_audio_only)) { onAudioMode() }
-                }
-                if (onMultiview != null) {
-                    CtrlButton(OwnTVIcon.LIST_GRID, label = stringResource(R.string.multiview_button)) { onMultiview() }
-                }
-                if (onRecordThis != null) {
-                    CtrlButton(
-                        OwnTVIcon.LIVE_TV,
-                        active = recordingThis,
-                        activeTint = Color(0xFFEF4444),
-                        label = stringResource(if (recordingThis) R.string.recording_stop else R.string.recording_record),
-                    ) { onRecordThis() }
-                }
-                CtrlButton(OwnTVIcon.BEDTIME, active = sleepRunning, label = stringResource(R.string.player_sleep_timer)) { onOpenDialog(HudDialog.SLEEP_TIMER) }
+                        OwnTVIcon.ASPECT,
+                        active = zoomMode != ZoomMode.FIT,
+                        label = stringResource(R.string.player_tool_aspect),
+                        value = stringResource(zoomMode.labelRes),
+                        onLongClick = { onOpenDialog(HudDialog.ZOOM) },
+                    ) { player.setZoomModeByUser(ZoomMode.entries[(zoomMode.ordinal + 1) % ZoomMode.entries.size]) }
 
-                if (hasActionGroup || sleepRunning) ToolClusterDivider()
-
-                if (onToggleCompatMode != null) {
-                    EngineToggle(
-                        label = stringResource(if (compatMode == true) R.string.player_engine_mpv else R.string.player_engine_exo),
-                        active = compatMode == true,
-                        toolLabel = stringResource(R.string.player_tool_engine),
-                    ) { onToggleCompatMode() }
-                }
-                if (onToggleVodEngine != null) {
-                    EngineToggle(
-                        label = stringResource(if (vodOnExo == true) R.string.player_engine_exo else R.string.player_engine_mpv),
-                        active = vodOnExo == true,
-                        toolLabel = stringResource(R.string.player_tool_engine),
-                    ) { onToggleVodEngine() }
-                }
-                if (onOpenStyleDialog != null || onCycleStyle != null) {
                     CtrlButton(
                         OwnTVIcon.SPARKLE,
-                        active = style != PlayerHudStyle.PREMIUM,
+                        active = style != PlayerHudStyle.UNIFIED_BAR,
                         label = PlayerStyleCopy.styleToolLabel,
                         value = style.shortLabel,
                         onLongClick = onCycleStyle,
-                    ) { (onOpenStyleDialog ?: onCycleStyle)?.invoke() }
+                    ) { onOpenDialog(HudDialog.STYLE) }
+
+                    CtrlButton(
+                        OwnTVIcon.SORT,
+                        label = PlayerStyleCopy.paramsToolLabel,
+                        alwaysShowLabel = isLive,
+                    ) { onOpenDialog(HudDialog.PARAMS) }
                 }
-                if (onInfo != null) {
-                    CtrlButton(OwnTVIcon.INFO, active = infoOn, label = stringResource(R.string.player_tool_info)) { onInfo() }
+            }
+        }
+
+        // Bottom expandable horizontal strip: Recent Channels (Live TV)
+        if (hasRecent && showRecentStrip && onSelectRecentChannel != null) {
+            RecentChannelsBottomStrip(
+                channels = recentChannels,
+                nowPlaying = recentNowPlaying,
+                onSelect = onSelectRecentChannel,
+                firstFocus = recentStripFocus,
+                style = style,
+            )
+        }
+
+        // Bottom expandable horizontal strip: Episodes Selector (Series VOD)
+        if (hasEpisodes && showEpisodesStrip && onSelectEpisode != null) {
+            EpisodesBottomStrip(
+                episodes = vodEpisodes,
+                currentEpisodeId = currentEpisodeId,
+                onSelect = onSelectEpisode,
+                firstFocus = episodesStripFocus,
+                style = style,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentChannelsBottomStrip(
+    channels: List<ChannelEntity>,
+    nowPlaying: Map<Long, String>,
+    onSelect: (ChannelEntity) -> Unit,
+    firstFocus: FocusRequester?,
+    style: PlayerHudStyle,
+) {
+    Dock(modifier = Modifier.fillMaxWidth(), style = style) {
+        Text(
+            PlayerStyleCopy.recentStripTitle,
+            style = tv.own.owntv.ui.theme.stageText(18, 700),
+            color = hudInk.copy(alpha = 0.65f),
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(end = 12.dp),
+        ) {
+            itemsIndexed(channels.take(12), key = { _, ch -> ch.id }) { idx, ch ->
+                val cleanName = remember(ch.name) { ProviderTags.parse(ch.name).name.ifBlank { ch.name } }
+                StageSurface(
+                    onClick = { onSelect(ch) },
+                    radius = 14.dp,
+                    modifier = Modifier
+                        .width(220.dp)
+                        .height(74.dp)
+                        .then(if (idx == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier),
+                    focusStyle = StageFocus.FX,
+                    idle = Modifier.background(hudInk.copy(alpha = 0.06f), RoundedCornerShape(14.dp)),
+                    accent = hudFocus(ring = hudAccent),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ChannelLogo(logoUrl = ch.displayLogoUrl, title = cleanName, heightDp = 40)
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                cleanName,
+                                style = tv.own.owntv.ui.theme.stageText(19, 700),
+                                color = hudInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            nowPlaying[ch.id]?.takeIf { it.isNotBlank() }?.let { prog ->
+                                Text(
+                                    prog,
+                                    style = tv.own.owntv.ui.theme.stageText(15, 500),
+                                    color = hudInk.copy(alpha = 0.60f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                 }
-                if (infoOn && onReport != null) {
-                    CtrlButton(OwnTVIcon.SHARE, label = stringResource(R.string.player_tool_report)) { onReport() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodesBottomStrip(
+    episodes: List<EpisodeEntity>,
+    currentEpisodeId: Long?,
+    onSelect: (EpisodeEntity) -> Unit,
+    firstFocus: FocusRequester?,
+    style: PlayerHudStyle,
+) {
+    Dock(modifier = Modifier.fillMaxWidth(), style = style) {
+        Text(
+            PlayerStyleCopy.episodesStripTitle,
+            style = tv.own.owntv.ui.theme.stageText(18, 700),
+            color = hudInk.copy(alpha = 0.65f),
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(end = 12.dp),
+        ) {
+            itemsIndexed(episodes, key = { _, ep -> ep.id }) { idx, ep ->
+                val isCurrent = ep.id == currentEpisodeId
+                val focusThis = (currentEpisodeId != null && isCurrent) || (currentEpisodeId == null && idx == 0)
+                StageSurface(
+                    onClick = { onSelect(ep) },
+                    radius = 14.dp,
+                    modifier = Modifier
+                        .width(248.dp)
+                        .height(92.dp)
+                        .then(if (focusThis && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier),
+                    focusStyle = StageFocus.FX,
+                    idle = Modifier
+                        .background(
+                            if (isCurrent) hudAccent.copy(alpha = 0.16f) else hudInk.copy(alpha = 0.06f),
+                            RoundedCornerShape(14.dp),
+                        ),
+                    accent = hudFocus(ring = hudAccent),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xFF141820)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (!ep.imageUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = ep.imageUrl,
+                                    contentDescription = ep.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                OwnTVIcon(OwnTVIcon.PLAY, tint = hudInk.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${PlayerStyleCopy.seasonShortPrefix}${ep.seasonNumber} · ${PlayerStyleCopy.episodeShortPrefix}${ep.episodeNumber}",
+                                style = tv.own.owntv.ui.theme.stageText(15, 700),
+                                color = if (isCurrent) hudAccent else hudInk.copy(alpha = 0.65f),
+                                maxLines = 1,
+                            )
+                            Text(
+                                ep.name,
+                                style = tv.own.owntv.ui.theme.stageText(18, 700),
+                                color = hudInk,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -745,14 +984,8 @@ private fun ToolClusterDivider() {
             .padding(horizontal = 4.dp)
             .width(1.dp)
             .height(22.dp)
-            .background(hudInk.copy(alpha = 0.14f)),
+            .background(hudInk.copy(alpha = 0.15f)),
     )
-}
-
-private fun volumeIcon(volume: Int): OwnTVIcon = when {
-    volume == 0 -> OwnTVIcon.VOLUME_MUTE
-    volume < 50 -> OwnTVIcon.VOLUME_LOW
-    else -> OwnTVIcon.VOLUME_HIGH
 }
 
 @Composable
@@ -762,11 +995,11 @@ private fun VodTimeline(player: PlaybackEngine, position: () -> Long, duration: 
     val pos = position()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         TimeCap(formatTime(pos), Alignment.Start)
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
             SeekBar(positionMs = pos, durationMs = duration, bufferedMs = buffered, stepMs = seekStep, onSeek = { player.seekBy(it) }, focusRequester = seekFocus, upFocus = upFocus)
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         TimeCap(stringResource(R.string.player_time_remaining, formatTime((duration - pos).coerceAtLeast(0))), Alignment.End)
     }
 }
@@ -786,19 +1019,19 @@ internal fun NextEpisodeCard(
             .widthIn(max = 360.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0xE0101218))
-            .border(1.dp, hudInk.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+            .border(1.dp, hudInk.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         Text(
             stringResource(R.string.player_next_episode, seconds()),
-            style = tv.own.owntv.ui.theme.stageText(25, 600),
+            style = tv.own.owntv.ui.theme.stageText(24, 600),
             color = hudAccent,
             fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(4.dp))
         Text(
             title,
-            style = tv.own.owntv.ui.theme.stageText(25, 500),
+            style = tv.own.owntv.ui.theme.stageText(23, 500),
             color = hudInk,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -852,12 +1085,12 @@ internal fun NextEpisodeNotice(title: String, modifier: Modifier = Modifier) {
             .widthIn(max = 360.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0xE0101218))
-            .border(1.dp, hudInk.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+            .border(1.dp, hudInk.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         Text(
             stringResource(R.string.content_action_next_episode),
-            style = tv.own.owntv.ui.theme.stageText(25, 600),
+            style = tv.own.owntv.ui.theme.stageText(24, 600),
             color = hudAccent,
             fontWeight = FontWeight.Bold,
         )
@@ -865,13 +1098,13 @@ internal fun NextEpisodeNotice(title: String, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(4.dp))
             Text(
                 title,
-                style = tv.own.owntv.ui.theme.stageText(25, 500),
+                style = tv.own.owntv.ui.theme.stageText(23, 500),
                 color = hudInk,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.player_keep_credits), style = tv.own.owntv.ui.theme.stageText(20, 500), color = hudInk)
+        Text(stringResource(R.string.player_keep_credits), style = tv.own.owntv.ui.theme.stageText(19, 500), color = hudInk)
     }
 }

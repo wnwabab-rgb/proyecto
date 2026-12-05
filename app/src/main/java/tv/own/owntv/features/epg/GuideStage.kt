@@ -1,7 +1,6 @@
 package tv.own.owntv.features.epg
 
 import tv.own.owntv.ui.theme.stageTone
-import tv.own.owntv.ui.theme.stageShadow
 import tv.own.owntv.ui.theme.LocalStagePalette
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -31,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,13 +44,16 @@ import androidx.compose.ui.focus.focusProperties
 import tv.own.owntv.ui.components.chNavPaging
 import tv.own.owntv.ui.components.jumpLazyListTo
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
@@ -59,6 +62,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import tv.own.owntv.R
 import tv.own.owntv.core.database.entity.ChannelEntity
 import tv.own.owntv.core.database.entity.EpgProgrammeEntity
@@ -68,7 +73,6 @@ import tv.own.owntv.features.home.durationText
 import tv.own.owntv.features.live.LivePlate
 import tv.own.owntv.player.EpgHeaderStyle
 import tv.own.owntv.player.PlayerStyleCopy
-import tv.own.owntv.ui.components.ChannelLogoTile
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.components.OwnTVPopup
 import tv.own.owntv.ui.components.OwnTVSpinner
@@ -84,7 +88,6 @@ import tv.own.owntv.ui.stage.StageMenuItem
 import tv.own.owntv.ui.stage.StageSurface
 import tv.own.owntv.ui.stage.StageSwitch
 import tv.own.owntv.ui.stage.StageTool
-import tv.own.owntv.ui.stage.drawBoxShadow
 import tv.own.owntv.ui.stage.drawInnerRing
 import tv.own.owntv.ui.stage.stageFocusLook
 import tv.own.owntv.ui.stage.stageGlass
@@ -95,6 +98,77 @@ import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
 
 private const val Tabular = "tnum"
+
+/** Frameless PNG channel logo for the EPG rows and headers — no box, no border, soft halo for dark logos. */
+@Composable
+internal fun GuideFramelessLogo(
+    logoUrl: String?,
+    title: String?,
+    height: Dp,
+    maxWidth: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val a = stageAccent
+    Box(
+        modifier = modifier
+            .height(height)
+            .widthIn(min = height, max = maxWidth)
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
+                        center = Offset(size.width / 2f, size.height / 2f),
+                        radius = maxOf(size.width, size.height) * 0.62f,
+                    ),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!logoUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = logoUrl,
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxHeight().widthIn(max = maxWidth),
+            )
+        } else {
+            Text(
+                (title ?: "?").take(3).uppercase(),
+                style = stageText(16, 800),
+                color = a.accent,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Compact live clock integrated inside the EPG header. */
+@Composable
+internal fun GuideHeaderClock(modifier: Modifier = Modifier) {
+    val formatTime = rememberSystemTimeFormatter()
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.mpx))
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(horizontal = 14.mpx, vertical = 6.mpx),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            formatTime(nowMs),
+            style = stageText(22, 700).copy(fontFeatureSettings = Tabular),
+            color = StageColors.Text,
+            maxLines = 1,
+        )
+    }
+}
 
 @Composable
 internal fun GuideVideo(
@@ -109,29 +183,21 @@ internal fun GuideVideo(
     val previewState by previewEngine.state.collectAsStateWithLifecycle()
     val playing = showVideo && previewState != tv.own.owntv.player.LivePreviewEngine.State.ERROR &&
         previewState != tv.own.owntv.player.LivePreviewEngine.State.IDLE
-    val r = if (unified) 16.mpx else 24.mpx
-    val videoShadow = stageShadow(0.55f)
-    val shadowMod = if (unified) {
-        Modifier
-    } else {
-        Modifier.drawBehind { drawBoxShadow(videoShadow, 72.mpx.toPx(), r.toPx(), dy = 24.mpx.toPx()) }
-    }
+    val r = if (unified) 16.mpx else 22.mpx
     Box(
         modifier
             .aspectRatio(16f / 9f)
-            .then(shadowMod)
             .clip(RoundedCornerShape(r))
             .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         if (channel != null) {
-            ChannelLogoTile(
+            GuideFramelessLogo(
                 logoUrl = channel.displayLogoUrl,
-                modifier = Modifier.size(if (unified) 128.mpx else 190.mpx),
-                fill = Color.Transparent,
-            ) {
-                OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.size(if (unified) 36.mpx else 48.mpx))
-            }
+                title = channel.name,
+                height = if (unified) 74.mpx else 108.mpx,
+                maxWidth = if (unified) 170.mpx else 240.mpx,
+            )
         }
         if (playing) tv.own.owntv.player.ExoPreviewSurface(engine = previewEngine, modifier = Modifier.fillMaxSize())
         if (showVideo && previewState == tv.own.owntv.player.LivePreviewEngine.State.LOADING) OwnTVSpinner(sizeDp = 24)
@@ -142,12 +208,12 @@ internal fun GuideVideo(
                 buildAnnotatedString {
                     append(channelLine.orEmpty())
                     if (!nowTitle.isNullOrBlank()) {
-                        withStyle(SpanStyle(color = StageColors.Muted, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) {
+                        withStyle(SpanStyle(color = StageColors.Muted, fontWeight = FontWeight.SemiBold)) {
                             append(" · $nowTitle")
                         }
                     }
                 },
-                style = stageText(if (unified) 16 else 19, 700),
+                style = stageText(if (unified) 15 else 18, 700),
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -156,7 +222,7 @@ internal fun GuideVideo(
                     .padding(
                         start = if (unified) 14.mpx else 20.mpx,
                         end = if (unified) 14.mpx else 20.mpx,
-                        bottom = if (unified) 12.mpx else 16.mpx,
+                        bottom = if (unified) 11.mpx else 15.mpx,
                     ),
             )
         }
@@ -193,15 +259,16 @@ internal fun GuideProgrammeBlock(
     modifier: Modifier = Modifier,
     progress: Float? = null,
     compact: Boolean = false,
+    panoramic: Boolean = false,
 ) {
     val a = stageAccent
     Column(modifier) {
         if (eyebrow != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically) {
-                OwnTVIcon(OwnTVIcon.CLOCK, a.accent, Modifier.size(if (compact) 16.mpx else 18.mpx))
+                OwnTVIcon(OwnTVIcon.CLOCK, a.accent, Modifier.size(if (compact || panoramic) 15.mpx else 18.mpx))
                 Text(
                     eyebrow,
-                    style = stageText(if (compact) 16 else 18, 700, 0.02.em),
+                    style = stageText(if (compact || panoramic) 16 else 18, 700, 0.02.em),
                     color = a.accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -211,20 +278,28 @@ internal fun GuideProgrammeBlock(
         if (title != null) {
             Text(
                 title,
-                style = stageText(if (compact) 38 else 52, 800, (if (compact) -0.8f else -1.3f).mpxSp),
+                style = stageText(
+                    when {
+                        panoramic -> 30
+                        compact -> 38
+                        else -> 50
+                    },
+                    800,
+                    (if (compact || panoramic) -0.7f else -1.2f).mpxSp,
+                ),
                 color = StageColors.Text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(
-                    top = if (compact) 6.mpx else 10.mpx,
-                    bottom = if (compact) 4.mpx else 6.mpx,
+                    top = if (panoramic) 4.mpx else if (compact) 6.mpx else 9.mpx,
+                    bottom = if (panoramic) 2.mpx else 4.mpx,
                 ),
             )
         }
-        if (details != null) {
+        if (!panoramic && details != null) {
             Text(
                 details,
-                style = stageText(if (compact) 16 else 19, 400),
+                style = stageText(if (compact) 16 else 18, 400),
                 color = StageColors.Muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -233,8 +308,8 @@ internal fun GuideProgrammeBlock(
         if (progress != null) {
             Box(
                 Modifier
-                    .padding(top = if (compact) 8.mpx else 10.mpx)
-                    .widthIn(max = if (compact) 320.mpx else 380.mpx)
+                    .padding(top = if (panoramic) 5.mpx else 8.mpx)
+                    .widthIn(max = if (compact || panoramic) 300.mpx else 380.mpx)
                     .fillMaxWidth()
                     .height(4.mpx)
                     .clip(RoundedCornerShape(50))
@@ -249,17 +324,18 @@ internal fun GuideProgrammeBlock(
                 )
             }
         }
-        Text(
-            synopsis.orEmpty(),
-            style = stageText(if (compact) 16 else 19, 400).copy(lineHeight = (if (compact) 23f else 28f).mpxSp),
-            color = stageTone(Color(0xFFCCD6D2), StageColors.Body),
-            maxLines = if (compact) 2 else 3,
-            minLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .widthIn(max = 1000.mpx)
-                .padding(top = if (compact) 8.mpx else 12.mpx, bottom = if (compact) 22.mpx else 12.mpx),
-        )
+        if (!synopsis.isNullOrBlank()) {
+            Text(
+                synopsis,
+                style = stageText(if (compact || panoramic) 16 else 18, 400).copy(lineHeight = (if (compact || panoramic) 22f else 27f).mpxSp),
+                color = stageTone(Color(0xFFCCD6D2), StageColors.Body),
+                maxLines = if (panoramic) 1 else if (compact) 2 else 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .widthIn(max = 1000.mpx)
+                    .padding(top = if (panoramic) 5.mpx else 8.mpx),
+            )
+        }
     }
 }
 
@@ -276,7 +352,7 @@ internal fun GuideRuler(
     val slotMs = GuideGridDefaults.SlotMin * 60_000L
     val first = windowStart + (slotMs - windowStart % slotMs) % slotMs
     val times = generateSequence(first) { it + slotMs }.takeWhile { it < windowEnd }
-        .filter { kotlin.math.abs(it - now) > 12 * 60_000L }.toList()
+        .filter { kotlin.math.abs(it - now) > 10 * 60_000L }.toList()
     val nowIn = now in windowStart..windowEnd
     Layout(
         modifier = modifier,
@@ -308,29 +384,47 @@ internal fun GuideRuler(
     }
 }
 
+/** Channel label column using a larger frameless PNG logo without any container box. */
 @Composable
 internal fun GuideChannelLabel(channel: ChannelEntity, name: String, dot: Color?, selected: Boolean, numberWidth: Dp, modifier: Modifier = Modifier) {
     val a = stageAccent
     Row(
-        modifier.padding(start = 8.mpx),
+        modifier.padding(start = 6.mpx, end = 6.mpx),
         horizontalArrangement = Arrangement.spacedBy(10.mpx),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(7.mpx).background(dot ?: Color.Transparent, RoundedCornerShape(50)))
+        if (dot != null) {
+            Box(Modifier.size(6.mpx).background(dot, RoundedCornerShape(50)))
+        }
         Text(
             channel.number?.toString().orEmpty(),
-            style = stageText(17, 700).copy(fontFeatureSettings = Tabular), color = if (selected) a.accent else StageColors.Dim,
-            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(numberWidth),
+            style = stageText(17, 700).copy(fontFeatureSettings = Tabular),
+            color = if (selected) a.accent else StageColors.Dim,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(numberWidth),
         )
-        LivePlate(channel.displayLogoUrl, 58.mpx, 40.mpx, radius = 10.mpx)
-        Text(name, style = stageText(17, 700), color = if (selected) a.accent else StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (channel.catchup) OwnTVIcon(OwnTVIcon.REWIND, if (selected) a.accent else StageColors.Dim, Modifier.padding(end = 8.mpx).size(20.mpx))
+        GuideFramelessLogo(
+            logoUrl = channel.displayLogoUrl,
+            title = name,
+            height = if (selected) 48.mpx else 44.mpx,
+            maxWidth = 86.mpx,
+        )
+        Text(
+            name,
+            style = stageText(18, 700),
+            color = if (selected) a.accent else StageColors.Text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (channel.catchup) OwnTVIcon(OwnTVIcon.REWIND, if (selected) a.accent else StageColors.Dim, Modifier.padding(end = 6.mpx).size(18.mpx))
     }
 }
 
 internal fun Modifier.guideNowLine(accent: Color): Modifier = drawBehind {
     val w = 3.mpx.toPx()
-    drawBoxShadow(accent, 14.mpx.toPx(), w / 2f)
     drawRoundRect(accent, cornerRadius = androidx.compose.ui.geometry.CornerRadius(w / 2f))
 }
 
@@ -558,7 +652,11 @@ internal fun GuideOrderMenu(
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val topPos = if (headerStyle == EpgHeaderStyle.UNIFIED) 360.mpx else 480.mpx
+    val topPos = when (headerStyle) {
+        EpgHeaderStyle.PANORAMIC -> 250.mpx
+        EpgHeaderStyle.UNIFIED -> 340.mpx
+        else -> 460.mpx
+    }
     GuideMenuHost(x = 560f, top = topPos, width = 470.mpx, onDismiss = onDismiss) {
         StageMenuHeader(title = stringResource(R.string.content_epg_order_title), subtitle = stringResource(R.string.content_epg_order_hint))
         GuideSortOrder.forEach { (sort, icon) ->
@@ -598,8 +696,12 @@ internal fun GuideHeaderStyleMenu(
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val topPos = if (current == EpgHeaderStyle.UNIFIED) 360.mpx else 480.mpx
-    GuideMenuHost(x = 760f, top = topPos, width = 540.mpx, onDismiss = onDismiss) {
+    val topPos = when (current) {
+        EpgHeaderStyle.PANORAMIC -> 250.mpx
+        EpgHeaderStyle.UNIFIED -> 340.mpx
+        else -> 460.mpx
+    }
+    GuideMenuHost(x = 760f, top = topPos, width = 560.mpx, onDismiss = onDismiss) {
         StageMenuHeader(
             title = PlayerStyleCopy.epgHeaderDialogTitle,
             subtitle = PlayerStyleCopy.epgHeaderDialogSubtitle,
@@ -672,7 +774,7 @@ internal fun guideSortLabel(sort: SettingsRepository.GuideSort): String = string
 internal fun GuideDayMenu(days: List<Long>, currentDay: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    GuideMenuHost(x = 250f, top = 460.mpx, width = 400.mpx, onDismiss = onDismiss) {
+    GuideMenuHost(x = 250f, top = 360.mpx, width = 400.mpx, onDismiss = onDismiss) {
         days.forEach { day ->
             StageMenuItem(
                 text = guideDayLabel(day), icon = OwnTVIcon.CALENDAR, checked = day == currentDay,
@@ -707,7 +809,7 @@ internal fun localMidnight(ms: Long): Long = java.util.Calendar.getInstance().ap
 internal fun GuideCatchupChooser(onInternal: () -> Unit, onExternal: () -> Unit, onDismiss: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    GuideMenuHost(x = 750f, top = 440.mpx, width = 470.mpx, onDismiss = onDismiss) {
+    GuideMenuHost(x = 750f, top = 400.mpx, width = 470.mpx, onDismiss = onDismiss) {
         StageMenuHeader(title = stringResource(R.string.settings_catchup_player), subtitle = stringResource(R.string.content_epg_player_choice_description))
         StageMenuItem(text = stringResource(R.string.content_epg_own_player), icon = OwnTVIcon.PLAY, onClick = { onDismiss(); onInternal() }, modifier = Modifier.focusRequester(focus))
         StageMenuItem(text = stringResource(R.string.content_epg_external_player), icon = OwnTVIcon.EXTERNAL, onClick = { onDismiss(); onExternal() })
@@ -738,7 +840,7 @@ internal fun GuideReviewPopup(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var focusedRow by remember { mutableStateOf(0) }
     var listFocused by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { acceptFocus(0).requestFocus() } }
+    LaunchedEffect(Unit) { delay(60); runCatching { acceptFocus(0).requestFocus() } }
     OwnTVPopup(onDismissRequest = onDone, stageLayout = true) {
         BoxWithConstraints(Modifier.fillMaxSize().background(StageColors.Scrim)) {
             Column(
@@ -881,7 +983,7 @@ internal fun ReminderPrompt(
 ) {
     val a = stageAccent
     val focus = remember { FocusRequester() }
-    LaunchedEffect(reminder.id) { kotlinx.coroutines.delay(60); runCatching { focus.requestFocus() } }
+    LaunchedEffect(reminder.id) { delay(60); runCatching { focus.requestFocus() } }
     BackHandler { onDismiss() }
     val eyebrow = reminderEyebrow(reminder)
     OwnTVPopup(onDismissRequest = onDismiss, stageLayout = true) {

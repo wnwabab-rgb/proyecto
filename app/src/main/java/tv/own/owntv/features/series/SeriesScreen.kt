@@ -935,7 +935,8 @@ private fun SeriesGrid(
     // Long-press (or the remote's Menu key) on a series → ☰ Title options.
     contextSeries?.let { s ->
         val cacheForS = selectedSeriesMeta?.takeIf { it.seriesId == s.id }?.cache
-        val trailerKey = if (metadataMode.enrich) cacheForS?.trailerKey else null
+        val trailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", s.name)?.youtubeVideoId
+            ?: if (metadataMode.enrich) cacheForS?.trailerKey else null
         val inHistory by androidx.compose.runtime.produceState(selectedKey == LiveKey.History, s.id) { value = vm.isInHistory(s) }
         val canMove = selectedKey is LiveKey.Folder || selectedKey is LiveKey.Custom || selectedKey == LiveKey.Favorites
         val actions = buildList {
@@ -1499,6 +1500,17 @@ private fun EpisodeView(
                         icon = OwnTVIcon.PLAY, iconFilled = true, tinted = true, height = 60.mpx, textSize = 20,
                     )
                 }
+                val seriesTrailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", series.name)?.youtubeVideoId
+                    ?: if (metadataMode.enrich) seriesMeta?.trailerKey else null
+                if (!seriesTrailerKey.isNullOrBlank()) {
+                    StageButton(
+                        text = "Ver tráiler",
+                        onClick = { trailerVideoKey = seriesTrailerKey },
+                        icon = OwnTVIcon.PLAY_CIRCLE,
+                        height = 60.mpx,
+                        textSize = 20,
+                    )
+                }
                 val favourite = favoriteIds.contains(series.id)
                 StageButton(
                     text = stringResource(if (favourite) R.string.content_favorited else R.string.content_favorite),
@@ -1802,7 +1814,8 @@ private fun EpisodeView(
 
     // ⋯ Series options (without ORGANISE: this page has no category to move or hide within).
     if (seriesMenuOpen) {
-        val trailerKey = if (metadataMode.enrich) seriesMeta?.trailerKey else null
+        val trailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", series.name)?.youtubeVideoId
+            ?: if (metadataMode.enrich) seriesMeta?.trailerKey else null
         val inHistory by androidx.compose.runtime.produceState(false, series.id) { value = vm.isInHistory(series) }
         val close: () -> Unit = { seriesMenuOpen = false }
         val openWindow: () -> Unit = { seriesMenuOpen = false }
@@ -1944,17 +1957,21 @@ internal fun seriesTitleInfo(
     meta: tv.own.owntv.core.database.entity.MetadataCacheEntity?,
     tmdbWins: Boolean,
 ): VodTitleInfo {
+    val otv = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", series.name)
     val providerPlot = series.plot?.takeIf { it.isNotBlank() }
     val providerPoster = series.posterUrl?.takeIf { it.isNotBlank() }
     val tmdbPoster = tv.own.owntv.core.metadata.MetadataImages.poster(meta?.posterPath)
+    val otvBg = otv?.bgUrl?.takeIf { it.isNotBlank() } ?: otv?.backdropUrl?.takeIf { it.isNotBlank() }
+    val mergedGenres = jsonStringList(meta?.genresJson).ifEmpty { otv?.genre.orEmpty() }
     return VodTitleInfo(
         title = series.name,
         logoUrl = tv.own.owntv.core.metadata.MetadataImages.logo(meta?.logoPath),
-        backdropUrl = tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w1280")
+        backdropUrl = otvBg
+            ?: tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w1280")
             ?: series.backdropUrl?.takeIf { it.isNotBlank() },
         posterUrl = if (tmdbWins) tmdbPoster ?: providerPoster else providerPoster ?: tmdbPoster,
         year = if (tmdbWins) meta?.year ?: series.year else series.year ?: meta?.year,
-        genres = jsonStringList(meta?.genresJson),
+        genres = mergedGenres,
         runtimeSecs = null,
         rating = if (tmdbWins) meta?.rating?.takeIf { it > 0 } ?: series.rating?.takeIf { it > 0 }
             else series.rating?.takeIf { it > 0 } ?: meta?.rating?.takeIf { it > 0 },
@@ -1993,9 +2010,11 @@ private fun episodeStillUrl(
     meta: tv.own.owntv.core.database.entity.MetadataCacheEntity?,
     series: SeriesEntity,
     size: String,
-): String? = tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = size)
-    ?: ep.imageUrl?.takeIf { it.isNotBlank() }
-    ?: series.backdropUrl?.takeIf { it.isNotBlank() } ?: series.posterUrl?.takeIf { it.isNotBlank() }
+): String? = ep.imageUrl?.takeIf { it.isNotBlank() }
+    ?: tv.own.owntv.core.parser.OtvMetadataStore.findByStreamUrl(ep.streamUrl)?.backdropUrl?.takeIf { it.isNotBlank() }
+    ?: tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = size)
+    ?: series.backdropUrl?.takeIf { it.isNotBlank() }
+    ?: series.posterUrl?.takeIf { it.isNotBlank() }
 
 @Composable
 private fun EpisodeStill(url: String?, filter: androidx.compose.ui.graphics.ColorFilter?) {

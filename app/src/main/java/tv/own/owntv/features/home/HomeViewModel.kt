@@ -81,6 +81,54 @@ data class TrendingDetailsMetadata(
 )
 
 @Immutable
+sealed interface HomeFeaturedItem {
+    val stableKey: String
+    val title: String
+    val year: Int?
+    val rating: Double?
+    val plot: String?
+    val backdropUrl: String?
+    val posterUrl: String?
+    val trailerKey: String?
+    val genres: List<String>
+    val addedAt: Long
+
+    @Immutable
+    data class Movie(
+        val movie: MovieEntity,
+        override val trailerKey: String?,
+        override val genres: List<String>,
+        val bgUrl: String?,
+    ) : HomeFeaturedItem {
+        override val stableKey: String get() = "recent_movie:${movie.id}"
+        override val title: String get() = movie.name
+        override val year: Int? get() = movie.year
+        override val rating: Double? get() = movie.rating
+        override val plot: String? get() = movie.plot
+        override val backdropUrl: String? get() = bgUrl ?: movie.backdropUrl ?: movie.posterUrl
+        override val posterUrl: String? get() = movie.posterUrl
+        override val addedAt: Long get() = movie.addedAt ?: 0L
+    }
+
+    @Immutable
+    data class Series(
+        val series: SeriesEntity,
+        override val trailerKey: String?,
+        override val genres: List<String>,
+        val bgUrl: String?,
+    ) : HomeFeaturedItem {
+        override val stableKey: String get() = "recent_series:${series.id}"
+        override val title: String get() = series.name
+        override val year: Int? get() = series.year
+        override val rating: Double? get() = series.rating
+        override val plot: String? get() = series.plot
+        override val backdropUrl: String? get() = bgUrl ?: series.backdropUrl ?: series.posterUrl
+        override val posterUrl: String? get() = series.posterUrl
+        override val addedAt: Long get() = series.addedAt ?: 0L
+    }
+}
+
+@Immutable
 data class HomeUiState(
     val trendingItems: List<TrendingHomeItem> = emptyList(),
     val activeTrendingIndex: Int = 0,
@@ -97,6 +145,11 @@ data class HomeUiState(
     val favoriteLive: List<ChannelEntity> = emptyList(),
     val favoriteMovies: List<MovieEntity> = emptyList(),
     val favoriteSeries: List<SeriesEntity> = emptyList(),
+    val recentFeatured: List<HomeFeaturedItem> = emptyList(),
+    val recentlyAddedMovies: List<MovieEntity> = emptyList(),
+    val recentlyAddedSeries: List<SeriesEntity> = emptyList(),
+    val topRatedMovies: List<MovieEntity> = emptyList(),
+    val topRatedSeries: List<SeriesEntity> = emptyList(),
     val config: HomeConfig = HomeConfig(),
     val recentGuide: GuideSliceState = GuideSliceState(),
     val favoriteGuide: GuideSliceState = GuideSliceState(),
@@ -304,6 +357,28 @@ class HomeViewModel(
     val favoriteMovieIds: StateFlow<Set<Long>> = favoriteIds(MediaType.MOVIE)
     val favoriteSeriesIds: StateFlow<Set<Long>> = favoriteIds(MediaType.SERIES)
 
+    fun toggleFeaturedFavorite(item: HomeFeaturedItem) {
+        viewModelScope.launch {
+            val pid = currentProfileId() ?: return@launch
+            when (item) {
+                is HomeFeaturedItem.Movie -> {
+                    if (item.movie.id in favoriteMovieIds.value) {
+                        userDataWriter.removeFavorite(pid, MediaType.MOVIE, item.movie.id)
+                    } else {
+                        favoriteDao.add(tv.own.owntv.core.database.entity.FavoriteEntity(profileId = pid, mediaType = MediaType.MOVIE, itemId = item.movie.id))
+                    }
+                }
+                is HomeFeaturedItem.Series -> {
+                    if (item.series.id in favoriteSeriesIds.value) {
+                        userDataWriter.removeFavorite(pid, MediaType.SERIES, item.series.id)
+                    } else {
+                        favoriteDao.add(tv.own.owntv.core.database.entity.FavoriteEntity(profileId = pid, mediaType = MediaType.SERIES, itemId = item.series.id))
+                    }
+                }
+            }
+        }
+    }
+
     fun toggleTrendingFavorite(item: TrendingHomeItem) {
         viewModelScope.launch {
             val pid = currentProfileId() ?: return@launch
@@ -434,6 +509,7 @@ class HomeViewModel(
     private suspend fun loadHomeData(profileId: Long) {
         val previous = _uiState.value
         val data = feed.load(profileId)
+        val rec = withContext(Dispatchers.IO) { loadCatalogRecommendations(profileId) }
         _uiState.value = HomeUiState(
             trendingItems = data.trendingItems,
             activeTrendingIndex = previous.activeTrendingIndex
@@ -450,6 +526,11 @@ class HomeViewModel(
             favoriteLive = data.favoriteLive,
             favoriteMovies = data.favoriteMovies,
             favoriteSeries = data.favoriteSeries,
+            recentFeatured = rec.featured,
+            recentlyAddedMovies = rec.recentMovies,
+            recentlyAddedSeries = rec.recentSeries,
+            topRatedMovies = rec.topRatedMovies,
+            topRatedSeries = rec.topRatedSeries,
             config = data.config,
             recentGuide = data.recentGuide,
             favoriteGuide = data.favoriteGuide,
@@ -512,6 +593,90 @@ class HomeViewModel(
     private suspend fun currentProfileId(): Long? {
         val preferred = settings.activeProfileId.first()
         return if (preferred >= 0) profileDao.resolveExistingProfileId(preferred) else null
+    }
+
+
+    private data class CatalogRecommendations(
+        val featured: List<HomeFeaturedItem> = emptyList(),
+        val recentMovies: List<MovieEntity> = emptyList(),
+        val recentSeries: List<SeriesEntity> = emptyList(),
+        val topRatedMovies: List<MovieEntity> = emptyList(),
+        val topRatedSeries: List<SeriesEntity> = emptyList(),
+    )
+
+    private suspend fun loadCatalogRecommendations(profileId: Long): CatalogRecommendations {
+        val movieSources = runCatching {
+            tv.own.owntv.core.repository.activeSourceIds(settings, sourceDao, profileId, MediaType.MOVIE)
+        }.getOrDefault(emptyList())
+        val seriesSources = runCatching {
+            tv.own.owntv.core.repository.activeSourceIds(settings, sourceDao, profileId, MediaType.SERIES)
+        }.getOrDefault(emptyList())
+
+        val recentMovies = if (movieSources.isEmpty()) emptyList() else runCatching {
+            val res = movieDao.pagingAllDateAdded(movieSources).load(
+                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 18, placeholdersEnabled = false),
+            )
+            (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+        }.getOrDefault(emptyList())
+
+        val recentSeries = if (seriesSources.isEmpty()) emptyList() else runCatching {
+            val res = seriesDao.pagingAllDateAdded(seriesSources).load(
+                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 18, placeholdersEnabled = false),
+            )
+            (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+        }.getOrDefault(emptyList())
+
+        val topMovies = if (movieSources.isEmpty()) emptyList() else runCatching {
+            val res = movieDao.pagingAllRating(movieSources).load(
+                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 16, placeholdersEnabled = false),
+            )
+            (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+                .filter { (it.rating ?: 0.0) >= 6.5 }
+        }.getOrDefault(emptyList())
+
+        val topSeries = if (seriesSources.isEmpty()) emptyList() else runCatching {
+            val res = seriesDao.pagingAllRating(seriesSources).load(
+                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 16, placeholdersEnabled = false),
+            )
+            (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+                .filter { (it.rating ?: 0.0) >= 6.5 }
+        }.getOrDefault(emptyList())
+
+        val movieHeroCandidates = recentMovies.take(6).map { m ->
+            val otv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")
+            HomeFeaturedItem.Movie(
+                movie = m,
+                trailerKey = otv?.youtubeVideoId,
+                genres = otv?.genre.orEmpty(),
+                bgUrl = otv?.bgUrl ?: otv?.backdropUrl,
+            )
+        }
+        val seriesHeroCandidates = recentSeries.take(6).map { s ->
+            val otv = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", s.name)
+            HomeFeaturedItem.Series(
+                series = s,
+                trailerKey = otv?.youtubeVideoId,
+                genres = otv?.genre.orEmpty(),
+                bgUrl = otv?.bgUrl ?: otv?.backdropUrl,
+            )
+        }
+
+        // Combine & sort newest first, keeping up to 5 featured titles for the Home Hero Carousel
+        val featured = (movieHeroCandidates + seriesHeroCandidates)
+            .sortedWith(
+                compareByDescending<HomeFeaturedItem> { it.addedAt }
+                    .thenByDescending { !it.backdropUrl.isNullOrBlank() }
+                    .thenByDescending { it.rating ?: 0.0 },
+            )
+            .take(5)
+
+        return CatalogRecommendations(
+            featured = featured,
+            recentMovies = recentMovies.take(15),
+            recentSeries = recentSeries.take(15),
+            topRatedMovies = topMovies.take(15),
+            topRatedSeries = topSeries.take(15),
+        )
     }
 
 }

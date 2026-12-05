@@ -221,9 +221,15 @@ fun HomeScreen(
     val renderRows = orderedRows.filter { rowCanRender(it, state, showHeroFallback, sportsCards.size) }
     val firstDataRow = renderRows.firstOrNull { it != HomeRow.HERO && rowHasData(it, state, sportsCards.size) }
     val showAllHiddenState = orderedRows.isEmpty()
-    val showEmptyState = orderedRows.isNotEmpty() && renderRows.isEmpty()
+    val showEmptyState = orderedRows.isNotEmpty() && renderRows.isEmpty() && !hasCatalogRecs
     val fullBleed = renderRows.firstOrNull() == HomeRow.TRENDING &&
         state.config.trendingStyle == HomeTrendingStyle.HERO
+    val showRecentHero = !fullBleed && state.recentFeatured.isNotEmpty()
+    var activeFeaturedIndex by remember { mutableIntStateOf(0) }
+    val featuredHeroFocus = remember { FocusRequester() }
+    val hasCatalogRecs = state.recentFeatured.isNotEmpty() ||
+        state.recentlyAddedMovies.isNotEmpty() ||
+        state.recentlyAddedSeries.isNotEmpty()
     // Trending layout = Posters only: the folded line on top follows the focused poster.
     val posterHero = renderRows.firstOrNull() == HomeRow.TRENDING &&
         state.config.trendingStyle == HomeTrendingStyle.POSTERS
@@ -247,7 +253,11 @@ fun HomeScreen(
     var lastFocus by remember { mutableStateOf<FocusRequester?>(null) }
     val track: (FocusRequester) -> Unit = { lastFocus = it }
     val latestEntry by androidx.compose.runtime.rememberUpdatedState(
-        lastFocus ?: if (fullBleed) playFocus else renderRows.firstOrNull()?.let(rowFocusRequester),
+        lastFocus ?: when {
+            fullBleed -> playFocus
+            showRecentHero -> featuredHeroFocus
+            else -> renderRows.firstOrNull()?.let(rowFocusRequester)
+        },
     )
     DisposableEffect(onEntryHook) {
         onEntryHook?.invoke { latestEntry?.let { runCatching { it.requestFocus() }.getOrDefault(false) } ?: false }
@@ -392,16 +402,20 @@ fun HomeScreen(
             homeScope.launch {
                 listState.scrollToItem(0)
                 kotlinx.coroutines.delay(30)
-                runCatching { playFocus.requestFocus() }
+                runCatching { (if (showRecentHero) featuredHeroFocus else playFocus).requestFocus() }
             }
             true
         } else false
     }
 
     // The Stage page itself is painted by the shell, full width, so it also runs under a docked rail.
+    val activeFeatured = state.recentFeatured.getOrNull(activeFeaturedIndex.coerceIn(0, (state.recentFeatured.size - 1).coerceAtLeast(0)))
     Box(modifier.fillMaxSize()) {
         trendingItem?.let { TrendingBackdrop(it, folded = inRows, modifier = Modifier.align(Alignment.TopEnd)) }
         posterItem?.let { TrendingBackdrop(it, folded = true, modifier = Modifier.align(Alignment.TopEnd)) }
+        if (showRecentHero && activeFeatured != null) {
+            FeaturedHeroBackdrop(activeFeatured.backdropUrl, folded = inRows, modifier = Modifier.align(Alignment.TopEnd))
+        }
         CompositionLocalProvider(LocalBringIntoViewSpec provides homeBringIntoViewSpec) {
             LazyColumn(
                 modifier = Modifier
@@ -411,9 +425,52 @@ fun HomeScreen(
                     // of the list remembers its focused child.
                     .focusGroup(),
                 state = listState,
-                contentPadding = PaddingValues(top = if (fullBleed || posterItem != null) 0.dp else NoHeroTop, bottom = 48.mpx),
+                contentPadding = PaddingValues(top = if (fullBleed || posterItem != null || showRecentHero) 0.dp else NoHeroTop, bottom = 48.mpx),
                 verticalArrangement = Arrangement.spacedBy(RowGap),
             ) {
+                if (showRecentHero && activeFeatured != null) {
+                    item(key = "featured_recent_carousel") {
+                        val isFav = when (activeFeatured) {
+                            is HomeFeaturedItem.Movie -> activeFeatured.movie.id in favoriteMovies
+                            is HomeFeaturedItem.Series -> activeFeatured.series.id in favoriteSeries
+                        }
+                        RecentlyAddedHeroCarousel(
+                            item = activeFeatured,
+                            items = state.recentFeatured,
+                            activeIndex = activeFeaturedIndex.coerceIn(0, (state.recentFeatured.size - 1).coerceAtLeast(0)),
+                            favourite = isFav,
+                            folded = inRows,
+                            start = contentStart,
+                            primaryFocusRequester = featuredHeroFocus,
+                            onNavigate = { activeFeaturedIndex = it },
+                            onPlay = { f ->
+                                when (f) {
+                                    is HomeFeaturedItem.Movie -> onPlayMovie(f.movie.id, 0L)
+                                    is HomeFeaturedItem.Series -> onOpenSeries(f.series)
+                                }
+                            },
+                            onTrailer = { f ->
+                                f.trailerKey?.let { key ->
+                                    vm.stopPreview()
+                                    trailerTitle = f.title
+                                    trailerVideoKey = key
+                                }
+                            },
+                            onToggleFavourite = { vm.toggleFeaturedFavorite(it) },
+                            track = track,
+                            onFocusChanged = { focused ->
+                                heroFocused.value = focused
+                                if (focused) {
+                                    inRows = false
+                                    vm.setHeroFocused(false)
+                                    heroPreviewEngine.stop()
+                                    previewIndex = -1
+                                    onChildFocused()
+                                }
+                            },
+                        )
+                    }
+                }
                 itemsIndexed(renderRows, key = { _, row -> row.name }) { index, row ->
                     val firstItemFocusRequester = rowFocusRequester(row)
                     // With no hero above it, the first row is the top of the page: back at it, show the page
@@ -659,6 +716,79 @@ fun HomeScreen(
                             )
                         }
                     }
+                    }
+                }
+                if (state.recentlyAddedMovies.isNotEmpty()) {
+                    item(key = "catalog_recent_movies") {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
+                            CatalogRecommendationRow(
+                                title = "Películas recién agregadas",
+                                items = state.recentlyAddedMovies,
+                                key = { it.id },
+                                name = { it.name },
+                                poster = { it.posterUrl },
+                                rating = { it.rating },
+                                start = contentStart,
+                                onItemClick = { onPlayMovie(it.id, 0L) },
+                                onFocus = onNonHeroFocused,
+                                track = track,
+                                modifier = if (showRecentHero && renderRows.isEmpty()) unfoldOnUp else Modifier,
+                            )
+                        }
+                    }
+                }
+                if (state.recentlyAddedSeries.isNotEmpty()) {
+                    item(key = "catalog_recent_series") {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
+                            CatalogRecommendationRow(
+                                title = "Series recién agregadas",
+                                items = state.recentlyAddedSeries,
+                                key = { it.id },
+                                name = { it.name },
+                                poster = { it.posterUrl },
+                                rating = { it.rating },
+                                start = contentStart,
+                                onItemClick = onOpenSeries,
+                                onFocus = onNonHeroFocused,
+                                track = track,
+                            )
+                        }
+                    }
+                }
+                if (state.topRatedMovies.isNotEmpty()) {
+                    item(key = "catalog_top_movies") {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
+                            CatalogRecommendationRow(
+                                title = "Recomendadas · Películas",
+                                items = state.topRatedMovies,
+                                key = { it.id },
+                                name = { it.name },
+                                poster = { it.posterUrl },
+                                rating = { it.rating },
+                                start = contentStart,
+                                onItemClick = { onPlayMovie(it.id, 0L) },
+                                onFocus = onNonHeroFocused,
+                                track = track,
+                            )
+                        }
+                    }
+                }
+                if (state.topRatedSeries.isNotEmpty()) {
+                    item(key = "catalog_top_series") {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
+                            CatalogRecommendationRow(
+                                title = "Recomendadas · Series",
+                                items = state.topRatedSeries,
+                                key = { it.id },
+                                name = { it.name },
+                                poster = { it.posterUrl },
+                                rating = { it.rating },
+                                start = contentStart,
+                                onItemClick = onOpenSeries,
+                                onFocus = onNonHeroFocused,
+                                track = track,
+                            )
+                        }
                     }
                 }
             }
@@ -1628,4 +1758,239 @@ private fun LibraryLoadingBanner(titles: Int, trendingOn: Boolean, modifier: Mod
         }
     }
 }
+@Composable
+private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifier = Modifier) {
+    if (url.isNullOrBlank()) return
+    BoxWithConstraints(modifier.fillMaxWidth(1500f / 1920f)) {
+        val height = maxWidth * (if (folded) 520f else 820f) / 1500f
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .alpha(if (folded) 0.45f else 1f)
+                .dissolveEdges(start = 0.34f, bottom = 0.38f),
+        ) {
+            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (!folded) {
+                Box(Modifier.fillMaxSize().backdropLeftWash(0f to 0.78f, 0.32f to 0.40f, 0.62f to 0f, 1f to 0f))
+            }
+        }
+    }
+}
 
+@Composable
+private fun RecentlyAddedHeroCarousel(
+    item: HomeFeaturedItem,
+    items: List<HomeFeaturedItem>,
+    activeIndex: Int,
+    favourite: Boolean,
+    folded: Boolean,
+    start: Dp,
+    primaryFocusRequester: FocusRequester,
+    onNavigate: (Int) -> Unit,
+    onPlay: (HomeFeaturedItem) -> Unit,
+    onTrailer: (HomeFeaturedItem) -> Unit,
+    onToggleFavourite: (HomeFeaturedItem) -> Unit,
+    track: (FocusRequester) -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
+) {
+    var heroHasFocus by remember { mutableStateOf(false) }
+    var resetClock by remember { mutableIntStateOf(0) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    val intervalMs = 8_500L
+
+    fun navigate(index: Int) {
+        onNavigate(index)
+        progress = 0f
+        resetClock++
+    }
+
+    LaunchedEffect(activeIndex, heroHasFocus, folded, resetClock, items.size) {
+        if (heroHasFocus || folded || items.size < 2) return@LaunchedEffect
+        val startProgress = progress.coerceIn(0f, 1f)
+        val duration = (intervalMs * (1f - startProgress)).toLong().coerceAtLeast(1L)
+        val startedAt = System.nanoTime()
+        while (true) {
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+            progress = (startProgress + (1f - startProgress) * elapsedMs.toFloat() / duration).coerceIn(0f, 1f)
+            if (elapsedMs >= duration) break
+            kotlinx.coroutines.delay(80L)
+        }
+        progress = 0f
+        onNavigate((activeIndex + 1) % items.size)
+    }
+
+    val isMovie = item is HomeFeaturedItem.Movie
+    val accent = stageAccent.accent
+
+    if (folded) {
+        Box(Modifier.fillMaxWidth().height(160.mpx).padding(start = start, top = 88.mpx)) {
+            Column {
+                Text(
+                    if (isMovie) "RECIÉN AGREGADA · PELÍCULA" else "RECIÉN AGREGADA · SERIE",
+                    style = stageText(16, 700, 0.04f.em()),
+                    color = accent,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(6.mpx))
+                Text(
+                    item.title,
+                    style = stageText(44, 800, (-1.0).mpxSp),
+                    color = StageColors.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 1100.mpx),
+                )
+            }
+        }
+        return
+    }
+
+    val meta = listOfNotNull(
+        item.year?.toString(),
+        item.genres.take(2).joinToString(", ").ifBlank { null },
+    )
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(620.mpx)
+            .onFocusChanged {
+                heroHasFocus = it.hasFocus
+                onFocusChanged(it.hasFocus)
+            }
+            .focusRestorer()
+            .focusGroup(),
+    ) {
+        Column(
+            Modifier
+                .padding(start = start, top = 118.mpx)
+                .width(920.mpx)
+                .wrapContentHeight(Alignment.Top, unbounded = true),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.mpx), verticalAlignment = Alignment.CenterVertically) {
+                OwnTVIcon(OwnTVIcon.SPARKLE, tint = accent, modifier = Modifier.size(18.mpx))
+                Text(
+                    if (isMovie) "RECIÉN AGREGADA · PELÍCULA" else "RECIÉN AGREGADA · SERIE",
+                    style = stageText(17, 700, 0.04f.em()),
+                    color = accent,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.height(10.mpx))
+            Text(
+                item.title,
+                style = stageText(78, 800, (-2.2).mpxSp).copy(
+                    lineHeight = 82.mpxSp,
+                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                ),
+                color = StageColors.Text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(14.mpx))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
+                val metaStyle = stageText(20, 600)
+                val metaColor = stageTone(Color(0xFFD3DCD8), StageColors.Body)
+                meta.forEachIndexed { i, part ->
+                    if (i > 0) Text("•", style = metaStyle, color = metaColor.copy(alpha = 0.4f))
+                    Text(part, style = metaStyle, color = metaColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                item.rating?.takeIf { it > 0.0 }?.let { r ->
+                    if (meta.isNotEmpty()) Text("•", style = metaStyle, color = metaColor.copy(alpha = 0.4f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.mpx), verticalAlignment = Alignment.CenterVertically) {
+                        Text("★", style = metaStyle, color = StageColors.RatingStar)
+                        Text(ratingText(r), style = metaStyle, color = metaColor)
+                    }
+                }
+            }
+            item.plot?.takeIf { it.isNotBlank() }?.let { plot ->
+                Spacer(Modifier.height(14.mpx))
+                Text(
+                    plot,
+                    style = stageText(20, 400).copy(lineHeight = 30.mpxSp),
+                    color = StageColors.Body,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 760.mpx),
+                )
+            }
+            Spacer(Modifier.height(28.mpx))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
+                StageButton(
+                    text = if (isMovie) "Reproducir" else "Ver episodios",
+                    onClick = { onPlay(item) },
+                    icon = if (isMovie) OwnTVIcon.PLAY else OwnTVIcon.SERIES,
+                    iconFilled = isMovie,
+                    tinted = true,
+                    modifier = Modifier.focusRequester(primaryFocusRequester).tracked(primaryFocusRequester, track),
+                )
+                if (!item.trailerKey.isNullOrBlank()) {
+                    StageButton(
+                        text = "Ver tráiler",
+                        onClick = { onTrailer(item) },
+                        icon = OwnTVIcon.PLAY_CIRCLE,
+                        modifier = Modifier.tracked(track = track),
+                    )
+                }
+                StageButton(
+                    text = null,
+                    onClick = { onToggleFavourite(item) },
+                    icon = OwnTVIcon.FAVORITE,
+                    iconFilled = favourite,
+                    round = true,
+                    modifier = Modifier.tracked(track = track),
+                )
+            }
+            if (items.size > 1) {
+                Spacer(Modifier.height(24.mpx))
+                TrendingPager(
+                    count = items.size,
+                    activeIndex = activeIndex,
+                    progress = progress,
+                    onNavigate = ::navigate,
+                    modifier = Modifier.tracked(track = track),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> CatalogRecommendationRow(
+    title: String,
+    items: List<T>,
+    key: (T) -> Long,
+    name: (T) -> String,
+    poster: (T) -> String?,
+    rating: (T) -> Double?,
+    start: Dp,
+    onItemClick: (T) -> Unit,
+    onFocus: () -> Unit,
+    track: (FocusRequester) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        HomeRowHeader(title, small = items.size.toString(), start = start)
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(20.mpx),
+            contentPadding = PaddingValues(start = start, end = 64.mpx),
+            modifier = Modifier.focusRestorer().focusGroup(),
+        ) {
+            itemsIndexed(items, key = { _, item -> key(item) }) { _, item ->
+                StagePoster(
+                    title = name(item),
+                    rating = rating(item)?.takeIf { it > 0.0 }?.let(::ratingText),
+                    onClick = { onItemClick(item) },
+                    width = 196.mpx,
+                    height = 294.mpx,
+                    modifier = Modifier
+                        .tracked(track = track)
+                        .onFocusChanged { if (it.hasFocus) onFocus() },
+                ) {
+                    AsyncImage(model = poster(item), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+    }
+}

@@ -11,36 +11,36 @@ enum class PlayerHudStyle(
     val shortLabel: String,
     val tagline: String,
 ) {
-    PREMIUM(
-        key = "premium",
-        displayName = "Premium Dark",
-        shortLabel = "Premium",
-        tagline = "Obsidiana con botones agrupados",
+    UNIFIED_BAR(
+        key = "unified_bar",
+        displayName = "Barra Unificada",
+        shortLabel = "Unificada",
+        tagline = "Canal, EPG, hora y controles integrados abajo",
     ),
-    OTT_BAR(
-        key = "ott_bar",
-        displayName = "OTT Unificado",
-        shortLabel = "OTT",
-        tagline = "Info del canal y controles abajo",
+    SEPARATED_EPG(
+        key = "separated_epg",
+        displayName = "EPG Separada",
+        shortLabel = "Separada",
+        tagline = "Tarjeta EPG independiente sobre la botonera",
     ),
-    CINEMA(
-        key = "cinema",
-        displayName = "Cinemático",
-        shortLabel = "Cinema",
-        tagline = "Flotante minimalista sin bordes",
+    CINEMA_GLASS(
+        key = "cinema_glass",
+        displayName = "Cine Moderno",
+        shortLabel = "Cine",
+        tagline = "Diseño translúcido de perfil limpio",
     ),
-    COMPACT(
-        key = "compact",
+    MINIMAL_COMPACT(
+        key = "minimal_compact",
         displayName = "Compacto",
         shortLabel = "Compacto",
-        tagline = "Barra centrada de perfil bajo",
+        tagline = "Barra centrada minimalista sobre el borde",
     );
 
     fun next(): PlayerHudStyle = entries[(ordinal + 1) % entries.size]
 
     companion object {
         fun fromKey(raw: String?): PlayerHudStyle =
-            entries.firstOrNull { it.key == raw } ?: PREMIUM
+            entries.firstOrNull { it.key == raw } ?: UNIFIED_BAR
     }
 }
 
@@ -50,48 +50,84 @@ enum class EpgHeaderStyle(
     val shortLabel: String,
     val tagline: String,
 ) {
-    SEPARATED(
-        key = "separated",
-        displayName = "Cabecera separada",
-        shortLabel = "Separada",
-        tagline = "Video y ficha en bloques independientes",
-    ),
     UNIFIED(
         key = "unified",
         displayName = "Cabecera unificada",
         shortLabel = "Unificada",
-        tagline = "Todo integrado en una barra compacta",
+        tagline = "Vista previa y ficha en una barra compacta",
+    ),
+    SEPARATED(
+        key = "separated",
+        displayName = "Cabecera separada",
+        shortLabel = "Separada",
+        tagline = "Video y sinopsis en bloques independientes",
+    ),
+    PANORAMIC(
+        key = "panoramic",
+        displayName = "Panorámica",
+        shortLabel = "Panorámica",
+        tagline = "Cabecera baja para ver más canales en guía",
     );
 
     fun next(): EpgHeaderStyle = entries[(ordinal + 1) % entries.size]
 
     companion object {
         fun fromKey(raw: String?): EpgHeaderStyle =
-            entries.firstOrNull { it.key == raw } ?: SEPARATED
+            entries.firstOrNull { it.key == raw } ?: UNIFIED
     }
+}
+
+enum class DecoderChoice(val displayName: String, val subtitle: String) {
+    AUTO("Automático", "Elige el mejor modo según el video"),
+    HARDWARE("Hardware", "Aceleración del televisor (más fluido)"),
+    SOFTWARE("Software", "Máxima compatibilidad de audio y video"),
 }
 
 internal object PlayerStyleCopy {
     val styleToolLabel: String = "Estilo"
-    val dialogTitle: String = "Estilo del reproductor"
-    val dialogSubtitle: String = "Elegí el diseño de la interfaz"
+    val dialogTitle: String = "Diseño del reproductor"
+    val dialogSubtitle: String = "Elegí cómo se muestran la EPG y los controles"
     val epgHeaderToolLabel: String = "Cabecera"
-    val epgHeaderDialogTitle: String = "Estilo de cabecera EPG"
-    val epgHeaderDialogSubtitle: String = "Elegí cómo mostrar la parte superior"
+    val epgHeaderDialogTitle: String = "Diseño de cabecera"
+    val epgHeaderDialogSubtitle: String = "Elegí el formato superior de la guía"
+    val audioSubsToolLabel: String = "Audio y Subs"
+    val audioSubsDialogTitle: String = "Audio y subtítulos"
+    val audioColumnTitle: String = "Audio"
+    val subsColumnTitle: String = "Subtítulos"
+    val guideToolLabel: String = "Guía TV"
+    val channelsToolLabel: String = "Canales"
+    val recentToolLabel: String = "Recientes"
+    val recentStripTitle: String = "Canales recientes"
+    val episodesToolLabel: String = "Episodios"
+    val episodesStripTitle: String = "Episodios"
+    val paramsToolLabel: String = "Parámetros"
+    val paramsDialogTitle: String = "Parámetros de reproducción"
+    val paramsDialogSubtitle: String = "Ajustes rápidos del reproductor"
+    val decoderLabel: String = "Decodificador"
+    val decoderAuto: String = "Automático"
+    val decoderHardware: String = "Hardware"
+    val decoderSoftware: String = "Software"
+    val decoderSwitchedHardware: String = "Decodificador: Hardware"
+    val decoderSwitchedSoftware: String = "Decodificador: Software"
+    val endsAtPrefix: String = "Termina"
+    val pausedLabel: String = "En pausa"
+    val playingLabel: String = "Reproduciendo"
+    val seasonShortPrefix: String = "T"
+    val episodeShortPrefix: String = "E"
 }
 
 object PlayerStylePrefs {
     private const val PREFS_NAME = "owntv_custom_ui_prefs"
-    private const val KEY_PLAYER_STYLE = "player_hud_style"
-    private const val KEY_EPG_HEADER_STYLE = "epg_header_style"
+    private const val KEY_PLAYER_STYLE = "player_hud_style_v2"
+    private const val KEY_EPG_HEADER_STYLE = "epg_header_style_v2"
 
     @Volatile
     private var loaded = false
 
-    private val _playerStyle = MutableStateFlow(PlayerHudStyle.PREMIUM)
+    private val _playerStyle = MutableStateFlow(PlayerHudStyle.UNIFIED_BAR)
     val playerStyle: StateFlow<PlayerHudStyle> = _playerStyle.asStateFlow()
 
-    private val _epgHeaderStyle = MutableStateFlow(EpgHeaderStyle.SEPARATED)
+    private val _epgHeaderStyle = MutableStateFlow(EpgHeaderStyle.UNIFIED)
     val epgHeaderStyle: StateFlow<EpgHeaderStyle> = _epgHeaderStyle.asStateFlow()
 
     fun init(context: Context) {

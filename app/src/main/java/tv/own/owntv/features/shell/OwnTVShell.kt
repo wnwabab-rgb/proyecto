@@ -143,6 +143,8 @@ fun OwnTVShell(
     val subtitleLoadFailed = stringResource(R.string.content_subtitle_load_failed)
 
     val scope = rememberCoroutineScope()
+    val shellAppContext = androidx.compose.ui.platform.LocalContext.current
+    remember(shellAppContext) { tv.own.owntv.core.parser.OtvMetadataStore.init(shellAppContext) }
     val sidebarFocus = remember { FocusRequester() }
     // When focus was last sent to the rail on purpose: ◀ / ▶ from the content, or the app itself
     // ([focusRail]). A rail visit that follows neither does not open the floating rail (#7.1).
@@ -454,8 +456,8 @@ fun OwnTVShell(
     }
     // Recently-watched channels for the right-hand history overlay — re-read each time it opens (and
     // after a zap, since tuning writes a new history row) so the newest channel is always on top.
-    val historyEntries by produceState(emptyList<tv.own.owntv.core.database.dao.ChannelWithWatchedAt>(), showHistoryList, previewChannel?.id) {
-        if (!showHistoryList) { value = emptyList(); return@produceState }
+    val historyEntries by produceState(emptyList<tv.own.owntv.core.database.dao.ChannelWithWatchedAt>(), showHistoryList, playerMode == PlayerMode.FULLSCREEN, previewChannel?.id) {
+        if (!showHistoryList && playerMode != PlayerMode.FULLSCREEN) { value = emptyList(); return@produceState }
         value = runCatching { liveVm.historyChannels() }.getOrDefault(emptyList())
     }
     val historyChannels = remember(historyEntries) { historyEntries.map { it.channel } }
@@ -1251,9 +1253,7 @@ fun OwnTVShell(
                             // edge (or beside a docked rail).
                             Modifier
                                 .padding(
-                                    start = if (navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) {
-                                        tv.own.owntv.features.shell.components.railDockedReserve(navSize)
-                                    } else 0.dp,
+                                    top = if (selectedSection == MainSection.HOME) 0.dp else 82.mpx,
                                 )
                                 // ◀ with nothing further left in the content goes back to the rail, however the
                                 // content was entered. The D-pad search alone missed it whenever the open rail
@@ -1381,7 +1381,7 @@ fun OwnTVShell(
                                 sportsMatchRequests.pendingMatch.value = m to null
                                 onSelectSection(MainSection.SPORTS)
                             },
-                            contentStart = if (navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) 64.mpx else 150.mpx,
+                            contentStart = 64.mpx,
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1476,7 +1476,7 @@ fun OwnTVShell(
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },
                             onEntryHook = { downloadsEntry = it },
-                            contentStart = if (navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) 64.mpx else 150.mpx,
+                            contentStart = 64.mpx,
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1486,7 +1486,7 @@ fun OwnTVShell(
                             onChildFocused = { focusedLayer = ShellLayer.CONTENT },
                             onEntryHook = { sportsEntry = it },
                             active = playerMode == PlayerMode.NONE,
-                            contentStart = if (navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) 64.mpx else 150.mpx,
+                            contentStart = 64.mpx,
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1797,6 +1797,44 @@ fun OwnTVShell(
                         }
                     }
                 }
+                val playingSeriesEpisodes by seriesVm.episodes.collectAsStateWithLifecycle()
+                val activePlayerMeta by (if (liveOnExo) liveVm.previewEngine else mpvEngine).currentMeta.collectAsStateWithLifecycle()
+                val currentPlayingEpisode = remember(activePlayerMeta, playingSeriesEpisodes, zapSource) {
+                    if (zapSource != MainSection.SERIES) null
+                    else seriesVm.playingEpisode()
+                        ?: playingSeriesEpisodes.firstOrNull {
+                            it.seasonNumber == activePlayerMeta.seasonNumber && it.episodeNumber == activePlayerMeta.episodeNumber
+                        }
+                }
+                val hudVodPlot = when (zapSource) {
+                    MainSection.MOVIES -> playingMovie?.plot?.takeIf { it.isNotBlank() }
+                    MainSection.SERIES -> currentPlayingEpisode?.plot?.takeIf { it.isNotBlank() }
+                        ?: playingSeries?.plot?.takeIf { it.isNotBlank() }
+                    else -> null
+                }
+                val hudVodArtwork = when (zapSource) {
+                    MainSection.MOVIES -> playingMovie?.posterUrl?.takeIf { it.isNotBlank() }
+                        ?: playingMovie?.backdropUrl?.takeIf { it.isNotBlank() }
+                    MainSection.SERIES -> currentPlayingEpisode?.imageUrl?.takeIf { it.isNotBlank() }
+                        ?: currentPlayingEpisode?.let { tv.own.owntv.core.parser.OtvMetadataStore.findByStreamUrl(it.streamUrl)?.backdropUrl }
+                        ?: playingSeries?.backdropUrl?.takeIf { it.isNotBlank() }
+                        ?: playingSeries?.posterUrl?.takeIf { it.isNotBlank() }
+                    else -> null
+                }
+                val hudVodLandscape = zapSource == MainSection.SERIES && (
+                    !currentPlayingEpisode?.imageUrl.isNullOrBlank() ||
+                        !playingSeries?.backdropUrl.isNullOrBlank()
+                    )
+                val hudVodYear = when (zapSource) {
+                    MainSection.MOVIES -> playingMovie?.year
+                    MainSection.SERIES -> playingSeries?.year
+                    else -> null
+                }
+                val hudVodRating = when (zapSource) {
+                    MainSection.MOVIES -> playingMovie?.rating
+                    MainSection.SERIES -> playingSeries?.rating
+                    else -> null
+                }
                 PlayerHud(
                     player = if (liveOnExo) liveVm.previewEngine else mpvEngine, // HUD drives the active engine
                     onBack = exitPlayer,
@@ -1937,6 +1975,18 @@ fun OwnTVShell(
                     sources = previewChannel?.takeIf { isTunedLive }?.let { ch ->
                         tv.own.owntv.player.HudSources(load = { channelVersions.of(ch) }, playingId = ch.id, onPick = liveVm::ensurePlaying)
                     },
+                    onOpenGuide = if (isTunedLive) { { openShortcutSection(MainSection.EPG) } } else null,
+                    recentChannels = if (isTunedLive) historyChannels else emptyList(),
+                    recentNowPlaying = historyNowPlaying,
+                    onSelectRecentChannel = if (isTunedLive) { { ch -> liveVm.ensurePlaying(ch) } } else null,
+                    vodPlot = hudVodPlot,
+                    vodArtworkUrl = hudVodArtwork,
+                    vodArtworkLandscape = hudVodLandscape,
+                    vodYear = hudVodYear,
+                    vodRating = hudVodRating,
+                    vodEpisodes = if (zapSource == MainSection.SERIES) playingSeriesEpisodes else emptyList(),
+                    currentEpisodeId = currentPlayingEpisode?.id,
+                    onSelectEpisode = if (zapSource == MainSection.SERIES) { { ep -> seriesVm.playEpisode(ep, 0) } } else null,
                     modifier = Modifier.fillMaxSize(),
                 )
                 goalToast?.let { a ->

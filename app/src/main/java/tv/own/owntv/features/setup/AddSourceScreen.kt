@@ -128,12 +128,13 @@ fun AddSourceScreen(
     var kind by remember {
         mutableStateOf(
             when (initial?.type) {
-                SourceType.M3U -> SourceKind.M3U
+                SourceType.XTREAM -> SourceKind.XTREAM
                 SourceType.STALKER -> SourceKind.STALKER
-                else -> SourceKind.XTREAM
+                SourceType.M3U, null -> SourceKind.M3U
             },
         )
     }
+    var showAdvancedOptions by remember { mutableStateOf(false) }
     var name by remember(initial) { mutableStateOf(initial?.name ?: "") }
     var server by remember(initial) { mutableStateOf(if (initial != null && initial.type == SourceType.XTREAM) initial.url else "") }
     var username by remember(initial) { mutableStateOf(initial?.username ?: "") }
@@ -591,7 +592,16 @@ fun AddSourceScreen(
             }
         }
 
-        StageSettingsHeading(stringResource(R.string.settings_form_optional), null)
+        StageSettingRow(
+            icon = OwnTVIcon.SORT,
+            title = "Opciones avanzadas",
+            desc = "User-Agent, Referer, actualización y pruebas",
+            value = SettingValue.Switch(showAdvancedOptions),
+            onClick = { showAdvancedOptions = !showAdvancedOptions },
+            modifier = toSubmit,
+            help = help("Opciones avanzadas", "Mostrá u ocultá los parámetros técnicos opcionales.", switchKeys),
+        )
+        if (showAdvancedOptions) {
         field(stringResource(R.string.setup_user_agent_optional), userAgent, { userAgent = it }, placeholder = stringResource(R.string.setup_user_agent_example))
         field(stringResource(R.string.setup_referer_optional), referer, { referer = it }, placeholder = stringResource(R.string.setup_referer_example))
         val refreshTitle = stringResource(R.string.setup_auto_refresh)
@@ -680,6 +690,7 @@ fun AddSourceScreen(
             )
         }
 
+        }
         if (showContentToggles) {
             StageSettingsHeading(stringResource(R.string.setup_what_to_sync), 3)
             val scopeHelp = stringResource(if (editing) R.string.setup_sync_off_editing else R.string.setup_sync_choices)

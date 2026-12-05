@@ -16,15 +16,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +50,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import tv.own.owntv.R
+import tv.own.owntv.core.database.entity.ChannelEntity
+import tv.own.owntv.core.database.entity.EpisodeEntity
 import tv.own.owntv.core.i18n.HorizontalDirection
 import tv.own.owntv.core.i18n.horizontalDirection
 import tv.own.owntv.core.settings.PlayerDpadUpDownAction
@@ -74,17 +76,19 @@ private const val DIRECT_TUNE_FEEDBACK_MS = 1_500L
 private const val DIRECT_TUNE_PLAYBACK_WAIT_MS = 8_000L
 private const val MAX_DIRECT_TUNE_DIGITS = 5
 private const val PLAYER_SHORTCUT_LONG_PRESS_MS = 600L
-private val SKIP_PILL_BOTTOM = 150.dp
+private val SKIP_PILL_BOTTOM = 165.dp
 private const val TRACK_POLL_MS = 300L
 private const val TRACK_POLL_TRIES = 20
 private const val RECONNECT_NOTICE_AFTER_MS = 10_000L
 
-internal enum class HudDialog { NONE, AUDIO, SUBS, SPEED, ZOOM, QUALITY, VOLUME, JUMP_BACK, SLEEP_TIMER, SOURCES, STYLE }
+internal enum class HudDialog {
+    NONE, AUDIO_SUBS, AUDIO, SUBS, SPEED, ZOOM, QUALITY, VOLUME, JUMP_BACK, SLEEP_TIMER, SOURCES, STYLE, PARAMS
+}
 
 class HudSources(
     val load: suspend () -> List<tv.own.owntv.core.live.ChannelVersion>,
     val playingId: Long,
-    val onPick: (tv.own.owntv.core.database.entity.ChannelEntity) -> Unit,
+    val onPick: (ChannelEntity) -> Unit,
 )
 
 private class Lookup(val start: tv.own.owntv.core.live.CatchupProgrammeStart?)
@@ -110,6 +114,7 @@ fun PlayerHud(
     onChannelDown: (() -> Unit)? = null,
     onOpenChannelList: (() -> Unit)? = null,
     onOpenHistoryList: (() -> Unit)? = null,
+    onOpenGuide: (() -> Unit)? = null,
     onRewindLive: (() -> Unit)? = null,
     onForwardLive: (() -> Unit)? = null,
     onGoToLive: (() -> Unit)? = null,
@@ -147,6 +152,17 @@ fun PlayerHud(
     otherChannelsCount: Int = 0,
     onToastOk: (() -> Unit)? = null,
     sources: HudSources? = null,
+    recentChannels: List<ChannelEntity> = emptyList(),
+    recentNowPlaying: Map<Long, String> = emptyMap(),
+    onSelectRecentChannel: ((ChannelEntity) -> Unit)? = null,
+    vodPlot: String? = null,
+    vodArtworkUrl: String? = null,
+    vodArtworkLandscape: Boolean = false,
+    vodYear: Int? = null,
+    vodRating: Double? = null,
+    vodEpisodes: List<EpisodeEntity> = emptyList(),
+    currentEpisodeId: Long? = null,
+    onSelectEpisode: ((EpisodeEntity) -> Unit)? = null,
 ) {
     val timeshiftOffset: () -> Int? = { timeshiftOffsetSec?.invoke() }
     val layoutDirection = LocalLayoutDirection.current
@@ -159,10 +175,8 @@ fun PlayerHud(
     val providerBackOff by player.providerBackOff.collectAsStateWithLifecycle()
     val stalledSinceMs by player.stalledSinceMs.collectAsStateWithLifecycle()
     val nav by player.nav.collectAsStateWithLifecycle()
-    val volume by player.volume.collectAsStateWithLifecycle()
     val videoRes by player.videoRes.collectAsStateWithLifecycle()
     val streamChips by player.streamChips.collectAsStateWithLifecycle()
-    val engineChip by player.engineChip.collectAsStateWithLifecycle()
     val audioCount by player.audioCount.collectAsStateWithLifecycle()
     val audioDelayMs by player.audioDelayMs.collectAsStateWithLifecycle()
     val audioDelayRemembered by player.audioDelayRemembered.collectAsStateWithLifecycle()
@@ -170,26 +184,30 @@ fun PlayerHud(
     val zoomMode by player.zoomMode.collectAsStateWithLifecycle()
     val speed by player.speed.collectAsStateWithLifecycle()
     val isLive = player.isLiveContent
-    val switchedToExo = stringResource(R.string.player_switch_exo)
-    val switchedToMpv = stringResource(R.string.player_switch_mpv)
     val tuneNotFound = stringResource(R.string.player_channel_not_found)
     val multipleChannels = stringResource(R.string.player_multiple_channels)
     val tuneFailed = stringResource(R.string.player_tune_failed)
 
-    val reportContext = androidx.compose.ui.platform.LocalContext.current
-    val reportResources = androidx.compose.ui.platform.LocalResources.current
-    remember(reportContext) { PlayerStylePrefs.init(reportContext) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    remember(context) { PlayerStylePrefs.init(context) }
     val hudStyle by PlayerStylePrefs.playerStyle.collectAsStateWithLifecycle()
 
     val nextUpTitle by player.nextUpTitle.collectAsStateWithLifecycle()
     val stopsAtItemEnd by player.stopsAtItemEnd.collectAsStateWithLifecycle()
+    val sleepTimer = org.koin.compose.koinInject<SleepTimer>()
+    val sleepLeft by sleepTimer.remainingMs.collectAsStateWithLifecycle()
+    val sleepRunning = sleepLeft != null
 
     var dialog by remember { mutableStateOf(HudDialog.NONE) }
-    val playFocus = remember { FocusRequester() }
+    var showRecentStrip by remember { mutableStateOf(false) }
+    var showEpisodesStrip by remember { mutableStateOf(false) }
+    val primaryFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
     val catchFocus = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }
     val seekFocus = remember { FocusRequester() }
+    val recentStripFocus = remember { FocusRequester() }
+    val episodesStripFocus = remember { FocusRequester() }
     var focusSeekOnShow by remember { mutableStateOf(false) }
 
     val skip = org.koin.compose.koinInject<tv.own.owntv.player.SkipSegmentController>()
@@ -213,12 +231,19 @@ fun PlayerHud(
     var showInfo by remember { mutableStateOf(false) }
     var wakeTick by remember { mutableIntStateOf(0) }
     val forceShow = error != null || dialog != HudDialog.NONE
-    BackHandler(enabled = controlsVisible && !forceShow) { controlsVisible = false }
+    BackHandler(enabled = (showRecentStrip || showEpisodesStrip) && controlsVisible && !forceShow) {
+        showRecentStrip = false
+        showEpisodesStrip = false
+        runCatching { primaryFocus.requestFocus() }
+    }
+    BackHandler(enabled = controlsVisible && !showRecentStrip && !showEpisodesStrip && !forceShow) {
+        controlsVisible = false
+    }
 
     val canZap = onChannelUp != null && onChannelDown != null
     var channelFlash by remember { mutableIntStateOf(0) }
     var showFlash by remember { mutableStateOf(false) }
-    LaunchedEffect(channelFlash) { if (channelFlash > 0) { showFlash = true; delay(3000); showFlash = false } }
+    LaunchedEffect(channelFlash) { if (channelFlash > 0) { showFlash = true; delay(3200); showFlash = false } }
 
     var engineMsg by remember { mutableStateOf<String?>(null) }
     var engineFlash by remember { mutableIntStateOf(0) }
@@ -241,21 +266,26 @@ fun PlayerHud(
     LaunchedEffect(skip) {
         skip.skipped.collect { kind -> engineMsg = skippedTexts[kind]; engineFlash++ }
     }
-    val smoothnessHint by player.smoothnessHint.collectAsStateWithLifecycle()
-    val smoothnessHintText = stringResource(R.string.player_smoothness_hint)
-    LaunchedEffect(smoothnessHint) {
-        if (smoothnessHint) {
-            engineMsg = smoothnessHintText
-            delay(6_000)
-            if (engineMsg == smoothnessHintText) engineMsg = null
-        }
+
+    // Simplified Decoder labels (Hardware / Software — never shows EXO or MPV)
+    val decoderLabel: String? = when {
+        onToggleCompatMode != null -> if (compatMode == true) PlayerStyleCopy.decoderSoftware else PlayerStyleCopy.decoderHardware
+        onToggleVodEngine != null -> if (vodOnExo == true) PlayerStyleCopy.decoderHardware else PlayerStyleCopy.decoderSoftware
+        else -> null
     }
-    val toggleCompat: (() -> Unit)? = onToggleCompatMode?.let { cb -> {
-        engineMsg = if (compatMode == true) switchedToExo else switchedToMpv; engineFlash++; cb()
-    } }
-    val toggleVod: (() -> Unit)? = onToggleVodEngine?.let { cb -> {
-        engineMsg = if (vodOnExo == true) switchedToMpv else switchedToExo; engineFlash++; cb()
-    } }
+    val onToggleDecoder: (() -> Unit)? = when {
+        onToggleCompatMode != null -> ({
+            engineMsg = if (compatMode == true) PlayerStyleCopy.decoderSwitchedHardware else PlayerStyleCopy.decoderSwitchedSoftware
+            engineFlash++
+            onToggleCompatMode()
+        })
+        onToggleVodEngine != null -> ({
+            engineMsg = if (vodOnExo == true) PlayerStyleCopy.decoderSwitchedSoftware else PlayerStyleCopy.decoderSwitchedHardware
+            engineFlash++
+            onToggleVodEngine()
+        })
+        else -> null
+    }
 
     var digitBuffer by remember { mutableStateOf("") }
     var submissionRequest by remember { mutableStateOf<Int?>(null) }
@@ -277,7 +307,8 @@ fun PlayerHud(
 
     val zap: (Int) -> Unit = { d ->
         cancelDirectTune()
-        (if (d < 0) onChannelUp else onChannelDown)?.invoke(); channelFlash++
+        (if (d < 0) onChannelUp else onChannelDown)?.invoke()
+        channelFlash++
     }
 
     LaunchedEffect(digitBuffer) {
@@ -340,14 +371,36 @@ fun PlayerHud(
     val hudScope = androidx.compose.runtime.rememberCoroutineScope()
 
     LaunchedEffect(forceShow) { if (forceShow) controlsVisible = true }
+    LaunchedEffect(controlsVisible) {
+        if (!controlsVisible) {
+            showRecentStrip = false
+            showEpisodesStrip = false
+        }
+    }
     LaunchedEffect(controlsVisible, player) { if (controlsVisible) player.refreshStreamChips() }
     DisposableEffect(showInfo, player) {
         if (showInfo) player.refreshStreamChips()
         player.setBitrateTrackingEnabled(showInfo)
         onDispose { player.setBitrateTrackingEnabled(false) }
     }
-    LaunchedEffect(controlsVisible, wakeTick, forceShow, inert) {
-        if (controlsVisible && !forceShow && !inert) { delay(4500); controlsVisible = false }
+    LaunchedEffect(controlsVisible, wakeTick, forceShow, inert, showRecentStrip, showEpisodesStrip) {
+        if (controlsVisible && !forceShow && !inert) {
+            val timeout = if (showRecentStrip || showEpisodesStrip) 8_000L else 5_000L
+            delay(timeout)
+            controlsVisible = false
+        }
+    }
+    LaunchedEffect(showRecentStrip) {
+        if (showRecentStrip) {
+            delay(40)
+            runCatching { recentStripFocus.requestFocus() }
+        }
+    }
+    LaunchedEffect(showEpisodesStrip) {
+        if (showEpisodesStrip) {
+            delay(40)
+            runCatching { episodesStripFocus.requestFocus() }
+        }
     }
     val skipPillTakesFocus = showSkipPill && !controlsVisible
     LaunchedEffect(controlsVisible, error, dialog, inert, showNextCard, skipPillTakesFocus) {
@@ -358,8 +411,8 @@ fun PlayerHud(
             focusSeekOnShow = false
             when {
                 error != null -> runCatching { retryFocus.requestFocus() }
-                toSeek -> runCatching { seekFocus.requestFocus() }.onFailure { runCatching { playFocus.requestFocus() } }
-                else -> runCatching { playFocus.requestFocus() }
+                toSeek -> runCatching { seekFocus.requestFocus() }.onFailure { runCatching { primaryFocus.requestFocus() } }
+                else -> runCatching { primaryFocus.requestFocus() }
             }
         } else if (skipPillTakesFocus) {
             runCatching { skipFocus.requestFocus() }.onFailure { runCatching { catchFocus.requestFocus() } }
@@ -379,6 +432,10 @@ fun PlayerHud(
             else -> remoteShortcuts.dispatch(action)
         }
     }
+    val openGuideAction: (() -> Unit)? = onOpenGuide ?: if (isLive) {
+        { dispatchPlayerShortcut(RemoteShortcutAction.OPEN_GUIDE) }
+    } else null
+
     Box(
         modifier = modifier.fillMaxSize()
             .onPreviewKeyEvent { e ->
@@ -458,14 +515,24 @@ fun PlayerHud(
                     }
                 }
             }
+            // OK key with controls hidden:
+            // - VOD (Movies/Series): toggles Play/Pause immediately and reveals the clean HUD
+            // - Live TV: follows configured OK action (default opens the clean unified HUD)
             if (isPlayerOkKey(e.key) && e.type != KeyEventType.Unknown) {
+                if (!controlsVisible && !isLive && !showNextCard && !showSkipPill && !inert && dialog == HudDialog.NONE && !digitsActive && onToastOk == null) {
+                    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
+                        player.togglePlayPause()
+                        controlsVisible = true
+                    }
+                    return@onPreviewKeyEvent true
+                }
                 val okPlan = if (controlsVisible || showNextCard || showSkipPill || inert || dialog != HudDialog.NONE || digitsActive || onToastOk != null) null
                     else playerOkPlan(remoteOptions, PlayerOkTargets(channelList = onOpenChannelList != null, guide = isLive, programmeInfo = isLive))
                 val ok = okPress.onKey(e.type == KeyEventType.KeyDown, e.nativeKeyEvent.repeatCount, e.nativeKeyEvent.eventTime, okPlan)
                 if (ok is PlayerOkResult.Fire) when (ok.outcome) {
                     PlayerOkOutcome.SHOW_CONTROLS -> controlsVisible = true
                     PlayerOkOutcome.CHANNEL_LIST -> onOpenChannelList?.invoke()
-                    PlayerOkOutcome.GUIDE -> dispatchPlayerShortcut(RemoteShortcutAction.OPEN_GUIDE)
+                    PlayerOkOutcome.GUIDE -> openGuideAction?.invoke()
                     PlayerOkOutcome.PROGRAMME_INFO -> channelFlash++
                 }
                 if (ok != PlayerOkResult.Pass) return@onPreviewKeyEvent true
@@ -474,12 +541,33 @@ fun PlayerHud(
             when {
                 canZap && e.key == Key.MediaNext -> { zap(1); true }
                 canZap && e.key == Key.MediaPrevious -> { zap(-1); true }
+                // Down from visible bottom bar opens Recent Channels (Live) or Episodes (Series)
+                controlsVisible && error == null && dialog == HudDialog.NONE && e.key == Key.DirectionDown -> {
+                    when {
+                        isLive && !showRecentStrip && recentChannels.isNotEmpty() && onSelectRecentChannel != null -> {
+                            showRecentStrip = true
+                            wakeTick++
+                            true
+                        }
+                        !isLive && !showEpisodesStrip && vodEpisodes.size > 1 && onSelectEpisode != null -> {
+                            showEpisodesStrip = true
+                            wakeTick++
+                            true
+                        }
+                        else -> { wakeTick++; false }
+                    }
+                }
                 !controlsVisible && isLive && (e.key == Key.DirectionUp || e.key == Key.DirectionDown) -> {
                     val up = e.key == Key.DirectionUp
                     when (remoteOptions.dpadUpDown) {
                         PlayerDpadUpDownAction.ZAP -> { if (canZap) zap(zapDirection(up, remoteOptions)); canZap }
                         PlayerDpadUpDownAction.CONTROLS_AND_HISTORY -> {
-                            if (up && onOpenHistoryList != null) onOpenHistoryList() else controlsVisible = true
+                            if (up && recentChannels.isNotEmpty() && onSelectRecentChannel != null) {
+                                controlsVisible = true
+                                showRecentStrip = true
+                            } else {
+                                controlsVisible = true
+                            }
                             true
                         }
                         PlayerDpadUpDownAction.DISABLED -> true
@@ -498,10 +586,11 @@ fun PlayerHud(
                     controlsVisible = true
                     true
                 }
+                // Left (Start) = Quick Channel List; Right (End) = TV Guide (useful instead of history!)
                 onOpenChannelList != null && !controlsVisible &&
                     e.key.horizontalDirection(layoutDirection) == HorizontalDirection.START -> { onOpenChannelList(); true }
-                onOpenHistoryList != null && !controlsVisible &&
-                    e.key.horizontalDirection(layoutDirection) == HorizontalDirection.END -> { onOpenHistoryList(); true }
+                openGuideAction != null && isLive && !controlsVisible &&
+                    e.key.horizontalDirection(layoutDirection) == HorizontalDirection.END -> { openGuideAction(); true }
                 onToastOk != null && !controlsVisible &&
                     (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) -> { onToastOk(); true }
                 controlsVisible -> { wakeTick++; false }
@@ -517,23 +606,15 @@ fun PlayerHud(
         }
 
         if (showInfo) {
-            StreamInfoOverlay(player, modifier = Modifier.align(Alignment.TopEnd).padding(top = 112.dp, end = 20.dp))
+            StreamInfoOverlay(player, modifier = Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 20.dp))
         }
 
+        // Direct-tune number entry card (top-left)
         val tuned = (tuneOsd as? TuneOsd.Tuned)?.info
         Column(
-            modifier = Modifier.align(Alignment.TopStart)
-                .padding(start = 28.dp, top = if (controlsVisible && hudStyle != PlayerHudStyle.OTT_BAR) 92.dp else 28.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (isLive && (tuned != null || (showFlash && !controlsVisible))) {
-                val named = tuned ?: zapChannel
-                if (named != null) {
-                    ChannelOsdCard(title = named.name, subtitle = named.number?.let { stringResource(R.string.player_channel_number, it) }, logoUrl = named.logoUrl, guide = zapGuide)
-                } else {
-                    ChannelCard(player, guide = zapGuide)
-                }
-            }
             when (val osd = tuneOsd) {
                 is TuneOsd.Entry -> ChannelNumberCard(osd.digits)
                 is TuneOsd.Message -> ChannelNumberCard(osd.digits, error = osd.text)
@@ -543,114 +624,137 @@ fun PlayerHud(
 
         RecordingBadge(modifier = Modifier.align(Alignment.TopEnd))
 
+        val cleanChips = streamChips.ifEmpty { listOfNotNull(videoRes) }
+
+        // Unified bottom Zapping Banner (same EPG design as the player bar!)
+        if (isLive && !controlsVisible && error == null && (tuned != null || showFlash)) {
+            Box(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().height(210.dp)
+                    .gradientWash(
+                        vertical = true,
+                        0.0f to Color.Transparent,
+                        0.45f to hudShade(0.55f),
+                        1.0f to Color(0xFF0A0A0D).copy(alpha = 0.85f),
+                    ),
+            )
+            UnifiedZapBanner(
+                player = player,
+                zapChannel = tuned ?: zapChannel,
+                chips = cleanChips,
+                watchingWallMs = watchingWallMs?.invoke(),
+                liveEpgCard = liveEpgCard,
+                zapGuide = zapGuide,
+                matchLine = matchLine,
+                style = hudStyle,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
         if (controlsVisible) {
-            val topScrimHeight = when (hudStyle) {
-                PlayerHudStyle.OTT_BAR -> 110.dp
-                PlayerHudStyle.CINEMA -> 150.dp
-                PlayerHudStyle.COMPACT -> 165.dp
-                PlayerHudStyle.PREMIUM -> 195.dp
+            val topScrimHeight = if (isLive) 96.dp else 210.dp
+            val bottomScrimHeight = when {
+                showRecentStrip || showEpisodesStrip -> 410.dp
+                hudStyle == PlayerHudStyle.SEPARATED_EPG -> 360.dp
+                else -> 320.dp
             }
-            val bottomScrimHeight = when (hudStyle) {
-                PlayerHudStyle.OTT_BAR -> 340.dp
-                PlayerHudStyle.CINEMA -> 220.dp
-                PlayerHudStyle.COMPACT -> 240.dp
-                PlayerHudStyle.PREMIUM -> 265.dp
-            }
-            val scrimAlpha = when (hudStyle) {
-                PlayerHudStyle.CINEMA -> 0.58f
-                PlayerHudStyle.OTT_BAR -> 0.84f
-                else -> 0.78f
-            }
+            val scrimAlpha = if (hudStyle == PlayerHudStyle.CINEMA_GLASS) 0.66f else 0.84f
 
             Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(topScrimHeight)
                 .gradientWash(
                     vertical = true,
                     0.0f to Color(0xFF0A0A0D).copy(alpha = scrimAlpha),
-                    0.5f to hudShade(scrimAlpha * 0.72f),
+                    0.55f to hudShade(scrimAlpha * 0.65f),
                     1.0f to Color.Transparent,
                 ))
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(bottomScrimHeight)
                 .gradientWash(
                     vertical = true,
                     0.0f to Color.Transparent,
-                    0.42f to hudShade(scrimAlpha * 0.78f),
-                    1.0f to Color(0xFF0A0A0D).copy(alpha = (scrimAlpha + 0.08f).coerceAtMost(0.92f)),
+                    0.38f to hudShade(scrimAlpha * 0.72f),
+                    1.0f to Color(0xFF0A0A0D).copy(alpha = (scrimAlpha + 0.08f).coerceAtMost(0.94f)),
                 ))
 
-            val activeChips = listOfNotNull(engineChip) + streamChips.ifEmpty { listOfNotNull(videoRes) }
-
             TopBar(
-                player, isLive, activeChips, duration, onBack,
+                player = player,
+                isLive = isLive,
+                chips = cleanChips,
+                duration = duration,
+                onBack = onBack,
+                vodPlot = vodPlot,
+                vodArtworkUrl = vodArtworkUrl,
+                vodArtworkLandscape = vodArtworkLandscape,
+                vodYear = vodYear,
+                vodRating = vodRating,
                 modifier = Modifier.align(Alignment.TopStart),
-                below = matchLine,
-                trailing = if (error == null && hudStyle != PlayerHudStyle.OTT_BAR) liveEpgCard else null,
-                centre = if (error == null) {
-                    { PlayerClock(watchingMs = watchingWallMs?.invoke()) }
-                } else null,
-                style = hudStyle,
             )
 
             if (error == null) {
-                CenterControls(
-                    player, nav, isPlaying, isLive, onRewindLive, onForwardLive, timeshiftOffset, playFocus,
-                    modifier = Modifier.align(Alignment.Center),
-                    style = hudStyle,
-                )
-
-                val reportDuration = duration.takeIf { it > 0 }?.let { formatTime(it) }
-                val reportSavedMessage = stringResource(R.string.player_report_saved)
-
                 BottomBar(
-                    seekFocus = seekFocus,
-                    seekUpFocus = if (showSkipPill) skipFocus else null,
-                    player = player, isLive = isLive, position = { position.value }, duration = duration,
-                    volume = volume, audioCount = audioCount, subCount = subCount, zoomMode = zoomMode,
-                    speedLabel = formatSpeed(speed),
-                    onScrubLive = onScrubLive, timeshiftOffset = timeshiftOffset, onGoToLive = onGoToLive,
+                    player = player,
+                    nav = nav,
+                    isPlaying = isPlaying,
+                    isLive = isLive,
+                    position = { position.value },
+                    duration = duration,
+                    audioCount = audioCount,
+                    subCount = subCount,
+                    zoomMode = zoomMode,
+                    onRewindLive = onRewindLive,
+                    onForwardLive = onForwardLive,
+                    onScrubLive = onScrubLive,
+                    timeshiftOffset = timeshiftOffset,
+                    onGoToLive = onGoToLive,
+                    onOpenJumpBack = if (onJumpBack != null || onOpenArchive != null) { { hudScope.launch { if (onOpenArchive?.invoke() != true) dialog = HudDialog.JUMP_BACK } } } else null,
+                    primaryFocus = primaryFocus,
+                    jumpBackIsArchive = catchupOpensArchive,
                     liveProgrammes = liveProgrammes,
                     liveGaps = liveGaps,
-                    onOpenJumpBack = if (onJumpBack != null || onOpenArchive != null) { { hudScope.launch { if (onOpenArchive?.invoke() != true) dialog = HudDialog.JUMP_BACK } } } else null,
-                    jumpBackIsArchive = catchupOpensArchive,
+                    favorite = favorite,
+                    onToggleFavorite = onToggleFavorite,
                     onPreviousChannel = onPreviousChannel,
-                    onOtherChannels = onOtherChannels, otherChannelsCount = otherChannelsCount,
-                    hasSources = sources != null,
-                    compatMode = compatMode, onToggleCompatMode = toggleCompat,
-                    vodOnExo = vodOnExo, onToggleVodEngine = toggleVod,
-                    onInfo = { showInfo = !showInfo }, infoOn = showInfo,
-                    onReport = {
-                        val meta = player.currentMeta.value
-                        val reportPosition = tv.own.owntv.ui.components.formatTimestamp(reportResources, position.value)
-                        hudScope.launch {
-                            val snapshot = buildString {
-                                appendLine(player.streamInfo().joinToString("\n") { (k, v) -> "  $k: $v" })
-                                appendLine("  position: $reportPosition${reportDuration?.let { " / $it" }.orEmpty()}")
-                            }
-                            PlaybackErrorLog.report(
-                                context = reportContext,
-                                engine = engineChip ?: "?",
-                                live = isLive,
-                                title = meta.title,
-                                snapshot = snapshot,
-                            )
-                        }
-                        engineMsg = reportSavedMessage
-                        engineFlash++
-                    },
-                    favorite = favorite, onToggleFavorite = onToggleFavorite,
-                    onOpenDialog = { dialog = it }, onPip = onPip, onAudioMode = onAudioMode,
-                    onMultiview = onMultiview, onRecordThis = onRecordThis, recordingThis = recordingThis, onBack = onBack,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    onOpenChannelList = onOpenChannelList,
+                    onOpenGuide = openGuideAction,
+                    onOtherChannels = onOtherChannels,
+                    otherChannelsCount = otherChannelsCount,
+                    onOpenDialog = { dialog = it },
+                    seekFocus = seekFocus,
+                    seekUpFocus = if (showSkipPill) skipFocus else null,
                     style = hudStyle,
-                    chips = activeChips,
+                    chips = cleanChips,
+                    watchingWallMs = watchingWallMs?.invoke(),
                     liveEpgCard = liveEpgCard,
                     matchLine = matchLine,
                     onCycleStyle = {
                         val next = hudStyle.next()
-                        PlayerStylePrefs.setPlayerStyle(reportContext, next)
+                        PlayerStylePrefs.setPlayerStyle(context, next)
                         engineMsg = next.displayName
                         engineFlash++
                     },
-                    onOpenStyleDialog = { dialog = HudDialog.STYLE },
+                    recentChannels = recentChannels,
+                    recentNowPlaying = recentNowPlaying,
+                    onSelectRecentChannel = onSelectRecentChannel?.let { cb ->
+                        { ch ->
+                            showRecentStrip = false
+                            controlsVisible = false
+                            cb(ch)
+                        }
+                    },
+                    showRecentStrip = showRecentStrip,
+                    onToggleRecentStrip = { showRecentStrip = !showRecentStrip; wakeTick++ },
+                    recentStripFocus = recentStripFocus,
+                    vodEpisodes = vodEpisodes,
+                    currentEpisodeId = currentEpisodeId,
+                    onSelectEpisode = onSelectEpisode?.let { cb ->
+                        { ep ->
+                            showEpisodesStrip = false
+                            controlsVisible = false
+                            cb(ep)
+                        }
+                    },
+                    showEpisodesStrip = showEpisodesStrip,
+                    onToggleEpisodesStrip = { showEpisodesStrip = !showEpisodesStrip; wakeTick++ },
+                    episodesStripFocus = episodesStripFocus,
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
         }
@@ -662,14 +766,14 @@ fun PlayerHud(
                 playFocus = nextFocus,
                 onPlayNow = { autoNextDismissed = true; player.next() },
                 onCancel = { autoNextDismissed = true; player.cancelAutoNext() },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 120.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 140.dp),
                 atCredits = upNext.coreAdvances,
             )
         }
         if (showNextNotice) {
             NextEpisodeNotice(
                 title = nextUpTitle ?: "",
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 120.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 140.dp),
             )
         }
         activeSkip?.let { a ->
@@ -691,17 +795,17 @@ fun PlayerHud(
 
         engineMsg?.let { msg ->
             Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp),
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     msg,
-                    style = tv.own.owntv.ui.theme.stageText(25, 600),
+                    style = tv.own.owntv.ui.theme.stageText(23, 600),
                     color = hudInk,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xD90E1016))
+                        .background(Color(0xE00E1016))
                         .padding(horizontal = 18.dp, vertical = 9.dp),
                 )
             }
@@ -709,31 +813,21 @@ fun PlayerHud(
 
         when {
             error != null -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.player_playback_error), style = tv.own.owntv.ui.theme.stageText(40, 600), color = Color.White)
+                Text(stringResource(R.string.player_playback_error), style = tv.own.owntv.ui.theme.stageText(38, 700), color = Color.White)
                 Spacer(Modifier.height(8.dp))
                 error?.let {
-                    Text(it.displayText(), style = tv.own.owntv.ui.theme.stageText(25, 400), color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+                    Text(it.displayText(), style = tv.own.owntv.ui.theme.stageText(24, 400), color = Color.White.copy(alpha = 0.78f), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(0.75f))
                 }
-                errorInfo?.let { info ->
-                    info.reason?.let {
-                        Spacer(Modifier.height(8.dp))
-                        Text(it.displayText(), style = tv.own.owntv.ui.theme.stageText(25, 400), color = Color.White.copy(alpha = 0.92f), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(0.8f))
-                    }
-                    info.spec?.let {
-                        Spacer(Modifier.height(4.dp))
-                        Text(it.displayText(), style = tv.own.owntv.ui.theme.stageText(22, 700), color = Color.White.copy(alpha = 0.55f), textAlign = TextAlign.Center)
-                    }
-                    info.raw?.takeIf { it.isNotBlank() }?.let {
-                        Spacer(Modifier.height(4.dp))
-                        Text(stringResource(R.string.player_raw_error, it), style = tv.own.owntv.ui.theme.stageText(22, 400), color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(0.8f))
-                    }
+                errorInfo?.reason?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it.displayText(), style = tv.own.owntv.ui.theme.stageText(22, 400), color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(0.75f))
                 }
                 val recordingConflict = rememberRecordingConflict(error)
                 Spacer(Modifier.height(18.dp))
                 if (recordingConflict != null) {
                     Text(
                         stringResource(R.string.player_recording_conflict),
-                        style = tv.own.owntv.ui.theme.stageText(25, 400),
+                        style = tv.own.owntv.ui.theme.stageText(24, 400),
                         color = Color.White.copy(alpha = 0.92f),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(0.8f),
@@ -753,7 +847,22 @@ fun PlayerHud(
                         )
                     }
                 } else {
-                    tv.own.owntv.ui.stage.StageButton(stringResource(R.string.common_retry), onClick = { player.retry() }, modifier = Modifier.focusRequester(retryFocus), icon = OwnTVIcon.PLAY, tinted = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        tv.own.owntv.ui.stage.StageButton(
+                            stringResource(R.string.common_retry),
+                            onClick = { player.retry() },
+                            modifier = Modifier.focusRequester(retryFocus),
+                            icon = OwnTVIcon.PLAY,
+                            tinted = true,
+                        )
+                        if (onToggleDecoder != null && decoderLabel != null) {
+                            tv.own.owntv.ui.stage.StageButton(
+                                "${PlayerStyleCopy.decoderLabel}: $decoderLabel",
+                                onClick = { onToggleDecoder() },
+                                icon = OwnTVIcon.SWAP,
+                            )
+                        }
+                    }
                 }
             }
             buffering -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -768,7 +877,7 @@ fun PlayerHud(
                         Spacer(Modifier.height(14.dp))
                         Text(
                             stringResource(R.string.player_reconnecting),
-                            style = tv.own.owntv.ui.theme.stageText(25, 400),
+                            style = tv.own.owntv.ui.theme.stageText(24, 400),
                             color = Color.White.copy(alpha = 0.85f),
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth(0.7f),
@@ -784,7 +893,7 @@ fun PlayerHud(
                             wait.message ?: stringResource(R.string.player_provider_busy),
                             wait.secondsLeft,
                         ),
-                        style = tv.own.owntv.ui.theme.stageText(25, 400),
+                        style = tv.own.owntv.ui.theme.stageText(24, 400),
                         color = Color.White.copy(alpha = 0.85f),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(0.7f),
@@ -795,46 +904,77 @@ fun PlayerHud(
     }
 
     when (dialog) {
-        HudDialog.AUDIO -> {
+        HudDialog.AUDIO_SUBS, HudDialog.AUDIO, HudDialog.SUBS -> {
             var audioTracks by remember { mutableStateOf(player.audioTracks()) }
+            var subTracks by remember { mutableStateOf(player.textTracks()) }
             LaunchedEffect(Unit) {
                 repeat(TRACK_POLL_TRIES) {
-                    if (audioTracks.isNotEmpty()) return@LaunchedEffect
+                    if (audioTracks.isNotEmpty() && subTracks.isNotEmpty()) return@LaunchedEffect
                     delay(TRACK_POLL_MS)
-                    audioTracks = player.audioTracks()
+                    if (audioTracks.isEmpty()) audioTracks = player.audioTracks()
+                    if (subTracks.isEmpty()) subTracks = player.textTracks()
                 }
             }
-            TrackDialog(
-                stringResource(R.string.player_audio_track), audioTracks,
-                onSelect = { player.selectAudio(it.mpvId); dialog = HudDialog.NONE }, onOff = null,
+            val subDelay by player.subDelayMs.collectAsStateWithLifecycle()
+            AudioSubtitleDialog(
+                audioTracks = audioTracks,
+                subTracks = subTracks,
+                initialFocusSubs = dialog == HudDialog.SUBS,
+                onSelectAudio = {
+                    player.selectAudio(it.mpvId)
+                    audioTracks = player.audioTracks()
+                },
+                onSelectSub = {
+                    player.selectSubtitle(it.mpvId)
+                    subTracks = player.textTracks()
+                },
+                onSubOff = {
+                    player.disableSubtitles()
+                    subTracks = player.textTracks()
+                },
                 onDismiss = { dialog = HudDialog.NONE },
                 audioDelayMs = if (player.audioDelayAvailable()) audioDelayMs else null,
                 onAdjustAudioDelay = if (player.audioDelayAvailable()) ({ d -> player.adjustAudioDelay(d) }) else null,
                 audioDelayRemembered = audioDelayRemembered,
                 onToggleRememberAudioDelay = if (player.audioDelayAvailable()) ({ player.toggleRememberAudioDelay() }) else null,
-            )
-        }
-        HudDialog.SUBS -> {
-            var subTracks by remember { mutableStateOf(player.textTracks()) }
-            LaunchedEffect(Unit) {
-                repeat(TRACK_POLL_TRIES) {
-                    if (subTracks.isNotEmpty()) return@LaunchedEffect
-                    delay(TRACK_POLL_MS)
-                    subTracks = player.textTracks()
-                }
-            }
-            val subDelay by player.subDelayMs.collectAsStateWithLifecycle()
-            TrackDialog(
-                stringResource(R.string.player_subtitles), subTracks,
-                onSelect = { player.selectSubtitle(it.mpvId); dialog = HudDialog.NONE },
-                onOff = { player.disableSubtitles(); dialog = HudDialog.NONE },
-                onDismiss = { dialog = HudDialog.NONE },
                 onSearchSubtitles = onSearchSubtitles?.let { open -> { dialog = HudDialog.NONE; open() } },
                 onSelectLocalSubtitle = onSelectLocalSubtitle?.let { open -> { dialog = HudDialog.NONE; open() } },
                 onFindSubtitleInFolder = onFindSubtitleInFolder?.let { open -> { dialog = HudDialog.NONE; open() } },
                 subDelayMs = subDelay,
                 onAdjustSubDelay = if (player.subtitleTimingAvailable()) player::adjustSubtitleDelay else null,
                 onResetSubDelay = player::resetSubtitleDelay,
+            )
+        }
+        HudDialog.PARAMS -> {
+            val heights by player.videoQualities.collectAsStateWithLifecycle()
+            val pick by player.videoQualityPick.collectAsStateWithLifecycle()
+            val qualityLabel = pick?.let { stringResource(R.string.settings_video_quality_lines, it) }
+                ?: stringResource(R.string.settings_auto)
+            PlayerParamsDialog(
+                isLive = isLive,
+                decoderLabel = decoderLabel,
+                onToggleDecoder = onToggleDecoder,
+                hasQuality = heights.isNotEmpty(),
+                qualityValue = qualityLabel,
+                onOpenQuality = { dialog = HudDialog.QUALITY },
+                speedValue = formatSpeed(speed),
+                onOpenSpeed = { dialog = HudDialog.SPEED },
+                zoomValue = stringResource(zoomMode.labelRes),
+                onOpenZoom = { dialog = HudDialog.ZOOM },
+                styleValue = hudStyle.shortLabel,
+                onOpenStyle = { dialog = HudDialog.STYLE },
+                hasSources = sources != null,
+                onOpenSources = { dialog = HudDialog.SOURCES },
+                sleepRunning = sleepRunning,
+                onOpenSleepTimer = { dialog = HudDialog.SLEEP_TIMER },
+                onPip = onPip,
+                onAudioMode = onAudioMode,
+                onMultiview = onMultiview,
+                onRecordThis = onRecordThis,
+                recordingThis = recordingThis,
+                infoOn = showInfo,
+                onToggleInfo = { showInfo = !showInfo },
+                onDismiss = { dialog = HudDialog.NONE },
             )
         }
         HudDialog.SPEED -> SpeedDialog(current = speed, onSelect = { player.setSpeed(it); dialog = HudDialog.NONE }, onDismiss = { dialog = HudDialog.NONE })
@@ -849,14 +989,14 @@ fun PlayerHud(
             SourcesDialog(s, onDismiss = { dialog = HudDialog.NONE })
         } ?: run { dialog = HudDialog.NONE }
         HudDialog.SLEEP_TIMER -> SleepTimerDialog(
-            timer = org.koin.compose.koinInject(),
+            timer = sleepTimer,
             programmeEndMs = remember { sleepProgrammeEndMs?.invoke() },
             onDismiss = { dialog = HudDialog.NONE },
         )
         HudDialog.STYLE -> PlayerStyleDialog(
             current = hudStyle,
             onSelect = { picked ->
-                PlayerStylePrefs.setPlayerStyle(reportContext, picked)
+                PlayerStylePrefs.setPlayerStyle(context, picked)
                 dialog = HudDialog.NONE
                 engineMsg = picked.displayName
                 engineFlash++

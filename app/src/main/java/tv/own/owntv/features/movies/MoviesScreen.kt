@@ -430,6 +430,10 @@ fun MoviesScreen(
     val cinematicSheetPct by settingsVm.cinematicSheetWidth(PanelSection.MOVIES).collectAsStateWithLifecycle()
     val selectedMeta = selectedMovieMeta?.takeIf { it.movieId == selectedMovie?.id }?.cache
     val titleInfo = selectedMovie?.takeUnless { selectedItem?.sealed == true || movies.itemCount == 0 }?.let { movieTitleInfo(it, selectedMeta, metadataMode.tmdbWins) }
+    val selectedTrailerKey = selectedMovie?.let { m ->
+        tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")?.youtubeVideoId
+            ?: if (metadataMode.enrich) selectedMeta?.trailerKey else null
+    }
     val (categoryEntries, groupsHeading) = vodCategoryEntries(railItems, railCounts, playlistMarks, series = false)
     val headerLabel = if (selectedItem?.key is LiveKey.Folder || selectedItem?.key is LiveKey.Custom) ProviderTags.parse(selectedLabel).name else selectedLabel
 
@@ -589,6 +593,12 @@ fun MoviesScreen(
                             modifier = Modifier.width(440.mpx).focusRequester(listSearchFocus).then(searchLeft),
                             onEditingChange = { searchEditing = it },
                         )
+                        selectedMovie?.takeUnless { sealed || movies.itemCount == 0 }?.let { focusedMovie ->
+                            StageTool(text = "Reproducir", icon = OwnTVIcon.PLAY, onClick = { startMovie(focusedMovie) })
+                            selectedTrailerKey?.let { key ->
+                                StageTool(text = "Ver tráiler", icon = OwnTVIcon.PLAY_CIRCLE, onClick = { trailerTitle = focusedMovie.name; trailerVideoKey = key })
+                            }
+                        }
                         VodSortTool(sortMode, selectedKey.hasFixedOrder, Modifier.focusRequester(sortFocus)) { sortOpen = true }
                         StageTool(text = stringResource(R.string.content_category_browser_title), icon = OwnTVIcon.LIST, onClick = { categoriesOpen = true })
                         Spacer(Modifier.weight(1f))
@@ -706,6 +716,11 @@ fun MoviesScreen(
                         VodFixedSortTool(Modifier.focusRequester(sortFocus))
                     } else {
                         StageTool(text = null, icon = OwnTVIcon.SORT, value = vodSortLabel(sortMode), trailingIcon = OwnTVIcon.CHEVRON_DOWN, onClick = { sortOpen = true }, modifier = Modifier.focusRequester(sortFocus))
+                    }
+                    selectedMovie?.takeUnless { sealed || movies.itemCount == 0 }?.let { focusedMovie ->
+                        selectedTrailerKey?.let { key ->
+                            StageTool(text = "Tráiler", icon = OwnTVIcon.PLAY_CIRCLE, onClick = { trailerTitle = focusedMovie.name; trailerVideoKey = key })
+                        }
                     }
                     StageSegmented(
                         options = listOf(stringResource(R.string.settings_view_grid), stringResource(R.string.settings_view_list)),
@@ -887,7 +902,8 @@ fun MoviesScreen(
         // Movie details only when enrichment is on AND a confident match resolved for THIS movie.
         val cacheForM = selectedMovieMeta?.takeIf { it.movieId == m.id }?.cache
         val watched = selectedProgress?.takeIf { selectedMovie?.id == m.id }?.let { vm.isMovieCompleted(it) } ?: false
-        val trailerKey = if (metadataMode.enrich) cacheForM?.trailerKey else null
+        val trailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")?.youtubeVideoId
+            ?: if (metadataMode.enrich) cacheForM?.trailerKey else null
         val inHistory by androidx.compose.runtime.produceState(selectedKey == LiveKey.History, m.id) { value = vm.isInHistory(m) }
         val canMove = selectedKey is LiveKey.Folder || selectedKey is LiveKey.Custom || selectedKey == LiveKey.Favorites
         val actions = buildList {
@@ -1216,17 +1232,21 @@ internal fun movieTitleInfo(
     meta: tv.own.owntv.core.database.entity.MetadataCacheEntity?,
     tmdbWins: Boolean,
 ): VodTitleInfo {
+    val otv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
     val providerPlot = movie.plot?.takeIf { it.isNotBlank() }
     val providerPoster = movie.posterUrl?.takeIf { it.isNotBlank() }
     val tmdbPoster = tv.own.owntv.core.metadata.MetadataImages.poster(meta?.posterPath)
+    val otvBg = otv?.bgUrl?.takeIf { it.isNotBlank() } ?: otv?.backdropUrl?.takeIf { it.isNotBlank() }
+    val mergedGenres = jsonList(meta?.genresJson).ifEmpty { otv?.genre.orEmpty() }
     return VodTitleInfo(
         title = movie.name,
         logoUrl = tv.own.owntv.core.metadata.MetadataImages.logo(meta?.logoPath),
-        backdropUrl = tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w1280")
+        backdropUrl = otvBg
+            ?: tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w1280")
             ?: movie.backdropUrl?.takeIf { it.isNotBlank() },
         posterUrl = if (tmdbWins) tmdbPoster ?: providerPoster else providerPoster ?: tmdbPoster,
         year = if (tmdbWins) meta?.year ?: movie.year else movie.year ?: meta?.year,
-        genres = jsonList(meta?.genresJson),
+        genres = mergedGenres,
         runtimeSecs = movie.durationSecs?.takeIf { it > 0 },
         rating = if (tmdbWins) meta?.rating?.takeIf { it > 0 } ?: movie.rating?.takeIf { it > 0 }
             else movie.rating?.takeIf { it > 0 } ?: meta?.rating?.takeIf { it > 0 },

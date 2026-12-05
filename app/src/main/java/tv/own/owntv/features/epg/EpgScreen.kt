@@ -68,6 +68,7 @@ import org.koin.androidx.compose.koinViewModel
 import tv.own.owntv.R
 import tv.own.owntv.core.database.entity.ChannelEntity
 import tv.own.owntv.core.database.entity.EpgProgrammeEntity
+import tv.own.owntv.core.epg.displayLogoUrl
 import tv.own.owntv.core.live.LiveKey
 import tv.own.owntv.core.model.RecordingStatus
 import tv.own.owntv.core.settings.SettingsRepository
@@ -197,7 +198,6 @@ fun EpgScreen(
         }
     }
     val query by vm.query.collectAsStateWithLifecycle()
-    val matching by vm.matching.collectAsStateWithLifecycle()
     val review by vm.review.collectAsStateWithLifecycle()
     val matchSummary by vm.matchSummary.collectAsStateWithLifecycle()
     val sortGuide by vm.sortGuide.collectAsStateWithLifecycle()
@@ -251,7 +251,7 @@ fun EpgScreen(
     fun maxScroll(): Int = (pxAt(state.windowEnd) - timelinePx).toInt().coerceAtLeast(0)
     fun timeAt(px: Float): Long = state.windowStart + (px / ppm * 60_000f).toLong()
     fun showTime(t: Long) {
-        scrollPx = (pxAt(t) - timelinePx * 3f / 8f).toInt().coerceIn(0, maxScroll())
+        scrollPx = (pxAt(t) - timelinePx * 0.25f).toInt().coerceIn(0, maxScroll())
     }
     LaunchedEffect(state.windowStart, timelinePx, state.channels.isNotEmpty()) {
         if (timelinePx > 0 && state.channels.isNotEmpty()) showTime(System.currentTimeMillis())
@@ -368,9 +368,6 @@ fun EpgScreen(
         (returnTo ?: { focusGrid() }).invoke()
     }
     LaunchedEffect(gridHasFocus, anyOverlay) { if (!gridHasFocus && !anyOverlay) inCellMode = false }
-    LaunchedEffect(matchSummary, review.isEmpty()) {
-        if (matchSummary != null && review.isEmpty()) { delay(8_000); vm.clearSummary() }
-    }
 
     val channelsNow = state.channels
     val watch: (ChannelEntity) -> Unit = { ch ->
@@ -463,9 +460,7 @@ fun EpgScreen(
         val programmeProgress = shown?.let { p ->
             if (liveNow in p.startMs until p.stopMs && p.stopMs > p.startMs) {
                 ((liveNow - p.startMs).toFloat() / (p.stopMs - p.startMs).toFloat()).coerceIn(0f, 1f)
-            } else {
-                null
-            }
+            } else null
         }
         val videoChannel = if (effectivePreview) previewChannel ?: topChannel else topChannel
         val videoChannelLine = videoChannel?.let { listOfNotNull(it.number?.toString(), ProviderTags.parse(it.name).name).joinToString(" · ") }
@@ -474,15 +469,14 @@ fun EpgScreen(
         Column(Modifier.fillMaxSize()) {
             when (headerStyle) {
                 EpgHeaderStyle.UNIFIED -> {
-                    // Unified compact header: single premium glass container integrating preview + programme info
                     Row(
                         modifier = Modifier
-                            .padding(start = fx(64), end = fx(64), top = 28.mpx)
+                            .padding(start = fx(64), end = fx(64), top = 26.mpx)
                             .fillMaxWidth()
-                            .height(236.mpx)
-                            .clip(RoundedCornerShape(24.mpx))
-                            .background(Color(0xD911141B))
-                            .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(24.mpx))
+                            .height(228.mpx)
+                            .clip(RoundedCornerShape(22.mpx))
+                            .background(Color(0xDD10131A))
+                            .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.mpx))
                             .padding(14.mpx),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -497,7 +491,7 @@ fun EpgScreen(
                         )
                         Box(
                             Modifier
-                                .padding(horizontal = 22.mpx, vertical = 8.mpx)
+                                .padding(horizontal = 20.mpx, vertical = 8.mpx)
                                 .width(1.mpx)
                                 .fillMaxHeight()
                                 .background(Color.White.copy(alpha = 0.09f)),
@@ -512,9 +506,10 @@ fun EpgScreen(
                                     synopsis = shown?.description,
                                     progress = programmeProgress,
                                     compact = true,
-                                    modifier = Modifier.padding(end = 12.mpx, top = 4.mpx).fillMaxWidth(),
+                                    modifier = Modifier.padding(end = 104.mpx, top = 2.mpx).fillMaxWidth(),
                                 )
                             }
+                            GuideHeaderClock(modifier = Modifier.align(Alignment.TopEnd))
                             Box(Modifier.align(Alignment.BottomEnd)) {
                                 GuideKeyHints(cellMode = inCellMode && gridHasFocus)
                             }
@@ -523,13 +518,12 @@ fun EpgScreen(
                 }
 
                 EpgHeaderStyle.SEPARATED -> {
-                    // Separated header: independent preview block + independent programme details card
                     Row(
                         modifier = Modifier
-                            .padding(start = fx(64), end = fx(64), top = 36.mpx)
+                            .padding(start = fx(64), end = fx(64), top = 32.mpx)
                             .fillMaxWidth()
-                            .height(352.mpx),
-                        horizontalArrangement = Arrangement.spacedBy(24.mpx),
+                            .height(328.mpx),
+                        horizontalArrangement = Arrangement.spacedBy(22.mpx),
                     ) {
                         GuideVideo(
                             channel = videoChannel,
@@ -538,16 +532,16 @@ fun EpgScreen(
                             previewEngine = liveVm.previewEngine,
                             showVideo = effectivePreview && previewArmed,
                             unified = false,
-                            modifier = Modifier.width(626.mpx).fillMaxHeight(),
+                            modifier = Modifier.width(584.mpx).fillMaxHeight(),
                         )
                         Box(
                             Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(24.mpx))
-                                .background(Color(0xCC11141B))
-                                .border(1.mpx, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.mpx))
-                                .padding(horizontal = 30.mpx, vertical = 22.mpx),
+                                .clip(RoundedCornerShape(22.mpx))
+                                .background(Color(0xD410131A))
+                                .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.mpx))
+                                .padding(horizontal = 28.mpx, vertical = 20.mpx),
                         ) {
                             if (topChannel != null) {
                                 val chName = ProviderTags.parse(topChannel.name).name
@@ -558,20 +552,64 @@ fun EpgScreen(
                                     synopsis = shown?.description,
                                     progress = programmeProgress,
                                     compact = false,
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = 34.mpx),
+                                    modifier = Modifier.fillMaxWidth().padding(end = 104.mpx, bottom = 30.mpx),
                                 )
                             }
+                            GuideHeaderClock(modifier = Modifier.align(Alignment.TopEnd))
                             Box(Modifier.align(Alignment.BottomEnd)) {
                                 GuideKeyHints(cellMode = inCellMode && gridHasFocus)
                             }
                         }
                     }
                 }
+
+                EpgHeaderStyle.PANORAMIC -> {
+                    // Ultra-clean panoramic bar: maximizes visible channel rows while showing logo, live info & clock
+                    Row(
+                        modifier = Modifier
+                            .padding(start = fx(64), end = fx(64), top = 22.mpx)
+                            .fillMaxWidth()
+                            .height(142.mpx)
+                            .clip(RoundedCornerShape(20.mpx))
+                            .background(Color(0xDD10131A))
+                            .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(20.mpx))
+                            .padding(horizontal = 22.mpx, vertical = 14.mpx),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(20.mpx),
+                    ) {
+                        if (topChannel != null) {
+                            val chName = ProviderTags.parse(topChannel.name).name
+                            GuideFramelessLogo(
+                                logoUrl = topChannel.displayLogoUrl,
+                                title = chName,
+                                height = 66.mpx,
+                                maxWidth = 140.mpx,
+                            )
+                            Box(Modifier.width(1.mpx).fillMaxHeight().background(Color.White.copy(alpha = 0.09f)))
+                            GuideProgrammeBlock(
+                                eyebrow = shown?.let { programmeEyebrow(it, chName, liveNow) },
+                                title = shown?.title ?: chName,
+                                details = null,
+                                synopsis = shown?.description,
+                                progress = programmeProgress,
+                                panoramic = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                        GuideHeaderClock()
+                    }
+                }
             }
 
-            // Control line
-            val viewDay by remember { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * 3f / 8f)) } }
-            val controlTopPad = if (headerStyle == EpgHeaderStyle.UNIFIED) 24.mpx else 34.mpx
+            // Clean control line (developer Auto-Match clutter removed from daily bar)
+            val viewDay by remember { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * 0.25f)) } }
+            val controlTopPad = when (headerStyle) {
+                EpgHeaderStyle.PANORAMIC -> 18.mpx
+                EpgHeaderStyle.UNIFIED -> 22.mpx
+                EpgHeaderStyle.SEPARATED -> 26.mpx
+            }
             Row(
                 Modifier.padding(start = fx(68), end = fx(64), top = controlTopPad).fillMaxWidth().height(48.mpx),
                 horizontalArrangement = Arrangement.spacedBy(8.mpx),
@@ -579,8 +617,8 @@ fun EpgScreen(
             ) {
                 Text(
                     stringResource(if (liveMode) R.string.common_nav_live_tv else R.string.content_epg_title),
-                    style = stageText(30, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 16.mpx, end = 14.mpx),
+                    style = stageText(28, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 12.mpx, end = 12.mpx),
                 )
                 StageTool(
                     text = null, icon = OwnTVIcon.CALENDAR, value = guideDayLabel(viewDay), trailingIcon = OwnTVIcon.CHEVRON_DOWN,
@@ -606,6 +644,8 @@ fun EpgScreen(
                     onClick = { returnTo = { runCatching { headerStyleTool.requestFocus() } }; headerStyleOpen = true },
                     modifier = Modifier.focusRequester(headerStyleTool),
                 )
+                if (liveMode) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
+                Spacer(Modifier.weight(1f))
                 if (searchOpen || query.isNotEmpty()) {
                     StageSearchField(
                         query = query, onQueryChange = vm::setQuery,
@@ -619,26 +659,10 @@ fun EpgScreen(
                 } else {
                     StageTool(text = null, icon = OwnTVIcon.SEARCH, onClick = { searchOpen = true })
                 }
-                if (liveMode) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
-                Spacer(Modifier.weight(1f))
-                matchSummary?.takeIf { review.isEmpty() }?.let {
-                    Text(
-                        epgMatchSummaryText(it), style = stageText(16, 600), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 520.mpx), textAlign = TextAlign.End,
-                    )
-                }
-                if (matching) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(9.mpx), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.mpx)) {
-                        OwnTVSpinner(sizeDp = 18)
-                        Text(stringResource(R.string.content_epg_matching), style = stageText(18, 700), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                } else {
-                    StageTool(text = stringResource(R.string.content_epg_match_button), icon = OwnTVIcon.SPARKLE, onClick = vm::autoMatchEpg)
-                }
             }
 
             // Grid
-            Box(Modifier.fillMaxWidth().weight(1f).padding(top = 16.mpx)) {
+            Box(Modifier.fillMaxWidth().weight(1f).padding(top = 14.mpx)) {
                 when {
                     state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { OwnTVSpinner(sizeDp = 44) }
                     !state.hasEpgSources && state.channels.isEmpty() -> GuideEmpty(
@@ -663,7 +687,7 @@ fun EpgScreen(
                             LazyColumn(
                                 state = rowListState,
                                 modifier = Modifier
-                                    .padding(start = fx(48), end = fx(64), top = 48.mpx)
+                                    .padding(start = fx(48), end = fx(64), top = 46.mpx)
                                     .fillMaxSize()
                                     .onFocusChanged { gridHasFocus = it.hasFocus }
                                     .focusProperties { onEnter = { runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() } } }
@@ -726,7 +750,7 @@ fun EpgScreen(
                             val timelinePxWidth = with(density) { timelineW.toPx() }
                             Box(
                                 Modifier
-                                    .padding(start = gx - 1.5.mpx, top = 38.mpx)
+                                    .padding(start = gx - 1.5.mpx, top = 36.mpx)
                                     .offset { IntOffset((pxAt(liveNow) - scrollPx).roundToInt(), 0) }
                                     .graphicsLayer {
                                         val x = pxAt(liveNow) - scrollPx
@@ -850,7 +874,7 @@ fun EpgScreen(
         val days = remember(state.windowStart, state.windowEnd) {
             generateSequence(localMidnight(state.windowStart)) { localMidnight(it + 36L * 60 * 60 * 1000) }.takeWhile { it < state.windowEnd }.toList()
         }
-        val currentDay by remember { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * 3f / 8f)) } }
+        val currentDay by remember { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * 0.25f)) } }
         GuideDayMenu(
             days = days,
             currentDay = currentDay,
