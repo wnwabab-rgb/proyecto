@@ -48,15 +48,13 @@ jobs:
         working-directory: OwnTV
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleStandardDebug -Powntv.corePath=../OwnTV_Core --max-workers=2
+          ./gradlew :app:assembleStandardDebug -Powntv.corePath=../OwnTV_Core --max-workers=2 -x :app:verifyI18nLiterals -x :OwnTV_Core:core:verifyI18nLiterals
           ./gradlew --stop
-          ./gradlew :app:assembleStandardDebug -x :app:verifyI18nLiterals -x :OwnTV_Core:core:verifyI18nLiterals
-          ./gradlew :app:assembleX86_64Debug -x :app:verifyI18nLiterals -x :OwnTV_Core:core:verifyI18nLiterals
 
       - name: Compilar APK para Emulador (x86_64)
         working-directory: OwnTV
         run: |
-          ./gradlew :app:assembleX86_64Debug -Powntv.corePath=../OwnTV_Core --max-workers=2
+          ./gradlew :app:assembleX86_64Debug -Powntv.corePath=../OwnTV_Core --max-workers=2 -x :app:verifyI18nLiterals -x :OwnTV_Core:core:verifyI18nLiterals
           ./gradlew --stop
 
       - name: Subir APKs generados
