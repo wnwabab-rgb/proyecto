@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,6 +66,8 @@ import tv.own.owntv.core.epg.displayLogoUrl
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.features.home.durationText
 import tv.own.owntv.features.live.LivePlate
+import tv.own.owntv.player.EpgHeaderStyle
+import tv.own.owntv.player.PlayerStyleCopy
 import tv.own.owntv.ui.components.ChannelLogoTile
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.components.OwnTVPopup
@@ -75,7 +78,6 @@ import tv.own.owntv.ui.format.rememberSystemTimeFormatter
 import tv.own.owntv.ui.stage.StageButton
 import tv.own.owntv.ui.stage.StageFocus
 import tv.own.owntv.ui.stage.StageGroupLabel
-import tv.own.owntv.ui.stage.StageLiveBadge
 import tv.own.owntv.ui.stage.StageMenu
 import tv.own.owntv.ui.stage.StageMenuHeader
 import tv.own.owntv.ui.stage.StageMenuItem
@@ -92,18 +94,8 @@ import tv.own.owntv.ui.theme.mpxSp
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
 
-/*
- * The TV Guide in the Stage design: the preview and the focused programme on top, the
- * ruler, the channel labels, and every menu the guide opens. EpgScreen owns the state and the focus
- * plumbing; these only draw.
- */
-
 private const val Tabular = "tnum"
 
-/**
- * The top-left video (640×360, radius 28): the focused channel through Live TV's preview player — no
- * second decoder — with the LIVE badge and "259 · Sky Cinema Family · Toy Story 4" along the bottom.
- */
 @Composable
 internal fun GuideVideo(
     channel: ChannelEntity?,
@@ -112,44 +104,65 @@ internal fun GuideVideo(
     previewEngine: tv.own.owntv.player.LivePreviewEngine,
     showVideo: Boolean,
     modifier: Modifier = Modifier,
+    unified: Boolean = false,
 ) {
     val previewState by previewEngine.state.collectAsStateWithLifecycle()
     val playing = showVideo && previewState != tv.own.owntv.player.LivePreviewEngine.State.ERROR &&
         previewState != tv.own.owntv.player.LivePreviewEngine.State.IDLE
-    val r = 28.mpx
-    val videoShadow = tv.own.owntv.ui.theme.stageShadow(0.55f)
+    val r = if (unified) 16.mpx else 24.mpx
+    val videoShadow = stageShadow(0.55f)
+    val shadowMod = if (unified) {
+        Modifier
+    } else {
+        Modifier.drawBehind { drawBoxShadow(videoShadow, 72.mpx.toPx(), r.toPx(), dy = 24.mpx.toPx()) }
+    }
     Box(
         modifier
             .aspectRatio(16f / 9f)
-            .drawBehind { drawBoxShadow(videoShadow, 80.mpx.toPx(), r.toPx(), dy = 30.mpx.toPx()) }
+            .then(shadowMod)
             .clip(RoundedCornerShape(r))
             .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         if (channel != null) {
-            ChannelLogoTile(logoUrl = channel.displayLogoUrl, modifier = Modifier.size(200.mpx), fill = Color.Transparent) {
-                OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.size(48.mpx))
+            ChannelLogoTile(
+                logoUrl = channel.displayLogoUrl,
+                modifier = Modifier.size(if (unified) 128.mpx else 190.mpx),
+                fill = Color.Transparent,
+            ) {
+                OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.size(if (unified) 36.mpx else 48.mpx))
             }
         }
         if (playing) tv.own.owntv.player.ExoPreviewSurface(engine = previewEngine, modifier = Modifier.fillMaxSize())
         if (showVideo && previewState == tv.own.owntv.player.LivePreviewEngine.State.LOADING) OwnTVSpinner(sizeDp = 24)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.58f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
-        Box(Modifier.fillMaxSize().drawBehind { drawInnerRing(Color.White.copy(alpha = 0.08f), 1.mpx.toPx(), r.toPx()) })
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.54f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f))))
+        Box(Modifier.fillMaxSize().drawBehind { drawInnerRing(Color.White.copy(alpha = 0.10f), 1.mpx.toPx(), r.toPx()) })
         if (channel != null) {
-            Box(Modifier.align(Alignment.TopStart).padding(start = 20.mpx, top = 18.mpx)) { StageLiveBadge(stringResource(R.string.player_live)) }
             Text(
                 buildAnnotatedString {
                     append(channelLine.orEmpty())
-                    if (!nowTitle.isNullOrBlank()) withStyle(SpanStyle(color = StageColors.Muted, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append(" · $nowTitle") }
+                    if (!nowTitle.isNullOrBlank()) {
+                        withStyle(SpanStyle(color = StageColors.Muted, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) {
+                            append(" · $nowTitle")
+                        }
+                    }
                 },
-                style = stageText(19, 700), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 22.mpx, end = 22.mpx, bottom = 18.mpx),
+                style = stageText(if (unified) 16 else 19, 700),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(
+                        start = if (unified) 14.mpx else 20.mpx,
+                        end = if (unified) 14.mpx else 20.mpx,
+                        bottom = if (unified) 12.mpx else 16.mpx,
+                    ),
             )
         }
     }
 }
 
-/** "Starts in 58 min · 20:05 – 21:40 · 95 min · Sky Cinema Family" — or "Live now · …", or just the times once it has been on. */
 @Composable
 internal fun programmeEyebrow(p: EpgProgrammeEntity, channelName: String, now: Long): String {
     val formatTime = rememberSystemTimeFormatter()
@@ -163,7 +176,6 @@ internal fun programmeEyebrow(p: EpgProgrammeEntity, channelName: String, now: L
     return listOfNotNull(lead, range, length, channelName).joinToString(" · ")
 }
 
-/** The details line: "Animation · Family · 2023 · FSK 0 · 95 min" — only what the feed provides. */
 @Composable
 internal fun programmeDetailsLine(p: EpgProgrammeEntity): String? {
     val d = p.details
@@ -172,7 +184,6 @@ internal fun programmeDetailsLine(p: EpgProgrammeEntity): String? {
         .takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
 
-/** The programme block beside the video: eyebrow (accent, clock), title 60/800, details, 2-line synopsis. */
 @Composable
 internal fun GuideProgrammeBlock(
     eyebrow: String?,
@@ -180,35 +191,78 @@ internal fun GuideProgrammeBlock(
     details: String?,
     synopsis: String?,
     modifier: Modifier = Modifier,
+    progress: Float? = null,
+    compact: Boolean = false,
 ) {
     val a = stageAccent
     Column(modifier) {
         if (eyebrow != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.mpx), verticalAlignment = Alignment.CenterVertically) {
-                OwnTVIcon(OwnTVIcon.CLOCK, a.accent, Modifier.size(18.mpx))
-                Text(eyebrow, style = stageText(18, 700, 0.02.em), color = a.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically) {
+                OwnTVIcon(OwnTVIcon.CLOCK, a.accent, Modifier.size(if (compact) 16.mpx else 18.mpx))
+                Text(
+                    eyebrow,
+                    style = stageText(if (compact) 16 else 18, 700, 0.02.em),
+                    color = a.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         if (title != null) {
             Text(
-                title, style = stageText(60, 800, (-1.5).mpxSp), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 10.mpx, bottom = 6.mpx),
+                title,
+                style = stageText(if (compact) 38 else 52, 800, (if (compact) -0.8f else -1.3f).mpxSp),
+                color = StageColors.Text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(
+                    top = if (compact) 6.mpx else 10.mpx,
+                    bottom = if (compact) 4.mpx else 6.mpx,
+                ),
             )
         }
-        if (details != null) Text(details, style = stageText(19, 400), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (details != null) {
+            Text(
+                details,
+                style = stageText(if (compact) 16 else 19, 400),
+                color = StageColors.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (progress != null) {
+            Box(
+                Modifier
+                    .padding(top = if (compact) 8.mpx else 10.mpx)
+                    .widthIn(max = if (compact) 320.mpx else 380.mpx)
+                    .fillMaxWidth()
+                    .height(4.mpx)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.14f)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(50))
+                        .background(a.accent),
+                )
+            }
+        }
         Text(
             synopsis.orEmpty(),
-            style = stageText(19, 400).copy(lineHeight = (19 * 1.5f).mpxSp), color = stageTone(Color(0xFFCCD6D2), StageColors.Body),
-            maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 1000.mpx).padding(top = 12.mpx, bottom = 20.mpx),
+            style = stageText(if (compact) 16 else 19, 400).copy(lineHeight = (if (compact) 23f else 28f).mpxSp),
+            color = stageTone(Color(0xFFCCD6D2), StageColors.Body),
+            maxLines = if (compact) 2 else 3,
+            minLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .widthIn(max = 1000.mpx)
+                .padding(top = if (compact) 8.mpx else 12.mpx, bottom = if (compact) 22.mpx else 12.mpx),
         )
     }
 }
 
-/**
- * The ruler above the grid: a time every half hour (17/700 muted, tabular), none within 12 minutes of
- * now, and the accent chip on the now-line ("19:07"). Drawn from the shared scroll position.
- */
 @Composable
 internal fun GuideRuler(
     windowStart: Long,
@@ -248,18 +302,12 @@ internal fun GuideRuler(
                 val t = if (isChip) now else times[i]
                 val x = ((t - windowStart) / 60_000f * ppm - scrollPx - if (isChip) chipShift else 0f).toInt()
                 if (x + pl.width < 0 || x > constraints.maxWidth) return@forEachIndexed
-                // The chip sits 4 higher than the labels (top 518 against 522).
                 pl.place(IntOffset(x, if (isChip) 0 else 4.mpx.roundToPx()))
             }
         }
     }
 }
 
-/**
- * A channel's label column: the playlist's 7 px dot, the number (38 wide, 17/700 dim), the
- * logo on a 58×40 plate, the name 17/700, and the Rewind mark when the channel has catch-up (as in
- * the channel lists). The row the focus is in has its number, name and mark in accent.
- */
 @Composable
 internal fun GuideChannelLabel(channel: ChannelEntity, name: String, dot: Color?, selected: Boolean, numberWidth: Dp, modifier: Modifier = Modifier) {
     val a = stageAccent
@@ -272,7 +320,6 @@ internal fun GuideChannelLabel(channel: ChannelEntity, name: String, dot: Color?
         Text(
             channel.number?.toString().orEmpty(),
             style = stageText(17, 700).copy(fontFeatureSettings = Tabular), color = if (selected) a.accent else StageColors.Dim,
-            // Always whole: the column fits the longest number in the list; only the name is cut.
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(numberWidth),
         )
         LivePlate(channel.displayLogoUrl, 58.mpx, 40.mpx, radius = 10.mpx)
@@ -281,7 +328,6 @@ internal fun GuideChannelLabel(channel: ChannelEntity, name: String, dot: Color?
     }
 }
 
-/** The 3 px accent now-line with its glow, over the rows. */
 internal fun Modifier.guideNowLine(accent: Color): Modifier = drawBehind {
     val w = 3.mpx.toPx()
     drawBoxShadow(accent, 14.mpx.toPx(), w / 2f)
@@ -292,7 +338,6 @@ internal fun Modifier.guideNowLine(accent: Color): Modifier = drawBehind {
 // Menus
 // ---------------------------------------------------------------------------------------------
 
-/** Every guide menu: the Stage menu over the scrim, at its place ([x] of 1920, [top]), scrolling at large zooms. */
 @Composable
 internal fun GuideMenuHost(x: Float, top: Dp, width: Dp, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     BackHandler { onDismiss() }
@@ -311,7 +356,6 @@ internal fun GuideMenuHost(x: Float, top: Dp, width: Dp, onDismiss: () -> Unit, 
     }
 }
 
-/** What a programme can do right now, worked out by the screen; null actions are shown disabled. */
 internal class GuideProgrammeActions(
     val reminderSet: Boolean,
     val onReminder: (() -> Unit)?,
@@ -328,18 +372,11 @@ internal class GuideProgrammeActions(
     val isFavorite: Boolean,
     val onFavorite: () -> Unit,
     val onPickEpg: (() -> Unit)?,
-    /** Auto-match this one channel by name; its result opens in the review popup. */
     val onAutoMatch: (() -> Unit)?,
     val epgOffsetValue: String?,
     val onEpgOffset: (() -> Unit)?,
 )
 
-/**
- * What [p] on [ch] can do at [now], through the guide's view model: Remind me until it starts, Watch
- * from start once the archive has it, Record / Stop / Cancel by the recording already there, Record
- * every showing while it is still to come, Record from catch-up after it. The TV Guide and Live TV's
- * schedule both build their menu from this, so the two never disagree.
- */
 @Composable
 internal fun guideProgrammeActions(
     vm: EpgViewModel,
@@ -350,7 +387,6 @@ internal fun guideProgrammeActions(
     onPlayFromStart: () -> Unit,
     onPickEpg: () -> Unit,
     onEpgOffset: () -> Unit,
-    /** Only where the review popup is on screen to show the result (the guide, not Live TV's list). */
     autoMatch: Boolean = true,
 ): GuideProgrammeActions {
     val recordingRows by vm.recordingRows.collectAsStateWithLifecycle()
@@ -397,12 +433,6 @@ internal fun guideProgrammeActions(
     )
 }
 
-/**
- * ☰ Programme options, 560 wide at the right: "Wish" + "20:05 – 21:40 · 259 Sky Cinema Family";
- * DETAILS Program details (focused first) · NEW Remind me (5 min before) · WATCH Watch channel, Watch from start ("after 20:05" until it starts),
- * Play catch-up in… (Ask) · RECORD Record, Record every showing, Record from catch-up · CHANNEL
- * favourite, Pick EPG manually, EPG time offset (Global). Also Live TV's ▶ Schedule → OK menu.
- */
 @Composable
 internal fun GuideProgrammeMenu(title: String, subtitle: String, actions: GuideProgrammeActions, leadMinutes: Int, onDetails: () -> Unit, onDismiss: () -> Unit) {
     val focus = remember { FocusRequester() }
@@ -447,7 +477,6 @@ internal fun GuideProgrammeMenu(title: String, subtitle: String, actions: GuideP
             enabled = actions.onWatchFromStart != null,
             onClick = { onDismiss(); actions.onWatchFromStart?.invoke() },
         )
-        // Steps through the three choices in place: the value is the setting, and the menu stays open.
         StageMenuItem(
             text = stringResource(R.string.settings_catchup_player) + "…", icon = OwnTVIcon.EXTERNAL,
             value = playerLabel,
@@ -494,7 +523,6 @@ internal fun GuideProgrammeMenu(title: String, subtitle: String, actions: GuideP
     }
 }
 
-/** Record ▾ under the programme: Record (or Stop / Cancel), and Record every showing (or its stop). */
 @Composable
 internal fun GuideRecordMenu(title: String, actions: GuideProgrammeActions, onDismiss: () -> Unit) {
     val focus = remember { FocusRequester() }
@@ -516,7 +544,6 @@ internal fun GuideRecordMenu(title: String, actions: GuideProgrammeActions, onDi
     }
 }
 
-/** Order ▾: "Order channels by · Opens this way next time" and the five orders, ✓ on the current one. */
 @Composable
 internal fun GuideOrderMenu(
     current: SettingsRepository.GuideSort,
@@ -526,10 +553,13 @@ internal fun GuideOrderMenu(
     showPreview: Boolean,
     onShowPreview: (Boolean) -> Unit,
     onDismiss: () -> Unit,
+    headerStyle: EpgHeaderStyle? = null,
+    onToggleHeaderStyle: (() -> Unit)? = null,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    GuideMenuHost(x = 560f, top = 520.mpx, width = 470.mpx, onDismiss = onDismiss) {
+    val topPos = if (headerStyle == EpgHeaderStyle.UNIFIED) 360.mpx else 480.mpx
+    GuideMenuHost(x = 560f, top = topPos, width = 470.mpx, onDismiss = onDismiss) {
         StageMenuHeader(title = stringResource(R.string.content_epg_order_title), subtitle = stringResource(R.string.content_epg_order_hint))
         GuideSortOrder.forEach { (sort, icon) ->
             StageMenuItem(
@@ -538,7 +568,6 @@ internal fun GuideOrderMenu(
                 modifier = if (sort == current || (sort == SettingsRepository.GuideSort.PROVIDER && current == SettingsRepository.GuideSort.LIVE_TV)) Modifier.focusRequester(focus) else Modifier,
             )
         }
-        // SHOW, as the Series page's order menu has it: a filter, not an order.
         StageGroupLabel(stringResource(R.string.content_menu_group_show).uppercase(androidx.compose.ui.text.intl.Locale.current.platformLocale))
         StageMenuItem(
             text = stringResource(R.string.content_epg_show_empty), icon = OwnTVIcon.EYE_OFF,
@@ -550,13 +579,45 @@ internal fun GuideOrderMenu(
             value = stringResource(if (showPreview) R.string.common_on else R.string.common_off),
             onClick = { onShowPreview(!showPreview); onDismiss() },
         )
+        if (headerStyle != null && onToggleHeaderStyle != null) {
+            StageMenuItem(
+                text = PlayerStyleCopy.epgHeaderToolLabel,
+                icon = OwnTVIcon.LIST_GRID,
+                value = headerStyle.shortLabel,
+                onClick = { onToggleHeaderStyle(); onDismiss() },
+            )
+        }
     }
 }
 
-/**
- * Hold OK / ☰ where nothing is on (a channel with no guide, or a gap in its feed): what the programme
- * menu offers for the channel itself — watch it, favourite it, and give it a guide.
- */
+@Composable
+internal fun GuideHeaderStyleMenu(
+    current: EpgHeaderStyle,
+    onPick: (EpgHeaderStyle) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val topPos = if (current == EpgHeaderStyle.UNIFIED) 360.mpx else 480.mpx
+    GuideMenuHost(x = 760f, top = topPos, width = 540.mpx, onDismiss = onDismiss) {
+        StageMenuHeader(
+            title = PlayerStyleCopy.epgHeaderDialogTitle,
+            subtitle = PlayerStyleCopy.epgHeaderDialogSubtitle,
+        )
+        EpgHeaderStyle.entries.forEach { style ->
+            val selected = style == current
+            StageMenuItem(
+                text = style.displayName,
+                icon = OwnTVIcon.LIST_GRID,
+                value = style.tagline,
+                checked = selected,
+                onClick = { onPick(style); onDismiss() },
+                modifier = if (selected) Modifier.focusRequester(focus) else Modifier,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun GuideChannelMenu(
     channel: ChannelEntity,
@@ -590,7 +651,6 @@ internal fun GuideChannelMenu(
     }
 }
 
-/** Provider, A–Z, Catch-up first, Favourites first. No Channel number: it is the provider's order. */
 private val GuideSortOrder = listOf(
     SettingsRepository.GuideSort.PROVIDER to OwnTVIcon.SORT,
     SettingsRepository.GuideSort.ALPHA to OwnTVIcon.SORT,
@@ -601,7 +661,6 @@ private val GuideSortOrder = listOf(
 @Composable
 internal fun guideSortLabel(sort: SettingsRepository.GuideSort): String = stringResource(
     when (sort) {
-        // LIVE_TV is the old stored default: it now means the provider's order.
         SettingsRepository.GuideSort.LIVE_TV, SettingsRepository.GuideSort.PROVIDER -> R.string.content_epg_sort_provider
         SettingsRepository.GuideSort.ALPHA -> R.string.content_epg_sort_alpha
         SettingsRepository.GuideSort.CATCHUP -> R.string.content_epg_sort_catchup_first
@@ -609,12 +668,11 @@ internal fun guideSortLabel(sort: SettingsRepository.GuideSort): String = string
     },
 )
 
-/** Today ▾: the days the guide holds, the one on screen ticked; picking one jumps there at the same time of day. */
 @Composable
 internal fun GuideDayMenu(days: List<Long>, currentDay: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    GuideMenuHost(x = 250f, top = 520.mpx, width = 400.mpx, onDismiss = onDismiss) {
+    GuideMenuHost(x = 250f, top = 460.mpx, width = 400.mpx, onDismiss = onDismiss) {
         days.forEach { day ->
             StageMenuItem(
                 text = guideDayLabel(day), icon = OwnTVIcon.CALENDAR, checked = day == currentDay,
@@ -625,7 +683,6 @@ internal fun GuideDayMenu(days: List<Long>, currentDay: Long, onPick: (Long) -> 
     }
 }
 
-/** "Today", "Tomorrow", "Yesterday", else the weekday and date ("Thu 2 Oct"). [day] is local midnight. */
 @Composable
 internal fun guideDayLabel(day: Long): String {
     val today = localMidnight(System.currentTimeMillis())
@@ -640,14 +697,12 @@ internal fun guideDayLabel(day: Long): String {
 
 private const val DAY_MS_APPROX = 24L * 60 * 60 * 1000
 
-/** Local midnight of [ms], so days are counted as the viewer lives them (DST included). */
 internal fun localMidnight(ms: Long): Long = java.util.Calendar.getInstance().apply {
     timeInMillis = ms
     set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
     set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
 }.timeInMillis
 
-/** OK on a programme that has been on, with Play catch-up in = Ask: which player takes the archive. */
 @Composable
 internal fun GuideCatchupChooser(onInternal: () -> Unit, onExternal: () -> Unit, onDismiss: () -> Unit) {
     val focus = remember { FocusRequester() }
@@ -659,12 +714,6 @@ internal fun GuideCatchupChooser(onInternal: () -> Unit, onExternal: () -> Unit,
     }
 }
 
-/**
- * The Auto-match review: a glass popup 1080 wide — "Auto-match EPG · 41 channels matched",
- * "Review 3 matches", the explanation, one row per unsure match (plate, channel, →, feed name and its
- * score, Accept, Skip; the row holding focus is FX), then Skip all · Accept all · Done. Guide logos
- * stay a switch at the left of the footer.
- */
 @Composable
 internal fun GuideReviewPopup(
     suggestions: List<EpgViewModel.EpgMatchSuggestion>,
@@ -676,7 +725,6 @@ internal fun GuideReviewPopup(
     onAcceptAll: () -> Unit,
     onSkipAll: () -> Unit,
     onDone: () -> Unit,
-    /** CH+/− paging, as every long list in the app: skip by the user's counts, long press to the ends. */
     chNavEnabled: Boolean,
     chNavUpSkip: Int,
     chNavDownSkip: Int,
@@ -764,7 +812,6 @@ internal fun GuideReviewPopup(
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    // Bulk actions only make sense for a multi-channel run; a single auto-match shows just accept / skip.
                     if (suggestions.size > 1) {
                         StageButton(stringResource(R.string.content_epg_skip_all), onClick = onSkipAll, height = 56.mpx, textSize = 19)
                         StageButton(stringResource(R.string.content_epg_accept_all), onClick = onAcceptAll, height = 56.mpx, textSize = 19, modifier = Modifier.focusRequester(bulkFocus))
@@ -779,7 +826,6 @@ internal fun GuideReviewPopup(
     }
 }
 
-/** `.rv`: 78 high, radius 18, the whole row drawn FX while its Accept or Skip has focus. */
 @Composable
 private fun GuideReviewRow(
     s: EpgViewModel.EpgMatchSuggestion,
@@ -809,11 +855,10 @@ private fun GuideReviewRow(
                 stringResource(R.string.common_percent, (s.score * 100).toInt()),
                 style = stageText(15, 800), color = LocalStagePalette.current.chipWarnText, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.background(LocalStagePalette.current.chipWarnFill, RoundedCornerShape(8.mpx))
-.padding(horizontal = 9.mpx, vertical = 4.mpx),
+                    .padding(horizontal = 9.mpx, vertical = 4.mpx),
             )
         }
         StageTool(text = stringResource(R.string.content_epg_accept), icon = OwnTVIcon.CHECK, onClick = onAccept, modifier = Modifier.focusRequester(acceptFocus))
-        // ▶ from any row's Skip reaches Accept all (Done for a single match): no scrolling past thousands of rows.
         StageTool(
             text = stringResource(R.string.content_epg_skip), icon = OwnTVIcon.CLOSE, onClick = onSkip,
             modifier = Modifier.focusProperties { right = bulkFocus },
@@ -821,7 +866,6 @@ private fun GuideReviewRow(
     }
 }
 
-/** A reminder's line: "Starts in 5 min · 20:05 – 21:40 · Sky Cinema Family" (the prompt, and Notify only's message). */
 @Composable
 internal fun reminderEyebrow(reminder: tv.own.owntv.core.database.entity.ReminderEntity): String = programmeEyebrow(
     EpgProgrammeEntity(sourceId = 0, epgChannelId = "", startMs = reminder.startMs, stopMs = reminder.stopMs, title = reminder.title),
@@ -829,10 +873,6 @@ internal fun reminderEyebrow(reminder: tv.own.owntv.core.database.entity.Reminde
     System.currentTimeMillis(),
 )
 
-/**
- * The reminder prompt (Programme reminders = Ask to switch): the programme about to start, with
- * Watch channel and Dismiss. It opens over whatever is on screen, the player included.
- */
 @Composable
 internal fun ReminderPrompt(
     reminder: tv.own.owntv.core.database.entity.ReminderEntity,
