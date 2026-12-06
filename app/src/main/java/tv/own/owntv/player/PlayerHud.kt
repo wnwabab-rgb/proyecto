@@ -683,7 +683,7 @@ fun PlayerHud(
                     )
                     Text(
                         text = radioMeta.title.orEmpty(),
-                        style = OwnTVTheme.typography.headlineLarge,
+                        style = tv.own.owntv.ui.theme.stageText(32, 800),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -701,7 +701,7 @@ fun PlayerHud(
                             OwnTVIcon(OwnTVIcon.HEADPHONES, tint = hudAccent, modifier = Modifier.size(20.dp))
                             Text(
                                 text = "Sonando ahora: $icyTitle",
-                                style = OwnTVTheme.typography.titleMedium,
+                                style = tv.own.owntv.ui.theme.stageText(18, 600),
                                 color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

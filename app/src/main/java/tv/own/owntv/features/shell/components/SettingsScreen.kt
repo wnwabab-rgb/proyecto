@@ -2817,28 +2817,11 @@ private fun serviceRowExtras(vm: SettingsViewModel): Map<String, RowExtra> {
 private fun CustomPlaybackPreferencesRows() {
     val context = androidx.compose.ui.platform.LocalContext.current
     remember(context) { tv.own.owntv.player.PlaybackUiPrefs.init(context) }
-    val audioDecoder by tv.own.owntv.player.PlaybackUiPrefs.audioDecoderMode.collectAsStateWithLifecycle()
     val barPos by tv.own.owntv.player.PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
     val liveZoom by tv.own.owntv.player.PlaybackUiPrefs.liveZoomMode.collectAsStateWithLifecycle()
     val vodZoom by tv.own.owntv.player.PlaybackUiPrefs.vodZoomMode.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Preferencias rápidas de reproducción", 4, first = true)
-
-    val decoderModes = tv.own.owntv.player.AudioDecoderMode.entries
-    StageSettingRow(
-        icon = OwnTVIcon.HEADPHONES,
-        title = "Decodificador de audio",
-        desc = "Usá FFmpeg para decodificar Dolby AC3/EAC3/DTS en Android TV sin passthrough.",
-        value = tv.own.owntv.features.settings.SettingValue.Segmented(
-            decoderModes.map { it.displayName },
-            decoderModes.indexOf(audioDecoder).coerceAtLeast(0),
-        ),
-        onClick = { tv.own.owntv.player.PlaybackUiPrefs.setAudioDecoderMode(context, audioDecoder.next()) },
-        onStep = { d ->
-            val nextIdx = (decoderModes.indexOf(audioDecoder) + d + decoderModes.size) % decoderModes.size
-            tv.own.owntv.player.PlaybackUiPrefs.setAudioDecoderMode(context, decoderModes[nextIdx])
-        },
-    )
+    StageSettingsHeading("Preferencias rápidas de reproducción", 3, first = true)
 
     val barPositions = tv.own.owntv.player.LiveBarPosition.entries
     StageSettingRow(

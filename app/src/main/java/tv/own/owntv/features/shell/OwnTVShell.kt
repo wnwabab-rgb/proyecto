@@ -232,7 +232,6 @@ fun OwnTVShell(
     var settingsReturnSection by remember { mutableStateOf(MainSection.HOME) }
     var myListEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
     var radioEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
-    val radioChannels by liveVm.radioChannels.collectAsStateWithLifecycle()
     var sportsEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
     // Home's Live sports row opens a match page through the same request the player's Match button uses.
     val sportsMatchRequests = koinInject<tv.own.owntv.features.sports.SportsPlayback>()
@@ -279,6 +278,7 @@ fun OwnTVShell(
     // up/down (CH+/CH-). Guide tunes start through LiveViewModel too (they set zapSource = LIVE_TV), so
     // there is exactly ONE zap path: liveVm's. The Guide keeps its own EpgViewModel only for the grid.
     val liveVm = org.koin.androidx.compose.koinViewModel<LiveViewModel>()
+    val radioChannels by liveVm.radioChannels.collectAsStateWithLifecycle()
     // "Previous" from the system media controls on a live channel goes back a channel.
     DisposableEffect(playbackSession, liveVm) {
         playbackSession.livePrevious = { liveVm.previousChannel() }

@@ -263,7 +263,7 @@ class SeriesViewModel(
     }
 
     fun selectRecentlyAdded() {
-        select(LiveKey.All, remember = true)
+        select(LiveKey.All)
         setSort(SettingsRepository.SortMode.DATE_ADDED)
     }
 
