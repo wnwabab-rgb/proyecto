@@ -1600,6 +1600,7 @@ fun OwnTVShell(
                             previewEnabled = playerMode == PlayerMode.NONE,
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },
+                            onEntryHook = { guideEntry = it },
                             modifier = Modifier.fillMaxSize(),
                         )
 

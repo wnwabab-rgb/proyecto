@@ -4,6 +4,12 @@ import tv.own.owntv.ui.components.onDpadLeft
 import tv.own.owntv.core.epg.displayLogoUrl
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -112,6 +118,8 @@ fun LiveScreen(
     lockedKey: LiveKey? = null,
     /** Guide view (Live TV tool row): opens the TV Guide until an in-place guide exists. */
     onOpenGuide: () -> Unit = {},
+    /** Hands the shell Live TV's way in from the top header bar. */
+    onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
 ) {
     val vm: LiveViewModel = koinViewModel()
     val lockVm: tv.own.owntv.features.categorylock.CategoryLockViewModel = koinViewModel()
@@ -491,8 +499,8 @@ fun LiveScreen(
     val liveLayout by vm.liveLayout.collectAsStateWithLifecycle()
     val nowProgrammes by vm.nowProgrammes.collectAsStateWithLifecycle()
     val playlistMarks by vm.playlistMarks.collectAsStateWithLifecycle()
-    // Separate panels keeps the categories on screen; the Stage layout opens them as a sheet on Left.
-    val separate = liveLayout == tv.own.owntv.core.settings.SettingsRepository.LiveLayout.SEPARATE && lockedKey == null
+    // Always keep Live TV clean without a fixed left category panel; groups open as an overlay sheet on ◀ or Categorías.
+    val separate = false
     var categoriesOpen by remember { mutableStateOf(false) }
     var sheetHadFocus by remember { mutableStateOf(false) }
     // The current channel's row. After a long-press that row carries contextFocus instead of selFocus
@@ -500,7 +508,12 @@ fun LiveScreen(
     fun focusCurrentRow(): Boolean =
         runCatching { selFocus.requestFocus() }.getOrDefault(false) ||
             runCatching { contextFocus.requestFocus() }.getOrDefault(false) ||
-            runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
+            runCatching { firstItemFocus.requestFocus() }.getOrDefault(false) ||
+            runCatching { listSearchFocus.requestFocus() }.getOrDefault(false)
+    DisposableEffect(onEntryHook) {
+        onEntryHook?.invoke { focusCurrentRow() }
+        onDispose { onEntryHook?.invoke(null) }
+    }
     val categoriesVisible = lockedKey == null && (separate || categoriesOpen)
     val railCounts by (if (categoriesVisible) vm.railCounts else remember { kotlinx.coroutines.flow.MutableStateFlow(emptyMap<LiveKey, Int>()) })
         .collectAsStateWithLifecycle()
@@ -598,7 +611,7 @@ fun LiveScreen(
         // Horizontal geometry is a fraction of the 1920 design width, so every zoom reflows.
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
-        val margin = fx(64)
+        val margin = fx(44)
         val row = screenW - margin * 2
         val previewShown = if (separate) panelShares?.preview != 0 else stageWidths?.preview != 0
         val liveHints = listOf(
@@ -607,8 +620,8 @@ fun LiveScreen(
             "▶" to stringResource(R.string.content_programme_details),
             stringResource(R.string.content_key_hold_ok) to stringResource(R.string.content_key_options),
         )
-        val gapCat = fx(26)
-        val gapStage = if (separate) fx(30) else fx(34)
+        val gapCat = fx(22)
+        val gapStage = fx(24)
         val colW: Dp
         val listW: Dp
         val stageW: Dp
@@ -624,10 +637,10 @@ fun LiveScreen(
             listW = rest * (stageWidths.list / 100f)
             stageW = rest - listW
         } else {
-            // The design's geometry.
-            colW = fx(350); sheetW = fx(450)
-            listW = if (separate) fx(620) else fx(846)
-            stageW = if (separate) fx(766) else fx(912)
+            // Wider, roomier channel list (~58% of viewport) paired with a crisp 16:9 preview pane.
+            colW = 0.dp; sheetW = fx(460)
+            listW = fx(1060)
+            stageW = fx(748)
         }
         val listX = if (separate) margin + colW + gapCat else margin
         val listWidth = if (previewShown) listW else row - (listX - margin)
@@ -672,12 +685,12 @@ fun LiveScreen(
                 category = headerLabel,
                 count = count.takeUnless { selectedItem?.sealed == true },
                 showChevron = !separate && lockedKey == null,
-                modifier = Modifier.padding(start = fx(84), top = 18.mpx).width(listX - fx(84) + listWidth),
+                modifier = Modifier.padding(start = listX + 6.mpx, top = 10.mpx).width(listWidth),
             )
             // Header tools + channel list: one focus group.
             Column(
                 modifier = Modifier
-                    .padding(start = listX, top = 78.mpx)
+                    .padding(start = listX, top = 62.mpx)
                     .width(listWidth)
                     .fillMaxHeight()
                     .onFocusChanged { channelPaneFocused = it.hasFocus }
@@ -730,7 +743,8 @@ fun LiveScreen(
                             when (requestedFocusDirection) {
                                 // The rows handle ◀ and ▶ themselves; from the tool row neither leaves the pane.
                                 FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
-                                FocusDirection.Up, FocusDirection.Down -> if (lockedKey == null) cancelFocusChange()
+                                // Allow Up to return cleanly to the top header bar; block only Down out of bounds.
+                                FocusDirection.Down -> if (lockedKey == null) cancelFocusChange()
                                 else -> Unit
                             }
                         }
@@ -740,24 +754,33 @@ fun LiveScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.mpx),
-                    modifier = Modifier.padding(start = 4.mpx).focusGroup(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.mpx))
+                        .background(Color(0xCC111520))
+                        .border(1.mpx, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.mpx))
+                        .padding(horizontal = 12.mpx, vertical = 7.mpx)
+                        .onPreviewKeyEvent { e -> e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && focusCurrentRow() }
+                        .focusGroup(),
                 ) {
+                    if (lockedKey == null) {
+                        tv.own.owntv.features.movies.MovieOutlinedChip(
+                            text = headerLabel,
+                            icon = OwnTVIcon.LIST,
+                            active = true,
+                            onClick = { openCategories() },
+                        )
+                    }
                     tv.own.owntv.ui.stage.StageSearchField(
                         query = searchQuery,
                         onQueryChange = vm::setSearchQuery,
                         onEditingChange = { searchEditing = it },
-                        placeholder = if (separate) stringResource(R.string.common_search) else stringResource(R.string.content_search_in, headerLabel),
-                        // The design's share of the list width, but never more than the two tools leave:
-                        // a narrow custom list shrinks the field, not "Guide view".
+                        placeholder = stringResource(R.string.content_search_in, headerLabel),
                         modifier = Modifier
-                            .weight(1f, fill = false)
-                            .width(if (separate) listWidth * (230f / 620f) else listWidth * (456f / 846f))
+                            .weight(1f)
                             .focusRequester(listSearchFocus)
-                            // ◀ Categories from the search field too, as from the rows (not while typing — a search that found nothing here may be in another category).
                             .onDpadLeft({ !searchEditing && lockedKey == null }) { openCategories() },
                     )
-                    // Favorites and History keep their own order: the sort reads "Newest first" there and
-                    // cannot be changed; the stored choice still applies to every other list.
                     val fixedOrder = selectedKey.hasFixedOrder
                     tv.own.owntv.ui.stage.StageTool(
                         text = null,
@@ -914,7 +937,7 @@ fun LiveScreen(
                 showVideo = effectivePreview && (!previewOnOk || paneChannel != null),
                 singleSessionBlocked = previewBlockedSingleSession,
                 modifier = Modifier
-                    .padding(start = screenW - margin - stageW, top = 78.mpx)
+                    .padding(start = screenW - margin - stageW, top = 62.mpx)
                     .width(stageW),
             )
         }
@@ -1282,7 +1305,19 @@ private fun ChannelContextMenu(
                     title = listOfNotNull(channel.number?.toString(), ProviderTags.parse(channel.name).name).joinToString(" · "),
                     subtitle = subtitle,
                     leading = {
-                        LivePlate(channel.displayLogoUrl, 70.mpx, 50.mpx)
+                        val cleanLogo = tv.own.owntv.ui.components.rememberCleanLogoModel(channel.displayLogoUrl)
+                        Box(Modifier.size(70.mpx, 50.mpx), contentAlignment = Alignment.Center) {
+                            if (cleanLogo != null) {
+                                AsyncImage(
+                                    model = cleanLogo,
+                                    contentDescription = channel.name,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                LivePlate(channel.displayLogoUrl, 70.mpx, 50.mpx)
+                            }
+                        }
                     },
                 )
                 val menu = arranged(ContentMenu.LIVE, actions)

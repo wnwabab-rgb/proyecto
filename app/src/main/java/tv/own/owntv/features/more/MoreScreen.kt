@@ -46,8 +46,23 @@ import tv.own.owntv.player.PlaybackErrorLog
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.stage.StageTool
 import tv.own.owntv.ui.theme.mpx
+import tv.own.owntv.ui.theme.stageText
+import tv.own.owntv.ui.theme.stageAccent
+import tv.own.owntv.ui.theme.StageColors
+import tv.own.owntv.ui.stage.StageSurface
+import tv.own.owntv.ui.stage.StageFocus
+import androidx.tv.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 
-private enum class MoreItem { SETTINGS, FAVORITES, HISTORY, BACKUP, LOCAL_SYNC, ERROR_LOG, ABOUT, DEVELOPER }
+private enum class MoreItem { SETTINGS, FAVORITES, HISTORY, BACKUP, LOCAL_SYNC, ERROR_LOG, DEVELOPER }
 
 private val PIN_PAGES = setOf(MoreItem.BACKUP, MoreItem.LOCAL_SYNC, MoreItem.DEVELOPER)
 
@@ -123,7 +138,6 @@ fun MoreScreen(
             add(Triple(MoreItem.BACKUP, OwnTVIcon.DOWNLOADS, R.string.settings_backup_restore))
             add(Triple(MoreItem.LOCAL_SYNC, OwnTVIcon.PHONE, R.string.local_sync_title))
             add(Triple(MoreItem.ERROR_LOG, OwnTVIcon.WARNING, R.string.settings_playback_error_log))
-            add(Triple(MoreItem.ABOUT, OwnTVIcon.INFO, R.string.settings_about))
             if (BuildConfig.DEV_TOOLS) add(Triple(MoreItem.DEVELOPER, OwnTVIcon.GEAR, R.string.common_nav_settings))
         }
     }
@@ -142,11 +156,10 @@ fun MoreScreen(
             items(tabs, key = { it.first.name }) { (item, icon, labelRes) ->
                 val isSelected = selected == item
                 val label = if (item == MoreItem.DEVELOPER) "Developer" else stringResource(labelRes)
-                StageTool(
+                MoreOutlinedTab(
                     text = if (item == MoreItem.ERROR_LOG && logCount > 0) "$label ($logCount)" else label,
                     icon = icon,
-                    boxed = isSelected,
-                    valueAccent = isSelected,
+                    active = isSelected,
                     onClick = { choose(item) },
                     modifier = Modifier.focusRequester(itemFocus.getValue(item)),
                 )
@@ -178,7 +191,6 @@ fun MoreScreen(
                 MoreItem.BACKUP -> BackupScreen(entry = pageTarget, modifier = Modifier.fillMaxSize())
                 MoreItem.LOCAL_SYNC -> LocalSyncScreen(entry = pageTarget, modifier = Modifier.fillMaxSize())
                 MoreItem.ERROR_LOG -> ErrorLogPage(setEntry = setEntry, onCountChanged = { logVersion++ })
-                MoreItem.ABOUT -> AboutPage(vm = vm, entry = pageTarget, onOpenLanguage = { onOpenSettings(8, false) })
                 MoreItem.DEVELOPER -> Box(Modifier.focusRequester(pageTarget).focusGroup()) { DeveloperScreen(onBack = backToTabs) }
             }
         }
@@ -193,5 +205,52 @@ fun MoreScreen(
             onUnlock = { pinPagesUnlocked = true; askPinFor = null; chosen = pinItem; pageEntry = null },
             onDismiss = { askPinFor = null },
         )
+    }
+}
+
+
+@Composable
+private fun MoreOutlinedTab(
+    text: String,
+    icon: OwnTVIcon,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = stageAccent.accent
+    val shape = RoundedCornerShape(14.mpx)
+    StageSurface(
+        onClick = onClick,
+        radius = 14.mpx,
+        focusStyle = StageFocus.FX,
+        idle = Modifier
+            .background(if (active) accent.copy(alpha = 0.22f) else Color(0xCC141923), shape)
+            .border(
+                1.2.mpx,
+                if (active) accent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.22f),
+                shape,
+            ),
+        modifier = modifier.height(46.mpx),
+        contentAlignment = Alignment.Center,
+    ) { focused ->
+        val fg = when {
+            focused -> StageColors.FxText
+            active -> accent
+            else -> StageColors.Text
+        }
+        Row(
+            modifier = Modifier.padding(horizontal = 16.mpx),
+            horizontalArrangement = Arrangement.spacedBy(8.mpx),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OwnTVIcon(icon, fg, Modifier.size(18.mpx))
+            Text(
+                text = text,
+                style = stageText(17, 700),
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

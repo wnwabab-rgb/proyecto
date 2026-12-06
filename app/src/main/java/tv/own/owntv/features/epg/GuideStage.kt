@@ -115,9 +115,10 @@ internal fun GuideFramelessLogo(
             .widthIn(min = height, max = maxWidth),
         contentAlignment = Alignment.Center,
     ) {
-        if (!logoUrl.isNullOrBlank()) {
+        val cleanModel = tv.own.owntv.ui.components.rememberCleanLogoModel(logoUrl)
+        if (cleanModel != null) {
             AsyncImage(
-                model = logoUrl,
+                model = cleanModel,
                 contentDescription = title,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxHeight().widthIn(max = maxWidth),
@@ -939,7 +940,7 @@ private fun GuideReviewRow(
         horizontalArrangement = Arrangement.spacedBy(16.mpx),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LivePlate(s.channel.displayLogoUrl, 70.mpx, 50.mpx)
+        GuideFramelessLogo(s.channel.displayLogoUrl, s.channel.name, height = 46.mpx, maxWidth = 76.mpx)
         Text(s.channel.name, style = stageText(20, 700), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(300.mpx))
         Text("→", style = stageText(22, 400), color = StageColors.Dim)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically) {
