@@ -300,8 +300,7 @@ class SeriesViewModel(
     }
 
     fun selectRecentlyAdded() {
-        select(LiveKey.All)
-        setSort(SettingsRepository.SortMode.DATE_ADDED)
+        select(RECENT_14_DAYS_LIVE_KEY)
     }
 
     val viewMode: StateFlow<SettingsRepository.VodViewMode> = settings.vodViewMode
@@ -316,7 +315,7 @@ class SeriesViewModel(
         }
     }
 
-    private val _selected = MutableStateFlow<LiveKey>(LiveKey.All)
+    private val _selected = MutableStateFlow<LiveKey>(RECENT_14_DAYS_LIVE_KEY)
     val selectedKey: StateFlow<LiveKey> = _selected.asStateFlow()
 
     // A playlist switch can leave a category of the previous playlist selected. The rail no longer lists
@@ -615,8 +614,19 @@ class SeriesViewModel(
                     // Bulk-renamed titles (Customize items screen) show here like Live TV does.
                     cust.itemNames[CustomizeKeys.series(s)]?.let { s.copy(name = it) } ?: s
                 }
-                if (catFilter.isEmpty) baseFiltered
-                else baseFiltered.filter { s ->
+                val recentFiltered = if (args.key == RECENT_14_DAYS_LIVE_KEY && args.query.isBlank()) {
+                    val cutoffSec = System.currentTimeMillis() / 1000L - 14L * 86_400L
+                    baseFiltered.filter { s ->
+                        val ts = s.addedAt
+                        if (ts == null || ts <= 0L) true
+                        else {
+                            val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
+                            sec >= cutoffSec
+                        }
+                    }
+                } else baseFiltered
+                if (catFilter.isEmpty) recentFiltered
+                else recentFiltered.filter { s ->
                     val okYear = catFilter.year == null || s.year == catFilter.year
                     if (!okYear) return@filter false
                     val needMeta = !catFilter.genre.isNullOrBlank() || !catFilter.person.isNullOrBlank()
@@ -1504,7 +1514,7 @@ class SeriesViewModel(
             }
             LiveKey.Favorites -> seriesDao.pagingFavoritesManual(c.profileId, ContentOrderEntity.FAV_CONTEXT, ids)
             LiveKey.History -> seriesDao.pagingHistory(c.profileId, ids)
-            is LiveKey.Custom -> customCategoryDao.pagingSeries(c.profileId, key.id, ids, alpha = !playlist)
+            is LiveKey.Custom -> if (key == RECENT_14_DAYS_LIVE_KEY) seriesDao.pagingAllDateAdded(ids) else customCategoryDao.pagingSeries(c.profileId, key.id, ids, alpha = !playlist)
             is LiveKey.Folder -> {
                 val ctxKey = folderContextKeys.value[key.id] ?: ""
                 when {
@@ -1522,7 +1532,7 @@ class SeriesViewModel(
                 else seriesDao.searchAll(nameKeyOf(query), ids)
             LiveKey.Favorites -> seriesDao.searchFavorites(nameKeyOf(query), c.profileId, ids)
             LiveKey.History -> seriesDao.searchHistory(nameKeyOf(query), c.profileId, ids)
-            is LiveKey.Custom -> customCategoryDao.searchSeries(nameKeyOf(query), c.profileId, key.id, ids)
+            is LiveKey.Custom -> if (key == RECENT_14_DAYS_LIVE_KEY) seriesDao.searchAllDateAdded(nameKeyOf(query), ids) else customCategoryDao.searchSeries(nameKeyOf(query), c.profileId, key.id, ids)
             is LiveKey.Folder ->
                 if (dateAdded) seriesDao.searchInCategoryDateAdded(nameKeyOf(query), key.id)
                 else seriesDao.searchInCategory(nameKeyOf(query), key.id)
@@ -1530,7 +1540,7 @@ class SeriesViewModel(
     }
 
     private fun countFlow(key: LiveKey, c: Ctx, hiddenCats: Set<Long>, sealedCats: Set<Long>): Flow<Int> =
-        seriesCountFlow(key, c.profileId, c.sourceIds, hiddenCats, seriesDao, customCategoryDao, sealedCats)
+        seriesCountFlow(if (key == RECENT_14_DAYS_LIVE_KEY) LiveKey.All else key, c.profileId, c.sourceIds, hiddenCats, seriesDao, customCategoryDao, sealedCats)
 
     // "Remember last category — Series" (Settings → Browsing & lists, on by default), each profile its own.
     // Only a category the user picks is saved; the restore runs at start and again after each profile or
@@ -1544,8 +1554,13 @@ class SeriesViewModel(
             ctx.filter { it.profileId >= 0 }
                 .distinctUntilChanged { a, b -> a.profileId == b.profileId && a.sourceIds == b.sourceIds }
                 .collect {
+                    var hadSavedCategory = false
                     categoryMemory.restore(
-                        stored = { if (settings.rememberCategorySeries.first()) settings.lastSeriesCategory.first() else null },
+                        stored = {
+                            val saved = if (settings.rememberCategorySeries.first()) settings.lastSeriesCategory.first() else null
+                            hadSavedCategory = !saved.isNullOrBlank()
+                            saved
+                        },
                         // A folder of the new profile's playlists may take a moment to reach the rail.
                         rail = {
                             val wanted = parseLiveKey(settings.lastSeriesCategory.first())
@@ -1553,26 +1568,23 @@ class SeriesViewModel(
                                 railItems.first { list -> wanted == null || list.any { it.key == wanted } }
                             } ?: railItems.value
                         },
-                        show = { key -> if (lockedKey != null) previousKey = key else _selected.value = key },
+                        show = { key ->
+                            val resolved = if (key == LiveKey.All && !hadSavedCategory) RECENT_14_DAYS_LIVE_KEY else key
+                            if (lockedKey != null) previousKey = resolved else _selected.value = resolved
+                        },
                     )
                 }
         }
     }
 
-    private companion object {
-        /** How long the restore waits for the remembered folder to reach a new rail. */
-        const val RESTORE_WAIT_MS = 5_000L
-        const val TAG = "OwnTVHome"
-
-        /**
-         * How long the user must stay on a season before the grid fetches its stills. Longer than the
-         * 700 ms focus debounce because this fires on *entering* a show rather than on scrolling, and a
-         * show opened by accident is backed out of well inside a second. Deliberately not longer: at a
-         * few seconds the grid sits empty long enough to look broken, and the user backs out and
-         * re-enters — which costs more requests than it saves.
-         */
-        const val GRID_DWELL_MS = 1_000L
-        val defaultRail = listOf(
+    companion object {
+        const val RECENT_14_DAYS_KEY = "__recent_14d__"
+        val RECENT_14_DAYS_LIVE_KEY: LiveKey = LiveKey.Custom(RECENT_14_DAYS_KEY)
+        private const val RESTORE_WAIT_MS = 5_000L
+        private const val TAG = "OwnTVHome"
+        private const val GRID_DWELL_MS = 1_000L
+        private val defaultRail = listOf(
+            LiveRailItem(RECENT_14_DAYS_LIVE_KEY, title = "Agregados recientemente", icon = OwnTVIcon.SPARKLE),
             LiveRailItem(LiveKey.Favorites, icon = OwnTVIcon.FAVORITE),
             LiveRailItem(LiveKey.History, icon = OwnTVIcon.HISTORY),
             LiveRailItem(LiveKey.All),

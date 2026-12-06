@@ -397,7 +397,7 @@ fun HomeScreen(
         ?.takeIf { posterHero && state.trendingItems.size >= TrendingDao.MIN_ELIGIBLE_ITEMS }
     // ▲ from the row right under a folded hero unfolds it and lands on Play — there is nothing focusable
     // in the one-line form for focus search to find.
-    val firstRowUnderHero = renderRows.getOrNull(1).takeIf { fullBleed }
+    val firstRowUnderHero = if (fullBleed) renderRows.getOrNull(1) else if (showRecentHero) renderRows.firstOrNull() else null
     val unfoldOnUp = Modifier.onPreviewKeyEvent { e ->
         if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
             inRows = false
@@ -470,6 +470,7 @@ fun HomeScreen(
                                     heroPreviewEngine.stop()
                                     previewIndex = -1
                                     onChildFocused()
+                                    homeScope.launch { runCatching { listState.animateScrollToItem(0) } }
                                 }
                             },
                         )
@@ -775,7 +776,7 @@ fun HomeScreen(
                                 onItemClick = onOpenMovie,
                                 onFocus = onNonHeroFocused,
                                 track = track,
-                                modifier = Modifier,
+                                modifier = if (showRecentHero && renderRows.isEmpty() && (state.becauseWatchedTitle.isNullOrBlank() || (state.becauseWatchedMovies.isEmpty() && state.becauseWatchedSeries.isEmpty()))) unfoldOnUp else Modifier,
                             )
                         }
                     }
@@ -2040,17 +2041,16 @@ private fun RecentlyAddedHeroCarousel(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(540.mpx)
+            .height(470.mpx)
             .onFocusChanged {
                 heroHasFocus = it.hasFocus
                 onFocusChanged(it.hasFocus)
             }
-            .focusRestorer()
             .focusGroup(),
     ) {
         Column(
             Modifier
-                .padding(start = start, top = 44.mpx)
+                .padding(start = start, top = 18.mpx)
                 .width(920.mpx)
                 .wrapContentHeight(Alignment.Top, unbounded = true),
         ) {
@@ -2129,13 +2129,20 @@ private fun RecentlyAddedHeroCarousel(
                 )
             }
             if (items.size > 1) {
-                Spacer(Modifier.height(24.mpx))
+                Spacer(Modifier.height(18.mpx))
                 TrendingPager(
                     count = items.size,
                     activeIndex = activeIndex,
                     progress = progress,
                     onNavigate = ::navigate,
-                    modifier = Modifier.tracked(track = track),
+                    modifier = Modifier
+                        .tracked(track = track)
+                        .onPreviewKeyEvent { e ->
+                            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
+                                runCatching { primaryFocusRequester.requestFocus() }
+                                true
+                            } else false
+                        },
                 )
             }
         }

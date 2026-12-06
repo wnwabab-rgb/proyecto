@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -139,15 +140,26 @@ fun StageRail(
     val icon = rememberAppliedIcon()
 
     Box(modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(82.mpx)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xE80A0C12), Color(0x990A0C12), Color.Transparent),
+                    ),
+                ),
+        )
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 32.mpx, top = 14.mpx, end = 220.mpx)
-                .height(58.mpx)
-                .clip(RoundedCornerShape(29.mpx))
-                .background(Color(0xD810131A))
-                .border(1.mpx, Color.White.copy(alpha = 0.10f), RoundedCornerShape(29.mpx))
-                .padding(horizontal = 10.mpx, vertical = 5.mpx)
+                .padding(start = 12.mpx, top = 8.mpx, end = 12.mpx)
+                .height(54.mpx)
+                .clip(RoundedCornerShape(27.mpx))
+                .background(Color(0xEB10131A))
+                .border(1.mpx, Color.White.copy(alpha = 0.12f), RoundedCornerShape(27.mpx))
+                .padding(horizontal = 8.mpx, vertical = 4.mpx)
                 .onFocusChanged {
                     val entered = it.hasFocus && !hasFocus
                     hasFocus = it.hasFocus
@@ -179,15 +191,20 @@ fun StageRail(
                 }
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.mpx),
+            horizontalArrangement = Arrangement.spacedBy(3.mpx),
         ) {
-            BrandMark(icon, 34.mpx, Modifier.padding(start = 4.mpx, end = 4.mpx))
+            BrandMark(icon, 30.mpx, Modifier.padding(start = 4.mpx, end = 2.mpx))
 
             primaryItems.forEach { section ->
                 val active = extraTab == null && section == selected
+                val compactLabel = when (section) {
+                    MainSection.LIVE_TV -> "TV"
+                    MainSection.EPG -> "Guía"
+                    else -> stringResource(section.labelRes)
+                }
                 TopNavPill(
                     icon = section.stageIcon,
-                    label = stringResource(section.labelRes),
+                    label = compactLabel,
                     active = active,
                     onClick = { onSelect(section) },
                     modifier = if (section == focusSection) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
@@ -337,8 +354,8 @@ private fun TopNavPill(
     StageSurface(
         onClick = onClick,
         radius = r,
-        modifier = modifier.height(42.mpx),
-        idle = if (active) Modifier.background(a.accent.copy(alpha = 0.18f), RoundedCornerShape(r)) else Modifier,
+        modifier = modifier.height(40.mpx),
+        idle = if (active) Modifier.background(a.accent.copy(alpha = 0.20f), RoundedCornerShape(r)) else Modifier,
         contentAlignment = Alignment.Center,
     ) { focused ->
         val tint = when {
@@ -347,15 +364,15 @@ private fun TopNavPill(
             else -> StageColors.NavText
         }
         Row(
-            modifier = Modifier.padding(horizontal = if (label != null) 14.mpx else 11.mpx),
+            modifier = Modifier.padding(horizontal = if (label != null) 11.mpx else 9.mpx),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.mpx),
+            horizontalArrangement = Arrangement.spacedBy(5.mpx),
         ) {
-            OwnTVIcon(icon, tint, Modifier.size(19.mpx))
+            OwnTVIcon(icon, tint, Modifier.size(18.mpx))
             if (label != null) {
                 Text(
                     label,
-                    style = stageText(17, if (active || focused) 700 else 600),
+                    style = stageText(15.5f, if (active || focused) 700 else 600),
                     color = if (focused) a.onAccent else if (active) a.accent else StageColors.Text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

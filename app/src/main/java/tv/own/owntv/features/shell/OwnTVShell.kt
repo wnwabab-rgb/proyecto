@@ -144,7 +144,13 @@ fun OwnTVShell(
 
     val scope = rememberCoroutineScope()
     val shellAppContext = androidx.compose.ui.platform.LocalContext.current
-    remember(shellAppContext) { tv.own.owntv.core.parser.OtvMetadataStore.init(shellAppContext) }
+    remember(shellAppContext) {
+        tv.own.owntv.core.parser.OtvMetadataStore.init(shellAppContext)
+        tv.own.owntv.player.PlaybackUiPrefs.init(shellAppContext)
+        tv.own.owntv.features.diagnostics.UserActionTracker.init(shellAppContext)
+    }
+    val tvSafeAreaPct by tv.own.owntv.player.PlaybackUiPrefs.tvSafeAreaPct.collectAsStateWithLifecycle()
+    val silentSyncMode by tv.own.owntv.player.PlaybackUiPrefs.silentSyncMode.collectAsStateWithLifecycle()
     val sidebarFocus = remember { FocusRequester() }
     // When focus was last sent to the rail on purpose: ◀ / ▶ from the content, or the app itself
     // ([focusRail]). A rail visit that follows neither does not open the floating rail (#7.1).
@@ -229,6 +235,12 @@ fun OwnTVShell(
     var searchTakesFocus by remember { mutableStateOf(true) }
     var moreEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
     var extraTab by remember { mutableStateOf<tv.own.owntv.features.shell.components.ShellExtraTab?>(null) }
+    LaunchedEffect(selectedSection, extraTab) {
+        tv.own.owntv.features.diagnostics.UserActionTracker.record(
+            "NAV",
+            "SECTION=${extraTab?.name ?: selectedSection.name}",
+        )
+    }
     var settingsReturnSection by remember { mutableStateOf(MainSection.HOME) }
     var myListEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
     var radioEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
@@ -1171,9 +1183,11 @@ fun OwnTVShell(
             },
     ) {
       // Browse UI — hidden while the player is fullscreen (stays visible behind the docked mini-player).
+      val safeH = (tvSafeAreaPct * 10).mpx
+      val safeV = (tvSafeAreaPct * 6).mpx
       if (playerMode != PlayerMode.FULLSCREEN) {
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().padding(horizontal = safeH, vertical = safeV)
                 // One group with a restorer: leaving for the mini player and coming back lands on the
                 // exact control that was focused, without every screen having to remember its own.
                 .focusRequester(shellContentFocus)
@@ -1262,7 +1276,7 @@ fun OwnTVShell(
                             // edge (or beside a docked rail).
                             Modifier
                                 .padding(
-                                    top = if (extraTab == null && selectedSection == MainSection.HOME) 0.dp else 78.mpx,
+                                    top = if (extraTab == null && selectedSection == MainSection.HOME) 66.mpx else 68.mpx,
                                 )
                                 // ◀ with nothing further left in the content goes back to the rail, however the
                                 // content was entered. The D-pad search alone missed it whenever the open rail
@@ -1320,6 +1334,7 @@ fun OwnTVShell(
                             onSwitchProfile = onSwitchProfile,
                             onPickAvatar = { showAvatarPicker = true },
                             onOpenSettings = { group, search ->
+                                settingsReturnSection = MainSection.MORE
                                 settingsStart = tv.own.owntv.features.shell.components.SettingsStart(group, search)
                                 onSelectSection(MainSection.SETTINGS)
                             },
@@ -1624,7 +1639,7 @@ fun OwnTVShell(
                     }
                     extraTab = null
                     settingsStart = null
-                    onSelectSection(MainSection.SETTINGS)
+                    onSelectSection(MainSection.MORE)
                 },
             )
           }
@@ -1641,7 +1656,7 @@ fun OwnTVShell(
 
       // Unobtrusive background-sync pill (bottom middle): visible while any catalog sync runs —
       // backgrounded first import, remainder worker, auto refresh — but never over fullscreen video.
-      if (playerMode != PlayerMode.FULLSCREEN) {
+      if (playerMode != PlayerMode.FULLSCREEN && !silentSyncMode) {
           tv.own.owntv.features.shell.components.SyncStatusPill(modifier = Modifier.align(Alignment.BottomCenter))
       }
 
@@ -2067,7 +2082,7 @@ fun OwnTVShell(
                     radioStations = radioChannels,
                     radioFavoriteIds = liveFavoriteIds,
                     onSelectRadioStation = if (radioChannels.size > 1) { { st -> liveVm.watchFullscreen(st, radioChannels) } } else null,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = safeH, vertical = safeV),
                 )
                 goalToast?.let { a ->
                     tv.own.owntv.features.sports.GoalToast(a, Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 45.mpx, end = 60.mpx))

@@ -544,7 +544,7 @@ private fun SeriesGrid(
     }
     val onCategoryLongSelect: (Int) -> Unit = { idx ->
         railItems.getOrNull(idx)?.let { item ->
-            if (item.key is LiveKey.Folder || item.key is LiveKey.Custom) {
+            if (item.key is LiveKey.Folder || (item.key is LiveKey.Custom && item.key != SeriesViewModel.RECENT_14_DAYS_LIVE_KEY)) {
                 contextCategory = item
                 contextCategoryKey = item.key
             }
@@ -640,97 +640,10 @@ private fun SeriesGrid(
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
             val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 258.mpx
-            val toolTop = 78.mpx + heroH
+            val toolTop = 30.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = true, Modifier.align(Alignment.TopEnd))
-                androidx.compose.foundation.lazy.LazyRow(
-                    modifier = Modifier
-                        .padding(start = fx(68), end = fx(64), top = 14.mpx)
-                        .fillMaxWidth()
-                        .focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    item(key = "cat_recent") {
-                        val active = selectedKey == LiveKey.All && sortMode == SettingsRepository.SortMode.DATE_ADDED
-                        StageTool(
-                            text = "Agregados recientemente",
-                            icon = OwnTVIcon.SPARKLE,
-                            boxed = active,
-                            valueAccent = active,
-                            onClick = { vm.selectRecentlyAdded() },
-                        )
-                    }
-                    item(key = "cat_fav") {
-                        val active = selectedKey == LiveKey.Favorites
-                        StageTool(
-                            text = "Mi Lista",
-                            icon = OwnTVIcon.FAVORITE,
-                            boxed = active,
-                            valueAccent = active,
-                            onClick = { vm.select(LiveKey.Favorites) },
-                        )
-                    }
-                    item(key = "cat_all") {
-                        val active = selectedKey == LiveKey.All && sortMode != SettingsRepository.SortMode.DATE_ADDED && catalogFilter.isEmpty
-                        StageTool(
-                            text = "Todas",
-                            icon = OwnTVIcon.SERIES,
-                            boxed = active,
-                            valueAccent = active,
-                            onClick = {
-                                vm.clearCatalogFilter()
-                                vm.select(LiveKey.All)
-                                if (sortMode == SettingsRepository.SortMode.DATE_ADDED) vm.setSort(SettingsRepository.SortMode.ALPHA)
-                            },
-                        )
-                    }
-                    item(key = "filter_genre") {
-                        StageTool(
-                            text = catalogFilter.genre ?: "Género",
-                            icon = OwnTVIcon.LAYERS,
-                            boxed = !catalogFilter.genre.isNullOrBlank(),
-                            valueAccent = !catalogFilter.genre.isNullOrBlank(),
-                            onClick = { genreFilterOpen = true },
-                        )
-                    }
-                    item(key = "filter_year") {
-                        StageTool(
-                            text = catalogFilter.year?.toString() ?: "Año",
-                            icon = OwnTVIcon.CALENDAR,
-                            boxed = catalogFilter.year != null,
-                            valueAccent = catalogFilter.year != null,
-                            onClick = { yearFilterOpen = true },
-                        )
-                    }
-                    if (!catalogFilter.isEmpty) {
-                        val chipText = listOfNotNull(
-                            catalogFilter.person?.let { "Filtro: $it" },
-                            catalogFilter.genre,
-                            catalogFilter.year?.toString(),
-                        ).joinToString(" · ")
-                        item(key = "filter_clear") {
-                            StageTool(
-                                text = "$chipText ✕",
-                                icon = OwnTVIcon.CLOSE,
-                                boxed = true,
-                                valueAccent = true,
-                                onClick = { vm.clearCatalogFilter() },
-                            )
-                        }
-                    }
-                    items(railItems.filter { (it.key is LiveKey.Folder || it.key is LiveKey.Custom) && !it.sealed }, key = { it.key.toString() }) { cat ->
-                        val active = selectedKey == cat.key
-                        val label = ProviderTags.parse(cat.displayLabel()).name
-                        StageTool(
-                            text = label,
-                            boxed = active,
-                            valueAccent = active,
-                            onClick = { vm.select(cat.key) },
-                        )
-                    }
-                }
-                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 74.mpx).width(fx(1040)).height(heroH)) }
+                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 22.mpx).width(fx(1040)).height(heroH)) }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
                     Row(
                         Modifier.padding(start = fx(68), end = fx(64)).fillMaxWidth()
@@ -747,7 +660,31 @@ private fun SeriesGrid(
                             onEditingChange = { searchEditing = it },
                         )
                         VodSortTool(sortMode, selectedKey.hasFixedOrder, Modifier.focusRequester(sortFocus)) { sortOpen = true }
-                        StageTool(text = stringResource(R.string.content_category_browser_title), icon = OwnTVIcon.LIST, onClick = { categoriesOpen = true })
+                        StageTool(text = headerLabel, icon = OwnTVIcon.LIST, boxed = true, onClick = { categoriesOpen = true })
+                        StageTool(
+                            text = catalogFilter.genre ?: "Género",
+                            icon = OwnTVIcon.LAYERS,
+                            boxed = !catalogFilter.genre.isNullOrBlank(),
+                            valueAccent = !catalogFilter.genre.isNullOrBlank(),
+                            onClick = { genreFilterOpen = true },
+                        )
+                        StageTool(
+                            text = catalogFilter.year?.toString() ?: "Año",
+                            icon = OwnTVIcon.CALENDAR,
+                            boxed = catalogFilter.year != null,
+                            valueAccent = catalogFilter.year != null,
+                            onClick = { yearFilterOpen = true },
+                        )
+                        if (!catalogFilter.isEmpty) {
+                            val chipText = listOfNotNull(catalogFilter.person, catalogFilter.genre, catalogFilter.year?.toString()).joinToString(" · ")
+                            StageTool(
+                                text = "$chipText ✕",
+                                icon = OwnTVIcon.CLOSE,
+                                boxed = true,
+                                valueAccent = true,
+                                onClick = { vm.clearCatalogFilter() },
+                            )
+                        }
                         Spacer(Modifier.weight(1f))
                         StageKeyHints(listOf(playHint, optionsHint, "◀" to stringResource(R.string.content_category_browser_title)))
                     }
@@ -1022,7 +959,7 @@ private fun SeriesGrid(
         val trailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", s.name)?.youtubeVideoId
             ?: if (metadataMode.enrich) cacheForS?.trailerKey else null
         val inHistory by androidx.compose.runtime.produceState(selectedKey == LiveKey.History, s.id) { value = vm.isInHistory(s) }
-        val canMove = selectedKey is LiveKey.Folder || selectedKey is LiveKey.Custom || selectedKey == LiveKey.Favorites
+        val canMove = selectedKey is LiveKey.Folder || (selectedKey is LiveKey.Custom && selectedKey != SeriesViewModel.RECENT_14_DAYS_LIVE_KEY) || selectedKey == LiveKey.Favorites
         val actions = buildList {
             add(MenuAction("play_trailer", stringResource(R.string.content_play_trailer), OwnTVIcon.PLAY_CIRCLE, group = VodGroupWatch) {
                 trailerKey?.let { contextSeries = null; trailerTitle = s.name; trailerVideoKey = it }
@@ -1441,7 +1378,11 @@ private fun EpisodeView(
 
     /** Scrolls whichever episode layout is live, so focus handling stays layout-agnostic. */
     suspend fun scrollEpisodes(index: Int) {
-        if (isEpisodeGrid) epGridState.scrollToItem(index) else epListState.scrollToItem(index)
+        when {
+            episodeHorizontalCarousel -> epCarouselState.scrollToItem(index)
+            isEpisodeGrid -> epGridState.scrollToItem(index)
+            else -> epListState.scrollToItem(index)
+        }
     }
 
     // Seasons and episodes are ordered independently (the Episode order menu); both sort explicitly.
@@ -1521,7 +1462,13 @@ private fun EpisodeView(
     // A new order or season starts at its top; the first run is the opening, which focuses its own episode.
     var orderSeen by remember { mutableStateOf(false) }
     LaunchedEffect(seriesOrder, activeSeason) {
-        if (orderSeen) runCatching { scrollEpisodes(0) } else orderSeen = true
+        if (orderSeen) {
+            runCatching { epCarouselState.scrollToItem(0) }
+            runCatching { epGridState.scrollToItem(0) }
+            runCatching { epListState.scrollToItem(0) }
+        } else {
+            orderSeen = true
+        }
     }
     // Keep the active season's tab in view (opening on a deep season, or after a switch).
     LaunchedEffect(activeSeason, seasons.size) {
@@ -1566,225 +1513,246 @@ private fun EpisodeView(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         EpisodesBackdrop(info.backdropUrl ?: info.posterUrl, Modifier.align(Alignment.TopEnd))
-        // The crumb: "‹ Series · Crunchyroll".
-        Row(
-            Modifier.padding(start = fx(84), top = 50.mpx).width(fx(980)),
-            horizontalArrangement = Arrangement.spacedBy(12.mpx),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OwnTVIcon(OwnTVIcon.CHEVRON_LEFT, StageColors.Muted, Modifier.size(21.mpx))
-            Text(
-                stringResource(R.string.common_nav_series) + if (categoryName != null) " ·" else "",
-                style = stageText(21, 500), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            categoryName?.let {
-                Text(it, style = stageText(21, 700), color = tv.own.owntv.ui.theme.stageAccent.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            val seriesOtv = remember(series.id, series.name) {
-                tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
-            }
-            val ageBadge = seriesOtv?.ageRating?.takeIf { it.isNotBlank() } ?: if (seriesOtv?.adult == true) "+18" else null
-            ageBadge?.let { badge ->
-                Text(
-                    badge,
-                    style = stageText(13, 800),
-                    color = if (badge == "+18") Color(0xFFFF8A80) else StageColors.Text,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.mpx))
-                        .background(if (badge == "+18") Color(0x33FF5252) else Color.White.copy(alpha = 0.14f))
-                        .padding(horizontal = 8.mpx, vertical = 2.mpx),
-                )
-            }
-            seriesOtv?.status?.takeIf { it.isNotBlank() }?.let { status ->
-                val ongoing = status.contains("emisión", ignoreCase = true)
-                Text(
-                    status,
-                    style = stageText(13, 800),
-                    color = if (ongoing) Color(0xFF69F0AE) else StageColors.Muted,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.mpx))
-                        .background(if (ongoing) Color(0x2269F0AE) else Color.White.copy(alpha = 0.10f))
-                        .padding(horizontal = 8.mpx, vertical = 2.mpx),
-                )
-            }
-        }
-        Column(Modifier.padding(start = fx(84), top = 104.mpx).width(fx(980))) {
-            // At most 170 high, the room the films' hero gives its title, so two lines shrink rather than
-            // push the episodes down.
-            // The show's title art where it has one, as on the browse hero; the name when it has none or it fails.
-            var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
-            val logo = info.logoUrl?.takeIf { it.isNotBlank() && !logoFailed }
-            if (logo != null) {
-                tv.own.owntv.ui.stage.StageTitleArt(
-                    url = logo,
-                    contentDescription = series.name,
-                    onFailed = { logoFailed = true },
-                    alignment = Alignment.BottomStart,
-                    modifier = Modifier.fillMaxWidth(0.6f).height(150.mpx),
-                )
-            } else {
-                tv.own.owntv.features.shell.components.VodHeroTitle(series.name, Modifier.heightIn(max = 170.mpx))
-            }
-            VodMeta(
-                parts = listOfNotNull(
-                    info.year?.toString(),
-                    info.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
-                    // Specials are not counted as a season, as on Home.
-                    seasons.count { it > 0 }.takeIf { it > 0 }?.let { androidx.compose.ui.res.pluralStringResource(R.plurals.home_trending_seasons, it, it) },
-                ),
-                rating = info.rating, tags = info.tags, size = 20,
-                modifier = Modifier.padding(top = 18.mpx, bottom = 12.mpx),
-            )
-            val seriesTagsOtv = remember(series.id, series.name) {
-                tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
-            }
-            val clickableGenres = seriesTagsOtv?.genre.orEmpty().take(3)
-            val clickablePeople = (seriesTagsOtv?.director.orEmpty().take(1) + seriesTagsOtv?.cast.orEmpty().take(3)).distinct()
-            if (clickableGenres.isNotEmpty() || clickablePeople.isNotEmpty()) {
-                androidx.compose.foundation.lazy.LazyRow(
-                    modifier = Modifier.padding(bottom = 10.mpx).fillMaxWidth().focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.mpx),
-                ) {
-                    items(clickableGenres.size, key = { i -> "sg_${clickableGenres[i]}" }) { i ->
-                        val g = clickableGenres[i]
-                        StageTool(
-                            text = g,
-                            icon = OwnTVIcon.LAYERS,
-                            boxed = true,
-                            onClick = {
-                                vm.clearCatalogFilter()
-                                vm.setFilterGenre(g)
-                                vm.closeSeries()
-                            },
-                        )
-                    }
-                    items(clickablePeople.size, key = { i -> "sp_${clickablePeople[i]}" }) { i ->
-                        val person = clickablePeople[i]
-                        StageTool(
-                            text = person,
-                            icon = OwnTVIcon.PERSON,
-                            boxed = true,
-                            onClick = {
-                                vm.clearCatalogFilter()
-                                vm.setFilterPerson(person)
-                                vm.closeSeries()
-                            },
-                        )
-                    }
-                }
-            }
-            info.plot?.takeIf { it.isNotBlank() }?.let {
-                Text(
-                    it, style = stageText(19.5f, 400).copy(lineHeight = (19.5f * 1.55f).mpxSp), color = StageColors.Body,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 860.mpx),
-                )
-            }
+        Column(Modifier.fillMaxSize()) {
+            // The crumb: "‹ Series · Category" + Age badge + Airing status
             Row(
-                Modifier.padding(top = 26.mpx).focusGroup(),
-                horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                Modifier.padding(start = fx(84), top = 18.mpx, end = fx(64)).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.mpx),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (target != null) {
-                    val code = stringResource(R.string.content_season_episode, target.seasonNumber, target.episodeNumber)
-                    StageButton(
-                        text = stringResource(if (targetProgress != null) R.string.content_resume_episode else R.string.content_play_episode, code),
-                        trailing = secondsLeft(target)?.let { "· " + stringResource(R.string.home_time_left, vodRuntime(it)) },
-                        onClick = { startEpisode(target) },
-                        icon = OwnTVIcon.PLAY, iconFilled = true, tinted = true, height = 60.mpx, textSize = 20,
-                    )
-                }
-                val seriesTrailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", series.name)?.youtubeVideoId
-                    ?: if (metadataMode.enrich) seriesMeta?.trailerKey else null
-                if (!seriesTrailerKey.isNullOrBlank()) {
-                    StageButton(
-                        text = "Ver tráiler",
-                        onClick = { trailerVideoKey = seriesTrailerKey },
-                        icon = OwnTVIcon.PLAY_CIRCLE,
-                        height = 60.mpx,
-                        textSize = 20,
-                    )
-                }
-                val favourite = favoriteIds.contains(series.id)
-                StageButton(
-                    text = stringResource(if (favourite) R.string.content_favorited else R.string.content_favorite),
-                    onClick = { vm.toggleFavorite(series) },
-                    icon = OwnTVIcon.FAVORITE, iconFilled = favourite, height = 60.mpx, textSize = 20,
+                OwnTVIcon(OwnTVIcon.CHEVRON_LEFT, StageColors.Muted, Modifier.size(21.mpx))
+                Text(
+                    stringResource(R.string.common_nav_series) + if (categoryName != null) " ·" else "",
+                    style = stageText(21, 500), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                if (downloadsAllowed && (visibleEpisodes.isNotEmpty() || seasonEpisodes.isNotEmpty())) {
-                    StageButton(
-                        text = stringResource(R.string.content_download_season),
-                        onClick = { vm.askBulkDownload(series, activeSeason) },
-                        icon = OwnTVIcon.DOWNLOADS, height = 60.mpx, textSize = 20,
+                categoryName?.let {
+                    Text(it, style = stageText(21, 700), color = tv.own.owntv.ui.theme.stageAccent.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                val seriesOtv = remember(series.id, series.name) {
+                    tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
+                }
+                val ageBadge = seriesOtv?.ageRating?.takeIf { it.isNotBlank() } ?: if (seriesOtv?.adult == true) "+18" else null
+                ageBadge?.let { badge ->
+                    Text(
+                        badge,
+                        style = stageText(13, 800),
+                        color = if (badge == "+18") Color(0xFFFF8A80) else StageColors.Text,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.mpx))
+                            .background(if (badge == "+18") Color(0x33FF5252) else Color.White.copy(alpha = 0.14f))
+                            .padding(horizontal = 8.mpx, vertical = 2.mpx),
                     )
                 }
-
-            }
-        }
-
-        // Season tabs, Grid | List and the order tool, bottom-aligned; the tab underline ends at 564.
-        Row(
-            Modifier.padding(top = 446.mpx).fillMaxWidth().height(56.mpx).focusGroup(),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            androidx.compose.foundation.lazy.LazyRow(
-                state = seasonRowState,
-                horizontalArrangement = Arrangement.spacedBy(20.mpx),
-                contentPadding = PaddingValues(start = fx(84) - 12.mpx),
-                modifier = Modifier.weight(1f),
-            ) {
-                items(seasons, key = { it }) { season ->
-                    tv.own.owntv.ui.stage.StageTab(
-                        label = if (season == 0) stringResource(R.string.content_season_specials) else stringResource(R.string.content_season, season),
-                        count = localizedInteger(episodes.count { it.seasonNumber == season }, grouping = false),
-                        selected = season == activeSeason,
-                        onClick = { vm.selectSeason(season) },
+                seriesOtv?.status?.takeIf { it.isNotBlank() }?.let { status ->
+                    val ongoing = status.contains("emisión", ignoreCase = true)
+                    Text(
+                        status,
+                        style = stageText(13, 800),
+                        color = if (ongoing) Color(0xFF69F0AE) else StageColors.Muted,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.mpx))
+                            .background(if (ongoing) Color(0x2269F0AE) else Color.White.copy(alpha = 0.10f))
+                            .padding(horizontal = 8.mpx, vertical = 2.mpx),
                     )
                 }
             }
-            Row(
-                Modifier.padding(start = 24.mpx, end = fx(64), bottom = 6.mpx),
-                horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                StageSegmented(
-                    options = listOf("Carrusel", stringResource(R.string.settings_view_grid), stringResource(R.string.settings_view_list)),
-                    selected = when {
-                        episodeHorizontalCarousel -> 0
-                        isEpisodeGrid -> 1
-                        else -> 2
-                    },
-                    icons = listOf(OwnTVIcon.LIST_GRID, OwnTVIcon.GRID, OwnTVIcon.LIST),
-                    onSelect = { i ->
-                        when (i) {
-                            0 -> episodeHorizontalCarousel = true
-                            1 -> { episodeHorizontalCarousel = false; vm.setEpisodeViewMode(SettingsRepository.VodViewMode.GRID) }
-                            else -> { episodeHorizontalCarousel = false; vm.setEpisodeViewMode(SettingsRepository.VodViewMode.LIST) }
+
+            Column(Modifier.padding(start = fx(84), top = 10.mpx, end = fx(64)).widthIn(max = fx(1040))) {
+                var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
+                val logo = info.logoUrl?.takeIf { it.isNotBlank() && !logoFailed }
+                if (logo != null) {
+                    tv.own.owntv.ui.stage.StageTitleArt(
+                        url = logo,
+                        contentDescription = series.name,
+                        onFailed = { logoFailed = true },
+                        alignment = Alignment.BottomStart,
+                        modifier = Modifier.fillMaxWidth(0.55f).height(110.mpx),
+                    )
+                } else {
+                    tv.own.owntv.features.shell.components.VodHeroTitle(series.name, Modifier.heightIn(max = 112.mpx))
+                }
+                VodMeta(
+                    parts = listOfNotNull(
+                        info.year?.toString(),
+                        info.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
+                        seasons.count { it > 0 }.takeIf { it > 0 }?.let { androidx.compose.ui.res.pluralStringResource(R.plurals.home_trending_seasons, it, it) },
+                    ),
+                    rating = info.rating, tags = info.tags, size = 19,
+                    modifier = Modifier.padding(top = 8.mpx, bottom = 8.mpx),
+                )
+                val seriesTagsOtv = remember(series.id, series.name) {
+                    tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
+                }
+                val clickableGenres = seriesTagsOtv?.genre.orEmpty()
+                    .filterNot { g -> val s = g.trim().uppercase(); s.matches(Regex("^\\+?\\d{1,2}\\+?$")) || s == "ATP" }
+                    .take(3)
+                val clickablePeople = (seriesTagsOtv?.director.orEmpty().take(1) + seriesTagsOtv?.cast.orEmpty().take(3)).distinct()
+                if (clickableGenres.isNotEmpty() || clickablePeople.isNotEmpty()) {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        modifier = Modifier.padding(bottom = 8.mpx).fillMaxWidth().focusGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                    ) {
+                        items(clickableGenres.size, key = { i -> "sg_${clickableGenres[i]}" }) { i ->
+                            val g = clickableGenres[i]
+                            StageTool(
+                                text = g,
+                                icon = OwnTVIcon.LAYERS,
+                                boxed = true,
+                                onClick = {
+                                    vm.clearCatalogFilter()
+                                    vm.setFilterGenre(g)
+                                    vm.closeSeries()
+                                },
+                            )
                         }
-                    },
-                )
-                StageTool(
-                    text = null, icon = OwnTVIcon.SORT,
-                    value = stringResource(if (seriesOrder.episodesDescending) R.string.content_newest_first else R.string.content_oldest_first),
-                    trailingIcon = OwnTVIcon.CHEVRON_DOWN, onClick = { showSorting = true },
-                    modifier = Modifier.focusRequester(sortFocus),
-                )
-            }
-        }
-
-        // The episodes: only this part scrolls. Its top padding is the focused tile's lift and ring room.
-        val epModifierFor: (Int, EpisodeEntity) -> Modifier = { index, ep ->
-            Modifier
-                .then(if (ep.id == lastPlayedId) Modifier.focusRequester(selFocus) else Modifier)
-                .then(if (index == 0) Modifier.focusRequester(firstEpFocus) else Modifier)
-                .then(if (ep.id == contextEpisodeId) Modifier.focusRequester(epContextFocus) else Modifier)
-                .onFocusChanged { if (it.isFocused) vm.onEpisodeFocused(ep) }
-                .onPreviewKeyEvent { e ->
-                    if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) { contextEpisode = ep; contextEpisodeId = ep.id; true } else false
+                        items(clickablePeople.size, key = { i -> "sp_${clickablePeople[i]}" }) { i ->
+                            val person = clickablePeople[i]
+                            StageTool(
+                                text = person,
+                                icon = OwnTVIcon.PERSON,
+                                boxed = true,
+                                onClick = {
+                                    vm.clearCatalogFilter()
+                                    vm.setFilterPerson(person)
+                                    vm.closeSeries()
+                                },
+                            )
+                        }
+                    }
                 }
-        }
-        val epArea = Modifier
-            .padding(top = 516.mpx)
-            .fillMaxSize()
+                info.plot?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        it, style = stageText(18.5f, 400).copy(lineHeight = (18.5f * 1.45f).mpxSp), color = StageColors.Body,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 860.mpx),
+                    )
+                }
+                Row(
+                    Modifier.padding(top = 14.mpx).focusGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (target != null) {
+                        val code = stringResource(R.string.content_season_episode, target.seasonNumber, target.episodeNumber)
+                        StageButton(
+                            text = stringResource(if (targetProgress != null) R.string.content_resume_episode else R.string.content_play_episode, code),
+                            trailing = secondsLeft(target)?.let { "· " + stringResource(R.string.home_time_left, vodRuntime(it)) },
+                            onClick = { startEpisode(target) },
+                            icon = OwnTVIcon.PLAY, iconFilled = true, tinted = true, height = 54.mpx, textSize = 19,
+                        )
+                    }
+                    val seriesTrailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", series.name)?.youtubeVideoId
+                        ?: if (metadataMode.enrich) seriesMeta?.trailerKey else null
+                    if (!seriesTrailerKey.isNullOrBlank()) {
+                        StageButton(
+                            text = "Ver tráiler",
+                            onClick = { trailerVideoKey = seriesTrailerKey },
+                            icon = OwnTVIcon.PLAY_CIRCLE,
+                            height = 54.mpx,
+                            textSize = 19,
+                        )
+                    }
+                    val favourite = favoriteIds.contains(series.id)
+                    StageButton(
+                        text = stringResource(if (favourite) R.string.content_favorited else R.string.content_favorite),
+                        onClick = { vm.toggleFavorite(series) },
+                        icon = OwnTVIcon.FAVORITE, iconFilled = favourite, height = 54.mpx, textSize = 19,
+                    )
+                    if (downloadsAllowed && (visibleEpisodes.isNotEmpty() || seasonEpisodes.isNotEmpty())) {
+                        StageButton(
+                            text = stringResource(R.string.content_download_season),
+                            onClick = { vm.askBulkDownload(series, activeSeason) },
+                            icon = OwnTVIcon.DOWNLOADS, height = 54.mpx, textSize = 19,
+                        )
+                    }
+                }
+            }
+
+            // Season tabs + view switcher — flows naturally below hero buttons with ZERO overlap!
+            Row(
+                Modifier
+                    .padding(top = 14.mpx)
+                    .fillMaxWidth()
+                    .height(52.mpx)
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && visibleEpisodes.isNotEmpty()) {
+                            scope.launch {
+                                runCatching { scrollEpisodes(0) }
+                                withFrameNanos { }
+                                runCatching { firstEpFocus.requestFocus() }
+                            }
+                            true
+                        } else false
+                    }
+                    .focusGroup(),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                androidx.compose.foundation.lazy.LazyRow(
+                    state = seasonRowState,
+                    horizontalArrangement = Arrangement.spacedBy(20.mpx),
+                    contentPadding = PaddingValues(start = fx(84) - 12.mpx),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    items(seasons, key = { it }) { season ->
+                        tv.own.owntv.ui.stage.StageTab(
+                            label = if (season == 0) stringResource(R.string.content_season_specials) else stringResource(R.string.content_season, season),
+                            count = localizedInteger(episodes.count { it.seasonNumber == season }, grouping = false),
+                            selected = season == activeSeason,
+                            onClick = {
+                                vm.selectSeason(season)
+                                scope.launch {
+                                    runCatching { epCarouselState.scrollToItem(0) }
+                                    runCatching { epGridState.scrollToItem(0) }
+                                    runCatching { epListState.scrollToItem(0) }
+                                }
+                            },
+                        )
+                    }
+                }
+                Row(
+                    Modifier.padding(start = 24.mpx, end = fx(64), bottom = 4.mpx),
+                    horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StageSegmented(
+                        options = listOf("Carrusel", stringResource(R.string.settings_view_grid), stringResource(R.string.settings_view_list)),
+                        selected = when {
+                            episodeHorizontalCarousel -> 0
+                            isEpisodeGrid -> 1
+                            else -> 2
+                        },
+                        icons = listOf(OwnTVIcon.LIST_GRID, OwnTVIcon.GRID, OwnTVIcon.LIST),
+                        onSelect = { i ->
+                            when (i) {
+                                0 -> episodeHorizontalCarousel = true
+                                1 -> { episodeHorizontalCarousel = false; vm.setEpisodeViewMode(SettingsRepository.VodViewMode.GRID) }
+                                else -> { episodeHorizontalCarousel = false; vm.setEpisodeViewMode(SettingsRepository.VodViewMode.LIST) }
+                            }
+                        },
+                    )
+                    StageTool(
+                        text = null, icon = OwnTVIcon.SORT,
+                        value = stringResource(if (seriesOrder.episodesDescending) R.string.content_newest_first else R.string.content_oldest_first),
+                        trailingIcon = OwnTVIcon.CHEVRON_DOWN, onClick = { showSorting = true },
+                        modifier = Modifier.focusRequester(sortFocus),
+                    )
+                }
+            }
+
+            // Episodes container fills all remaining vertical space cleanly
+            val epModifierFor: (Int, EpisodeEntity) -> Modifier = { index, ep ->
+                Modifier
+                    .then(if (ep.id == lastPlayedId) Modifier.focusRequester(selFocus) else Modifier)
+                    .then(if (index == 0) Modifier.focusRequester(firstEpFocus) else Modifier)
+                    .then(if (ep.id == contextEpisodeId) Modifier.focusRequester(epContextFocus) else Modifier)
+                    .onFocusChanged { if (it.isFocused) vm.onEpisodeFocused(ep) }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) { contextEpisode = ep; contextEpisodeId = ep.id; true } else false
+                    }
+            }
+            val epArea = Modifier
+                .padding(top = 8.mpx)
+                .fillMaxWidth()
+                .weight(1f)
             .onFocusChanged { epPaneFocused = it.hasFocus }
             .chNavPaging(
                 enabled = chNavEnabled,
@@ -1934,6 +1902,7 @@ private fun EpisodeView(
                     }
                 }
             }
+        }
         }
     }
 
@@ -2190,6 +2159,7 @@ internal fun seriesTitleInfo(
     val tmdbPoster = tv.own.owntv.core.metadata.MetadataImages.poster(meta?.posterPath)
     val otvBg = otv?.bgUrl?.takeIf { it.isNotBlank() } ?: otv?.backdropUrl?.takeIf { it.isNotBlank() }
     val mergedGenres = jsonStringList(meta?.genresJson).ifEmpty { otv?.genre.orEmpty() }
+        .filterNot { g -> val s = g.trim().uppercase(); s.matches(Regex("^\\+?\\d{1,2}\\+?$")) || s == "ATP" }
     return VodTitleInfo(
         title = series.name,
         logoUrl = tv.own.owntv.core.metadata.MetadataImages.logo(meta?.logoPath),

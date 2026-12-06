@@ -373,9 +373,9 @@ open class MainActivity : ComponentActivity() {
             }
 
             OwnTVTheme(
-                themeMode = tv.own.owntv.core.theme.ThemeMode.DARK,
+                themeMode = themeMode,
                 accent = accent,
-                systemInDarkTheme = true,
+                systemInDarkTheme = androidx.compose.foundation.isSystemInDarkTheme(),
                 customAccent = customAccent,
                 focusHighlight = focusHighlight,
                 focusBorderWidthDp = focusHighlightWidth,
@@ -476,7 +476,7 @@ open class MainActivity : ComponentActivity() {
                                 selectedSection = selectedSection,
                                 visibleSections = visibleSections,
                                 onSelectSection = viewModel::selectSection,
-                                themeMode = tv.own.owntv.core.theme.ThemeMode.DARK,
+                                themeMode = themeMode,
                                 uiZoomPercent = uiZoomPercent,
                                 onSetZoom = viewModel::setUiZoom,
                                 fontCustomization = fontCustomization,

@@ -265,6 +265,16 @@ fun PlayerHud(
     var controlsVisible by remember { mutableStateOf(true) }
     var showInfo by remember { mutableStateOf(false) }
     var wakeTick by remember { mutableIntStateOf(0) }
+    var quickOsdText by remember { mutableStateOf<String?>(null) }
+    var quickOsdIcon by remember { mutableStateOf<OwnTVIcon?>(null) }
+    var quickOsdTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(quickOsdTick) {
+        if (quickOsdTick > 0) {
+            delay(1_100L)
+            quickOsdText = null
+            quickOsdIcon = null
+        }
+    }
     val forceShow = error != null || dialog != HudDialog.NONE
     BackHandler(enabled = (showRecentStrip || showEpisodesStrip) && controlsVisible && !forceShow) {
         showRecentStrip = false
@@ -554,8 +564,11 @@ fun PlayerHud(
             if (isPlayerOkKey(e.key) && e.type != KeyEventType.Unknown) {
                 if (!controlsVisible && !isLive && !showNextCard && !showSkipPill && !inert && dialog == HudDialog.NONE && !digitsActive && onToastOk == null) {
                     if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
+                        val willPause = isPlaying
                         player.togglePlayPause()
-                        controlsVisible = true
+                        quickOsdIcon = if (willPause) OwnTVIcon.PAUSE else OwnTVIcon.PLAY
+                        quickOsdText = if (willPause) "En pausa" else "Reproduciendo"
+                        quickOsdTick++
                     }
                     return@onPreviewKeyEvent true
                 }
@@ -611,21 +624,37 @@ fun PlayerHud(
                         PlayerDpadUpDownAction.DISABLED -> true
                     }
                 }
+                !controlsVisible && !isLive && error == null && (e.key == Key.DirectionUp || e.key == Key.DirectionDown || e.key == Key.Menu) -> {
+                    controlsVisible = true
+                    if (e.key == Key.DirectionDown && vodEpisodes.size > 1 && onSelectEpisode != null) {
+                        showEpisodesStrip = true
+                    }
+                    true
+                }
+                !controlsVisible && audioOnlyMedia && error == null && e.key == Key.DirectionDown && radioStations.size > 1 && onSelectRadioStation != null -> {
+                    controlsVisible = true
+                    showRecentStrip = true
+                    true
+                }
                 !controlsVisible && error == null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight) &&
                     (if (onScrubLive != null) liveLeftRightRewinds else !isLive && duration > 0L) -> {
                     val back = e.key == Key.DirectionLeft
                     if (onScrubLive != null) {
                         onScrubLive(if (back) LIVE_SCRUB_STEP_SEC else -LIVE_SCRUB_STEP_SEC)
+                        focusSeekOnShow = true
+                        controlsVisible = true
                     } else {
                         val step = player.seekStepMs.value
+                        val sec = (step / 1000L).coerceAtLeast(1L)
                         player.seekBy(if (back) -step else step)
+                        quickOsdIcon = if (back) OwnTVIcon.REWIND else OwnTVIcon.FORWARD
+                        quickOsdText = if (back) "-${sec}s" else "+${sec}s"
+                        quickOsdTick++
                     }
-                    focusSeekOnShow = true
-                    controlsVisible = true
                     true
                 }
                 // Left (Start) = Quick Channel List; Right (End) = TV Guide (useful instead of history!)
-                onOpenChannelList != null && !controlsVisible &&
+                onOpenChannelList != null && !audioOnlyMedia && !controlsVisible &&
                     e.key.horizontalDirection(layoutDirection) == HorizontalDirection.START -> { onOpenChannelList(); true }
                 openGuideAction != null && isLive && !controlsVisible &&
                     e.key.horizontalDirection(layoutDirection) == HorizontalDirection.END -> { openGuideAction(); true }
@@ -692,23 +721,29 @@ fun PlayerHud(
         // Enriched Radio / Audio-Only Stage: blurred dynamic logo backdrop + animated equalizer + ICY live metadata
         if (audioOnlyMedia && error == null) {
             val radioMeta by player.currentMeta.collectAsStateWithLifecycle()
+            val songCoverUrl by produceState<String?>(initialValue = null, icyTitle) {
+                value = if (icyTitle.isNullOrBlank()) null else RadioSongArtworkResolver.resolve(icyTitle)
+            }
+            val parsedTrack = remember(icyTitle) { parseRadioIcyMetadata(icyTitle) }
+            val ambientArt = songCoverUrl ?: radioMeta.logoUrl
+
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF080A10)),
+                    .background(Color(0xFF07090F)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!radioMeta.logoUrl.isNullOrBlank()) {
+                if (!ambientArt.isNullOrBlank()) {
                     val blurMod = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                        Modifier.blur(48.dp)
+                        Modifier.blur(56.dp)
                     } else Modifier
                     AsyncImage(
-                        model = radioMeta.logoUrl,
+                        model = ambientArt,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .alpha(0.28f)
+                            .alpha(0.32f)
                             .then(blurMod),
                     )
                 }
@@ -718,56 +753,123 @@ fun PlayerHud(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    hudAccent.copy(alpha = 0.18f),
-                                    Color(0xCC090B11),
-                                    Color(0xF507090E),
+                                    hudAccent.copy(alpha = 0.22f),
+                                    Color(0xC8080A11),
+                                    Color(0xF606080D),
                                 ),
                             ),
                         ),
                 )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                    modifier = Modifier.padding(horizontal = 64.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.padding(horizontal = 64.dp, vertical = 24.dp),
                 ) {
-                    ChannelLogo(
-                        logoUrl = radioMeta.logoUrl,
-                        title = radioMeta.title,
-                        heightDp = 136,
-                    )
+                    // Album cover art (from song metadata) OR crisp station logo / headphones icon (never truncated "ASPE")
+                    Box(
+                        modifier = Modifier
+                            .size(210.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color(0xCC121622))
+                            .border(1.5.dp, hudAccent.copy(alpha = 0.40f), RoundedCornerShape(24.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            !songCoverUrl.isNullOrBlank() -> AsyncImage(
+                                model = songCoverUrl,
+                                contentDescription = icyTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            !radioMeta.logoUrl.isNullOrBlank() -> AsyncImage(
+                                model = radioMeta.logoUrl,
+                                contentDescription = radioMeta.title,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize().padding(22.dp),
+                            )
+                            else -> OwnTVIcon(OwnTVIcon.HEADPHONES, hudAccent, Modifier.size(84.dp))
+                        }
+                    }
+
                     Text(
                         text = radioMeta.title.orEmpty(),
-                        style = tv.own.owntv.ui.theme.stageText(36, 800),
+                        style = tv.own.owntv.ui.theme.stageText(34, 800),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(hudAccent.copy(alpha = 0.16f))
-                            .border(1.dp, hudAccent.copy(alpha = 0.48f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 22.dp, vertical = 10.dp),
-                    ) {
-                        RadioEqualizerBars(active = isPlaying && !buffering)
-                        Text(
-                            text = if (!icyTitle.isNullOrBlank()) "Sonando ahora: $icyTitle" else "Radio en vivo",
-                            style = tv.own.owntv.ui.theme.stageText(19, 600),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+
+                    if (parsedTrack != null) {
+                        val (artist, song) = parsedTrack
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(hudAccent.copy(alpha = 0.18f))
+                                .border(1.dp, hudAccent.copy(alpha = 0.50f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 24.dp, vertical = 10.dp),
+                        ) {
+                            RadioEqualizerBars(active = isPlaying && !buffering)
+                            Text(
+                                text = if (artist != null) "$song  ·  $artist" else song,
+                                style = tv.own.owntv.ui.theme.stageText(20, 700),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 22.dp, vertical = 10.dp),
+                        ) {
+                            RadioEqualizerBars(active = isPlaying && !buffering)
+                            Text(
+                                text = "Radio en vivo",
+                                style = tv.own.owntv.ui.theme.stageText(18, 600),
+                                color = Color.White.copy(alpha = 0.90f),
+                            )
+                        }
                     }
-                    if (!controlsVisible && radioStations.size > 1) {
+
+                    if (!controlsVisible) {
                         Text(
-                            text = "OK controles · ▼ cambiar emisora",
+                            text = if (radioStations.size > 1) "OK controles · ▼ cambiar emisora · Back salir" else "OK controles · Back salir",
                             style = tv.own.owntv.ui.theme.stageText(14, 500),
                             color = Color.White.copy(alpha = 0.55f),
-                            modifier = Modifier.padding(top = 6.dp),
+                            modifier = Modifier.padding(top = 4.dp),
                         )
                     }
+                }
+            }
+        }
+
+        // Minimalist transient OSD pill for remote Play/Pause & Seek on VOD
+        quickOsdText?.let { osdLabel ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xD60C0F18))
+                    .border(1.dp, hudAccent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 26.dp, vertical = 14.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    quickOsdIcon?.let { ic -> OwnTVIcon(ic, hudAccent, Modifier.size(26.dp)) }
+                    Text(
+                        text = osdLabel,
+                        style = tv.own.owntv.ui.theme.stageText(22, 800),
+                        color = Color.White,
+                    )
                 }
             }
         }
@@ -801,7 +903,7 @@ fun PlayerHud(
                     1.0f to Color(0xFF0A0A0D).copy(alpha = (scrimAlpha + 0.08f).coerceAtMost(0.94f)),
                 ))
 
-            if (!isLiveTopBar) {
+            if (!isLiveTopBar && !isLive && !audioOnlyMedia) {
                 TopBar(
                     player = player,
                     isLive = isLive,
@@ -894,6 +996,8 @@ fun PlayerHud(
                             cb(ch)
                         }
                     },
+                    onPrevRadioStation = onChannelUp,
+                    onNextRadioStation = onChannelDown,
                     modifier = Modifier.align(if (isLiveTopBar) Alignment.TopCenter else Alignment.BottomCenter),
                 )
             }
@@ -1258,5 +1362,43 @@ private fun RadioEqualizerBars(active: Boolean) {
                     .background(hudAccent),
             )
         }
+    }
+}
+
+
+private fun parseRadioIcyMetadata(raw: String?): Pair<String?, String>? {
+    val clean = raw?.trim()?.takeIf { it.length >= 3 } ?: return null
+    val parts = clean.split(" - ", " – ", " — ", limit = 2).map { it.trim() }.filter { it.isNotEmpty() }
+    return if (parts.size == 2) parts[0] to parts[1] else null to clean
+}
+
+private object RadioSongArtworkResolver {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    suspend fun resolve(rawTitle: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val key = rawTitle.trim().lowercase(java.util.Locale.ROOT)
+        if (key.length < 3) return@withContext null
+        cache[key]?.let { return@withContext it.ifEmpty { null } }
+        val found = runCatching {
+            val encoded = java.net.URLEncoder.encode(rawTitle.trim(), "UTF-8")
+            val url = java.net.URL("https://itunes.apple.com/search?term=$encoded&entity=song&limit=1")
+            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 4_000
+                readTimeout = 4_000
+                setRequestProperty("User-Agent", "OwnTV/1.0")
+            }
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                val json = org.json.JSONObject(reader.readText())
+                val arr = json.optJSONArray("results")
+                val first = if (arr != null && arr.length() > 0) arr.optJSONObject(0) else null
+                first?.optString("artworkUrl100", "")
+                    ?.takeIf { it.isNotBlank() }
+                    ?.replace("100x100bb", "600x600bb")
+                    ?.replace("100x100", "600x600")
+            }
+        }.getOrNull()
+        if (cache.size > 120) cache.clear()
+        cache[key] = found.orEmpty()
+        found
     }
 }

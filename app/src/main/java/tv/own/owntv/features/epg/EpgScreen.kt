@@ -1,7 +1,10 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package tv.own.owntv.features.epg
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -62,6 +65,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -452,7 +457,7 @@ fun EpgScreen(
     ) {
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
-        val labelW = guideWidthShares?.let { (screenW - fx(112)) * (it.channels / 100f) } ?: (screenW * GuideGridDefaults.ChannelColShare)
+        val labelW = guideWidthShares?.let { (screenW - fx(112)) * (it.channels / 100f) } ?: (screenW * 0.28f)
         val timelineW = screenW - fx(48) - labelW - fx(64)
         LaunchedEffect(timelineW) { timelinePx = with(density) { timelineW.roundToPx() } }
 
@@ -479,7 +484,7 @@ fun EpgScreen(
                         modifier = Modifier
                             .padding(start = fx(64), end = fx(64), top = 12.mpx, bottom = 6.mpx)
                             .fillMaxWidth()
-                            .height(206.mpx)
+                            .height(186.mpx)
                             .clip(RoundedCornerShape(22.mpx))
                             .background(Color(0xDD10131A))
                             .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.mpx))
@@ -525,7 +530,7 @@ fun EpgScreen(
                         modifier = Modifier
                             .padding(start = fx(64), end = fx(64), top = 14.mpx, bottom = 6.mpx)
                             .fillMaxWidth()
-                            .height(268.mpx),
+                            .height(238.mpx),
                         horizontalArrangement = Arrangement.spacedBy(20.mpx),
                     ) {
                         GuideVideo(
@@ -568,7 +573,7 @@ fun EpgScreen(
                         modifier = Modifier
                             .padding(start = fx(64), end = fx(64), top = 12.mpx, bottom = 6.mpx)
                             .fillMaxWidth()
-                            .height(132.mpx)
+                            .height(118.mpx)
                             .clip(RoundedCornerShape(20.mpx))
                             .background(Color(0xDD10131A))
                             .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(20.mpx))
@@ -880,7 +885,7 @@ fun EpgScreen(
                                 LazyColumn(
                                     state = rowListState,
                                     modifier = Modifier
-                                        .weight(0.42f)
+                                        .weight(0.46f)
                                         .fillMaxHeight()
                                         .onFocusChanged { gridHasFocus = it.hasFocus }
                                         .focusProperties { onEnter = { runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() } } }
@@ -908,7 +913,7 @@ fun EpgScreen(
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(74.mpx)
+                                                .height(84.mpx)
                                                 .focusRequester(rowFocus(index))
                                                 .onFocusChanged {
                                                     if (it.isFocused) {
@@ -947,33 +952,35 @@ fun EpgScreen(
                                                 channel.number?.let { num ->
                                                     Text(
                                                         num.toString(),
-                                                        style = stageText(15, 700),
-                                                        color = if (focused) StageColors.FxText.copy(alpha = 0.7f) else StageColors.Dim,
-                                                        modifier = Modifier.width(38.mpx),
+                                                        style = stageText(17, 700),
+                                                        color = if (focused) StageColors.FxText.copy(alpha = 0.75f) else StageColors.Dim,
+                                                        modifier = Modifier.width(44.mpx),
                                                         maxLines = 1,
                                                     )
                                                 }
-                                                GuideFramelessLogo(
+                                                EpgCleanChannelLogo(
                                                     logoUrl = channel.displayLogoUrl,
                                                     title = chName,
-                                                    height = 42.mpx,
-                                                    maxWidth = 84.mpx,
+                                                    height = 48.mpx,
+                                                    maxWidth = 92.mpx,
                                                 )
                                                 Column(Modifier.weight(1f)) {
                                                     Text(
                                                         chName,
-                                                        style = stageText(18, 800),
+                                                        style = stageText(21, 800),
                                                         color = if (focused) StageColors.FxText else StageColors.Text,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
+                                                        modifier = if (focused) Modifier.basicMarquee() else Modifier,
                                                     )
                                                     nowShow?.let { ns ->
                                                         Text(
                                                             ns.title,
-                                                            style = stageText(14, 500),
-                                                            color = if (focused) StageColors.FxText.copy(alpha = 0.78f) else StageColors.Muted,
+                                                            style = stageText(16, 500),
+                                                            color = if (focused) StageColors.FxText.copy(alpha = 0.82f) else StageColors.Muted,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis,
+                                                            modifier = if (focused) Modifier.basicMarquee() else Modifier,
                                                         )
                                                     }
                                                 }
@@ -1002,7 +1009,7 @@ fun EpgScreen(
 
                             Column(
                                 modifier = Modifier
-                                    .weight(0.58f)
+                                    .weight(0.54f)
                                     .fillMaxHeight()
                                     .clip(RoundedCornerShape(18.mpx))
                                     .background(Color(0xAA0D1017))
@@ -1076,29 +1083,30 @@ fun EpgScreen(
                                                         }
                                                         Text(
                                                             "${agendaFormatTime(prog.startMs)} – ${agendaFormatTime(prog.stopMs)}",
-                                                            style = stageText(15, 700),
+                                                            style = stageText(16.5f, 700),
                                                             color = if (focused) StageColors.FxText else StageColors.Muted,
                                                         )
                                                         Text(
                                                             "· $mins min",
-                                                            style = stageText(14, 500),
-                                                            color = if (focused) StageColors.FxText.copy(alpha = 0.72f) else StageColors.Dim,
+                                                            style = stageText(15.5f, 500),
+                                                            color = if (focused) StageColors.FxText.copy(alpha = 0.78f) else StageColors.Dim,
                                                         )
                                                     }
-                                                    Spacer(Modifier.height(4.mpx))
+                                                    Spacer(Modifier.height(5.mpx))
                                                     Text(
                                                         prog.title,
-                                                        style = stageText(19, 800),
+                                                        style = stageText(22, 800),
                                                         color = if (focused) StageColors.FxText else StageColors.Text,
-                                                        maxLines = 2,
+                                                        maxLines = if (focused) 1 else 2,
                                                         overflow = TextOverflow.Ellipsis,
+                                                        modifier = if (focused) Modifier.basicMarquee() else Modifier,
                                                     )
                                                     prog.description?.takeIf { it.isNotBlank() }?.let { desc ->
                                                         Spacer(Modifier.height(4.mpx))
                                                         Text(
                                                             desc,
-                                                            style = stageText(14, 400),
-                                                            color = if (focused) StageColors.FxText.copy(alpha = 0.78f) else StageColors.Muted,
+                                                            style = stageText(15.5f, 400),
+                                                            color = if (focused) StageColors.FxText.copy(alpha = 0.82f) else StageColors.Muted,
                                                             maxLines = 2,
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
@@ -1339,7 +1347,34 @@ private fun GuideRow(
     LaunchedEffect(focused, cursorTime, programmes) { if (focused) onShow(programmeAt(programmes, cursorTime)) }
     val rowSelected = focused && !cellMode
     Row(Modifier.fillMaxWidth().height(GuideGridDefaults.RowHeight), verticalAlignment = Alignment.CenterVertically) {
-        GuideChannelLabel(channel, name, dot, selected = selectedRow, numberWidth = numberWidth, modifier = Modifier.width(labelWidth))
+        Row(
+            modifier = Modifier.width(labelWidth).padding(start = 6.mpx, end = 10.mpx),
+            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                channel.number?.toString().orEmpty(),
+                style = stageText(18, 700),
+                color = if (selectedRow) stageAccent.accent else StageColors.Dim,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.width(numberWidth),
+            )
+            EpgCleanChannelLogo(
+                logoUrl = channel.displayLogoUrl,
+                title = name,
+                height = 46.mpx,
+                maxWidth = 84.mpx,
+            )
+            Text(
+                name,
+                style = stageText(19.5f, 800),
+                color = if (selectedRow) StageColors.Text else StageColors.Body,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).then(if (selectedRow) Modifier.basicMarquee() else Modifier),
+            )
+        }
         Box(
             Modifier
                 .weight(1f)
@@ -1428,4 +1463,38 @@ private fun GuideKeyHints(cellMode: Boolean) {
         )
     }
     tv.own.owntv.ui.stage.StageKeyHints(hints)
+}
+
+
+@Composable
+private fun EpgCleanChannelLogo(
+    logoUrl: String?,
+    title: String?,
+    height: androidx.compose.ui.unit.Dp,
+    maxWidth: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+) {
+    val cleanModel = tv.own.owntv.ui.components.rememberCleanLogoModel(logoUrl)
+    Box(
+        modifier = modifier
+            .height(height)
+            .widthIn(min = height, max = maxWidth),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (cleanModel != null) {
+            AsyncImage(
+                model = cleanModel,
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxHeight().widthIn(max = maxWidth),
+            )
+        } else {
+            Text(
+                (title ?: "?").take(4).uppercase(),
+                style = stageText(16, 800),
+                color = stageAccent.accent,
+                maxLines = 1,
+            )
+        }
+    }
 }

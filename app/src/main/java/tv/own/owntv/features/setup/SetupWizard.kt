@@ -660,6 +660,18 @@ private fun ImportProgressStep(
     onCancel: () -> Unit,
     onBackground: () -> Unit,
 ) {
+    LaunchedEffect(state) {
+        when (state) {
+            SourceImporter.ImportState.Running -> {
+                kotlinx.coroutines.delay(900)
+                onBackground()
+            }
+            is SourceImporter.ImportState.Success -> {
+                onContinue()
+            }
+            else -> Unit
+        }
+    }
     when (state) {
         SourceImporter.ImportState.Running, SourceImporter.ImportState.Idle,
         is SourceImporter.ImportState.NeedPassword -> {
@@ -683,7 +695,6 @@ private fun ImportProgressStep(
             }
         }
         is SourceImporter.ImportState.Success -> {
-            LaunchedEffect(state) { onContinue() }
             val lines = listOfNotNull(
                 state.counts?.summaryText(includeEpg = true),
                 state.restoredItems?.let { pluralStringResource(R.plurals.setup_restored_items, it, it) },

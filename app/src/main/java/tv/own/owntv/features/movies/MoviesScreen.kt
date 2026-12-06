@@ -489,7 +489,7 @@ fun MoviesScreen(
     }
     val onCategoryLongSelect: (Int) -> Unit = { idx ->
         railItems.getOrNull(idx)?.let { item ->
-            if (item.key is LiveKey.Folder || item.key is LiveKey.Custom) {
+            if (item.key is LiveKey.Folder || (item.key is LiveKey.Custom && item.key != MovieViewModel.RECENT_14_DAYS_LIVE_KEY)) {
                 contextCategory = item
                 contextCategoryKey = item.key
             }
@@ -585,98 +585,10 @@ fun MoviesScreen(
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
             val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 258.mpx
-            val toolTop = 78.mpx + heroH
+            val toolTop = 30.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = false, Modifier.align(Alignment.TopEnd))
-                // Visible horizontal category strip (easy category switching + "Agregados recientemente")
-                androidx.compose.foundation.lazy.LazyRow(
-                    modifier = Modifier
-                        .padding(start = fx(68), end = fx(64), top = 14.mpx)
-                        .fillMaxWidth()
-                        .focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    item(key = "cat_recent") {
-                        val active = selectedKey == LiveKey.All && sortMode == SettingsRepository.SortMode.DATE_ADDED
-                        StageTool(
-                            text = "Agregados recientemente",
-                            icon = OwnTVIcon.SPARKLE,
-                            boxed = active,
-                            valueAccent = active,
-                            onClick = { vm.selectRecentlyAdded() },
-                        )
-                    }
-                    item(key = "cat_fav") {
-                        val active = selectedKey == LiveKey.Favorites
-                        StageTool(
-                            text = "Mi Lista",
-                            icon = OwnTVIcon.FAVORITE,
-                            boxed = active,
-                            valueAccent = active,
-                            onClick = { vm.select(LiveKey.Favorites) },
-                        )
-                    }
-                    item(key = "cat_all") {
-                        val active = selectedKey == LiveKey.All && sortMode != SettingsRepository.SortMode.DATE_ADDED && catalogFilter.isEmpty
-                        StageTool(
-                            text = "Todas",
-                            icon = OwnTVIcon.MOVIES,
-                            boxed = active,
-                            valueAccent = active,
-                            onClick = {
-                                vm.clearCatalogFilter()
-                                vm.select(LiveKey.All)
-                                if (sortMode == SettingsRepository.SortMode.DATE_ADDED) vm.setSort(SettingsRepository.SortMode.ALPHA)
-                            },
-                        )
-                    }
-                    item(key = "filter_genre") {
-                        StageTool(
-                            text = catalogFilter.genre ?: "Género",
-                            icon = OwnTVIcon.LAYERS,
-                            boxed = !catalogFilter.genre.isNullOrBlank(),
-                            valueAccent = !catalogFilter.genre.isNullOrBlank(),
-                            onClick = { genreFilterOpen = true },
-                        )
-                    }
-                    item(key = "filter_year") {
-                        StageTool(
-                            text = catalogFilter.year?.toString() ?: "Año",
-                            icon = OwnTVIcon.CALENDAR,
-                            boxed = catalogFilter.year != null,
-                            valueAccent = catalogFilter.year != null,
-                            onClick = { yearFilterOpen = true },
-                        )
-                    }
-                    if (!catalogFilter.isEmpty) {
-                        val chipText = listOfNotNull(
-                            catalogFilter.person?.let { "Filtro: $it" },
-                            catalogFilter.genre,
-                            catalogFilter.year?.toString(),
-                        ).joinToString(" · ")
-                        item(key = "filter_clear") {
-                            StageTool(
-                                text = "$chipText ✕",
-                                icon = OwnTVIcon.CLOSE,
-                                boxed = true,
-                                valueAccent = true,
-                                onClick = { vm.clearCatalogFilter() },
-                            )
-                        }
-                    }
-                    items(railItems.filter { (it.key is LiveKey.Folder || it.key is LiveKey.Custom) && !it.sealed }, key = { it.key.toString() }) { cat ->
-                        val active = selectedKey == cat.key
-                        val label = ProviderTags.parse(cat.displayLabel()).name
-                        StageTool(
-                            text = label,
-                            boxed = active,
-                            valueAccent = active,
-                            onClick = { vm.select(cat.key) },
-                        )
-                    }
-                }
-                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 74.mpx).width(fx(1040)).height(heroH)) }
+                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 22.mpx).width(fx(1040)).height(heroH)) }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
                     Row(
                         Modifier.padding(start = fx(68), end = fx(64)).fillMaxWidth()
@@ -692,7 +604,31 @@ fun MoviesScreen(
                             onEditingChange = { searchEditing = it },
                         )
                         VodSortTool(sortMode, selectedKey.hasFixedOrder, Modifier.focusRequester(sortFocus)) { sortOpen = true }
-                        StageTool(text = stringResource(R.string.content_category_browser_title), icon = OwnTVIcon.LIST, onClick = { categoriesOpen = true })
+                        StageTool(text = headerLabel, icon = OwnTVIcon.LIST, boxed = true, onClick = { categoriesOpen = true })
+                        StageTool(
+                            text = catalogFilter.genre ?: "Género",
+                            icon = OwnTVIcon.LAYERS,
+                            boxed = !catalogFilter.genre.isNullOrBlank(),
+                            valueAccent = !catalogFilter.genre.isNullOrBlank(),
+                            onClick = { genreFilterOpen = true },
+                        )
+                        StageTool(
+                            text = catalogFilter.year?.toString() ?: "Año",
+                            icon = OwnTVIcon.CALENDAR,
+                            boxed = catalogFilter.year != null,
+                            valueAccent = catalogFilter.year != null,
+                            onClick = { yearFilterOpen = true },
+                        )
+                        if (!catalogFilter.isEmpty) {
+                            val chipText = listOfNotNull(catalogFilter.person, catalogFilter.genre, catalogFilter.year?.toString()).joinToString(" · ")
+                            StageTool(
+                                text = "$chipText ✕",
+                                icon = OwnTVIcon.CLOSE,
+                                boxed = true,
+                                valueAccent = true,
+                                onClick = { vm.clearCatalogFilter() },
+                            )
+                        }
                         Spacer(Modifier.weight(1f))
                         StageKeyHints(listOf(stringResource(R.string.common_ok) to "Detalles", optionsHint))
                     }
@@ -997,7 +933,7 @@ fun MoviesScreen(
         val trailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")?.youtubeVideoId
             ?: if (metadataMode.enrich) cacheForM?.trailerKey else null
         val inHistory by androidx.compose.runtime.produceState(selectedKey == LiveKey.History, m.id) { value = vm.isInHistory(m) }
-        val canMove = selectedKey is LiveKey.Folder || selectedKey is LiveKey.Custom || selectedKey == LiveKey.Favorites
+        val canMove = selectedKey is LiveKey.Folder || (selectedKey is LiveKey.Custom && selectedKey != MovieViewModel.RECENT_14_DAYS_LIVE_KEY) || selectedKey == LiveKey.Favorites
         val actions = buildList {
             add(MenuAction("play_trailer", stringResource(R.string.content_play_trailer), OwnTVIcon.PLAY_CIRCLE, group = VodGroupWatch) {
                 trailerKey?.let { contextMovie = null; trailerTitle = m.name; trailerVideoKey = it }
@@ -1455,8 +1391,12 @@ private fun MovieDetailOverlay(
         value = vm.relatedMovies(movie)
     }
     val playFocus = remember { FocusRequester() }
+    val detailListState = rememberLazyListState()
+    val relatedRowState = rememberLazyListState()
     LaunchedEffect(movie.id) {
-        delay(60)
+        runCatching { detailListState.scrollToItem(0) }
+        runCatching { relatedRowState.scrollToItem(0) }
+        delay(80)
         runCatching { playFocus.requestFocus() }
     }
     BackHandler {
@@ -1479,7 +1419,9 @@ private fun MovieDetailOverlay(
         if (mins >= 60) "${mins / 60} h ${mins % 60} min" else "$mins min"
     }
     val ageRating = otv?.ageRating?.takeIf { it.isNotBlank() } ?: if (otv?.adult == true) "+18" else null
-    val genreList = otv?.genre.orEmpty().take(5)
+    val genreList = otv?.genre.orEmpty()
+        .filterNot { g -> val s = g.trim().uppercase(); s.matches(Regex("^\\+?\\d{1,2}\\+?$")) || s == "ATP" }
+        .take(5)
     val directorList = otv?.director.orEmpty().take(3)
     val castList = otv?.cast.orEmpty().take(8)
     val accent = stageAccent.accent
@@ -1491,6 +1433,7 @@ private fun MovieDetailOverlay(
     ) {
         VodCinematicBackdrop(backdropUrl, series = false, Modifier.align(Alignment.TopEnd))
         androidx.compose.foundation.lazy.LazyColumn(
+            state = detailListState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 76.mpx, end = 64.mpx, top = 34.mpx, bottom = 48.mpx),
             verticalArrangement = Arrangement.spacedBy(24.mpx),
@@ -1680,9 +1623,10 @@ private fun MovieDetailOverlay(
                             modifier = Modifier.padding(bottom = 14.mpx),
                         )
                         androidx.compose.foundation.lazy.LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(20.mpx),
-                            contentPadding = PaddingValues(end = 40.mpx),
-                            modifier = Modifier.focusGroup(),
+                            state = relatedRowState,
+                            horizontalArrangement = Arrangement.spacedBy(22.mpx),
+                            contentPadding = PaddingValues(start = 18.mpx, end = 48.mpx, top = 14.mpx, bottom = 22.mpx),
+                            modifier = Modifier.fillMaxWidth().focusGroup(),
                         ) {
                             items(related, key = { it.id }) { rel ->
                                 StagePoster(

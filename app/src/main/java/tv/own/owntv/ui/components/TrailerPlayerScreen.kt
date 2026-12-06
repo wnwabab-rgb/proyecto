@@ -1,361 +1,415 @@
 package tv.own.owntv.ui.components
 
-import android.content.Context
-import android.content.Intent
-import android.view.ViewGroup
+import android.annotation.SuppressLint
+import android.graphics.Color as AndroidColor
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.core.net.toUri
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.tv.material3.Text
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
 import kotlinx.coroutines.delay
-import tv.own.owntv.BuildConfig
-import tv.own.owntv.R
-import tv.own.owntv.ui.stage.StageButton
-import tv.own.owntv.ui.stage.StageKeyHints
-import tv.own.owntv.ui.stage.StageProgress
-import tv.own.owntv.ui.stage.stageGlass
 import tv.own.owntv.ui.theme.StageColors
-import tv.own.owntv.ui.theme.gradientWash
 import tv.own.owntv.ui.theme.mpx
-import tv.own.owntv.ui.theme.mpxSp
-import tv.own.owntv.ui.theme.ownTvTween
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import java.util.Locale
 
 /**
- * In-app YouTube trailer player in the Stage design: a fullscreen WebView-backed IFrame
- * player (`android-youtube-player`) in its own window over everything (rail and clock included), with a
- * HUD in the Stage look — the eyebrow "TRAILER" and the [title] at the top, a play / pause button, the
- * progress track, the time and the key hints at the bottom, each over a dark wash. The HUD fades after
- * a few seconds without a key, so YouTube's own subtitles are not covered; any key brings it back.
- * OK = pause / play, ◀ ▶ = 10 s, Back = exit. Focus stays in Compose; the WebView is a pure video
- * surface, which sidesteps the classic "iframe steals D-pad focus" problem.
- *
- * Graceful fallback (required by the plan): if the WebView is missing/ancient or the video errors,
- * we hand off to an external "Open in YouTube" intent and exit — the button always does *something*.
+ * Modern fullscreen trailer player for Android TV:
+ * - Clean YouTube embed without native controls, pause suggestions, end-screen cards or watermarks.
+ * - Custom sleek TV overlay controlled directly from the remote (OK = Play/Pause, ◀/▶ = ±10s, Back = Exit).
+ * - Automatically exits cleanly just before the end so YouTube related video tiles never appear.
  */
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun TrailerPlayerScreen(videoKey: String, title: String? = null, onExit: () -> Unit) =
-    // Video keeps its dark chrome in every theme.
-    androidx.compose.runtime.CompositionLocalProvider(tv.own.owntv.ui.theme.LocalStagePalette provides tv.own.owntv.ui.theme.StagePalette.Dark) {
-        TrailerPlayerContent(videoKey, title, onExit)
-    }
-
-@Composable
-private fun TrailerPlayerContent(videoKey: String, title: String?, onExit: () -> Unit) {
-    val context = LocalContext.current
-    // The stored value may hold several keys, best first (core TrailerKeys): a blocked one moves on to the next.
-    val keys = remember(videoKey) { tv.own.owntv.core.metadata.TrailerKeys.split(videoKey).ifEmpty { listOf(videoKey) } }
-    var keyIndex by remember { mutableIntStateOf(0) }
-
+fun TrailerPlayerScreen(
+    videoKey: String,
+    title: String? = null,
+    onExit: () -> Unit,
+) {
+    val accent = stageAccent.accent
+    val focusRequester = remember { FocusRequester() }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var isPlaying by remember { mutableStateOf(true) }
+    var isLoading by remember { mutableStateOf(true) }
     var currentSec by remember { mutableFloatStateOf(0f) }
     var durationSec by remember { mutableFloatStateOf(0f) }
-    // None of the keys can play here (or there is no WebView): offer YouTube instead of jumping to it.
-    var failed by remember { mutableStateOf(false) }
-    var playing by remember { mutableStateOf(true) }
-    var player by remember { mutableStateOf<YouTubePlayer?>(null) }
-    var reportedPlaybackQuality by remember { mutableStateOf<PlayerConstants.PlaybackQuality?>(null) }
-    // Bumped on every key: the HUD shows, and hides again HUD_HIDE_MS later while playing.
-    var keyStamp by remember { mutableIntStateOf(0) }
     var hudVisible by remember { mutableStateOf(true) }
-    LaunchedEffect(keyStamp, playing) {
-        hudVisible = true
-        // The first time, outlast YouTube's own start overlay (title, share, a centre ⏸ — about 7 s, and
-        // not ours to hide): the HUD fading first left that ⏸ hanging alone on screen.
-        if (playing) { delay(if (keyStamp == 0) HUD_FIRST_HIDE_MS else HUD_HIDE_MS); hudVisible = false }
+    var hudTick by remember { mutableIntStateOf(0) }
+    var osdBadge by remember { mutableStateOf<Pair<OwnTVIcon, String>?>(null) }
+    var osdTick by remember { mutableIntStateOf(0) }
+
+    BackHandler { onExit() }
+
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { focusRequester.requestFocus() }
     }
 
-    val playFocus = remember { FocusRequester() }
+    LaunchedEffect(hudVisible, hudTick, isPlaying) {
+        if (hudVisible && isPlaying) {
+            delay(3_600L)
+            hudVisible = false
+        }
+    }
 
-    // Some no-name boxes ship without a usable System WebView — constructing the player view itself
-    // can throw there, so treat construction failure like a playback error (external fallback).
-    val playerView = remember {
-        runCatching {
-            YouTubePlayerView(context).apply {
-                enableAutomaticInitialization = false
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                )
-                // Pure video surface: the Compose overlay owns all D-pad focus.
-                isFocusable = false
-                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    LaunchedEffect(osdTick) {
+        if (osdTick > 0) {
+            delay(1_000L)
+            osdBadge = null
+        }
+    }
+
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    var exited by remember { mutableStateOf(false) }
+    val exitOnce: () -> Unit = {
+        if (!exited) {
+            exited = true
+            onExit()
+        }
+    }
+    val bridge = remember(onExit) {
+        object {
+            @JavascriptInterface
+            fun onReady() {
+                mainHandler.post { isLoading = false }
             }
-        }.getOrNull()
+
+            @JavascriptInterface
+            fun onState(state: Int) {
+                mainHandler.post {
+                    when (state) {
+                        1 -> { isLoading = false; isPlaying = true }
+                        2 -> { isPlaying = false; hudVisible = true; hudTick++ }
+                        3 -> { isLoading = true }
+                        0 -> exitOnce()
+                    }
+                }
+            }
+
+            @JavascriptInterface
+            fun onProgress(cur: Float, dur: Float) {
+                mainHandler.post {
+                    currentSec = cur.coerceAtLeast(0f)
+                    if (dur > 0f) {
+                        durationSec = dur
+                        if (cur >= dur - 1.2f && dur > 8f) exitOnce()
+                    }
+                }
+            }
+        }
     }
 
-    if (playerView == null || failed) {
-        TrailerBlockedDialog(onOpen = { openInYouTube(context, keys.first()); onExit() }, onCancel = onExit)
-        return
-    }
-
-    val playerOptions = remember(context) {
-        IFramePlayerOptions.Builder(context)
-            .controls(0)
-            .fullscreen(0)
-            .rel(0)
-            .ivLoadPolicy(3)
-            .ccLoadPolicy(0)
-            .build()
-    }
+    val safeId = remember(videoKey) { videoKey.replace(Regex("""[^A-Za-z0-9_-]"""), "") }
+    val html = remember(safeId) { buildCleanTrailerHtml(safeId) }
 
     DisposableEffect(Unit) {
-        val listener = object : AbstractYouTubePlayerListener() {
-            override fun onReady(youTubePlayer: YouTubePlayer) {
-                player = youTubePlayer
-                youTubePlayer.loadVideo(keys[keyIndex], 0f)
+        onDispose {
+            runCatching {
+                webViewRef?.stopLoading()
+                webViewRef?.loadUrl("about:blank")
+                webViewRef?.destroy()
             }
-
-            override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
-                // The IFrame bridge reports every 100 ms. A TV progress label only needs whole seconds;
-                // avoiding ten Compose state writes/layouts per second leaves more UI budget for WebView video.
-                val wholeSecond = second.toInt().coerceAtLeast(0)
-                if (currentSec.toInt() != wholeSecond) currentSec = wholeSecond.toFloat()
-            }
-
-            override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) {
-                durationSec = duration
-            }
-
-            override fun onError(youTubePlayer: YouTubePlayer, error: PlayerConstants.PlayerError) {
-                android.util.Log.w("TrailerPlayer", "trailer error key=${keys[keyIndex]} error=$error")
-                if (keyIndex < keys.lastIndex) {
-                    keyIndex++
-                    currentSec = 0f; durationSec = 0f
-                    youTubePlayer.loadVideo(keys[keyIndex], 0f)
-                } else {
-                    failed = true
-                }
-            }
-
-            override fun onPlaybackQualityChange(
-                youTubePlayer: YouTubePlayer,
-                playbackQuality: PlayerConstants.PlaybackQuality,
-            ) {
-                reportedPlaybackQuality = playbackQuality
-            }
-
-            override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
-                when (state) {
-                    PlayerConstants.PlayerState.ENDED -> onExit()
-                    PlayerConstants.PlayerState.PLAYING -> playing = true
-                    PlayerConstants.PlayerState.PAUSED -> playing = false
-                    else -> Unit
-                }
-            }
-        }
-        // OwnTV supplies the TV-safe D-pad controls; do not make WebView render a second control layer.
-        runCatching { playerView.initialize(listener, playerOptions) }.onFailure { failed = true }
-        onDispose { player = null; runCatching { playerView.release() } }
-    }
-
-    // Every key shows the HUD; ◀ ▶ seek ±10 s (physical by design: left rewinds in every locale).
-    // The play button is the only focus target, so ▲ ▼ are swallowed rather than searched.
-    val onKey: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = onKey@{ e ->
-        if (e.type != KeyEventType.KeyDown) return@onKey false
-        keyStamp++
-        val p = player ?: return@onKey false
-        when (e.key) {
-            // The player reports time only while playing: show the jump at once, paused or not.
-            Key.DirectionLeft -> { currentSec = (currentSec - 10f).coerceAtLeast(0f); p.seekTo(currentSec); true }
-            Key.DirectionRight -> {
-                val target = currentSec + 10f
-                currentSec = if (durationSec > 0f) target.coerceAtMost(durationSec - 1f) else target
-                p.seekTo(currentSec)
-                true
-            }
-            Key.DirectionUp, Key.DirectionDown -> true
-            else -> false
+            webViewRef = null
         }
     }
 
-    // Its own window, so the floating rail and the clock never sit over the video. Fullscreen and
-    // unclipped: the WebView only renders video on a hardware overlay when nothing forces it to be
-    // composited into the app's own layer. A rounded clip, a fractional size and a scrim BEHIND it all
-    // did, and every decoded frame was then copied through the GPU instead ("no buffers currently
-    // available in the reader queue" / "CopySharedImage: Source shared image is not accessable") and
-    // dropped frames continuously. The HUD is drawn over the video, never under it.
-    OwnTVPopup(onDismissRequest = onExit, stageLayout = true, stageScaled = false) {
-        LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
-        BackHandler { onExit() }
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                .onPreviewKeyEvent(onKey)
-                .trapAllFocusExit()
-                .focusGroup(),
-        ) {
-            val screenW = maxWidth
-            fun fx(px: Int) = screenW * (px / 1920f)
-            AndroidView(factory = { playerView }, modifier = Modifier.fillMaxSize())
-
-            val hudAlpha by animateFloatAsState(if (hudVisible) 1f else 0f, ownTvTween(320), label = "trailerHud")
-            val wash = Color(5, 8, 10)
-            // Top: the eyebrow and the title over a 300 high wash.
-            Box(
-                Modifier.align(Alignment.TopStart).fillMaxWidth().height(300.mpx).graphicsLayer { alpha = hudAlpha }
-                    .gradientWash(true, 0f to wash.copy(alpha = 0.85f), 1f to wash.copy(alpha = 0f)),
-            ) {
-                Column(Modifier.padding(start = fx(84), top = 56.mpx, end = fx(84))) {
-                    Text(
-                        stringResource(R.string.home_trending_trailer).uppercase(androidx.compose.ui.text.intl.Locale.current.platformLocale),
-                        style = stageText(15, 800, 0.12.em), color = stageAccent.accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!title.isNullOrBlank()) {
-                        Text(
-                            title, style = stageText(46, 800, (-1).mpxSp), color = StageColors.Text,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.mpx),
-                        )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.Back, Key.Escape -> {
+                        onExit()
+                        true
                     }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.MediaPlayPause, Key.Spacebar -> {
+                        val nextPlay = !isPlaying
+                        isPlaying = nextPlay
+                        webViewRef?.evaluateJavascript(if (nextPlay) "ytPlay();" else "ytPause();", null)
+                        osdBadge = (if (nextPlay) OwnTVIcon.PLAY else OwnTVIcon.PAUSE) to (if (nextPlay) "Reproduciendo" else "En pausa")
+                        osdTick++
+                        hudVisible = true
+                        hudTick++
+                        true
+                    }
+                    Key.DirectionLeft, Key.MediaRewind -> {
+                        webViewRef?.evaluateJavascript("ytSeekBy(-10);", null)
+                        osdBadge = OwnTVIcon.REWIND to "-10s"
+                        osdTick++
+                        hudVisible = true
+                        hudTick++
+                        true
+                    }
+                    Key.DirectionRight, Key.MediaFastForward -> {
+                        webViewRef?.evaluateJavascript("ytSeekBy(10);", null)
+                        osdBadge = OwnTVIcon.FORWARD to "+10s"
+                        osdTick++
+                        hudVisible = true
+                        hudTick++
+                        true
+                    }
+                    Key.DirectionUp, Key.DirectionDown -> {
+                        hudVisible = !hudVisible
+                        hudTick++
+                        true
+                    }
+                    else -> false
+                }
+            },
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    setBackgroundColor(AndroidColor.BLACK)
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        mediaPlaybackRequiresUserGesture = false
+                        cacheMode = WebSettings.LOAD_DEFAULT
+                        useWideViewPort = true
+                        loadWithOverviewMode = true
+                        userAgentString = "Mozilla/5.0 (Linux; Android 11; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                    }
+                    addJavascriptInterface(bridge, "OwnTvTrailer")
+                    webChromeClient = WebChromeClient()
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            val host = request?.url?.host?.lowercase(Locale.ROOT).orEmpty()
+                            return !(host.contains("youtube-nocookie.com") || host.contains("youtube.com") || host.contains("googlevideo.com"))
+                        }
+                    }
+                    loadDataWithBaseURL("https://www.youtube-nocookie.com", html, "text/html", "UTF-8", null)
+                    webViewRef = this
+                }
+            },
+        )
+
+        if (isLoading) {
+            Box(Modifier.fillMaxSize().background(Color(0x88000000)), contentAlignment = Alignment.Center) {
+                OwnTVSpinner(sizeDp = 48)
+            }
+        }
+
+        osdBadge?.let { (icon, text) ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xD80A0D16))
+                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OwnTVIcon(icon, accent, Modifier.size(24.dp))
+                    Text(text, style = stageText(20, 800), color = Color.White)
                 }
             }
-            // Bottom: play / pause, the progress track and the time, then the key hints.
+        }
+
+        if (hudVisible) {
+            val progress = if (durationSec > 0f) (currentSec / durationSec).coerceIn(0f, 1f) else 0f
             Box(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().height(260.mpx).graphicsLayer { alpha = hudAlpha }
-                    .gradientWash(true, 0f to wash.copy(alpha = 0f), 1f to wash.copy(alpha = 0.9f)),
-            ) {
-                Column(Modifier.align(Alignment.BottomStart).padding(start = fx(84), end = fx(84), bottom = 44.mpx)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.mpx)) {
-                        StageButton(
-                            text = null, round = true, iconFilled = true,
-                            icon = if (playing) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
-                            onClick = { keyStamp++; player?.let { if (playing) it.pause() else it.play() } },
-                            modifier = Modifier.focusRequester(playFocus),
-                        )
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            StageProgress(
-                                if (durationSec > 0f) (currentSec / durationSec).coerceIn(0f, 1f) else 0f,
-                                Modifier.weight(1f),
-                            )
-                        }
-                        Text(
-                            stringResource(R.string.player_trailer_progress, formatSec(currentSec), formatSec(durationSec)),
-                            style = stageText(20, 700).copy(fontFeatureSettings = "tnum"), color = StageColors.Text,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        if (BuildConfig.DEV_TOOLS) {
-                            reportedPlaybackQuality?.let { quality ->
-                                Text(quality.name, style = stageText(15, 700), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                    StageKeyHints(
-                        listOf(
-                            stringResource(R.string.common_ok) to stringResource(if (playing) R.string.home_trending_pause else R.string.home_trending_play),
-                            "◀ ▶" to stringResource(R.string.player_trailer_skip),
-                            stringResource(R.string.common_back) to stringResource(R.string.player_trailer_exit),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color(0xBB07090F), Color(0xEC07090F)),
                         ),
-                        Modifier.padding(top = 22.mpx, start = 4.mpx),
                     )
+                    .padding(horizontal = 56.mpx, vertical = 30.mpx),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.mpx)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                    ) {
+                        Text(
+                            text = "TRÁILER",
+                            style = stageText(13, 800),
+                            color = accent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.mpx))
+                                .background(accent.copy(alpha = 0.18f))
+                                .padding(horizontal = 9.mpx, vertical = 3.mpx),
+                        )
+                        Text(
+                            text = title.orEmpty(),
+                            style = stageText(24, 800),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "${formatTrailerSec(currentSec)} / ${formatTrailerSec(durationSec)}",
+                            style = stageText(16, 700),
+                            color = Color.White.copy(alpha = 0.80f),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.mpx)
+                            .clip(RoundedCornerShape(3.mpx))
+                            .background(Color.White.copy(alpha = 0.22f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress)
+                                .fillMaxHeight()
+                                .background(accent),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(18.mpx),
+                    ) {
+                        Text("OK ${if (isPlaying) "pausar" else "reanudar"}", style = stageText(14, 600), color = StageColors.Muted)
+                        Text("◀ ▶ ±10s", style = stageText(14, 600), color = StageColors.Muted)
+                        Spacer(Modifier.weight(1f))
+                        Text("Back salir", style = stageText(14, 600), color = StageColors.Muted)
+                    }
                 }
             }
         }
     }
 }
 
-/** How long the trailer HUD stays up after the last key while playing. */
-private const val HUD_HIDE_MS = 4_000L
-
-/** The first hide after opening: past YouTube's own start overlay. */
-private const val HUD_FIRST_HIDE_MS = 8_000L
-
-/**
- * When no trailer video can play in the app (owners can block embedded players, and some boxes have no
- * usable WebView): a Stage panel saying so, with Open in YouTube (tinted, focused) and Cancel. Back cancels.
- */
-@Composable
-private fun TrailerBlockedDialog(onOpen: () -> Unit, onCancel: () -> Unit) {
-    val openFocus = remember { FocusRequester() }
-    OwnTVPopup(onDismissRequest = onCancel, stageLayout = true) {
-        LaunchedEffect(Unit) { runCatching { openFocus.requestFocus() } }
-        BackHandler { onCancel() }
-        Box(
-            Modifier.fillMaxSize().background(Color(2, 5, 6).copy(alpha = 0.55f)).trapAllFocusExit().focusGroup(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(Modifier.width(720.mpx).stageGlass(30.mpx, overContent = true).padding(horizontal = 36.mpx, vertical = 32.mpx)) {
-                Text(
-                    stringResource(R.string.home_trending_trailer).uppercase(androidx.compose.ui.text.intl.Locale.current.platformLocale),
-                    style = stageText(14, 800, 0.12.em), color = stageAccent.accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    stringResource(R.string.player_trailer_blocked_title), style = stageText(30, 800, (-0.5).mpxSp), color = StageColors.Text,
-                    modifier = Modifier.padding(top = 6.mpx),
-                )
-                Text(
-                    stringResource(R.string.player_trailer_blocked_body), style = stageText(18, 400).copy(lineHeight = (18 * 1.45f).mpxSp),
-                    color = StageColors.Muted, modifier = Modifier.padding(top = 10.mpx, bottom = 28.mpx),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(14.mpx)) {
-                    StageButton(
-                        stringResource(R.string.player_trailer_open_youtube), onClick = onOpen, icon = OwnTVIcon.EXTERNAL,
-                        height = 56.mpx, textSize = 19, tinted = true, modifier = Modifier.focusRequester(openFocus),
-                    )
-                    StageButton(stringResource(R.string.common_cancel), onClick = onCancel, height = 56.mpx, textSize = 19)
-                }
-            }
-        }
-    }
-}
-
-/** External fallback: YouTube app if installed, else any browser. Never throws. */
-private fun openInYouTube(context: Context, videoKey: String) {
-    val app = Intent(Intent.ACTION_VIEW, "vnd.youtube:$videoKey".toUri())
-    val web = Intent(Intent.ACTION_VIEW, "https://www.youtube.com/watch?v=$videoKey".toUri())
-    runCatching { context.startActivity(app) }
-        .recoverCatching { context.startActivity(web) }
-}
-
-@Composable
-private fun formatSec(s: Float): String {
-    val total = s.toInt().coerceAtLeast(0)
+private fun formatTrailerSec(sec: Float): String {
+    val total = sec.toInt().coerceAtLeast(0)
     val m = total / 60
-    val sec = total % 60
-    return stringResource(R.string.common_timestamp_minutes, m, sec)
+    val s = total % 60
+    return String.format(Locale.ROOT, "%d:%02d", m, s)
 }
+
+private fun buildCleanTrailerHtml(videoId: String): String = """
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000; overflow: hidden;
+  }
+  #wrap {
+    position: fixed; inset: -60px -4px;
+    width: calc(100% + 8px); height: calc(100% + 120px);
+    pointer-events: none;
+  }
+  #player, iframe {
+    width: 100%; height: 100%; border: 0;
+  }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="player"></div></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+  var player = null;
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player('player', {
+      host: 'https://www.youtube-nocookie.com',
+      videoId: '$videoId',
+      playerVars: {
+        autoplay: 1,
+        controls: 0,
+        disablekb: 1,
+        fs: 0,
+        iv_load_policy: 3,
+        modestbranding: 1,
+        playsinline: 1,
+        rel: 0,
+        showinfo: 0,
+        cc_load_policy: 0
+      },
+      events: {
+        onReady: function(e) {
+          try { e.target.playVideo(); } catch(_) {}
+          if (window.OwnTvTrailer) window.OwnTvTrailer.onReady();
+          setInterval(function() {
+            try {
+              if (!player || !player.getCurrentTime) return;
+              var cur = player.getCurrentTime() || 0;
+              var dur = player.getDuration() || 0;
+              if (window.OwnTvTrailer) window.OwnTvTrailer.onProgress(cur, dur);
+            } catch(_) {}
+          }, 500);
+        },
+        onStateChange: function(e) {
+          if (window.OwnTvTrailer) window.OwnTvTrailer.onState(e.data);
+        }
+      }
+    });
+  }
+  function ytPlay() { try { if (player) player.playVideo(); } catch(_) {} }
+  function ytPause() { try { if (player) player.pauseVideo(); } catch(_) {} }
+  function ytSeekBy(delta) {
+    try {
+      if (!player || !player.getCurrentTime) return;
+      var cur = player.getCurrentTime() || 0;
+      var dur = player.getDuration() || 0;
+      var next = Math.max(0, Math.min(dur > 2 ? dur - 2 : cur + delta, cur + delta));
+      player.seekTo(next, true);
+    } catch(_) {}
+  }
+</script>
+</body>
+</html>
+""".trimIndent()

@@ -557,7 +557,13 @@ fun SettingsScreen(
             onClick = { saveScroll(); dialogReturn = catchupSourcesRowFocus; showCatchupSources = true },
         ) else null,
         RootGroup("group_appearance", stringResource(R.string.settings_appearance_group), OwnTVIcon.PALETTE, stringResource(R.string.settings_group_summary_appearance)),
-
+        RootRow(
+            "theme", TileTone.PRIMARY, OwnTVIcon.THEME,
+            title = stringResource(R.string.settings_theme), desc = stringResource(R.string.settings_theme_dialog),
+            chip = themeLabel(themeMode), chipTone = TileTone.PRIMARY,
+            focus = themeRowFocus,
+            onClick = { saveScroll(); dialogReturn = themeRowFocus; showTheme = true },
+        ),
         RootRow(
             "accent", TileTone.SECONDARY, OwnTVIcon.PALETTE,
             title = stringResource(R.string.settings_accent), desc = stringResource(R.string.settings_accent_description),
@@ -1228,7 +1234,11 @@ fun SettingsScreen(
                             focus = if (row.key == menuReturnKey) menuReturnFocus else null,
                         )
                     }
+                    if (group == SettingsGroup.APPEARANCE) {
+                        TvSafeAreaSettingsRow()
+                    }
                     if (group == SettingsGroup.APP) {
+                        AppModeAndDiagnosticRows()
                         ImageCacheMaintenanceRows()
                         VideoPlayerGroupRows(VideoGroup.DIAGNOSTICS, pageScroll, firstHeading = false)
                     }
@@ -2974,4 +2984,74 @@ private fun formatCacheBytes(bytes: Long): String = when {
     bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
     bytes < 1024L * 1024L * 1024L -> String.format(Locale.getDefault(), "%.1f MB", bytes / (1024.0 * 1024.0))
     else -> String.format(Locale.getDefault(), "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+}
+
+
+@Composable
+private fun TvSafeAreaSettingsRow() {
+    val context = LocalContext.current
+    remember(context) { tv.own.owntv.player.PlaybackUiPrefs.init(context) }
+    val safePct by tv.own.owntv.player.PlaybackUiPrefs.tvSafeAreaPct.collectAsStateWithLifecycle()
+
+    StageSettingsHeading("Encuadre de televisor (Overscan)", 1, first = false)
+    StageSettingRow(
+        icon = OwnTVIcon.ZOOM,
+        title = "Margen de seguridad de pantalla",
+        desc = "Ajustá este margen si tu televisor recorta los bordes de la interfaz o del reproductor (0% = sin margen, 3% recomendado).",
+        value = SettingValue.Stepper("$safePct%"),
+        onClick = {
+            val next = (safePct + 1) % 7
+            tv.own.owntv.player.PlaybackUiPrefs.setTvSafeAreaPct(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "TV_SAFE_AREA=$next%")
+        },
+        onStep = { d ->
+            val next = (safePct + d).coerceIn(0, 6)
+            tv.own.owntv.player.PlaybackUiPrefs.setTvSafeAreaPct(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "TV_SAFE_AREA=$next%")
+        },
+    )
+}
+
+@Composable
+private fun AppModeAndDiagnosticRows() {
+    val context = LocalContext.current
+    remember(context) { tv.own.owntv.player.PlaybackUiPrefs.init(context) }
+    val advancedMode by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
+    val silentSync by tv.own.owntv.player.PlaybackUiPrefs.silentSyncMode.collectAsStateWithLifecycle()
+    var showQrDialog by remember { mutableStateOf(false) }
+
+    StageSettingsHeading("Perfil de ajustes y diagnóstico", 3, first = false)
+    StageSettingRow(
+        icon = OwnTVIcon.SPARKLE,
+        title = "Modo de configuración",
+        desc = "Estándar muestra los ajustes esenciales; Avanzado desbloquea las 12 secciones completas (TMDB, imagen, red, grabaciones y opciones técnicas).",
+        value = SettingValue.Segmented(
+            listOf("Estándar", "Avanzado"),
+            if (advancedMode) 1 else 0,
+        ),
+        onClick = {
+            tv.own.owntv.player.PlaybackUiPrefs.setAdvancedSettingsMode(context, !advancedMode)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "USER_MODE=${if (!advancedMode) "AVANZADO" else "ESTANDAR"}")
+        },
+        onStep = {
+            tv.own.owntv.player.PlaybackUiPrefs.setAdvancedSettingsMode(context, !advancedMode)
+        },
+    )
+    StageSettingRow(
+        icon = OwnTVIcon.REFRESH,
+        title = "Sincronización silenciosa de listas",
+        desc = "Oculta la barra inferior de carga mientras las listas y la guía EPG se actualizan en segundo plano.",
+        value = SettingValue.Switch(silentSync),
+        onClick = { tv.own.owntv.player.PlaybackUiPrefs.setSilentSyncMode(context, !silentSync) },
+    )
+    StageSettingRow(
+        icon = OwnTVIcon.INFO,
+        title = "Reporte detallado de actividad (QR)",
+        desc = "Genera un código QR local para bajar en tu celular el registro completo de acciones, pantalla, reproductor y errores (no ocupa caché).",
+        value = SettingValue.Action("Abrir QR"),
+        onClick = { showQrDialog = true },
+    )
+    if (showQrDialog) {
+        tv.own.owntv.features.diagnostics.QrDiagnosticDialog(onDismiss = { showQrDialog = false })
+    }
 }

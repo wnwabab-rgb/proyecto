@@ -227,11 +227,31 @@ private var lastOpenedCard: Int? = null
 
 @Composable
 internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int) -> Unit, onSearch: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    remember(context) { tv.own.owntv.player.PlaybackUiPrefs.init(context) }
+    val advancedMode by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
     val back = lastOpenedCard
     val profiles = tv.own.owntv.features.settings.profileCount()
+    val visibleEntries = remember(advancedMode) {
+        val standardIndices = setOf(1, 2, 3, 4, 6, 8, 11)
+        SettingsCards.mapIndexedNotNull { idx, card ->
+            if (advancedMode || idx in standardIndices) idx to card else null
+        }
+    }
     Column(Modifier.fillMaxSize().focusGroup()) {
         PageHead(stringResource(R.string.common_nav_settings)) {
             Spacer(Modifier.weight(1f))
+            StageTool(
+                text = if (advancedMode) "Modo: Avanzado" else "Modo: Estándar",
+                icon = OwnTVIcon.SPARKLE,
+                boxed = true,
+                valueAccent = advancedMode,
+                onClick = {
+                    tv.own.owntv.player.PlaybackUiPrefs.setAdvancedSettingsMode(context, !advancedMode)
+                    tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "USER_MODE=${if (!advancedMode) "AVANZADO" else "ESTANDAR"}")
+                },
+            )
+            Spacer(Modifier.width(10.mpx))
             StageTool(
                 text = stringResource(R.string.common_search),
                 icon = OwnTVIcon.SEARCH,
@@ -244,8 +264,8 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
             verticalArrangement = Arrangement.spacedBy(8.mpx),
             contentPadding = PaddingValues(bottom = 40.mpx),
         ) {
-            itemsIndexed(SettingsCards) { index, card ->
-                val isEntry = (back == null && index == 0) || index == back
+            itemsIndexed(visibleEntries, key = { _, pair -> pair.first }) { pos, (index, card) ->
+                val isEntry = (back == null && pos == 0) || index == back
                 StageSurface(
                     onClick = { lastOpenedCard = index; onOpenGroup(index) },
                     radius = 16.mpx,

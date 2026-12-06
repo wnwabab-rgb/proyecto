@@ -85,9 +85,10 @@ internal fun ChannelLogo(
             .widthIn(min = heightDp.dp, max = maxWidthDp.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (!logoUrl.isNullOrBlank()) {
+        val cleanLogoModel = tv.own.owntv.ui.components.rememberCleanLogoModel(logoUrl)
+        if (cleanLogoModel != null) {
             AsyncImage(
-                model = logoUrl,
+                model = cleanLogoModel,
                 contentDescription = title,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxHeight().widthIn(max = maxWidthDp.dp),
@@ -121,13 +122,7 @@ internal fun TopBar(
     vodRating: Double? = null,
 ) {
     if (isLive) {
-        // On Live TV, channel info, EPG and clock live cleanly inside the unified bottom banner
-        Row(
-            modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CircleButton(OwnTVIcon.BACK, size = 40, onClick = onBack)
-        }
+        // Back is handled directly by the TV remote's Back button — keep the top edge clean.
         return
     }
 
@@ -161,7 +156,6 @@ internal fun TopBar(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        CircleButton(OwnTVIcon.BACK, size = 40, onClick = onBack)
 
         if (!vodArtworkUrl.isNullOrBlank()) {
             val artMod = if (vodArtworkLandscape) {
@@ -568,6 +562,8 @@ internal fun BottomBar(
     radioStations: List<ChannelEntity> = emptyList(),
     radioFavoriteIds: Set<Long> = emptySet(),
     onSelectRadioStation: ((ChannelEntity) -> Unit)? = null,
+    onPrevRadioStation: (() -> Unit)? = null,
+    onNextRadioStation: (() -> Unit)? = null,
 ) {
     val timeshiftOffsetSec = timeshiftOffset()
     val meta by player.currentMeta.collectAsStateWithLifecycle()
@@ -600,7 +596,7 @@ internal fun BottomBar(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Separated EPG style: channel + EPG + clock sit in an independent sleek card above the control dock
-        if (isLive && style == PlayerHudStyle.SEPARATED_EPG) {
+        if (isLive && !isRadioMedia && style == PlayerHudStyle.SEPARATED_EPG) {
             Dock(modifier = Modifier.fillMaxWidth(), style = style) {
                 LiveEpgBannerContent(
                     title = meta.title.orEmpty(),
@@ -617,7 +613,7 @@ internal fun BottomBar(
 
         Dock(modifier = Modifier.fillMaxWidth(), style = style) {
             // Unified / Cinema / Compact: channel + EPG + clock integrated inside the player dock
-            if (isLive && style != PlayerHudStyle.SEPARATED_EPG) {
+            if (isLive && !isRadioMedia && style != PlayerHudStyle.SEPARATED_EPG) {
                 LiveEpgBannerContent(
                     title = meta.title.orEmpty(),
                     numberLabel = meta.subtitle?.takeIf { it.isNotBlank() },
@@ -679,132 +675,165 @@ internal fun BottomBar(
                 Modifier.fillMaxWidth().focusGroup()
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = rowFocusMod) {
-                // Left cluster: essential user actions
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (isLive) {
-                        if (onGoToLive != null && onScrubLive != null) {
-                            GoLivePill(enabled = (timeshiftOffsetSec ?: 0) > 1) { onGoToLive() }
-                        }
-                        if (onOpenChannelList != null) {
-                            CtrlButton(
-                                OwnTVIcon.LIST,
-                                label = PlayerStyleCopy.channelsToolLabel,
-                                alwaysShowLabel = true,
-                                modifier = Modifier.focusRequester(primaryFocus),
-                            ) { onOpenChannelList() }
-                        }
-                        CtrlButton(
-                            OwnTVIcon.AUDIO,
-                            badge = totalTracksBadge.takeIf { it > 0 },
-                            label = PlayerStyleCopy.audioSubsToolLabel,
-                            modifier = if (onOpenChannelList == null) Modifier.focusRequester(primaryFocus) else Modifier,
-                        ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
-
-                        if (onRewindLive != null) {
-                            CtrlButton(OwnTVIcon.REWIND, label = stringResource(R.string.player_tool_catchup)) { onRewindLive() }
-                        }
-                        if (onForwardLive != null && (timeshiftOffsetSec ?: 0) > 1) {
-                            CtrlButton(OwnTVIcon.FORWARD, label = stringResource(R.string.player_go_live)) { onForwardLive() }
-                        }
-                        if (onOpenJumpBack != null) {
-                            CtrlButton(
-                                OwnTVIcon.CATCHUP,
-                                label = stringResource(if (jumpBackIsArchive) R.string.content_channel_archive else R.string.player_tool_catchup),
-                            ) { onOpenJumpBack() }
-                        }
-                        if (onPreviousChannel != null) {
-                            CtrlButton(OwnTVIcon.HISTORY, label = stringResource(R.string.player_previous_channel)) { onPreviousChannel() }
-                        }
-                        if (hasRecent && onToggleRecentStrip != null) {
-                            CtrlButton(
-                                OwnTVIcon.LIVE_TV,
-                                active = showRecentStrip,
-                                label = PlayerStyleCopy.recentToolLabel,
-                            ) { onToggleRecentStrip() }
-                        }
-                        if (onOtherChannels != null) {
-                            CtrlButton(OwnTVIcon.LIST_GRID, label = stringResource(R.string.sports_other_channels_count, otherChannelsCount)) { onOtherChannels() }
-                        }
-                    } else {
-                        // VOD controls inside bottom bar (no giant center overlay!)
-                        if (nav.hasPrev) {
-                            CircleButton(OwnTVIcon.SKIP_PREVIOUS, size = 42) { player.previous() }
-                        }
-                        CircleButton(OwnTVIcon.REWIND, size = 42) { player.seekBy(-seekStep) }
-                        CircleButton(
-                            if (isPlaying) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
-                            size = 48,
-                            primary = true,
-                            modifier = Modifier.focusRequester(primaryFocus),
-                        ) { player.togglePlayPause() }
-                        CircleButton(OwnTVIcon.FORWARD, size = 42) { player.seekBy(seekStep) }
-                        if (nav.hasNext) {
-                            CircleButton(OwnTVIcon.SKIP_NEXT, size = 42) { player.next() }
-                        }
-
-                        ToolClusterDivider()
-
-                        CtrlButton(
-                            OwnTVIcon.AUDIO,
-                            badge = totalTracksBadge.takeIf { it > 0 },
-                            label = PlayerStyleCopy.audioSubsToolLabel,
-                            alwaysShowLabel = true,
-                        ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
-
-                        if (hasEpisodes && onToggleEpisodesStrip != null) {
-                            CtrlButton(
-                                OwnTVIcon.LIST,
-                                active = showEpisodesStrip,
-                                label = PlayerStyleCopy.episodesToolLabel,
-                                alwaysShowLabel = true,
-                            ) { onToggleEpisodesStrip() }
-                        }
-                        if (vodSourcesCount > 1) {
-                            CtrlButton(
-                                OwnTVIcon.LAYERS,
-                                badge = vodSourcesCount,
-                                label = PlayerStyleCopy.vodSourcesLabel,
-                            ) { onOpenDialog(HudDialog.VOD_SOURCES) }
-                        }
+            if (isRadioMedia) {
+                // Dedicated Radio control bar: Play/Pause, Prev/Next station, Emisoras, Favorito, Temporizador, Volumen
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = rowFocusMod,
+                ) {
+                    if (onPrevRadioStation != null) {
+                        CircleButton(OwnTVIcon.SKIP_PREVIOUS, size = 44) { onPrevRadioStation() }
                     }
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                // Right cluster: Favorite, Aspect, Style, Parameters
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircleButton(
+                        if (isPlaying) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
+                        size = 50,
+                        primary = true,
+                        modifier = Modifier.focusRequester(primaryFocus),
+                    ) { player.togglePlayPause() }
+                    if (onNextRadioStation != null) {
+                        CircleButton(OwnTVIcon.SKIP_NEXT, size = 44) { onNextRadioStation() }
+                    }
+                    if (hasRadioStrip && onToggleRecentStrip != null) {
+                        CtrlButton(
+                            OwnTVIcon.HEADPHONES,
+                            active = showRecentStrip,
+                            label = "Emisoras",
+                            alwaysShowLabel = true,
+                        ) { onToggleRecentStrip() }
+                    }
+                    Spacer(Modifier.weight(1f))
                     if (onToggleFavorite != null) {
                         CtrlButton(
                             OwnTVIcon.FAVORITE,
                             active = favorite,
                             activeTint = OwnTVTheme.colors.favorite,
                             label = stringResource(R.string.player_tool_favorite),
+                            alwaysShowLabel = true,
                         ) { onToggleFavorite() }
                     }
                     CtrlButton(
-                        OwnTVIcon.ASPECT,
-                        active = zoomMode != ZoomMode.FIT,
-                        label = stringResource(R.string.player_tool_aspect),
-                        value = stringResource(zoomMode.labelRes),
-                        onLongClick = { onOpenDialog(HudDialog.ZOOM) },
-                    ) { player.setZoomModeByUser(ZoomMode.entries[(zoomMode.ordinal + 1) % ZoomMode.entries.size]) }
+                        OwnTVIcon.BEDTIME,
+                        label = stringResource(R.string.player_sleep_timer),
+                    ) { onOpenDialog(HudDialog.SLEEP_TIMER) }
+                    CtrlButton(
+                        OwnTVIcon.AUDIO,
+                        label = stringResource(R.string.player_volume),
+                    ) { onOpenDialog(HudDialog.VOLUME) }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = rowFocusMod) {
+                    // Left cluster: essential user actions
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (isLive) {
+                            if (onGoToLive != null && onScrubLive != null) {
+                                GoLivePill(enabled = (timeshiftOffsetSec ?: 0) > 1) { onGoToLive() }
+                            }
+                            if (onOpenChannelList != null) {
+                                CtrlButton(
+                                    OwnTVIcon.LIST,
+                                    label = PlayerStyleCopy.channelsToolLabel,
+                                    alwaysShowLabel = true,
+                                    modifier = Modifier.focusRequester(primaryFocus),
+                                ) { onOpenChannelList() }
+                            }
+                            CtrlButton(
+                                OwnTVIcon.AUDIO,
+                                badge = totalTracksBadge.takeIf { it > 0 },
+                                label = PlayerStyleCopy.audioSubsToolLabel,
+                                modifier = if (onOpenChannelList == null) Modifier.focusRequester(primaryFocus) else Modifier,
+                            ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
 
-                    if (isLive) {
-                        CtrlButton(
-                            OwnTVIcon.SPARKLE,
-                            active = style != PlayerHudStyle.UNIFIED_BAR,
-                            label = PlayerStyleCopy.styleToolLabel,
-                            value = style.shortLabel,
-                            onLongClick = onCycleStyle,
-                        ) { onOpenDialog(HudDialog.STYLE) }
+                            if (onRewindLive != null) {
+                                CtrlButton(OwnTVIcon.REWIND, label = stringResource(R.string.player_tool_catchup)) { onRewindLive() }
+                            }
+                            if (onForwardLive != null && (timeshiftOffsetSec ?: 0) > 1) {
+                                CtrlButton(OwnTVIcon.FORWARD, label = stringResource(R.string.player_go_live)) { onForwardLive() }
+                            }
+                            if (onOpenJumpBack != null) {
+                                CtrlButton(
+                                    OwnTVIcon.CATCHUP,
+                                    label = stringResource(if (jumpBackIsArchive) R.string.content_channel_archive else R.string.player_tool_catchup),
+                                ) { onOpenJumpBack() }
+                            }
+                            if (onPreviousChannel != null) {
+                                CtrlButton(OwnTVIcon.HISTORY, label = stringResource(R.string.player_previous_channel)) { onPreviousChannel() }
+                            }
+                            if (hasRecent && onToggleRecentStrip != null) {
+                                CtrlButton(
+                                    OwnTVIcon.LIVE_TV,
+                                    active = showRecentStrip,
+                                    label = PlayerStyleCopy.recentToolLabel,
+                                ) { onToggleRecentStrip() }
+                            }
+                            if (onOtherChannels != null) {
+                                CtrlButton(OwnTVIcon.LIST_GRID, label = stringResource(R.string.sports_other_channels_count, otherChannelsCount)) { onOtherChannels() }
+                            }
+                        } else {
+                            // VOD single clean horizontal bar (OK = Play/Pause, Left/Right = Seek on remote!)
+                            CtrlButton(
+                                OwnTVIcon.AUDIO,
+                                badge = totalTracksBadge.takeIf { it > 0 },
+                                label = PlayerStyleCopy.audioSubsToolLabel,
+                                alwaysShowLabel = true,
+                                modifier = Modifier.focusRequester(primaryFocus),
+                            ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
+
+                            if (hasEpisodes && onToggleEpisodesStrip != null) {
+                                CtrlButton(
+                                    OwnTVIcon.LIST,
+                                    active = showEpisodesStrip,
+                                    label = PlayerStyleCopy.episodesToolLabel,
+                                    alwaysShowLabel = true,
+                                ) { onToggleEpisodesStrip() }
+                            }
+                            if (vodSourcesCount > 1) {
+                                CtrlButton(
+                                    OwnTVIcon.LAYERS,
+                                    badge = vodSourcesCount,
+                                    label = PlayerStyleCopy.vodSourcesLabel,
+                                    alwaysShowLabel = true,
+                                ) { onOpenDialog(HudDialog.VOD_SOURCES) }
+                            }
+                        }
                     }
 
-                    CtrlButton(
-                        OwnTVIcon.SORT,
-                        label = PlayerStyleCopy.paramsToolLabel,
-                        alwaysShowLabel = isLive,
-                    ) { onOpenDialog(HudDialog.PARAMS) }
+                    Spacer(Modifier.weight(1f))
+
+                    // Right cluster: Favorite, Aspect, Style (Live only), Parameters
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (onToggleFavorite != null) {
+                            CtrlButton(
+                                OwnTVIcon.FAVORITE,
+                                active = favorite,
+                                activeTint = OwnTVTheme.colors.favorite,
+                                label = stringResource(R.string.player_tool_favorite),
+                            ) { onToggleFavorite() }
+                        }
+                        CtrlButton(
+                            OwnTVIcon.ASPECT,
+                            active = zoomMode != ZoomMode.FIT,
+                            label = stringResource(R.string.player_tool_aspect),
+                            value = stringResource(zoomMode.labelRes),
+                            onLongClick = { onOpenDialog(HudDialog.ZOOM) },
+                        ) { player.setZoomModeByUser(ZoomMode.entries[(zoomMode.ordinal + 1) % ZoomMode.entries.size]) }
+
+                        if (isLive) {
+                            CtrlButton(
+                                OwnTVIcon.SPARKLE,
+                                active = style != PlayerHudStyle.UNIFIED_BAR,
+                                label = PlayerStyleCopy.styleToolLabel,
+                                value = style.shortLabel,
+                                onLongClick = onCycleStyle,
+                            ) { onOpenDialog(HudDialog.STYLE) }
+                        }
+
+                        CtrlButton(
+                            OwnTVIcon.SORT,
+                            label = PlayerStyleCopy.paramsToolLabel,
+                            alwaysShowLabel = true,
+                        ) { onOpenDialog(HudDialog.PARAMS) }
+                    }
                 }
             }
         }
