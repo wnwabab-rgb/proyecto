@@ -232,41 +232,58 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
     Column(Modifier.fillMaxSize().focusGroup()) {
         PageHead(stringResource(R.string.common_nav_settings)) {
             Spacer(Modifier.weight(1f))
-            Text(stringResource(R.string.more_settings_pin_hint), style = stageText(17, 500), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            StageTool(
+                text = stringResource(R.string.common_search),
+                icon = OwnTVIcon.SEARCH,
+                boxed = true,
+                onClick = { lastOpenedCard = null; onSearch() },
+            )
         }
-        StageSurface(
-            onClick = { lastOpenedCard = null; onSearch() }, radius = 18.mpx,
-            modifier = Modifier.padding(top = 26.mpx).fillMaxWidth().height(60.mpx).then(if (back == null) Modifier.focusRequester(entry) else Modifier),
-            focusStyle = StageFocus.FX,
-            idle = Modifier.background(StageColors.ControlFill, RoundedCornerShape(18.mpx)),
-        ) { focused ->
-            Row(Modifier.padding(horizontal = 20.mpx), horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
-                OwnTVIcon(OwnTVIcon.SEARCH, if (focused) StageColors.Text else StageColors.Dim, Modifier.size(19.mpx))
-                Text(stringResource(R.string.more_settings_search), style = stageText(19, 500), color = if (focused) StageColors.Text else StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Column(Modifier.padding(top = 22.mpx), verticalArrangement = Arrangement.spacedBy(20.mpx)) {
-            SettingsCards.chunked(3).forEach { row ->
-                // 150 at the default font; a larger app font grows the row rather than cutting the
-                // summary, and the row's cards keep one height.
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(20.mpx)) {
-                    row.forEach { card ->
-                        val index = SettingsCards.indexOf(card)
-                        StageTile(
-                            modifier = Modifier.weight(1f).heightIn(min = 150.mpx).fillMaxHeight().then(if (index == back) Modifier.focusRequester(entry) else Modifier),
-                            onClick = { lastOpenedCard = index; onOpenGroup(index) },
-                            padding = 0.mpx,
-                        ) { focused ->
-                            Column(Modifier.padding(horizontal = 26.mpx, vertical = 24.mpx)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    OwnTVIcon(card.icon, if (focused) StageColors.Text else StageColors.Muted, Modifier.size(28.mpx))
-                                    Spacer(Modifier.weight(1f))
-                                    Text((if (index == 1) profiles else card.count ?: pinned).toString(), style = stageText(17, 700), color = StageColors.Dim)
-                                }
-                                Text(stringResource(card.nameRes), style = stageText(24, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.mpx))
-                                Text(stringResource(card.summaryRes), style = stageText(16, 500), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.mpx))
-                            }
+        LazyColumn(
+            modifier = Modifier.padding(top = 18.mpx).fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.mpx),
+            contentPadding = PaddingValues(bottom = 40.mpx),
+        ) {
+            itemsIndexed(SettingsCards) { index, card ->
+                val isEntry = (back == null && index == 0) || index == back
+                StageSurface(
+                    onClick = { lastOpenedCard = index; onOpenGroup(index) },
+                    radius = 16.mpx,
+                    focusStyle = StageFocus.FX,
+                    idle = Modifier.background(Color(0xB811141C), RoundedCornerShape(16.mpx)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(74.mpx)
+                        .then(if (isEntry) Modifier.focusRequester(entry) else Modifier),
+                ) { focused ->
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 22.mpx),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(18.mpx),
+                    ) {
+                        OwnTVIcon(card.icon, if (focused) StageColors.FxText else stageAccent.accent, Modifier.size(26.mpx))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(card.nameRes),
+                                style = stageText(21, 800),
+                                color = if (focused) StageColors.FxText else StageColors.Text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                stringResource(card.summaryRes),
+                                style = stageText(15, 400),
+                                color = if (focused) StageColors.FxText.copy(alpha = 0.78f) else StageColors.Muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
+                        Text(
+                            (if (index == 1) profiles else card.count ?: pinned).toString(),
+                            style = stageText(17, 700),
+                            color = if (focused) StageColors.FxText.copy(alpha = 0.8f) else StageColors.Dim,
+                        )
+                        OwnTVIcon(OwnTVIcon.CHEVRON, if (focused) StageColors.FxText else StageColors.Dim, Modifier.size(18.mpx))
                     }
                 }
             }
@@ -281,7 +298,7 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
 private enum class FavFilter { ALL, LIVE, MOVIES, SERIES }
 
 @Composable
-internal fun FavouritesPage(
+fun FavouritesPage(
     vm: MoreCountsViewModel,
     /** Hands More what OK / ▶ on the sheet does: focus the first card, or the filter when there is none. */
     setEntry: (() -> Boolean) -> Unit,

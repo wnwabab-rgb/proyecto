@@ -47,6 +47,15 @@ import tv.own.owntv.ui.stage.StageSearchField
 import tv.own.owntv.ui.stage.StageSegmented
 import tv.own.owntv.ui.stage.StageTool
 import tv.own.owntv.ui.theme.mpx
+import tv.own.owntv.ui.theme.stageText
+import tv.own.owntv.ui.theme.StageColors
+import coil3.compose.AsyncImage
+import androidx.tv.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import tv.own.owntv.ui.theme.stageAccent
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,6 +89,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -122,6 +132,7 @@ import tv.own.owntv.ui.components.TrailerPlayerScreen
 import tv.own.owntv.ui.components.chNavPaging
 import tv.own.owntv.ui.components.gridFocusTarget
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import tv.own.owntv.ui.format.localizedInteger
 import tv.own.owntv.core.live.LiveKey
 
@@ -164,6 +175,7 @@ fun MoviesScreen(
     val sortMode by vm.sortMode.collectAsStateWithLifecycle()
     val storedViewMode by vm.viewMode.collectAsStateWithLifecycle()
     val selectedMovie by vm.selectedMovie.collectAsStateWithLifecycle()
+    val openedMovie by vm.openedMovie.collectAsStateWithLifecycle()
     val selectedMovieMeta by vm.selectedMovieMeta.collectAsStateWithLifecycle()
     val metadataMode by vm.metadataMode.collectAsStateWithLifecycle()
     val moveState by vm.moveState.collectAsStateWithLifecycle()
@@ -569,19 +581,67 @@ fun MoviesScreen(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 464.mpx
-            val toolTop = 122.mpx + heroH
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 258.mpx
+            val toolTop = 78.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = false, Modifier.align(Alignment.TopEnd))
-                VodHeader(
-                    section = stringResource(R.string.common_nav_movies), category = headerLabel, count = vodCount(false, count).takeUnless { sealed },
-                    showChevron = true, modifier = Modifier.padding(start = fx(84), top = 52.mpx).width(fx(900)),
-                )
-                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 122.mpx).width(fx(1000)).height(heroH)) }
+                // Visible horizontal category strip (easy category switching + "Agregados recientemente")
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier = Modifier
+                        .padding(start = fx(68), end = fx(64), top = 14.mpx)
+                        .fillMaxWidth()
+                        .focusGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    item(key = "cat_recent") {
+                        val active = selectedKey == LiveKey.All && sortMode == SettingsRepository.SortMode.DATE_ADDED
+                        StageTool(
+                            text = "Agregados recientemente",
+                            icon = OwnTVIcon.SPARKLE,
+                            boxed = active,
+                            valueAccent = active,
+                            onClick = { vm.selectRecentlyAdded() },
+                        )
+                    }
+                    item(key = "cat_fav") {
+                        val active = selectedKey == LiveKey.Favorites
+                        StageTool(
+                            text = "Mi Lista",
+                            icon = OwnTVIcon.FAVORITE,
+                            boxed = active,
+                            valueAccent = active,
+                            onClick = { vm.select(LiveKey.Favorites) },
+                        )
+                    }
+                    item(key = "cat_all") {
+                        val active = selectedKey == LiveKey.All && sortMode != SettingsRepository.SortMode.DATE_ADDED
+                        StageTool(
+                            text = "Todas",
+                            icon = OwnTVIcon.MOVIES,
+                            boxed = active,
+                            valueAccent = active,
+                            onClick = {
+                                vm.select(LiveKey.All)
+                                if (sortMode == SettingsRepository.SortMode.DATE_ADDED) vm.setSort(SettingsRepository.SortMode.ALPHA)
+                            },
+                        )
+                    }
+                    items(railItems.filter { (it.key is LiveKey.Folder || it.key is LiveKey.Custom) && !it.sealed }, key = { it.key.toString() }) { cat ->
+                        val active = selectedKey == cat.key
+                        val label = ProviderTags.parse(cat.displayLabel()).name
+                        StageTool(
+                            text = label,
+                            boxed = active,
+                            valueAccent = active,
+                            onClick = { vm.select(cat.key) },
+                        )
+                    }
+                }
+                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 74.mpx).width(fx(1040)).height(heroH)) }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
                     Row(
                         Modifier.padding(start = fx(68), end = fx(64)).fillMaxWidth()
-                            // ▼ from the toolbar returns to the title the hero shows, not the poster below the tool.
                             .onPreviewKeyEvent { e -> e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && focusCurrentTitle() }
                             .focusGroup(),
                         horizontalArrangement = Arrangement.spacedBy(10.mpx),
@@ -590,19 +650,13 @@ fun MoviesScreen(
                         StageSearchField(
                             query = searchQuery, onQueryChange = vm::setSearchQuery,
                             placeholder = stringResource(R.string.content_search_in, headerLabel),
-                            modifier = Modifier.width(440.mpx).focusRequester(listSearchFocus).then(searchLeft),
+                            modifier = Modifier.width(380.mpx).focusRequester(listSearchFocus).then(searchLeft),
                             onEditingChange = { searchEditing = it },
                         )
-                        selectedMovie?.takeUnless { sealed || movies.itemCount == 0 }?.let { focusedMovie ->
-                            StageTool(text = "Reproducir", icon = OwnTVIcon.PLAY, onClick = { startMovie(focusedMovie) })
-                            selectedTrailerKey?.let { key ->
-                                StageTool(text = "Ver tráiler", icon = OwnTVIcon.PLAY_CIRCLE, onClick = { trailerTitle = focusedMovie.name; trailerVideoKey = key })
-                            }
-                        }
                         VodSortTool(sortMode, selectedKey.hasFixedOrder, Modifier.focusRequester(sortFocus)) { sortOpen = true }
                         StageTool(text = stringResource(R.string.content_category_browser_title), icon = OwnTVIcon.LIST, onClick = { categoriesOpen = true })
                         Spacer(Modifier.weight(1f))
-                        StageKeyHints(listOf(playHint, optionsHint, "◀" to stringResource(R.string.content_category_browser_title)))
+                        StageKeyHints(listOf(stringResource(R.string.common_ok) to "Detalles", optionsHint))
                     }
                     if (movies.itemCount == 0) {
                         tv.own.owntv.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
@@ -634,7 +688,7 @@ fun MoviesScreen(
                                         width = 196.mpx, height = 294.mpx,
                                         progress = prog?.takeIf { it.durationMs > 0 }?.let { it.positionMs.toFloat() / it.durationMs },
                                         watched = done,
-                                        onClick = { startMovie(movie) },
+                                        onClick = { vm.openMovie(movie) },
                                         onLongClick = { openMenu(movie, index) },
                                         modifier = Modifier
                                             .gridFocusTarget(
@@ -761,7 +815,7 @@ fun MoviesScreen(
                                     placeholder = OwnTVIcon.MOVIES,
                                     progress = if (done || prog == null || prog.durationMs <= 0) null else prog.positionMs.toFloat() / prog.durationMs,
                                     mark = playlistMarks[movie.sourceId],
-                                    onClick = { startMovie(movie) },
+                                    onClick = { vm.openMovie(movie) },
                                     onLongClick = { openMenu(movie, index) },
                                     modifier = Modifier
                                         .gridFocusTarget(
@@ -813,7 +867,7 @@ fun MoviesScreen(
                                     compact = true,
                                     progress = prog?.takeIf { it.durationMs > 0 }?.let { it.positionMs.toFloat() / it.durationMs },
                                     watched = done,
-                                    onClick = { startMovie(movie) },
+                                    onClick = { vm.openMovie(movie) },
                                     onLongClick = { openMenu(movie, index) },
                                     modifier = Modifier
                                         .gridFocusTarget(
@@ -1093,6 +1147,22 @@ fun MoviesScreen(
             runCatching { contextFocus.requestFocus() }
         }
     }
+    openedMovie?.let { movie ->
+        MovieDetailOverlay(
+            movie = movie,
+            vm = vm,
+            isFavorite = movie.id in favoriteIds,
+            downloadsAllowed = true,
+            isDownloaded = downloadStates[movie.id] != null,
+            onPlay = { startMovie(movie) },
+            onTrailer = { key -> trailerTitle = movie.name; trailerVideoKey = key },
+            onToggleFavorite = { vm.toggleFavorite(movie) },
+            onDownload = { vm.download(movie) },
+            onOpenRelated = { rel -> vm.openMovie(rel) },
+            onBack = { vm.closeMovie() },
+        )
+    }
+
     trailerVideoKey?.let { key ->
         TrailerPlayerScreen(videoKey = key, title = trailerTitle, onExit = { trailerVideoKey = null })
     }
@@ -1254,4 +1324,225 @@ internal fun movieTitleInfo(
         plot = if (tmdbWins) meta?.overview ?: providerPlot else providerPlot ?: meta?.overview,
         cast = tv.own.owntv.core.metadata.MetadataCast.parse(meta?.castJson),
     )
+}
+
+
+/**
+ * Dedicated Movie Detail screen (matching Series' detail experience):
+ * full-bleed dissolving backdrop, poster, title, metadata, genres/cast/director from OTV/TMDB,
+ * Play / Trailer / My List / Download buttons, and a "Más como esto" recommendation row.
+ */
+@Composable
+private fun MovieDetailOverlay(
+    movie: MovieEntity,
+    vm: MovieViewModel,
+    isFavorite: Boolean,
+    downloadsAllowed: Boolean,
+    isDownloaded: Boolean,
+    onPlay: () -> Unit,
+    onTrailer: (String) -> Unit,
+    onToggleFavorite: () -> Unit,
+    onDownload: () -> Unit,
+    onOpenRelated: (MovieEntity) -> Unit,
+    onBack: () -> Unit,
+) {
+    val selectedMeta by vm.selectedMovieMeta.collectAsStateWithLifecycle()
+    val meta = selectedMeta?.takeIf { it.movieId == movie.id }?.cache
+    val otv = remember(movie.id, movie.streamUrl, movie.name) {
+        tv.own.owntv.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
+    }
+    val related by androidx.compose.runtime.produceState<List<MovieEntity>>(initialValue = emptyList(), movie.id) {
+        value = vm.relatedMovies(movie)
+    }
+    val playFocus = remember { FocusRequester() }
+    LaunchedEffect(movie.id) {
+        delay(60)
+        runCatching { playFocus.requestFocus() }
+    }
+    BackHandler { onBack() }
+
+    val backdropUrl = otv?.bgUrl
+        ?: otv?.backdropUrl
+        ?: movie.backdropUrl
+        ?: tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w1280")
+        ?: movie.posterUrl
+    val posterUrl = movie.posterUrl
+        ?: tv.own.owntv.core.metadata.MetadataImages.poster(meta?.posterPath, size = "w500")
+    val trailerKey = otv?.youtubeVideoId ?: meta?.trailerKey?.takeIf { it.isNotBlank() }
+    val plot = movie.plot?.takeIf { it.isNotBlank() } ?: meta?.overview?.takeIf { it.isNotBlank() }
+    val yearText = movie.year?.toString() ?: meta?.year?.toString()
+    val ratingVal = movie.rating?.takeIf { it > 0.0 } ?: meta?.rating?.takeIf { it > 0.0 }
+    val durationText = movie.durationSecs?.takeIf { it >= 60 }?.let { secs ->
+        val mins = secs / 60
+        if (mins >= 60) "${mins / 60} h ${mins % 60} min" else "$mins min"
+    }
+    val genres = otv?.genre.orEmpty().take(3).joinToString(" · ").takeIf { it.isNotBlank() }
+    val castLine = otv?.cast.orEmpty().take(5).joinToString(", ").takeIf { it.isNotBlank() }
+    val directorLine = otv?.director.orEmpty().take(2).joinToString(", ").takeIf { it.isNotBlank() }
+    val accent = stageAccent.accent
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(tv.own.owntv.ui.theme.LocalStagePalette.current.page),
+    ) {
+        VodCinematicBackdrop(backdropUrl, series = false, Modifier.align(Alignment.TopEnd))
+        androidx.compose.foundation.lazy.LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 76.mpx, end = 64.mpx, top = 34.mpx, bottom = 48.mpx),
+            verticalArrangement = Arrangement.spacedBy(28.mpx),
+        ) {
+            item(key = "movie_detail_hero") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(32.mpx),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    if (!posterUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = posterUrl,
+                            contentDescription = movie.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(236.mpx)
+                                .height(354.mpx)
+                                .clip(RoundedCornerShape(18.mpx)),
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "PELÍCULA",
+                            style = stageText(15, 800),
+                            color = accent,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(6.mpx))
+                        Text(
+                            movie.name,
+                            style = stageText(58, 800),
+                            color = StageColors.Text,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(10.mpx))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOfNotNull(yearText, durationText, genres).forEachIndexed { idx, part ->
+                                if (idx > 0) Text("•", style = stageText(19, 500), color = StageColors.Dim)
+                                Text(part, style = stageText(19, 600), color = StageColors.Body, maxLines = 1)
+                            }
+                            ratingVal?.let { r ->
+                                Text("•", style = stageText(19, 500), color = StageColors.Dim)
+                                Text(
+                                    "★ ${String.format(java.util.Locale.getDefault(), "%.1f", r)}",
+                                    style = stageText(19, 700),
+                                    color = StageColors.RatingStar,
+                                )
+                            }
+                        }
+                        plot?.let {
+                            Spacer(Modifier.height(14.mpx))
+                            Text(
+                                it,
+                                style = stageText(20, 400),
+                                color = StageColors.Body,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 880.mpx),
+                            )
+                        }
+                        if (directorLine != null || castLine != null) {
+                            Spacer(Modifier.height(10.mpx))
+                            directorLine?.let {
+                                Text("Dirección: $it", style = stageText(16, 500), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            castLine?.let {
+                                Text("Elenco: $it", style = stageText(16, 400), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Spacer(Modifier.height(22.mpx))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.focusGroup(),
+                        ) {
+                            tv.own.owntv.ui.stage.StageButton(
+                                text = "Reproducir",
+                                onClick = onPlay,
+                                icon = OwnTVIcon.PLAY,
+                                iconFilled = true,
+                                tinted = true,
+                                height = 58.mpx,
+                                textSize = 20,
+                                modifier = Modifier.focusRequester(playFocus),
+                            )
+                            if (!trailerKey.isNullOrBlank()) {
+                                tv.own.owntv.ui.stage.StageButton(
+                                    text = "Ver tráiler",
+                                    onClick = { onTrailer(trailerKey) },
+                                    icon = OwnTVIcon.PLAY_CIRCLE,
+                                    height = 58.mpx,
+                                    textSize = 20,
+                                )
+                            }
+                            tv.own.owntv.ui.stage.StageButton(
+                                text = if (isFavorite) "En Mi Lista" else "Mi Lista",
+                                onClick = onToggleFavorite,
+                                icon = OwnTVIcon.FAVORITE,
+                                iconFilled = isFavorite,
+                                height = 58.mpx,
+                                textSize = 20,
+                            )
+                            if (downloadsAllowed && !isDownloaded) {
+                                tv.own.owntv.ui.stage.StageButton(
+                                    text = "Descargar",
+                                    onClick = onDownload,
+                                    icon = OwnTVIcon.DOWNLOADS,
+                                    height = 58.mpx,
+                                    textSize = 20,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (related.isNotEmpty()) {
+                item(key = "movie_detail_related") {
+                    Column {
+                        Text(
+                            "Más como esto",
+                            style = stageText(26, 800),
+                            color = StageColors.Text,
+                            modifier = Modifier.padding(bottom = 14.mpx),
+                        )
+                        androidx.compose.foundation.lazy.LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(20.mpx),
+                            contentPadding = PaddingValues(end = 40.mpx),
+                            modifier = Modifier.focusGroup(),
+                        ) {
+                            items(related, key = { it.id }) { rel ->
+                                StagePoster(
+                                    title = rel.name,
+                                    rating = rel.rating?.takeIf { it > 0.0 }?.let(::vodRating),
+                                    width = 186.mpx,
+                                    height = 279.mpx,
+                                    onClick = { onOpenRelated(rel) },
+                                ) {
+                                    AsyncImage(
+                                        model = rel.posterUrl,
+                                        contentDescription = rel.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

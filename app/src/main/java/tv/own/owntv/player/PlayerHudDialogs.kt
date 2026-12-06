@@ -270,6 +270,8 @@ internal fun PlayerParamsDialog(
     onOpenZoom: () -> Unit,
     styleValue: String,
     onOpenStyle: () -> Unit,
+    barPositionValue: String? = null,
+    onToggleBarPosition: (() -> Unit)? = null,
     hasSources: Boolean,
     onOpenSources: () -> Unit,
     sleepRunning: Boolean,
@@ -348,14 +350,27 @@ internal fun PlayerParamsDialog(
                 )
             }
         }
-        item {
-            tv.own.owntv.ui.stage.StagePopupOption(
-                title = PlayerStyleCopy.dialogTitle,
-                value = styleValue,
-                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.SPARKLE) },
-                modifier = firstMod(),
-                onClick = { onDismiss(); onOpenStyle() },
-            )
+        if (isLive) {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = PlayerStyleCopy.dialogTitle,
+                    value = styleValue,
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.SPARKLE) },
+                    modifier = firstMod(),
+                    onClick = { onDismiss(); onOpenStyle() },
+                )
+            }
+            if (barPositionValue != null && onToggleBarPosition != null) {
+                item {
+                    tv.own.owntv.ui.stage.StagePopupOption(
+                        title = PlayerStyleCopy.barPositionLabel,
+                        value = barPositionValue,
+                        leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.MOVE) },
+                        modifier = firstMod(),
+                        onClick = { onToggleBarPosition(); onDismiss() },
+                    )
+                }
+            }
         }
         item {
             tv.own.owntv.ui.stage.StagePopupOption(

@@ -150,6 +150,9 @@ data class HomeUiState(
     val recentlyAddedSeries: List<SeriesEntity> = emptyList(),
     val topRatedMovies: List<MovieEntity> = emptyList(),
     val topRatedSeries: List<SeriesEntity> = emptyList(),
+    val becauseWatchedTitle: String? = null,
+    val becauseWatchedMovies: List<MovieEntity> = emptyList(),
+    val becauseWatchedSeries: List<SeriesEntity> = emptyList(),
     val config: HomeConfig = HomeConfig(),
     val recentGuide: GuideSliceState = GuideSliceState(),
     val favoriteGuide: GuideSliceState = GuideSliceState(),
@@ -509,7 +512,7 @@ class HomeViewModel(
     private suspend fun loadHomeData(profileId: Long) {
         val previous = _uiState.value
         val data = feed.load(profileId)
-        val rec = withContext(Dispatchers.IO) { loadCatalogRecommendations(profileId) }
+        val rec = withContext(Dispatchers.IO) { loadCatalogRecommendations(profileId, data.heroItems, data.continueMovies, data.favoriteMovies, data.favoriteSeries) }
         _uiState.value = HomeUiState(
             trendingItems = data.trendingItems,
             activeTrendingIndex = previous.activeTrendingIndex
@@ -531,6 +534,9 @@ class HomeViewModel(
             recentlyAddedSeries = rec.recentSeries,
             topRatedMovies = rec.topRatedMovies,
             topRatedSeries = rec.topRatedSeries,
+            becauseWatchedTitle = rec.becauseWatchedTitle,
+            becauseWatchedMovies = rec.becauseWatchedMovies,
+            becauseWatchedSeries = rec.becauseWatchedSeries,
             config = data.config,
             recentGuide = data.recentGuide,
             favoriteGuide = data.favoriteGuide,
@@ -602,9 +608,18 @@ class HomeViewModel(
         val recentSeries: List<SeriesEntity> = emptyList(),
         val topRatedMovies: List<MovieEntity> = emptyList(),
         val topRatedSeries: List<SeriesEntity> = emptyList(),
+        val becauseWatchedTitle: String? = null,
+        val becauseWatchedMovies: List<MovieEntity> = emptyList(),
+        val becauseWatchedSeries: List<SeriesEntity> = emptyList(),
     )
 
-    private suspend fun loadCatalogRecommendations(profileId: Long): CatalogRecommendations {
+    private suspend fun loadCatalogRecommendations(
+        profileId: Long,
+        heroItems: List<HeroItem>,
+        continueMovies: List<LauncherContinuationItem>,
+        favoriteMovies: List<MovieEntity>,
+        favoriteSeries: List<SeriesEntity>,
+    ): CatalogRecommendations {
         val movieSources = runCatching {
             tv.own.owntv.core.repository.activeSourceIds(settings, sourceDao, profileId, MediaType.MOVIE)
         }.getOrDefault(emptyList())
@@ -670,12 +685,82 @@ class HomeViewModel(
             )
             .take(5)
 
+        // "Porque viste [Título]" — cross-match most recently watched movie or series against local catalog
+        val poolMovies = if (movieSources.isEmpty()) emptyList() else runCatching {
+            val res = movieDao.pagingAllDateAdded(movieSources).load(
+                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 120, placeholdersEnabled = false),
+            )
+            (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+        }.getOrDefault(recentMovies)
+
+        val poolSeries = if (seriesSources.isEmpty()) emptyList() else runCatching {
+            val res = seriesDao.pagingAllDateAdded(seriesSources).load(
+                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 120, placeholdersEnabled = false),
+            )
+            (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+        }.getOrDefault(recentSeries)
+
+        val seedMovieHero = heroItems.filterIsInstance<HeroItem.MovieHero>().firstOrNull()?.movie
+            ?: continueMovies.firstOrNull()?.let { runCatching { movieDao.getById(it.sourceItemId) }.getOrNull() }
+            ?: favoriteMovies.firstOrNull()
+        val seedSeriesHero = heroItems.filterIsInstance<HeroItem.SeriesHero>().firstOrNull()?.series
+            ?: favoriteSeries.firstOrNull()
+
+        var becauseTitle: String? = null
+        var becauseMovies: List<MovieEntity> = emptyList()
+        var becauseSeries: List<SeriesEntity> = emptyList()
+
+        if (seedMovieHero != null) {
+            val seedMeta = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(seedMovieHero.streamUrl, seedMovieHero.name, "movie")
+            val seedGenres = seedMeta?.genre.orEmpty().map { it.lowercase() }.toSet()
+            val seedDirectors = seedMeta?.director.orEmpty().map { it.lowercase() }.toSet()
+            val seedWords = seedMovieHero.name.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).filter { it.length >= 4 }.toSet()
+            val scored = poolMovies.filter { it.id != seedMovieHero.id }.map { cand ->
+                val cm = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(cand.streamUrl, cand.name, "movie")
+                var score = 0
+                if (seedMovieHero.categoryId != null && cand.categoryId == seedMovieHero.categoryId) score += 2
+                if (seedGenres.isNotEmpty() && cm != null) score += cm.genre.count { it.lowercase() in seedGenres } * 4
+                if (seedDirectors.isNotEmpty() && cm != null) score += cm.director.count { it.lowercase() in seedDirectors } * 5
+                if (seedWords.isNotEmpty()) score += cand.name.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).count { it in seedWords } * 3
+                cand to score
+            }.filter { it.second > 0 }
+                .sortedWith(compareByDescending<Pair<MovieEntity, Int>> { it.second }.thenByDescending { it.first.rating ?: 0.0 })
+                .map { it.first }
+                .take(14)
+            if (scored.isNotEmpty()) {
+                becauseTitle = seedMovieHero.name
+                becauseMovies = scored
+            }
+        } else if (seedSeriesHero != null) {
+            val seedMeta = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", seedSeriesHero.name)
+            val seedGenres = seedMeta?.genre.orEmpty().map { it.lowercase() }.toSet()
+            val seedWords = seedSeriesHero.name.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).filter { it.length >= 4 }.toSet()
+            val scored = poolSeries.filter { it.id != seedSeriesHero.id }.map { cand ->
+                val cm = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", cand.name)
+                var score = 0
+                if (seedSeriesHero.categoryId != null && cand.categoryId == seedSeriesHero.categoryId) score += 2
+                if (seedGenres.isNotEmpty() && cm != null) score += cm.genre.count { it.lowercase() in seedGenres } * 4
+                if (seedWords.isNotEmpty()) score += cand.name.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).count { it in seedWords } * 3
+                cand to score
+            }.filter { it.second > 0 }
+                .sortedWith(compareByDescending<Pair<SeriesEntity, Int>> { it.second }.thenByDescending { it.first.rating ?: 0.0 })
+                .map { it.first }
+                .take(14)
+            if (scored.isNotEmpty()) {
+                becauseTitle = seedSeriesHero.name
+                becauseSeries = scored
+            }
+        }
+
         return CatalogRecommendations(
             featured = featured,
             recentMovies = recentMovies.take(15),
             recentSeries = recentSeries.take(15),
             topRatedMovies = topMovies.take(15),
             topRatedSeries = topSeries.take(15),
+            becauseWatchedTitle = becauseTitle,
+            becauseWatchedMovies = becauseMovies,
+            becauseWatchedSeries = becauseSeries,
         )
     }
 

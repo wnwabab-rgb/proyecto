@@ -1,29 +1,37 @@
 package tv.own.owntv.features.shell.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -35,21 +43,28 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
+import kotlinx.coroutines.delay
 import org.koin.androidx.compose.koinViewModel
 import tv.own.owntv.R
 import tv.own.owntv.core.database.entity.ChannelEntity
+import tv.own.owntv.core.database.entity.EpgProgrammeEntity
+import tv.own.owntv.core.epg.displayLogoUrl
 import tv.own.owntv.core.i18n.HorizontalDirection
 import tv.own.owntv.core.i18n.horizontalDirection
+import tv.own.owntv.core.live.ProviderTags
 import tv.own.owntv.core.parser.XtEpgEntry
+import tv.own.owntv.features.epg.EpgViewModel
+import tv.own.owntv.features.epg.GuideFramelessLogo
 import tv.own.owntv.features.home.relativeLastWatchedLabel
 import tv.own.owntv.features.live.LiveStageRow
-import tv.own.owntv.core.live.ProviderTags
 import tv.own.owntv.features.settings.SettingsViewModel
 import tv.own.owntv.ui.components.chNavPaging
 import tv.own.owntv.ui.components.jumpLazyListTo
+import tv.own.owntv.ui.format.rememberSystemTimeFormatter
 import tv.own.owntv.ui.stage.PlaylistMark
 import tv.own.owntv.ui.stage.StageKeyHints
 import tv.own.owntv.ui.stage.stageGlass
@@ -61,16 +76,6 @@ import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
 
-/**
- * A channel list that slides in over the playing video, as a Stage glass sheet 20 from the screen edge.
- * Two instances exist in the player: Left opens the playing channel's own provider category (anchored
- * left), Right opens the profile's watch history (anchored right, [watchedAt] set). Rows are the Live TV
- * list's own [LiveStageRow]; the playing channel carries the accent bar. Browse with the D-pad, OK
- * switches channel, Back — or pushing outwards past the list edge — closes it, all without leaving
- * full-screen. The current channel is focused first; in the history list it is the newest row, so focus
- * starts on the row after it and OK there really changes channel.
- * The remote's paging keys (CH+/CH−, rewind/fast-forward by default) page through it as in the Live list.
- */
 @Composable
 fun ChannelListOverlay(
     channels: List<ChannelEntity>,
@@ -85,7 +90,6 @@ fun ChannelListOverlay(
     title: String? = null,
     alignEnd: Boolean = false,
     showNumbers: Boolean = true,
-    /** History only: channel id → when it was last watched, shown at the row's end. */
     watchedAt: Map<Long, Long>? = null,
     onOpenCategories: (() -> Unit)? = null,
     onMinute: (List<ChannelEntity>) -> Unit = {},
@@ -98,58 +102,216 @@ fun ChannelListOverlay(
             else -> playingIndex.coerceAtLeast(0)
         }
     }
+    var focusedChannel by remember(channels, currentIndex) { mutableStateOf(channels.getOrNull(currentIndex)) }
     BackHandler { onDismiss() }
 
     val shade = tv.own.owntv.ui.theme.stageTone(Color(2, 5, 6), Color(244, 247, 245))
     Box(
         modifier = modifier
             .fillMaxSize()
-            // Darken only the side the sheet is on, so the picture stays visible beside it.
             .gradientWash(
                 vertical = false,
-                *(if (alignEnd) arrayOf(0.38f to Color.Transparent, 0.62f to shade.copy(alpha = 0.45f), 1f to shade.copy(alpha = 0.72f))
-                else arrayOf(0f to shade.copy(alpha = 0.72f), 0.38f to shade.copy(alpha = 0.45f), 0.62f to Color.Transparent)),
+                *(if (alignEnd) arrayOf(0.32f to Color.Transparent, 0.58f to shade.copy(alpha = 0.45f), 1f to shade.copy(alpha = 0.78f))
+                else arrayOf(0f to shade.copy(alpha = 0.78f), 0.58f to shade.copy(alpha = 0.48f), 0.85f to Color.Transparent)),
             ),
     ) {
-        ChannelListPanel(
-            channels = channels,
-            currentId = currentId,
-            entryIndex = currentIndex,
-            onSelect = onSelect,
-            nowProgrammes = nowProgrammes,
-            nowPlaying = nowPlaying,
-            favoriteIds = favoriteIds,
-            playlistMarks = playlistMarks,
-            title = title,
-            showNumbers = showNumbers,
-            watchedAt = watchedAt,
-            onMinute = onMinute,
-            outward = if (alignEnd) HorizontalDirection.END else HorizontalDirection.START,
-            // Pushing outward from the Start panel opens categories when they are wired; pushing outward
-            // from the End panel closes it. Back always closes.
-            onOutward = if (!alignEnd && onOpenCategories != null) onOpenCategories else onDismiss,
-            // Outward is ◀ on the left sheet, ▶ on the right one (Multiview's picker goes back to categories).
-            outwardHint = when {
-                onOpenCategories != null -> (if (alignEnd) "▶" else "◀") to stringResource(R.string.content_category_browser_title)
-                alignEnd -> "▶" to stringResource(R.string.content_close)
-                else -> null
-            },
+        Row(
             modifier = Modifier
                 .align(if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart)
                 .padding(horizontal = 20.mpx, vertical = 22.mpx)
-                .fillMaxHeight()
-                .width(if (history) 760.mpx else 720.mpx),
-        )
+                .fillMaxHeight(),
+            horizontalArrangement = Arrangement.spacedBy(16.mpx),
+        ) {
+            ChannelListPanel(
+                channels = channels,
+                currentId = currentId,
+                entryIndex = currentIndex,
+                onSelect = onSelect,
+                nowProgrammes = nowProgrammes,
+                nowPlaying = nowPlaying,
+                favoriteIds = favoriteIds,
+                playlistMarks = playlistMarks,
+                title = title,
+                showNumbers = showNumbers,
+                watchedAt = watchedAt,
+                onFocusChannel = { focusedChannel = it },
+                onMinute = onMinute,
+                outward = if (alignEnd) HorizontalDirection.END else HorizontalDirection.START,
+                onOutward = if (!alignEnd && onOpenCategories != null) onOpenCategories else onDismiss,
+                outwardHint = when {
+                    onOpenCategories != null -> (if (alignEnd) "▶" else "◀") to stringResource(R.string.content_category_browser_title)
+                    alignEnd -> "▶" to stringResource(R.string.content_close)
+                    else -> null
+                },
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(if (history) 740.mpx else 660.mpx),
+            )
+            // Integrated live EPG schedule beside the focused channel (never minimizes video!)
+            if (!alignEnd && !history && focusedChannel != null) {
+                ChannelSideEpgPanel(
+                    channel = focusedChannel!!,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(520.mpx),
+                )
+            }
+        }
     }
 }
 
 /**
- * The glass list itself — heading, "Now playing" line, the rows and the key hints — shared by
- * [ChannelListOverlay] and the two-pane [ChannelBrowserOverlay]. [entryIndex] is the row focus lands on;
- * with [autoFocus] the list takes focus as it opens, otherwise it waits for [focusTarget] to be asked
- * and scrolls back to [entryIndex] whenever [channels] changes (a new category on the right).
- * Pushing towards [outward] calls [onOutward]; the caller owns Back.
+ * Side EPG schedule pane shown beside the channel list inside the player.
+ * Displays the focused channel's full readable schedule without shrinking the live stream.
  */
+@Composable
+internal fun ChannelSideEpgPanel(
+    channel: ChannelEntity,
+    modifier: Modifier = Modifier,
+    epgVm: EpgViewModel = koinViewModel(),
+) {
+    val formatTime = rememberSystemTimeFormatter()
+    val accent = stageAccent.accent
+    val nowMs = tv.own.owntv.features.live.rememberMinuteClock()
+    val programmes by produceState<List<EpgProgrammeEntity>?>(initialValue = epgVm.cachedProgrammes(channel), channel.id) {
+        delay(120)
+        val loaded = runCatching { epgVm.programmesFor(channel) }.getOrDefault(emptyList())
+        value = loaded
+    }
+    val upcoming = remember(programmes, nowMs) {
+        val list = programmes.orEmpty()
+        val cut = nowMs - 15 * 60_000L
+        list.filter { it.stopMs > cut }.take(18)
+    }
+
+    Column(
+        modifier = modifier
+            .stageGlass(StageRadii.Sheet, overContent = true)
+            .padding(horizontal = 22.mpx, vertical = 24.mpx),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.mpx),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.mpx),
+        ) {
+            GuideFramelessLogo(
+                logoUrl = channel.displayLogoUrl,
+                title = channel.name,
+                height = 48.mpx,
+                maxWidth = 104.mpx,
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    ProviderTags.parse(channel.name).name,
+                    style = stageText(22, 800),
+                    color = StageColors.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "Programación",
+                    style = stageText(15, 600),
+                    color = accent,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        if (upcoming.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Text(
+                    text = if (programmes == null) "Cargando guía…" else "Sin programación disponible",
+                    style = stageText(18, 500),
+                    color = StageColors.Muted,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.mpx),
+                contentPadding = PaddingValues(bottom = 12.mpx),
+            ) {
+                items(upcoming, key = { "${it.id}_${it.startMs}" }) { prog ->
+                    val airingNow = nowMs in prog.startMs until prog.stopMs
+                    val span = (prog.stopMs - prog.startMs).coerceAtLeast(1L)
+                    val progress = ((nowMs - prog.startMs).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.mpx))
+                            .background(if (airingNow) accent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f))
+                            .border(
+                                1.mpx,
+                                if (airingNow) accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f),
+                                RoundedCornerShape(14.mpx),
+                            )
+                            .padding(horizontal = 14.mpx, vertical = 11.mpx),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                        ) {
+                            if (airingNow) {
+                                Text(
+                                    "AHORA",
+                                    style = stageText(12, 800),
+                                    color = accent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.mpx))
+                                        .background(accent.copy(alpha = 0.18f))
+                                        .padding(horizontal = 6.mpx, vertical = 2.mpx),
+                                )
+                            }
+                            Text(
+                                "${formatTime(prog.startMs)} – ${formatTime(prog.stopMs)}",
+                                style = stageText(14, 600),
+                                color = if (airingNow) StageColors.Text else StageColors.Muted,
+                                maxLines = 1,
+                            )
+                        }
+                        Spacer(Modifier.height(4.mpx))
+                        Text(
+                            prog.title,
+                            style = stageText(18, if (airingNow) 800 else 600),
+                            color = StageColors.Text,
+                            fontWeight = if (airingNow) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        prog.description?.takeIf { it.isNotBlank() && airingNow }?.let { desc ->
+                            Spacer(Modifier.height(4.mpx))
+                            Text(
+                                desc,
+                                style = stageText(14, 400),
+                                color = StageColors.Muted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (airingNow) {
+                            Spacer(Modifier.height(8.mpx))
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(3.mpx)
+                                    .clip(RoundedCornerShape(2.mpx))
+                                    .background(Color.White.copy(alpha = 0.16f)),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(progress)
+                                        .fillMaxHeight()
+                                        .background(accent),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ChannelListPanel(
     channels: List<ChannelEntity>,
@@ -170,22 +332,17 @@ internal fun ChannelListPanel(
     focusTarget: FocusRequester = remember { FocusRequester() },
     autoFocus: Boolean = true,
     onFocusChannel: (ChannelEntity) -> Unit = {},
-    /** Each minute, the channels whose rows are on screen, so their programmes can be read again. */
     onMinute: (List<ChannelEntity>) -> Unit = {},
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val history = watchedAt != null
     val playingIndex = remember(channels, currentId) { channels.indexOfFirst { it.id == currentId } }
     val listState = rememberLazyListState()
-    // The row that owns [focusTarget]: the entry row at first, then wherever paging jumped to.
     var targetIndex by remember(channels, entryIndex) { mutableIntStateOf(entryIndex) }
     var focusedIndex by remember(channels, entryIndex) { mutableIntStateOf(entryIndex) }
     var listFocused by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    // Time left, progress and "watched 5 min ago" move with the clock while the list stays open.
     val nowMs = tv.own.owntv.features.live.rememberMinuteClock()
-    // Only the rows on screen: an "All channels" list can hold tens of thousands, and a channel whose
-    // guide had nothing on when the list opened must still show what starts while it stays open.
     val openedAt = remember { nowMs }
     LaunchedEffect(nowMs) {
         if (nowMs == openedAt) return@LaunchedEffect
@@ -213,7 +370,6 @@ internal fun ChannelListPanel(
             }
             .padding(horizontal = 16.mpx, vertical = 26.mpx),
     ) {
-        // "Catch-up · 978 channels        Live TV", as the Live TV header and category sheet have it.
         Row(
             Modifier.fillMaxWidth().padding(start = 14.mpx, end = 14.mpx),
             horizontalArrangement = Arrangement.spacedBy(16.mpx),
@@ -234,7 +390,7 @@ internal fun ChannelListPanel(
                     style = stageText(18, 500), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(stringResource(R.string.common_nav_live_tv), style = stageText(17, 400), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("TV", style = stageText(17, 500), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val playing = channels.getOrNull(playingIndex)
         val subLine = when {
@@ -270,7 +426,6 @@ internal fun ChannelListPanel(
                         scope.jumpLazyListTo(listState, idx) { focusTarget.requestFocus() }
                     },
                 ),
-            // Room for the focus ring, which the list would otherwise clip.
             contentPadding = PaddingValues(horizontal = 4.mpx, vertical = 4.mpx),
             verticalArrangement = Arrangement.spacedBy(2.mpx),
         ) {

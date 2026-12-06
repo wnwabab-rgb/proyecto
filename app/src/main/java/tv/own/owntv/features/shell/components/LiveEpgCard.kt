@@ -79,7 +79,7 @@ fun LiveEpgCard(
         // few letters ("Praç…", "11:45 A…").
         epg.now?.let { entry ->
             Column(Modifier.weight(1f, fill = false).widthIn(max = 300.dp)) {
-                SlotLabel(stringResource(if (archive) R.string.content_archive_playing else R.string.content_live_now), tv.own.owntv.ui.theme.stageAccent.accent)
+                SlotLabel(if (archive) "VIENDO" else "AHORA", tv.own.owntv.ui.theme.stageAccent.accent)
                 Text(
                     entry.title,
                     style = tv.own.owntv.ui.theme.stageText(25, 500),
@@ -148,7 +148,7 @@ fun LiveEpgCard(
         epg.next?.let { entry ->
             // Wide enough for a 12-hour "11:45 AM – 12:30 PM" and a readable title.
             Column(Modifier.widthIn(min = 130.dp, max = 200.dp)) {
-                SlotLabel(stringResource(if (archive) R.string.content_archive_then else R.string.content_live_next), hudInk.copy(alpha = 0.45f))
+                SlotLabel("DESPUÉS", hudInk.copy(alpha = 0.45f))
                 Text(
                     entry.title,
                     style = tv.own.owntv.ui.theme.stageText(25, 400),
@@ -185,7 +185,7 @@ fun ZapGuideLines(epg: EpgNowNext?, modifier: Modifier = Modifier) {
     val nowMs = remember(epg) { System.currentTimeMillis() }
     Column(modifier.padding(top = 8.dp)) {
         epg.now?.let { entry ->
-            SlotLabel(stringResource(R.string.content_live_now), tv.own.owntv.ui.theme.stageAccent.accent)
+            SlotLabel("AHORA", tv.own.owntv.ui.theme.stageAccent.accent)
             Text(entry.title, style = tv.own.owntv.ui.theme.stageText(25, 400), color = hudInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val remaining = ((entry.stopMs - nowMs) / 60_000L).toInt()
             Text(
@@ -207,7 +207,7 @@ fun ZapGuideLines(epg: EpgNowNext?, modifier: Modifier = Modifier) {
         }
         epg.next?.let { entry ->
             Spacer(Modifier.height(8.dp))
-            SlotLabel(stringResource(R.string.content_live_next), hudInk.copy(alpha = 0.45f))
+            SlotLabel("DESPUÉS", hudInk.copy(alpha = 0.45f))
             Text(entry.title, style = tv.own.owntv.ui.theme.stageText(22, 700), color = hudInk.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 stringResource(R.string.content_live_time_range, formatTime(entry.startMs), formatTime(entry.stopMs)),

@@ -67,17 +67,24 @@ enum class RailState {
     PINNED,
 }
 
+enum class ShellExtraTab {
+    MY_LIST,
+    RADIO,
+}
+
 data class NowPlayingRail(val logoUrl: String?, val audioMode: Boolean, val playing: Boolean)
 
-private val TopNavOrder = listOf(
+private val TopNavPrimary = listOf(
     MainSection.HOME,
     MainSection.LIVE_TV,
     MainSection.EPG,
     MainSection.MOVIES,
     MainSection.SERIES,
+)
+
+private val TopNavSecondary = listOf(
     MainSection.SPORTS,
     MainSection.DOWNLOADS,
-    MainSection.SEARCH,
 )
 
 /** Top floating navigation bar uses zero horizontal side reserve so every screen gets full widescreen width. */
@@ -87,9 +94,8 @@ fun railDockedReserve(size: NavSize) = 0.dp
 val StageContentTop = 18.mpx
 
 /**
- * Modern Floating Top Navigation Bar (streaming-platform style):
- * replaces the old left sidebar with a clean translucent top pill bar containing Brand, primary
- * sections, Now Playing chip (when active) and a clickable Profile Avatar (opens Edit Avatar / Switch Profile).
+ * Modern Floating Top Navigation Bar:
+ * Brand · Inicio · TV · Guía · Películas · Series · Mi Lista · Radio (if present) · Buscar · Ajustes · Avatar.
  */
 @Composable
 fun StageRail(
@@ -114,28 +120,34 @@ fun StageRail(
     onFocused: () -> Unit,
     nowPlaying: NowPlayingRail?,
     onNowPlaying: () -> Unit,
+    extraTab: ShellExtraTab? = null,
+    hasRadio: Boolean = false,
+    onSelectExtraTab: (ShellExtraTab) -> Unit = {},
+    onOpenSettingsDirect: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var hasFocus by remember { mutableStateOf(false) }
     var showProfileMenu by remember { mutableStateOf(false) }
+    val primaryItems = TopNavPrimary.filter { it in visibleSections }
+    val secondaryItems = TopNavSecondary.filter { it in visibleSections }
     val focusSection = when {
-        selected == MainSection.SETTINGS || selected == MainSection.MORE -> MainSection.MORE
+        extraTab != null -> null
+        selected == MainSection.SETTINGS || selected == MainSection.MORE -> MainSection.SETTINGS
         selected == MainSection.SEARCH || selected in visibleSections -> selected
-        else -> TopNavOrder.firstOrNull { it in visibleSections } ?: MainSection.HOME
+        else -> primaryItems.firstOrNull() ?: MainSection.HOME
     }
-    val items = TopNavOrder.filter { it == MainSection.SEARCH || it in visibleSections } + MainSection.MORE
     val icon = rememberAppliedIcon()
 
     Box(modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 36.mpx, top = 16.mpx, end = 240.mpx)
-                .height(60.mpx)
-                .clip(RoundedCornerShape(30.mpx))
-                .background(Color(0xD410131A))
-                .border(1.mpx, Color.White.copy(alpha = 0.10f), RoundedCornerShape(30.mpx))
-                .padding(horizontal = 12.mpx, vertical = 6.mpx)
+                .padding(start = 32.mpx, top = 14.mpx, end = 220.mpx)
+                .height(58.mpx)
+                .clip(RoundedCornerShape(29.mpx))
+                .background(Color(0xD810131A))
+                .border(1.mpx, Color.White.copy(alpha = 0.10f), RoundedCornerShape(29.mpx))
+                .padding(horizontal = 10.mpx, vertical = 5.mpx)
                 .onFocusChanged {
                     val entered = it.hasFocus && !hasFocus
                     hasFocus = it.hasFocus
@@ -167,28 +179,76 @@ fun StageRail(
                 }
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.mpx),
+            horizontalArrangement = Arrangement.spacedBy(5.mpx),
         ) {
-            BrandMark(icon, 36.mpx, Modifier.padding(start = 4.mpx, end = 6.mpx))
+            BrandMark(icon, 34.mpx, Modifier.padding(start = 4.mpx, end = 4.mpx))
 
-            items.forEach { section ->
-                val isSearchOrMore = section == MainSection.SEARCH || section == MainSection.MORE
-                val active = section == selected || (section == MainSection.MORE && selected == MainSection.SETTINGS)
+            primaryItems.forEach { section ->
+                val active = extraTab == null && section == selected
                 TopNavPill(
                     icon = section.stageIcon,
-                    label = if (isSearchOrMore) null else stringResource(section.labelRes),
+                    label = stringResource(section.labelRes),
                     active = active,
                     onClick = { onSelect(section) },
                     modifier = if (section == focusSection) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
                 )
             }
 
+            // Dedicated Mi Lista tab (Favorites for TV, Movies and Series)
+            TopNavPill(
+                icon = OwnTVIcon.FAVORITE,
+                label = "Mi Lista",
+                active = extraTab == ShellExtraTab.MY_LIST,
+                onClick = { onSelectExtraTab(ShellExtraTab.MY_LIST) },
+                modifier = if (extraTab == ShellExtraTab.MY_LIST) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+            )
+
+            // Dedicated Radio tab (automatically visible when M3U contains radio stations)
+            if (hasRadio) {
+                TopNavPill(
+                    icon = OwnTVIcon.HEADPHONES,
+                    label = "Radio",
+                    active = extraTab == ShellExtraTab.RADIO,
+                    onClick = { onSelectExtraTab(ShellExtraTab.RADIO) },
+                    modifier = if (extraTab == ShellExtraTab.RADIO) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+                )
+            }
+
+            secondaryItems.forEach { section ->
+                val active = extraTab == null && section == selected
+                TopNavPill(
+                    icon = section.stageIcon,
+                    label = stringResource(section.labelRes),
+                    active = active,
+                    onClick = { onSelect(section) },
+                    modifier = if (section == focusSection) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+                )
+            }
+
+            // Compact Search icon
+            TopNavPill(
+                icon = OwnTVIcon.SEARCH,
+                label = null,
+                active = extraTab == null && selected == MainSection.SEARCH,
+                onClick = { onSelect(MainSection.SEARCH) },
+                modifier = if (focusSection == MainSection.SEARCH) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+            )
+
+            // Direct Settings gear icon (skips legacy More sidebar!)
+            TopNavPill(
+                icon = OwnTVIcon.SETTINGS,
+                label = null,
+                active = extraTab == null && (selected == MainSection.SETTINGS || selected == MainSection.MORE),
+                onClick = { onOpenSettingsDirect?.invoke() ?: onSelect(MainSection.SETTINGS) },
+                modifier = if (focusSection == MainSection.SETTINGS) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+            )
+
             if (nowPlaying != null) {
                 Box(
                     Modifier
-                        .padding(horizontal = 4.mpx)
+                        .padding(horizontal = 3.mpx)
                         .width(1.mpx)
-                        .height(24.mpx)
+                        .height(22.mpx)
                         .background(Color.White.copy(alpha = 0.14f)),
                 )
                 TopNavPill(
@@ -201,23 +261,22 @@ fun StageRail(
 
             Box(
                 Modifier
-                    .padding(horizontal = 4.mpx)
+                    .padding(horizontal = 3.mpx)
                     .width(1.mpx)
-                    .height(24.mpx)
+                    .height(22.mpx)
                     .background(Color.White.copy(alpha = 0.14f)),
             )
 
-            // Clickable profile avatar in the header: opens quick Profile actions (Edit Avatar / Switch Profile)
             val initial = profileName.trim().take(1).uppercase().ifEmpty { "?" }
             StageSurface(
                 onClick = { showProfileMenu = true },
                 onLongClick = onPickAvatar,
-                radius = 22.mpx,
-                modifier = Modifier.size(44.mpx),
+                radius = 21.mpx,
+                modifier = Modifier.size(42.mpx),
                 focusStyle = StageFocus.POSTER,
                 contentAlignment = Alignment.Center,
             ) {
-                RailAvatar(initial, size = 40, textSize = 18, avatarId = avatarId, imagePath = avatarPath)
+                RailAvatar(initial, size = 38, textSize = 17, avatarId = avatarId, imagePath = avatarPath)
             }
         }
     }
@@ -244,7 +303,7 @@ private fun ProfileHeaderMenu(
     BackHandler { onDismiss() }
     OwnTVPopup(onDismissRequest = onDismiss, stageLayout = true) {
         Box(
-            Modifier.fillMaxSize().background(StageColors.Scrim).padding(top = 84.mpx, end = 48.mpx),
+            Modifier.fillMaxSize().background(StageColors.Scrim).padding(top = 80.mpx, end = 48.mpx),
             contentAlignment = Alignment.TopEnd,
         ) {
             StageMenu(Modifier.width(440.mpx).trapAllFocusExit().focusGroup()) {
@@ -274,11 +333,11 @@ private fun TopNavPill(
     modifier: Modifier = Modifier,
 ) {
     val a = stageAccent
-    val r = 22.mpx
+    val r = 21.mpx
     StageSurface(
         onClick = onClick,
         radius = r,
-        modifier = modifier.height(44.mpx),
+        modifier = modifier.height(42.mpx),
         idle = if (active) Modifier.background(a.accent.copy(alpha = 0.18f), RoundedCornerShape(r)) else Modifier,
         contentAlignment = Alignment.Center,
     ) { focused ->
@@ -288,15 +347,15 @@ private fun TopNavPill(
             else -> StageColors.NavText
         }
         Row(
-            modifier = Modifier.padding(horizontal = if (label != null) 16.mpx else 12.mpx),
+            modifier = Modifier.padding(horizontal = if (label != null) 14.mpx else 11.mpx),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.mpx),
+            horizontalArrangement = Arrangement.spacedBy(7.mpx),
         ) {
-            OwnTVIcon(icon, tint, Modifier.size(20.mpx))
+            OwnTVIcon(icon, tint, Modifier.size(19.mpx))
             if (label != null) {
                 Text(
                     label,
-                    style = stageText(18, if (active || focused) 700 else 600),
+                    style = stageText(17, if (active || focused) 700 else 600),
                     color = if (focused) a.onAccent else if (active) a.accent else StageColors.Text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -316,7 +375,7 @@ private val MainSection.stageIcon: OwnTVIcon
         MainSection.MOVIES -> OwnTVIcon.MOVIES
         MainSection.SERIES -> OwnTVIcon.SERIES
         MainSection.DOWNLOADS -> OwnTVIcon.DOWNLOADS
-        MainSection.MORE, MainSection.SETTINGS -> OwnTVIcon.TILES
+        MainSection.MORE, MainSection.SETTINGS -> OwnTVIcon.SETTINGS
     }
 
 @Composable

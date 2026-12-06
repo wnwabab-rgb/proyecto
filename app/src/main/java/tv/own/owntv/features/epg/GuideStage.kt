@@ -112,16 +112,7 @@ internal fun GuideFramelessLogo(
     Box(
         modifier = modifier
             .height(height)
-            .widthIn(min = height, max = maxWidth)
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
-                        center = Offset(size.width / 2f, size.height / 2f),
-                        radius = maxOf(size.width, size.height) * 0.62f,
-                    ),
-                )
-            },
+            .widthIn(min = height, max = maxWidth),
         contentAlignment = Alignment.Center,
     ) {
         if (!logoUrl.isNullOrBlank()) {
@@ -235,7 +226,7 @@ internal fun programmeEyebrow(p: EpgProgrammeEntity, channelName: String, now: L
     val range = stringResource(R.string.content_live_time_range_plain, formatTime(p.startMs), formatTime(p.stopMs))
     val lead = when {
         p.startMs > now -> stringResource(R.string.content_epg_starts_in, durationText(((p.startMs - now) + 59_999) / 60_000))
-        p.stopMs > now -> stringResource(R.string.content_live_now)
+        p.stopMs > now -> "AHORA"
         else -> null
     }
     val length = ((p.stopMs - p.startMs) / 60_000L).toInt().takeIf { it > 0 }?.let { stringResource(R.string.player_duration_minutes, it) }

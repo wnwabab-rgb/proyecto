@@ -299,6 +299,64 @@ class MovieViewModel(
     private val _selectedMovie = MutableStateFlow<MovieEntity?>(null)
     val selectedMovie: StateFlow<MovieEntity?> = _selectedMovie.asStateFlow()
 
+    /** Movie currently opened in the dedicated Movie Detail screen (null = browsing catalog). */
+    private val _openedMovie = MutableStateFlow<MovieEntity?>(null)
+    val openedMovie: StateFlow<MovieEntity?> = _openedMovie.asStateFlow()
+
+    fun openMovie(movie: MovieEntity) {
+        _selectedMovie.value = movie
+        _openedMovie.value = movie
+    }
+
+    fun closeMovie() {
+        _openedMovie.value = null
+    }
+
+    fun selectRecentlyAdded() {
+        select(LiveKey.All, remember = true)
+        setSort(SettingsRepository.SortMode.DATE_ADDED)
+    }
+
+    /** Recommends related movies from the local catalog ("Más como esto") using OTV genres/director/title + category. */
+    suspend fun relatedMovies(movie: MovieEntity, limit: Int = 14): List<MovieEntity> {
+        val ids = ctx.value.sourceIds
+        if (ids.isEmpty()) return emptyList()
+        val pool = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val byCat = movie.categoryId?.let { cid ->
+                runCatching {
+                    val res = movieDao.pagingByCategoryDateAdded(cid).load(
+                        androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 50, placeholdersEnabled = false),
+                    )
+                    (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+                }.getOrDefault(emptyList())
+            }.orEmpty()
+            val recent = runCatching {
+                val res = movieDao.pagingAllDateAdded(ids).load(
+                    androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 90, placeholdersEnabled = false),
+                )
+                (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+            }.getOrDefault(emptyList())
+            (byCat + recent).distinctBy { it.id }
+        }
+        val seedMeta = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
+        val seedGenres = seedMeta?.genre.orEmpty().map { it.lowercase() }.toSet()
+        val seedDirectors = seedMeta?.director.orEmpty().map { it.lowercase() }.toSet()
+        val seedWords = movie.name.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).filter { it.length >= 4 }.toSet()
+        return pool.filter { it.id != movie.id }.map { cand ->
+            val cm = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(cand.streamUrl, cand.name, "movie")
+            var score = 0
+            if (movie.categoryId != null && cand.categoryId == movie.categoryId) score += 2
+            if (seedGenres.isNotEmpty() && cm != null) score += cm.genre.count { it.lowercase() in seedGenres } * 4
+            if (seedDirectors.isNotEmpty() && cm != null) score += cm.director.count { it.lowercase() in seedDirectors } * 5
+            if (seedWords.isNotEmpty()) score += cand.name.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).count { it in seedWords } * 3
+            cand to score
+        }.filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<MovieEntity, Int>> { it.second }.thenByDescending { it.first.rating ?: 0.0 })
+            .map { it.first }
+            .take(limit)
+            .ifEmpty { pool.filter { it.id != movie.id }.take(limit) }
+    }
+
     /**
      * On-demand TMDB enrichment for the focused movie (detail screens resolve lazily). Debounced
      * so scrolling fast doesn't fire a lookup per card; cached in Room so a second focus is instant. Null
@@ -577,6 +635,7 @@ class MovieViewModel(
     fun revealMovie(movie: MovieEntity) {
         _search.value = ""
         _selectedMovie.value = movie
+        _openedMovie.value = movie
         viewModelScope.launch {
             val c = ctx.first { it.profileId >= 0 }
             val sort = settings.sortMovies.first()
@@ -757,6 +816,28 @@ class MovieViewModel(
             playingRef = pid?.let { PlayingRef(movie, it, pinKey) }
             // The film's TMDB details, looked up after playback has started: its title art for the
             // player bar, and its tmdbId as a stronger match for the OpenSubtitles search.
+            val otvMeta = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
+            if (otvMeta != null && otvMeta.subtitles.isNotEmpty()) {
+                val extSubs = otvMeta.subtitles.mapIndexedNotNull { idx, sub ->
+                    val u = sub.url.trim().takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
+                    val label = listOfNotNull(
+                        sub.lang?.takeIf { it.isNotBlank() },
+                        sub.name?.takeIf { it.isNotBlank() },
+                    ).distinct().joinToString(" - ").ifBlank { "Subtítulo ${idx + 1}" }
+                    OwnTVPlayer.ExternalSub(
+                        path = u,
+                        title = label,
+                        lang = sub.lang,
+                        source = tv.own.owntv.player.ExternalSubtitleSource.LOCAL,
+                    )
+                }
+                if (extSubs.isNotEmpty()) {
+                    viewModelScope.launch {
+                        delay(900)
+                        player.restoreExternalSubtitles(extSubs)
+                    }
+                }
+            }
             val details = runCatching { metadata.resolveMovie(movie) }.getOrNull()
             player.setTitleLogo(pinKey, tv.own.owntv.core.metadata.MetadataImages.logo(details?.logoPath))
             if (pid != null) {

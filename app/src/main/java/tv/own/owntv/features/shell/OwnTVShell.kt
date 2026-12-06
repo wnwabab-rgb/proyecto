@@ -228,6 +228,11 @@ fun OwnTVShell(
     // Home's trending search and the way back from a "Go to" go straight into it.
     var searchTakesFocus by remember { mutableStateOf(true) }
     var moreEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    var extraTab by remember { mutableStateOf<tv.own.owntv.features.shell.components.ShellExtraTab?>(null) }
+    var settingsReturnSection by remember { mutableStateOf(MainSection.HOME) }
+    var myListEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    var radioEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    val radioChannels by liveVm.radioChannels.collectAsStateWithLifecycle()
     var sportsEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
     // Home's Live sports row opens a match page through the same request the player's Match button uses.
     val sportsMatchRequests = koinInject<tv.own.owntv.features.sports.SportsPlayback>()
@@ -1026,7 +1031,8 @@ fun OwnTVShell(
             // the first press: the fallback below simply moved focus to the rail and nothing else
             // happened. Handled here as well so the answer is the same whichever handler fires; a
             // sub-screen of Settings still wins, because its handler is composed deeper than this.
-            selectedSection == MainSection.SETTINGS -> { restoreFocus = true; onSelectSection(MainSection.MORE) }
+            extraTab != null && focusedLayer != ShellLayer.SIDEBAR -> focusRail()
+            selectedSection == MainSection.SETTINGS -> { restoreFocus = true; onSelectSection(settingsReturnSection) }
             // Reached from a Search result: Back returns to Search once, its query, tab and row kept.
             searchReturn == selectedSection && focusedLayer != ShellLayer.SIDEBAR -> returnToSearch()
             focusedLayer == ShellLayer.SIDEBAR -> showExit = true
@@ -1180,6 +1186,7 @@ fun OwnTVShell(
                   restoreTrendingSearchFocus = false
               }
               if (section == MainSection.SEARCH) searchTakesFocus = false
+              extraTab = null
               onSelectSection(section)
           }
           // Audio Mode: the now-playing bar — in the top bar left of the weather chip, or in the Stage
@@ -1253,7 +1260,7 @@ fun OwnTVShell(
                             // edge (or beside a docked rail).
                             Modifier
                                 .padding(
-                                    top = if (selectedSection == MainSection.HOME) 0.dp else 82.mpx,
+                                    top = if (extraTab == null && selectedSection == MainSection.HOME) 0.dp else 78.mpx,
                                 )
                                 // ◀ with nothing further left in the content goes back to the rail, however the
                                 // content was entered. The D-pad search alone missed it whenever the open rail
@@ -1272,6 +1279,36 @@ fun OwnTVShell(
                         ),
                 ) {
                     when {
+                        extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.MY_LIST -> {
+                            val myListVm: tv.own.owntv.features.more.MoreCountsViewModel = org.koin.androidx.compose.koinViewModel()
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 64.mpx, vertical = 18.mpx)
+                                    .onFocusChanged { if (it.hasFocus) focusedLayer = ShellLayer.CONTENT }
+                                    .focusGroup(),
+                            ) {
+                                tv.own.owntv.features.more.FavouritesPage(
+                                    vm = myListVm,
+                                    setEntry = { myListEntry = it },
+                                    onPlayChannel = { id -> scope.launch { if (liveVm.ensurePlayingByIdAsync(id)) openFullscreen(MainSection.LIVE_TV) } },
+                                    onPlayMovie = { id -> scope.launch { if (movieVm.playByIdAsync(id, 0L) && !movieVm.externalPlayerOn.value) openFullscreen(MainSection.MOVIES) } },
+                                    onOpenSeries = { id -> extraTab = null; seriesVm.openSeriesById(id); restoreFocus = true; onSelectSection(MainSection.SERIES) },
+                                )
+                            }
+                        }
+
+                        extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO -> tv.own.owntv.features.live.RadioScreen(
+                            vm = liveVm,
+                            onPlayStation = { station, list ->
+                                liveVm.watchFullscreen(station, list)
+                                if (!liveVm.externalPlayerOn.value) openFullscreen(MainSection.LIVE_TV)
+                            },
+                            onChildFocused = { focusedLayer = ShellLayer.CONTENT },
+                            onEntryHook = { radioEntry = it },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
                         // More — the hub the rail's last item opens. Settings is a row in it.
                         selectedSection == MainSection.MORE -> tv.own.owntv.features.more.MoreScreen(
                             profileName = profileName.ifBlank { stringResource(R.string.common_own_tv_user) },
@@ -1308,7 +1345,7 @@ fun OwnTVShell(
                             onOpenPlaylist = {},
                             // Settings is reached through More now, so Back out of its root goes
                             // back there rather than to the rail — one level out, not two.
-                            onBack = { restoreFocus = true; onSelectSection(MainSection.MORE) },
+                            onBack = { restoreFocus = true; onSelectSection(settingsReturnSection) },
                             openEpgAdd = openEpgAdd,
                             onEpgAddConsumed = { openEpgAdd = false },
                             start = settingsStart,
@@ -1559,19 +1596,34 @@ fun OwnTVShell(
                 avatarPath = avatarPath,
                 selectedItemFocusRequester = sidebarFocus,
                 contentFocusRequester = contentAreaFocus,
-                enterContent = when (selectedSection) {
-                    MainSection.HOME -> homeEntry
-                    MainSection.EPG, MainSection.LIVE_TV -> guideEntry
-                    MainSection.MOVIES, MainSection.SERIES -> vodEntry
-                    MainSection.DOWNLOADS -> downloadsEntry
-                    MainSection.SEARCH -> searchEntry
-                    MainSection.MORE -> moreEntry
-                    MainSection.SPORTS -> sportsEntry
-                    else -> null
+                enterContent = when {
+                    extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.MY_LIST -> myListEntry
+                    extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO -> radioEntry
+                    else -> when (selectedSection) {
+                        MainSection.HOME -> homeEntry
+                        MainSection.EPG, MainSection.LIVE_TV -> guideEntry
+                        MainSection.MOVIES, MainSection.SERIES -> vodEntry
+                        MainSection.DOWNLOADS -> downloadsEntry
+                        MainSection.SEARCH -> searchEntry
+                        MainSection.MORE -> moreEntry
+                        MainSection.SPORTS -> sportsEntry
+                        else -> null
+                    }
                 },
                 onFocused = { focusedLayer = ShellLayer.SIDEBAR },
                 nowPlaying = nowPlayingRail,
                 onNowPlaying = enterNowPlaying,
+                extraTab = extraTab,
+                hasRadio = radioChannels.isNotEmpty(),
+                onSelectExtraTab = { tab -> extraTab = tab },
+                onOpenSettingsDirect = {
+                    if (selectedSection != MainSection.SETTINGS && selectedSection != MainSection.MORE) {
+                        settingsReturnSection = selectedSection
+                    }
+                    extraTab = null
+                    settingsStart = null
+                    onSelectSection(MainSection.SETTINGS)
+                },
             )
           }
         }
@@ -1706,8 +1758,13 @@ fun OwnTVShell(
             } else {
                 player.audioOnlyMedia.collectAsStateWithLifecycle()
             }
-            if (audioOnlyMedia && !inPip) {
-                tv.own.owntv.player.AudioOnlyBadge(modifier = Modifier.fillMaxSize(), compact = !isFull)
+            val activeIcyTitle by if (liveOnExo) {
+                liveVm.previewEngine.icyTitle.collectAsStateWithLifecycle()
+            } else {
+                player.icyTitle.collectAsStateWithLifecycle()
+            }
+            if (audioOnlyMedia && !inPip && !isFull) {
+                tv.own.owntv.player.AudioOnlyBadge(modifier = Modifier.fillMaxSize(), compact = true)
             }
             // Direct render mode: mpv can't draw subtitles on the decoder-owned surface — the app does.
             // Also drawn docked: the mini-player is a real watching mode for a subtitled film, and
@@ -1987,6 +2044,7 @@ fun OwnTVShell(
                     vodEpisodes = if (zapSource == MainSection.SERIES) playingSeriesEpisodes else emptyList(),
                     currentEpisodeId = currentPlayingEpisode?.id,
                     onSelectEpisode = if (zapSource == MainSection.SERIES) { { ep -> seriesVm.playEpisode(ep, 0) } } else null,
+                    icyTitleOverride = activeIcyTitle,
                     modifier = Modifier.fillMaxSize(),
                 )
                 goalToast?.let { a ->

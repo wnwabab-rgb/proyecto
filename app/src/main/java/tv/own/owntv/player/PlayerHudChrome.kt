@@ -82,17 +82,7 @@ internal fun ChannelLogo(
     Box(
         modifier = modifier
             .height(heightDp.dp)
-            .widthIn(min = heightDp.dp, max = maxWidthDp.dp)
-            .drawBehind {
-                // Soft radial halo so dark PNG logos stay readable without any box or border
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
-                        center = Offset(size.width / 2f, size.height / 2f),
-                        radius = maxOf(size.width, size.height) * 0.62f,
-                    ),
-                )
-            },
+            .widthIn(min = heightDp.dp, max = maxWidthDp.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (!logoUrl.isNullOrBlank()) {
@@ -423,6 +413,7 @@ internal fun UnifiedZapBanner(
     zapGuide: (@Composable () -> Unit)?,
     matchLine: (@Composable () -> Unit)?,
     style: PlayerHudStyle,
+    topDock: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val meta by player.currentMeta.collectAsStateWithLifecycle()
@@ -433,7 +424,7 @@ internal fun UnifiedZapBanner(
     val compact = style == PlayerHudStyle.MINIMAL_COMPACT
 
     val dockMod = if (compact) {
-        modifier.fillMaxWidth(0.86f).padding(bottom = 24.dp)
+        modifier.fillMaxWidth(0.86f).padding(top = if (topDock) 22.dp else 0.dp, bottom = if (topDock) 0.dp else 24.dp)
     } else {
         modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 22.dp)
     }
@@ -682,26 +673,19 @@ internal fun BottomBar(
                         if (onGoToLive != null && onScrubLive != null) {
                             GoLivePill(enabled = (timeshiftOffsetSec ?: 0) > 1) { onGoToLive() }
                         }
-                        if (onOpenGuide != null) {
-                            CtrlButton(
-                                OwnTVIcon.EPG,
-                                label = PlayerStyleCopy.guideToolLabel,
-                                alwaysShowLabel = true,
-                                modifier = Modifier.focusRequester(primaryFocus),
-                            ) { onOpenGuide() }
-                        }
                         if (onOpenChannelList != null) {
                             CtrlButton(
                                 OwnTVIcon.LIST,
                                 label = PlayerStyleCopy.channelsToolLabel,
-                                modifier = if (onOpenGuide == null) Modifier.focusRequester(primaryFocus) else Modifier,
+                                alwaysShowLabel = true,
+                                modifier = Modifier.focusRequester(primaryFocus),
                             ) { onOpenChannelList() }
                         }
                         CtrlButton(
                             OwnTVIcon.AUDIO,
                             badge = totalTracksBadge.takeIf { it > 0 },
                             label = PlayerStyleCopy.audioSubsToolLabel,
-                            modifier = if (onOpenGuide == null && onOpenChannelList == null) Modifier.focusRequester(primaryFocus) else Modifier,
+                            modifier = if (onOpenChannelList == null) Modifier.focusRequester(primaryFocus) else Modifier,
                         ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
 
                         if (onRewindLive != null) {
@@ -786,13 +770,15 @@ internal fun BottomBar(
                         onLongClick = { onOpenDialog(HudDialog.ZOOM) },
                     ) { player.setZoomModeByUser(ZoomMode.entries[(zoomMode.ordinal + 1) % ZoomMode.entries.size]) }
 
-                    CtrlButton(
-                        OwnTVIcon.SPARKLE,
-                        active = style != PlayerHudStyle.UNIFIED_BAR,
-                        label = PlayerStyleCopy.styleToolLabel,
-                        value = style.shortLabel,
-                        onLongClick = onCycleStyle,
-                    ) { onOpenDialog(HudDialog.STYLE) }
+                    if (isLive) {
+                        CtrlButton(
+                            OwnTVIcon.SPARKLE,
+                            active = style != PlayerHudStyle.UNIFIED_BAR,
+                            label = PlayerStyleCopy.styleToolLabel,
+                            value = style.shortLabel,
+                            onLongClick = onCycleStyle,
+                        ) { onOpenDialog(HudDialog.STYLE) }
+                    }
 
                     CtrlButton(
                         OwnTVIcon.SORT,

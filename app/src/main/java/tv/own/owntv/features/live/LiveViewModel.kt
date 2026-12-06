@@ -743,10 +743,12 @@ class LiveViewModel(
                 val cust = cs.cust
                 val hiddenCats = cs.hiddenCats
                 val movedFrom = cust.movedFromOrigin
-                if (cust.hiddenItems.isEmpty() && cust.itemNames.isEmpty() && hiddenCats.isEmpty() && movedFrom.isEmpty() && cust.sealedCategories.isEmpty()) paging
+                val filterRadios = tv.own.owntv.core.parser.OtvMetadataStore.hasAnyRadio()
+                if (!filterRadios && cust.hiddenItems.isEmpty() && cust.itemNames.isEmpty() && hiddenCats.isEmpty() && movedFrom.isEmpty() && cust.sealedCategories.isEmpty()) paging
                 else paging
                     .filter { ch ->
-                        isChannelVisible(ch, cust, hiddenCats, key) &&
+                        (!filterRadios || !tv.own.owntv.core.parser.OtvMetadataStore.isRadio(ch.sourceId, ch.remoteId, ch.streamUrl)) &&
+                            isChannelVisible(ch, cust, hiddenCats, key) &&
                             // Moved-out items leave ONLY their origin folder (they stay in All/search).
                             (movedFrom[CustomizeKeys.channel(ch)]?.let { origin ->
                                 key !is LiveKey.Folder || origin != folderContextKeys.value[key.id]
@@ -942,6 +944,19 @@ class LiveViewModel(
                     (it.categoryId == null || it.categoryId !in cs.hiddenCats)
             }
                 .map { ch -> cs.cust.itemNames[CustomizeKeys.channel(ch)]?.let { ch.copy(name = it) } ?: ch }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Dedicated radio stations detected by M3uParser / OtvMetadataStore (`type="radio"`). */
+    val radioChannels: StateFlow<List<ChannelEntity>> = ctx
+        .flatMapLatest { c ->
+            if (c.profileId < 0 || c.sourceIds.isEmpty()) flowOf(emptyList())
+            else flow {
+                val all = withContext(Dispatchers.IO) { channelDao.snapshotAll(c.sourceIds, 5_000) }
+                emit(all.filter { ch ->
+                    tv.own.owntv.core.parser.OtvMetadataStore.isRadio(ch.sourceId, ch.remoteId, ch.streamUrl)
+                })
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

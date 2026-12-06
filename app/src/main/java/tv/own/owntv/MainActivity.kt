@@ -203,6 +203,7 @@ open class MainActivity : ComponentActivity() {
         // postSplashScreenTheme (Theme.OwnTV), so the activity ends up in the same theme as before.
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        tv.own.owntv.player.PlaybackUiPrefs.init(this)
         tv.own.owntv.features.pip.PictureInPictureWindow.attach(this, get())
         // The window only pauses the activity, so onStop's relock never runs while it is open: going into
         // it is leaving the app, and a channel from a category the PIN opened stops there too.
@@ -372,9 +373,9 @@ open class MainActivity : ComponentActivity() {
             }
 
             OwnTVTheme(
-                themeMode = themeMode,
+                themeMode = tv.own.owntv.core.theme.ThemeMode.DARK,
                 accent = accent,
-                systemInDarkTheme = isSystemInDarkTheme(),
+                systemInDarkTheme = true,
                 customAccent = customAccent,
                 focusHighlight = focusHighlight,
                 focusBorderWidthDp = focusHighlightWidth,
@@ -458,7 +459,7 @@ open class MainActivity : ComponentActivity() {
                             // recovery/onboarding, never permission to enter OwnTVShell. This covers
                             // both an empty restore window and a stale id left by an interrupted restore.
                             !activeProfileKnown -> Onboarding(
-                                firstRun = false,
+                                firstRun = profiles.isEmpty(),
                                 onDone = { profileId -> gateSession.authenticateProfile(profileId) },
                                 onCancel = {},
                                 modifier = Modifier.fillMaxSize(),
@@ -475,7 +476,7 @@ open class MainActivity : ComponentActivity() {
                                 selectedSection = selectedSection,
                                 visibleSections = visibleSections,
                                 onSelectSection = viewModel::selectSection,
-                                themeMode = themeMode,
+                                themeMode = tv.own.owntv.core.theme.ThemeMode.DARK,
                                 uiZoomPercent = uiZoomPercent,
                                 onSetZoom = viewModel::setUiZoom,
                                 fontCustomization = fontCustomization,

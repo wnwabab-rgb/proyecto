@@ -155,9 +155,13 @@ class SetupViewModel(
             block()
             val done = importer.state.value as? SourceImporter.ImportState.Success ?: return@launch
             val source = done.source ?: return@launch
-            if (!importer.backgroundHandoff && epgRepository.guideUrl(source) != null) {
-                pendingEpgSource = source
-                _epgSync.value = tv.own.owntv.features.settings.EpgSyncUi.Ask(source.name)
+            // Sync EPG automatically in the background without ever interrupting the user with a popup
+            if (epgRepository.guideUrl(source) != null) {
+                appScope.launch {
+                    runCatching {
+                        tv.own.owntv.features.settings.runSemiAutoEpgSync(source, epgRepository, epgSourceStore) { }
+                    }
+                }
             }
         }
         importJob = job

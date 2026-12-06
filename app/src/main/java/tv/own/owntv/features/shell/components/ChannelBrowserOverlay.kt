@@ -90,6 +90,7 @@ fun ChannelBrowserOverlay(
     var focusedCategory by remember(selectedIndex) { mutableIntStateOf(selectedIndex) }
     var categoriesFocused by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
+    var focusedChannel by remember(channels) { mutableStateOf(channels.firstOrNull { it.id == playingId } ?: channels.firstOrNull()) }
     // The row the channel list is entered on — the one last focused in this category, else the playing one.
     val entryIndex = remember(channels) {
         val id = entryChannelId()
@@ -129,7 +130,7 @@ fun ChannelBrowserOverlay(
                 onRowFocus = { focusedCategory = it },
                 onSearchEditingChange = { typing = it },
                 modifier = Modifier
-                    .width(440.mpx)
+                    .width(380.mpx)
                     .fillMaxHeight()
                     .onFocusChanged { categoriesFocused = it.hasFocus }
                     .onPreviewKeyEvent { e ->
@@ -168,17 +169,26 @@ fun ChannelBrowserOverlay(
                 showNumbers = showNumbers,
                 focusTarget = channelFocus,
                 autoFocus = false,
-                onFocusChannel = onFocusChannel,
+                onFocusChannel = { focusedChannel = it; onFocusChannel(it) },
                 onMinute = onMinute,
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .widthIn(min = 560.mpx, max = 720.mpx)
+                    .widthIn(min = 520.mpx, max = 600.mpx)
                     .fillMaxHeight()
                     // ▶ has nowhere to go from the list; kept here so focus cannot leave the panes.
                     .onPreviewKeyEvent { e ->
                         e.type == KeyEventType.KeyDown && e.key.horizontalDirection(layoutDirection) == HorizontalDirection.END
                     },
             )
+            focusedChannel?.let { ch ->
+                Spacer(Modifier.width(16.mpx))
+                ChannelSideEpgPanel(
+                    channel = ch,
+                    modifier = Modifier
+                        .width(440.mpx)
+                        .fillMaxHeight(),
+                )
+            }
         }
     }
 }

@@ -39,7 +39,6 @@ import tv.own.owntv.core.setup.SourceImporter
 import tv.own.owntv.core.sync.importProgressDisplay
 import tv.own.owntv.core.theme.UiFontScale
 import tv.own.owntv.core.theme.UiZoom
-import tv.own.owntv.features.settings.EpgSyncDialog
 import tv.own.owntv.features.settings.FirstRunLanguageSelector
 import tv.own.owntv.features.settings.RemoteBackupRestoreScreen
 import tv.own.owntv.features.settings.SectionPickerDialog
@@ -84,17 +83,8 @@ fun Onboarding(firstRun: Boolean, onDone: (Long?) -> Unit, onCancel: () -> Unit,
     val defaultPlaylistName = stringResource(R.string.setup_name_default_playlist)
     val defaultPortalName = stringResource(R.string.setup_default_portal)
     var step by rememberSaveable(firstRun) { mutableStateOf(if (firstRun) Step.ADD_CONTENT else Step.CREATE_PROFILE) }
-    var autoProfileReady by rememberSaveable(firstRun) { mutableStateOf(!firstRun) }
-    LaunchedEffect(firstRun, autoProfileReady) {
-        if (firstRun && !autoProfileReady) {
-            vm.createProfile(defaultProfileName, -1, false, null, null) {
-                autoProfileReady = true
-            }
-        }
-    }
     val importState by vm.state.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
-    val epgSync by vm.epgSync.collectAsStateWithLifecycle()
     var existing by remember { mutableStateOf<List<SourceEntity>>(emptyList()) }
     // Where "Try Again" returns to when an import fails (new source vs. linking existing).
     var importOrigin by remember { mutableStateOf(Step.ADD_SOURCE) }
@@ -286,13 +276,7 @@ fun Onboarding(firstRun: Boolean, onDone: (Long?) -> Unit, onCancel: () -> Unit,
                 warnWithoutSources = firstRun,
             )
         }
-        // Semi-auto EPG: after the first playlist imports, ask → sync (live count) → done (overlays "All set!").
-        EpgSyncDialog(
-            state = epgSync,
-            onSync = vm::syncPendingEpg,
-            onDismiss = vm::dismissPendingEpg,
-            onBackground = { vm.syncEpgInBackground(onDone) }, // enter the app; guide keeps downloading
-        )
+
     }
 }
 
@@ -699,6 +683,7 @@ private fun ImportProgressStep(
             }
         }
         is SourceImporter.ImportState.Success -> {
+            LaunchedEffect(state) { onContinue() }
             val lines = listOfNotNull(
                 state.counts?.summaryText(includeEpg = true),
                 state.restoredItems?.let { pluralStringResource(R.plurals.setup_restored_items, it, it) },

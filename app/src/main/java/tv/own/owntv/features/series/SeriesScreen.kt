@@ -638,15 +638,63 @@ private fun SeriesGrid(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 464.mpx
-            val toolTop = 122.mpx + heroH
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 258.mpx
+            val toolTop = 78.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = true, Modifier.align(Alignment.TopEnd))
-                VodHeader(
-                    section = stringResource(R.string.common_nav_series), category = headerLabel, count = vodCount(true, count).takeUnless { sealed },
-                    showChevron = true, modifier = Modifier.padding(start = fx(84), top = 52.mpx).width(fx(900)),
-                )
-                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 122.mpx).width(fx(1000)).height(heroH)) }
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier = Modifier
+                        .padding(start = fx(68), end = fx(64), top = 14.mpx)
+                        .fillMaxWidth()
+                        .focusGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    item(key = "cat_recent") {
+                        val active = selectedKey == LiveKey.All && sortMode == SettingsRepository.SortMode.DATE_ADDED
+                        StageTool(
+                            text = "Agregados recientemente",
+                            icon = OwnTVIcon.SPARKLE,
+                            boxed = active,
+                            valueAccent = active,
+                            onClick = { vm.selectRecentlyAdded() },
+                        )
+                    }
+                    item(key = "cat_fav") {
+                        val active = selectedKey == LiveKey.Favorites
+                        StageTool(
+                            text = "Mi Lista",
+                            icon = OwnTVIcon.FAVORITE,
+                            boxed = active,
+                            valueAccent = active,
+                            onClick = { vm.select(LiveKey.Favorites) },
+                        )
+                    }
+                    item(key = "cat_all") {
+                        val active = selectedKey == LiveKey.All && sortMode != SettingsRepository.SortMode.DATE_ADDED
+                        StageTool(
+                            text = "Todas",
+                            icon = OwnTVIcon.SERIES,
+                            boxed = active,
+                            valueAccent = active,
+                            onClick = {
+                                vm.select(LiveKey.All)
+                                if (sortMode == SettingsRepository.SortMode.DATE_ADDED) vm.setSort(SettingsRepository.SortMode.ALPHA)
+                            },
+                        )
+                    }
+                    items(railItems.filter { (it.key is LiveKey.Folder || it.key is LiveKey.Custom) && !it.sealed }, key = { it.key.toString() }) { cat ->
+                        val active = selectedKey == cat.key
+                        val label = ProviderTags.parse(cat.displayLabel()).name
+                        StageTool(
+                            text = label,
+                            boxed = active,
+                            valueAccent = active,
+                            onClick = { vm.select(cat.key) },
+                        )
+                    }
+                }
+                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 74.mpx).width(fx(1040)).height(heroH)) }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
                     Row(
                         Modifier.padding(start = fx(68), end = fx(64)).fillMaxWidth()
@@ -1272,7 +1320,9 @@ private fun EpisodeView(
     val seriesOrder by vm.seriesOrder.collectAsStateWithLifecycle()
     val nextUpId by vm.nextUpEpisodeId.collectAsStateWithLifecycle()
     val episodeViewMode by vm.episodeViewMode.collectAsStateWithLifecycle()
-    val isEpisodeGrid = episodeViewMode == SettingsRepository.VodViewMode.GRID
+    var episodeHorizontalCarousel by remember { mutableStateOf(false) }
+    val isEpisodeGrid = !episodeHorizontalCarousel && episodeViewMode == SettingsRepository.VodViewMode.GRID
+    val epCarouselState = androidx.compose.foundation.lazy.rememberLazyListState()
     val epListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val epGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val seasonMeta by vm.seasonEpisodeMeta.collectAsStateWithLifecycle()
@@ -1524,16 +1574,13 @@ private fun EpisodeView(
                         icon = OwnTVIcon.DOWNLOADS, height = 60.mpx, textSize = 20,
                     )
                 }
-                StageButton(
-                    text = null, onClick = { seriesMenuOpen = true }, icon = OwnTVIcon.MORE, round = true,
-                    height = 60.mpx, textSize = 20, modifier = Modifier.focusRequester(moreFocus),
-                )
+
             }
         }
 
         // Season tabs, Grid | List and the order tool, bottom-aligned; the tab underline ends at 564.
         Row(
-            Modifier.padding(top = 504.mpx).fillMaxWidth().height(60.mpx).focusGroup(),
+            Modifier.padding(top = 446.mpx).fillMaxWidth().height(56.mpx).focusGroup(),
             verticalAlignment = Alignment.Bottom,
         ) {
             androidx.compose.foundation.lazy.LazyRow(
@@ -1557,11 +1604,19 @@ private fun EpisodeView(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StageSegmented(
-                    options = listOf(stringResource(R.string.settings_view_grid), stringResource(R.string.settings_view_list)),
-                    selected = if (isEpisodeGrid) 0 else 1,
-                    icons = listOf(OwnTVIcon.GRID, OwnTVIcon.LIST),
+                    options = listOf("Carrusel", stringResource(R.string.settings_view_grid), stringResource(R.string.settings_view_list)),
+                    selected = when {
+                        episodeHorizontalCarousel -> 0
+                        isEpisodeGrid -> 1
+                        else -> 2
+                    },
+                    icons = listOf(OwnTVIcon.LIST_GRID, OwnTVIcon.GRID, OwnTVIcon.LIST),
                     onSelect = { i ->
-                        vm.setEpisodeViewMode(if (i == 0) SettingsRepository.VodViewMode.GRID else SettingsRepository.VodViewMode.LIST)
+                        when (i) {
+                            0 -> episodeHorizontalCarousel = true
+                            1 -> { episodeHorizontalCarousel = false; vm.setEpisodeViewMode(SettingsRepository.VodViewMode.GRID) }
+                            else -> { episodeHorizontalCarousel = false; vm.setEpisodeViewMode(SettingsRepository.VodViewMode.LIST) }
+                        }
                     },
                 )
                 StageTool(
@@ -1585,7 +1640,7 @@ private fun EpisodeView(
                 }
         }
         val epArea = Modifier
-            .padding(top = 586.mpx)
+            .padding(top = 516.mpx)
             .fillMaxSize()
             .onFocusChanged { epPaneFocused = it.hasFocus }
             .chNavPaging(
@@ -1621,6 +1676,35 @@ private fun EpisodeView(
                     else stringResource(R.string.content_no_episodes),
                     style = stageText(20, 500), color = StageColors.Muted,
                 )
+            }
+            episodeHorizontalCarousel -> {
+                CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        state = epCarouselState,
+                        horizontalArrangement = Arrangement.spacedBy(24.mpx),
+                        contentPadding = PaddingValues(start = fx(84), end = fx(64), top = 28.mpx, bottom = 36.mpx),
+                        modifier = epArea,
+                    ) {
+                        itemsIndexed(visibleEpisodes, key = { _, ep -> ep.id }) { index, ep ->
+                            val meta = seasonMeta[ep.id]
+                            val completed = ep.id in completedIds
+                            val prog = episodeProgress[ep.id]
+                            val title = epName(ep, meta)
+                            StageEpisode(
+                                title = title,
+                                line = episodeLine(rememberAirDateLabel(ep, meta), durationSecs(ep), secondsLeft(ep), watched = false),
+                                number = localizedInteger(ep.episodeNumber, grouping = false),
+                                watched = completed,
+                                progress = prog?.takeIf { it.durationMs > 0 }?.let { (it.positionMs.toFloat() / it.durationMs).coerceIn(0f, 1f) },
+                                onClick = { startEpisode(ep) },
+                                onLongClick = { openMenu(ep) },
+                                width = 380.mpx,
+                                height = 214.mpx,
+                                modifier = epModifierFor(index, ep),
+                            ) { filter -> EpisodeStill(episodeStillUrl(ep, meta, series, "w780"), filter) }
+                        }
+                    }
+                }
             }
             isEpisodeGrid -> {
                 // 336 × 189 stills 26 apart, 5 across at 1920; a wider screen gains columns.

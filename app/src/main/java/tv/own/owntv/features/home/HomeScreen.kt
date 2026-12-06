@@ -215,14 +215,14 @@ fun HomeScreen(
     var previewIndex by remember { mutableStateOf(-1) }
     var focusedHeroIndex by remember { mutableStateOf(-1) }
     val orderedRows = state.config.visibleOrder
-    val heroVisible = HomeRow.HERO in orderedRows
-    val hasNonHeroContent = orderedRows.any { it != HomeRow.HERO && rowHasData(it, state, sportsCards.size) }
-    val showHeroFallback = heroVisible && state.heroItems.isEmpty() && !hasNonHeroContent
-    val renderRows = orderedRows.filter { rowCanRender(it, state, showHeroFallback, sportsCards.size) }
-    val firstDataRow = renderRows.firstOrNull { it != HomeRow.HERO && rowHasData(it, state, sportsCards.size) }
     val hasCatalogRecs = state.recentFeatured.isNotEmpty() ||
         state.recentlyAddedMovies.isNotEmpty() ||
         state.recentlyAddedSeries.isNotEmpty()
+    val heroVisible = HomeRow.HERO in orderedRows
+    val hasNonHeroContent = orderedRows.any { it != HomeRow.HERO && rowHasData(it, state, sportsCards.size) }
+    val showHeroFallback = heroVisible && state.heroItems.isEmpty() && !hasNonHeroContent && !hasCatalogRecs
+    val renderRows = orderedRows.filter { rowCanRender(it, state, showHeroFallback, sportsCards.size) }
+    val firstDataRow = renderRows.firstOrNull { it != HomeRow.HERO && rowHasData(it, state, sportsCards.size) }
     val showAllHiddenState = orderedRows.isEmpty()
     val showEmptyState = orderedRows.isNotEmpty() && renderRows.isEmpty() && !hasCatalogRecs
     val fullBleed = renderRows.firstOrNull() == HomeRow.TRENDING &&
@@ -413,8 +413,11 @@ fun HomeScreen(
     Box(modifier.fillMaxSize()) {
         trendingItem?.let { TrendingBackdrop(it, folded = inRows, modifier = Modifier.align(Alignment.TopEnd)) }
         posterItem?.let { TrendingBackdrop(it, folded = true, modifier = Modifier.align(Alignment.TopEnd)) }
+        val carouselOnScreen by remember(listState) {
+            derivedStateOf { listState.firstVisibleItemIndex == 0 }
+        }
         if (showRecentHero && activeFeatured != null) {
-            FeaturedHeroBackdrop(activeFeatured.backdropUrl, folded = inRows, modifier = Modifier.align(Alignment.TopEnd))
+            FeaturedHeroBackdrop(activeFeatured.backdropUrl, folded = !carouselOnScreen, modifier = Modifier.align(Alignment.TopEnd))
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides homeBringIntoViewSpec) {
             LazyColumn(
@@ -439,7 +442,7 @@ fun HomeScreen(
                             items = state.recentFeatured,
                             activeIndex = activeFeaturedIndex.coerceIn(0, (state.recentFeatured.size - 1).coerceAtLeast(0)),
                             favourite = isFav,
-                            folded = inRows,
+                            folded = false,
                             start = contentStart,
                             primaryFocusRequester = featuredHeroFocus,
                             onNavigate = { activeFeaturedIndex = it },
@@ -459,7 +462,6 @@ fun HomeScreen(
                             onToggleFavourite = { vm.toggleFeaturedFavorite(it) },
                             track = track,
                             onFocusChanged = { focused ->
-                                heroFocused.value = focused
                                 if (focused) {
                                     inRows = false
                                     vm.setHeroFocused(false)
@@ -477,7 +479,7 @@ fun HomeScreen(
                     // from the top. Bringing the focused card into view alone stopped as soon as the card
                     // showed, leaving the row's heading (Keep watching) cut off above the screen. A full-bleed
                     // or poster hero has its own way back up (see [unfoldOnUp]), so this stays out of its way.
-                    val topRow = index == 0 && !fullBleed && posterItem == null
+                    val topRow = index == 0 && !fullBleed && posterItem == null && !showRecentHero
                     // The row right under a folded hero goes back to the top too, so the folded title
                     // shows above it again instead of being scrolled away.
                     val scrollsToTop = topRow || row == firstRowUnderHero
@@ -718,6 +720,42 @@ fun HomeScreen(
                     }
                     }
                 }
+                if (!state.becauseWatchedTitle.isNullOrBlank() && state.becauseWatchedMovies.isNotEmpty()) {
+                    item(key = "catalog_because_movies") {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
+                            CatalogRecommendationRow(
+                                title = "Porque viste ${state.becauseWatchedTitle}",
+                                items = state.becauseWatchedMovies,
+                                key = { it.id },
+                                name = { it.name },
+                                poster = { it.posterUrl },
+                                rating = { it.rating },
+                                start = contentStart,
+                                onItemClick = onOpenMovie,
+                                onFocus = onNonHeroFocused,
+                                track = track,
+                            )
+                        }
+                    }
+                }
+                if (!state.becauseWatchedTitle.isNullOrBlank() && state.becauseWatchedSeries.isNotEmpty()) {
+                    item(key = "catalog_because_series") {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
+                            CatalogRecommendationRow(
+                                title = "Porque viste ${state.becauseWatchedTitle}",
+                                items = state.becauseWatchedSeries,
+                                key = { it.id },
+                                name = { it.name },
+                                poster = { it.posterUrl },
+                                rating = { it.rating },
+                                start = contentStart,
+                                onItemClick = onOpenSeries,
+                                onFocus = onNonHeroFocused,
+                                track = track,
+                            )
+                        }
+                    }
+                }
                 if (state.recentlyAddedMovies.isNotEmpty()) {
                     item(key = "catalog_recent_movies") {
                         CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
@@ -729,10 +767,10 @@ fun HomeScreen(
                                 poster = { it.posterUrl },
                                 rating = { it.rating },
                                 start = contentStart,
-                                onItemClick = { onPlayMovie(it.id, 0L) },
+                                onItemClick = onOpenMovie,
                                 onFocus = onNonHeroFocused,
                                 track = track,
-                                modifier = if (showRecentHero && renderRows.isEmpty()) unfoldOnUp else Modifier,
+                                modifier = Modifier,
                             )
                         }
                     }
@@ -766,7 +804,7 @@ fun HomeScreen(
                                 poster = { it.posterUrl },
                                 rating = { it.rating },
                                 start = contentStart,
-                                onItemClick = { onPlayMovie(it.id, 0L) },
+                                onItemClick = onOpenMovie,
                                 onFocus = onNonHeroFocused,
                                 track = track,
                             )
@@ -1854,7 +1892,7 @@ private fun RecentlyAddedHeroCarousel(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(620.mpx)
+            .height(540.mpx)
             .onFocusChanged {
                 heroHasFocus = it.hasFocus
                 onFocusChanged(it.hasFocus)
@@ -1864,7 +1902,7 @@ private fun RecentlyAddedHeroCarousel(
     ) {
         Column(
             Modifier
-                .padding(start = start, top = 118.mpx)
+                .padding(start = start, top = 44.mpx)
                 .width(920.mpx)
                 .wrapContentHeight(Alignment.Top, unbounded = true),
         ) {

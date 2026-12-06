@@ -2,6 +2,11 @@ package tv.own.owntv.player
 
 import tv.own.owntv.ui.theme.hudShade
 import tv.own.owntv.ui.theme.hudInk
+import tv.own.owntv.ui.theme.hudAccent
+import tv.own.owntv.ui.theme.OwnTVTheme
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -163,6 +168,7 @@ fun PlayerHud(
     vodEpisodes: List<EpisodeEntity> = emptyList(),
     currentEpisodeId: Long? = null,
     onSelectEpisode: ((EpisodeEntity) -> Unit)? = null,
+    icyTitleOverride: String? = null,
 ) {
     val timeshiftOffset: () -> Int? = { timeshiftOffsetSec?.invoke() }
     val layoutDirection = LocalLayoutDirection.current
@@ -189,8 +195,15 @@ fun PlayerHud(
     val tuneFailed = stringResource(R.string.player_tune_failed)
 
     val context = androidx.compose.ui.platform.LocalContext.current
-    remember(context) { PlayerStylePrefs.init(context) }
-    val hudStyle by PlayerStylePrefs.playerStyle.collectAsStateWithLifecycle()
+    remember(context) { PlayerStylePrefs.init(context); PlaybackUiPrefs.init(context) }
+    val rawHudStyle by PlayerStylePrefs.playerStyle.collectAsStateWithLifecycle()
+    // Movies & Series always use one unified cinema player (never Live TV EPG styles)
+    val hudStyle = if (isLive) rawHudStyle else PlayerHudStyle.UNIFIED_BAR
+    val liveBarPos by PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
+    val isLiveTopBar = isLive && liveBarPos == LiveBarPosition.TOP
+    val audioOnlyMedia by player.audioOnlyMedia.collectAsStateWithLifecycle()
+    val engineIcyTitle by player.icyTitle.collectAsStateWithLifecycle()
+    val icyTitle = icyTitleOverride?.takeIf { it.isNotBlank() } ?: engineIcyTitle
 
     val nextUpTitle by player.nextUpTitle.collectAsStateWithLifecycle()
     val stopsAtItemEnd by player.stopsAtItemEnd.collectAsStateWithLifecycle()
@@ -432,9 +445,7 @@ fun PlayerHud(
             else -> remoteShortcuts.dispatch(action)
         }
     }
-    val openGuideAction: (() -> Unit)? = onOpenGuide ?: if (isLive) {
-        { dispatchPlayerShortcut(RemoteShortcutAction.OPEN_GUIDE) }
-    } else null
+    val openGuideAction: (() -> Unit)? = null
 
     Box(
         modifier = modifier.fillMaxSize()
@@ -629,12 +640,12 @@ fun PlayerHud(
         // Unified bottom Zapping Banner (same EPG design as the player bar!)
         if (isLive && !controlsVisible && error == null && (tuned != null || showFlash)) {
             Box(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().height(210.dp)
+                Modifier.align(if (isLiveTopBar) Alignment.TopStart else Alignment.BottomStart).fillMaxWidth().height(210.dp)
                     .gradientWash(
                         vertical = true,
-                        0.0f to Color.Transparent,
+                        0.0f to if (isLiveTopBar) Color(0xFF0A0A0D).copy(alpha = 0.85f) else Color.Transparent,
                         0.45f to hudShade(0.55f),
-                        1.0f to Color(0xFF0A0A0D).copy(alpha = 0.85f),
+                        1.0f to if (isLiveTopBar) Color.Transparent else Color(0xFF0A0A0D).copy(alpha = 0.85f),
                     ),
             )
             UnifiedZapBanner(
@@ -646,13 +657,69 @@ fun PlayerHud(
                 zapGuide = zapGuide,
                 matchLine = matchLine,
                 style = hudStyle,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                topDock = isLiveTopBar,
+                modifier = Modifier.align(if (isLiveTopBar) Alignment.TopCenter else Alignment.BottomCenter),
             )
         }
 
+        // Dedicated clean Radio / Audio-Only overlay with live ICY stream metadata (Artist - Song)
+        if (audioOnlyMedia && error == null) {
+            val radioMeta by player.currentMeta.collectAsStateWithLifecycle()
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF090B10)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.padding(horizontal = 64.dp),
+                ) {
+                    ChannelLogo(
+                        logoUrl = radioMeta.logoUrl,
+                        title = radioMeta.title,
+                        heightDp = 128,
+                    )
+                    Text(
+                        text = radioMeta.title.orEmpty(),
+                        style = OwnTVTheme.typography.headlineLarge,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!icyTitle.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(hudAccent.copy(alpha = 0.16f))
+                                .border(1.dp, hudAccent.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                        ) {
+                            OwnTVIcon(OwnTVIcon.HEADPHONES, tint = hudAccent, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = "Sonando ahora: $icyTitle",
+                                style = OwnTVTheme.typography.titleMedium,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (controlsVisible) {
-            val topScrimHeight = if (isLive) 96.dp else 210.dp
+            val topScrimHeight = when {
+                isLiveTopBar -> if (showRecentStrip) 410.dp else 330.dp
+                isLive -> 96.dp
+                else -> 210.dp
+            }
             val bottomScrimHeight = when {
+                isLiveTopBar -> 96.dp
                 showRecentStrip || showEpisodesStrip -> 410.dp
                 hudStyle == PlayerHudStyle.SEPARATED_EPG -> 360.dp
                 else -> 320.dp
@@ -674,19 +741,21 @@ fun PlayerHud(
                     1.0f to Color(0xFF0A0A0D).copy(alpha = (scrimAlpha + 0.08f).coerceAtMost(0.94f)),
                 ))
 
-            TopBar(
-                player = player,
-                isLive = isLive,
-                chips = cleanChips,
-                duration = duration,
-                onBack = onBack,
-                vodPlot = vodPlot,
-                vodArtworkUrl = vodArtworkUrl,
-                vodArtworkLandscape = vodArtworkLandscape,
-                vodYear = vodYear,
-                vodRating = vodRating,
-                modifier = Modifier.align(Alignment.TopStart),
-            )
+            if (!isLiveTopBar) {
+                TopBar(
+                    player = player,
+                    isLive = isLive,
+                    chips = cleanChips,
+                    duration = duration,
+                    onBack = onBack,
+                    vodPlot = vodPlot,
+                    vodArtworkUrl = vodArtworkUrl,
+                    vodArtworkLandscape = vodArtworkLandscape,
+                    vodYear = vodYear,
+                    vodRating = vodRating,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
+            }
 
             if (error == null) {
                 BottomBar(
@@ -754,7 +823,7 @@ fun PlayerHud(
                     showEpisodesStrip = showEpisodesStrip,
                     onToggleEpisodesStrip = { showEpisodesStrip = !showEpisodesStrip; wakeTick++ },
                     episodesStripFocus = episodesStripFocus,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier.align(if (isLiveTopBar) Alignment.TopCenter else Alignment.BottomCenter),
                 )
             }
         }
@@ -920,17 +989,30 @@ fun PlayerHud(
                 audioTracks = audioTracks,
                 subTracks = subTracks,
                 initialFocusSubs = dialog == HudDialog.SUBS,
-                onSelectAudio = {
-                    player.selectAudio(it.mpvId)
-                    audioTracks = player.audioTracks()
+                onSelectAudio = { picked ->
+                    player.selectAudio(picked.mpvId)
+                    audioTracks = audioTracks.map { t -> t.copy(selected = t.mpvId == picked.mpvId) }
+                    hudScope.launch {
+                        delay(260)
+                        val latest = player.audioTracks()
+                        if (latest.isNotEmpty()) {
+                            audioTracks = if (latest.any { it.selected }) latest
+                            else latest.map { t -> t.copy(selected = t.mpvId == picked.mpvId) }
+                        }
+                    }
                 },
-                onSelectSub = {
-                    player.selectSubtitle(it.mpvId)
-                    subTracks = player.textTracks()
+                onSelectSub = { picked ->
+                    player.selectSubtitle(picked.mpvId)
+                    subTracks = subTracks.map { t -> t.copy(selected = t.mpvId == picked.mpvId) }
+                    hudScope.launch {
+                        delay(260)
+                        val latest = player.textTracks()
+                        if (latest.isNotEmpty()) subTracks = latest
+                    }
                 },
                 onSubOff = {
                     player.disableSubtitles()
-                    subTracks = player.textTracks()
+                    subTracks = subTracks.map { t -> t.copy(selected = false) }
                 },
                 onDismiss = { dialog = HudDialog.NONE },
                 audioDelayMs = if (player.audioDelayAvailable()) audioDelayMs else null,
@@ -963,6 +1045,13 @@ fun PlayerHud(
                 onOpenZoom = { dialog = HudDialog.ZOOM },
                 styleValue = hudStyle.shortLabel,
                 onOpenStyle = { dialog = HudDialog.STYLE },
+                barPositionValue = liveBarPos.displayName,
+                onToggleBarPosition = {
+                    val next = liveBarPos.next()
+                    PlaybackUiPrefs.setLiveBarPosition(context, next)
+                    engineMsg = "Barra TV: ${next.displayName}"
+                    engineFlash++
+                },
                 hasSources = sources != null,
                 onOpenSources = { dialog = HudDialog.SOURCES },
                 sleepRunning = sleepRunning,

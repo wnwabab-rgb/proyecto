@@ -649,7 +649,7 @@ fun LiveScreen(
                 searchQuery = categoryQuery,
                 onSearchQueryChange = vm::setCategoryQuery,
                 modifier = categoriesModifier
-                    .padding(start = margin, top = 128.mpx, bottom = 24.mpx)
+                    .padding(start = margin, top = 84.mpx, bottom = 20.mpx)
                     .width(colW)
                     .fillMaxHeight(),
             )
@@ -672,12 +672,12 @@ fun LiveScreen(
                 category = headerLabel,
                 count = count.takeUnless { selectedItem?.sealed == true },
                 showChevron = !separate && lockedKey == null,
-                modifier = Modifier.padding(start = fx(84), top = 52.mpx).width(listX - fx(84) + listWidth),
+                modifier = Modifier.padding(start = fx(84), top = 18.mpx).width(listX - fx(84) + listWidth),
             )
             // Header tools + channel list: one focus group.
             Column(
                 modifier = Modifier
-                    .padding(start = listX, top = 118.mpx)
+                    .padding(start = listX, top = 78.mpx)
                     .width(listWidth)
                     .fillMaxHeight()
                     .onFocusChanged { channelPaneFocused = it.hasFocus }
@@ -914,7 +914,7 @@ fun LiveScreen(
                 showVideo = effectivePreview && (!previewOnOk || paneChannel != null),
                 singleSessionBlocked = previewBlockedSingleSession,
                 modifier = Modifier
-                    .padding(start = screenW - margin - stageW, top = 120.mpx)
+                    .padding(start = screenW - margin - stageW, top = 78.mpx)
                     .width(stageW),
             )
         }

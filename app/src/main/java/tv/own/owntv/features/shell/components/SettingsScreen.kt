@@ -557,13 +557,7 @@ fun SettingsScreen(
             onClick = { saveScroll(); dialogReturn = catchupSourcesRowFocus; showCatchupSources = true },
         ) else null,
         RootGroup("group_appearance", stringResource(R.string.settings_appearance_group), OwnTVIcon.PALETTE, stringResource(R.string.settings_group_summary_appearance)),
-        RootRow(
-            "theme", TileTone.PRIMARY, OwnTVIcon.THEME,
-            title = stringResource(R.string.settings_theme), desc = stringResource(R.string.settings_theme_description),
-            chip = themeLabel(themeMode), chipTone = TileTone.PRIMARY,
-            focus = themeRowFocus,
-            onClick = { saveScroll(); dialogReturn = themeRowFocus; showTheme = true },
-        ),
+
         RootRow(
             "accent", TileTone.SECONDARY, OwnTVIcon.PALETTE,
             title = stringResource(R.string.settings_accent), desc = stringResource(R.string.settings_accent_description),
@@ -1202,6 +1196,9 @@ fun SettingsScreen(
                     StageSearchResultRow(e.icon, e.group, e.title, e.chip, onClick = e.onClick)
                 }
                 group.video != null -> {
+                    if (group.titleRes == R.string.settings_vp_cat_player) {
+                        CustomPlaybackPreferencesRows()
+                    }
                     VideoPlayerGroupRows(
                         group.video, pageScroll,
                         openMiniPlayer = openMiniPlayer,
@@ -2812,5 +2809,78 @@ private fun serviceRowExtras(vm: SettingsViewModel): Map<String, RowExtra> {
         ),
         "tab_NETWORK" to RowExtra(SettingValue.Opens(if (proxy.usable) "${proxy.host}:${proxy.port}" else off)),
         "tab_DNS" to RowExtra(SettingValue.Opens(if (dns.enabled && dnsHost.isNotBlank()) dnsHost else if (dns.enabled) on else off)),
+    )
+}
+
+
+@Composable
+private fun CustomPlaybackPreferencesRows() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    remember(context) { tv.own.owntv.player.PlaybackUiPrefs.init(context) }
+    val audioDecoder by tv.own.owntv.player.PlaybackUiPrefs.audioDecoderMode.collectAsStateWithLifecycle()
+    val barPos by tv.own.owntv.player.PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
+    val liveZoom by tv.own.owntv.player.PlaybackUiPrefs.liveZoomMode.collectAsStateWithLifecycle()
+    val vodZoom by tv.own.owntv.player.PlaybackUiPrefs.vodZoomMode.collectAsStateWithLifecycle()
+
+    StageSettingsHeading("Preferencias rápidas de reproducción", 4, first = true)
+
+    val decoderModes = tv.own.owntv.player.AudioDecoderMode.entries
+    StageSettingRow(
+        icon = OwnTVIcon.HEADPHONES,
+        title = "Decodificador de audio",
+        desc = "Usá FFmpeg para decodificar Dolby AC3/EAC3/DTS en Android TV sin passthrough.",
+        value = tv.own.owntv.features.settings.SettingValue.Segmented(
+            decoderModes.map { it.displayName },
+            decoderModes.indexOf(audioDecoder).coerceAtLeast(0),
+        ),
+        onClick = { tv.own.owntv.player.PlaybackUiPrefs.setAudioDecoderMode(context, audioDecoder.next()) },
+        onStep = { d ->
+            val nextIdx = (decoderModes.indexOf(audioDecoder) + d + decoderModes.size) % decoderModes.size
+            tv.own.owntv.player.PlaybackUiPrefs.setAudioDecoderMode(context, decoderModes[nextIdx])
+        },
+    )
+
+    val barPositions = tv.own.owntv.player.LiveBarPosition.entries
+    StageSettingRow(
+        icon = OwnTVIcon.MOVE,
+        title = "Posición de barra en TV y EPG",
+        desc = "Elegí si la barra de canal y la cabecera de la guía aparecen arriba o abajo.",
+        value = tv.own.owntv.features.settings.SettingValue.Segmented(
+            barPositions.map { it.displayName },
+            barPositions.indexOf(barPos).coerceAtLeast(0),
+        ),
+        onClick = { tv.own.owntv.player.PlaybackUiPrefs.setLiveBarPosition(context, barPos.next()) },
+        onStep = { tv.own.owntv.player.PlaybackUiPrefs.setLiveBarPosition(context, barPos.next()) },
+    )
+
+    val zooms = tv.own.owntv.player.ZoomMode.entries
+    StageSettingRow(
+        icon = OwnTVIcon.ASPECT,
+        title = "Relación de aspecto por defecto (TV en vivo)",
+        desc = "Formato de imagen aplicado al abrir canales en vivo.",
+        value = tv.own.owntv.features.settings.SettingValue.Opens(stringResource(liveZoom.labelRes)),
+        onClick = {
+            val next = zooms[(zooms.indexOf(liveZoom) + 1) % zooms.size]
+            tv.own.owntv.player.PlaybackUiPrefs.setLiveZoomMode(context, next)
+        },
+        onStep = { d ->
+            val next = zooms[(zooms.indexOf(liveZoom) + d + zooms.size) % zooms.size]
+            tv.own.owntv.player.PlaybackUiPrefs.setLiveZoomMode(context, next)
+        },
+    )
+
+    StageSettingRow(
+        icon = OwnTVIcon.ASPECT,
+        title = "Relación de aspecto por defecto (Películas y Series)",
+        desc = "Formato de imagen aplicado al iniciar películas o episodios.",
+        value = tv.own.owntv.features.settings.SettingValue.Opens(stringResource(vodZoom.labelRes)),
+        onClick = {
+            val next = zooms[(zooms.indexOf(vodZoom) + 1) % zooms.size]
+            tv.own.owntv.player.PlaybackUiPrefs.setVodZoomMode(context, next)
+        },
+        onStep = { d ->
+            val next = zooms[(zooms.indexOf(vodZoom) + d + zooms.size) % zooms.size]
+            tv.own.owntv.player.PlaybackUiPrefs.setVodZoomMode(context, next)
+        },
     )
 }

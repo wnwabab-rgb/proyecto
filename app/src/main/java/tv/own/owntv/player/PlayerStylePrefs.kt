@@ -85,6 +85,8 @@ enum class DecoderChoice(val displayName: String, val subtitle: String) {
 
 internal object PlayerStyleCopy {
     val styleToolLabel: String = "Estilo"
+    val barPositionLabel: String = "Posición de barra"
+    val epgPositionLabel: String = "Posición"
     val dialogTitle: String = "Diseño del reproductor"
     val dialogSubtitle: String = "Elegí cómo se muestran la EPG y los controles"
     val epgHeaderToolLabel: String = "Cabecera"
