@@ -261,7 +261,7 @@ private fun CleanBadgeStrip(
     ultraHdBadge: Boolean,
 ) {
     val cleanChips = remember(chips) {
-        chips.mapNotNull { simplifyTechChip(it) }.distinct().take(4)
+        chips.mapNotNull { simplifyTechChip(it) }.distinct().take(5)
     }
     FlowRow(
         maxLines = 1,
@@ -299,8 +299,15 @@ private fun CleanBadgeStrip(
 private fun simplifyTechChip(raw: String): String? {
     val t = raw.trim()
     val u = t.uppercase()
-    if (u.isEmpty() || u == "EXO" || u == "MPV" || u == "HW" || u == "SW" || u.contains("FPS") || u.contains("HZ")) {
+    if (u.isEmpty() || u == "EXO" || u == "MPV" || u == "HW" || u == "SW" || u.contains("HZ") || u.contains("MBPS") || u == "16:9" || u == "4:3" || u == "STEREO" || u == "MONO") {
         return null
+    }
+    if (u.contains("FPS")) {
+        val num = Regex("""\d+""").find(u)?.value ?: return null
+        return "${num}fps"
+    }
+    if (u.startsWith("EAC3") || u.startsWith("AC3") || u.startsWith("DTS") || u.startsWith("AAC") || u.startsWith("OPUS") || u.startsWith("TRUEHD")) {
+        return t
     }
     return when {
         u.contains("2160") || u == "4K" || u == "UHD" -> "4K"
@@ -436,7 +443,7 @@ internal fun UnifiedZapBanner(
             logoUrl = logoUrl,
             chips = chips,
             watchingWallMs = watchingWallMs,
-            liveEpgCard = liveEpgCard ?: zapGuide,
+            liveEpgCard = zapGuide ?: liveEpgCard,
             matchLine = matchLine,
             compact = compact,
         )
@@ -556,6 +563,11 @@ internal fun BottomBar(
     showEpisodesStrip: Boolean = false,
     onToggleEpisodesStrip: (() -> Unit)? = null,
     episodesStripFocus: FocusRequester? = null,
+    vodSourcesCount: Int = 0,
+    isRadioMedia: Boolean = false,
+    radioStations: List<ChannelEntity> = emptyList(),
+    radioFavoriteIds: Set<Long> = emptySet(),
+    onSelectRadioStation: ((ChannelEntity) -> Unit)? = null,
 ) {
     val timeshiftOffsetSec = timeshiftOffset()
     val meta by player.currentMeta.collectAsStateWithLifecycle()
@@ -565,7 +577,8 @@ internal fun BottomBar(
         System.currentTimeMillis() + (duration - posNow).coerceAtLeast(0L)
     } else null
 
-    val hasRecent = isLive && recentChannels.isNotEmpty() && onSelectRecentChannel != null
+    val hasRadioStrip = isRadioMedia && radioStations.size > 1 && onSelectRadioStation != null
+    val hasRecent = hasRadioStrip || (isLive && recentChannels.isNotEmpty() && onSelectRecentChannel != null)
     val hasEpisodes = !isLive && vodEpisodes.size > 1 && onSelectEpisode != null
     val totalTracksBadge = (if (audioCount > 1) audioCount else 0) + subCount
     val compact = style == PlayerHudStyle.MINIMAL_COMPACT
@@ -747,6 +760,13 @@ internal fun BottomBar(
                                 alwaysShowLabel = true,
                             ) { onToggleEpisodesStrip() }
                         }
+                        if (vodSourcesCount > 1) {
+                            CtrlButton(
+                                OwnTVIcon.LAYERS,
+                                badge = vodSourcesCount,
+                                label = PlayerStyleCopy.vodSourcesLabel,
+                            ) { onOpenDialog(HudDialog.VOD_SOURCES) }
+                        }
                     }
                 }
 
@@ -789,8 +809,16 @@ internal fun BottomBar(
             }
         }
 
-        // Bottom expandable horizontal strip: Recent Channels (Live TV)
-        if (hasRecent && showRecentStrip && onSelectRecentChannel != null) {
+        // Bottom expandable horizontal strip: Radio Stations or Recent Channels (Live TV)
+        if (hasRadioStrip && showRecentStrip && onSelectRadioStation != null) {
+            RadioStationsBottomStrip(
+                stations = radioStations,
+                favoriteIds = radioFavoriteIds,
+                onSelect = onSelectRadioStation,
+                firstFocus = recentStripFocus,
+                style = style,
+            )
+        } else if (hasRecent && showRecentStrip && onSelectRecentChannel != null) {
             RecentChannelsBottomStrip(
                 channels = recentChannels,
                 nowPlaying = recentNowPlaying,
@@ -879,16 +907,19 @@ private fun RecentChannelsBottomStrip(
 }
 
 @Composable
-private fun EpisodesBottomStrip(
-    episodes: List<EpisodeEntity>,
-    currentEpisodeId: Long?,
-    onSelect: (EpisodeEntity) -> Unit,
+private fun RadioStationsBottomStrip(
+    stations: List<ChannelEntity>,
+    favoriteIds: Set<Long>,
+    onSelect: (ChannelEntity) -> Unit,
     firstFocus: FocusRequester?,
     style: PlayerHudStyle,
 ) {
+    val ordered = remember(stations, favoriteIds) {
+        stations.sortedByDescending { it.id in favoriteIds }.take(20)
+    }
     Dock(modifier = Modifier.fillMaxWidth(), style = style) {
         Text(
-            PlayerStyleCopy.episodesStripTitle,
+            PlayerStyleCopy.radioStationsTitle,
             style = tv.own.owntv.ui.theme.stageText(18, 700),
             color = hudInk.copy(alpha = 0.65f),
             modifier = Modifier.padding(bottom = 8.dp),
@@ -898,9 +929,115 @@ private fun EpisodesBottomStrip(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(end = 12.dp),
         ) {
-            itemsIndexed(episodes, key = { _, ep -> ep.id }) { idx, ep ->
+            itemsIndexed(ordered, key = { _, ch -> ch.id }) { idx, ch ->
+                val cleanName = remember(ch.name) { ProviderTags.parse(ch.name).name.ifBlank { ch.name } }
+                val isFav = ch.id in favoriteIds
+                StageSurface(
+                    onClick = { onSelect(ch) },
+                    radius = 14.dp,
+                    modifier = Modifier
+                        .width(230.dp)
+                        .height(74.dp)
+                        .then(if (idx == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier),
+                    focusStyle = StageFocus.FX,
+                    idle = Modifier.background(hudInk.copy(alpha = 0.06f), RoundedCornerShape(14.dp)),
+                    accent = hudFocus(ring = hudAccent),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ChannelLogo(logoUrl = ch.displayLogoUrl, title = cleanName, heightDp = 42)
+                        Text(
+                            cleanName,
+                            style = tv.own.owntv.ui.theme.stageText(18, 700),
+                            color = hudInk,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (isFav) {
+                            OwnTVIcon(OwnTVIcon.FAVORITE, tint = hudAccent, modifier = Modifier.size(16.dp), filled = true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodesBottomStrip(
+    episodes: List<EpisodeEntity>,
+    currentEpisodeId: Long?,
+    onSelect: (EpisodeEntity) -> Unit,
+    firstFocus: FocusRequester?,
+    style: PlayerHudStyle,
+) {
+    val seasons = remember(episodes) {
+        episodes.map { it.seasonNumber }.distinct().sortedWith(compareBy<Int> { it == 0 }.thenBy { it })
+    }
+    val currentEpSeason = remember(episodes, currentEpisodeId) {
+        episodes.firstOrNull { it.id == currentEpisodeId }?.seasonNumber ?: seasons.firstOrNull() ?: 1
+    }
+    var selectedSeason by remember(currentEpSeason, seasons) { mutableStateOf(currentEpSeason) }
+    val visibleEpisodes = remember(episodes, selectedSeason) {
+        episodes.filter { it.seasonNumber == selectedSeason }.sortedBy { it.episodeNumber }
+    }
+
+    Dock(modifier = Modifier.fillMaxWidth(), style = style) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                PlayerStyleCopy.episodesStripTitle,
+                style = tv.own.owntv.ui.theme.stageText(18, 700),
+                color = hudInk.copy(alpha = 0.65f),
+            )
+            if (seasons.size > 1) {
+                LazyRow(
+                    modifier = Modifier.weight(1f).focusGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(seasons, key = { _, s -> s }) { _, s ->
+                        val active = s == selectedSeason
+                        val label = if (s == 0) PlayerStyleCopy.specialsSeasonShort else "${PlayerStyleCopy.seasonShortPrefix}$s"
+                        StageSurface(
+                            onClick = { selectedSeason = s },
+                            radius = 999.dp,
+                            modifier = Modifier.height(34.dp),
+                            focusStyle = StageFocus.FX,
+                            idle = Modifier.background(
+                                if (active) hudAccent.copy(alpha = 0.24f) else hudInk.copy(alpha = 0.08f),
+                                RoundedCornerShape(999.dp),
+                            ),
+                            accent = hudFocus(ring = hudAccent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                style = tv.own.owntv.ui.theme.stageText(15, 800),
+                                color = if (active) hudAccent else hudInk.copy(alpha = 0.85f),
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(end = 12.dp),
+        ) {
+            itemsIndexed(visibleEpisodes, key = { _, ep -> ep.id }) { idx, ep ->
                 val isCurrent = ep.id == currentEpisodeId
-                val focusThis = (currentEpisodeId != null && isCurrent) || (currentEpisodeId == null && idx == 0)
+                val focusThis = (selectedSeason == currentEpSeason && currentEpisodeId != null && isCurrent) ||
+                    ((selectedSeason != currentEpSeason || currentEpisodeId == null) && idx == 0)
                 StageSurface(
                     onClick = { onSelect(ep) },
                     radius = 14.dp,

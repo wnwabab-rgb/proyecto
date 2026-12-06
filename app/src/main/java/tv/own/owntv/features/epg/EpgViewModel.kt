@@ -75,6 +75,11 @@ sealed interface EpgMatchSummary {
     data class NoMatch(val channelName: String) : EpgMatchSummary
 }
 
+data class ProgrammeSearchHit(
+    val channel: ChannelEntity,
+    val programme: EpgProgrammeEntity,
+)
+
 data class EpgUiState(
     /** All channels with guide data in the window; each row loads its own programmes lazily. */
     val channels: List<ChannelEntity> = emptyList(),
@@ -332,6 +337,13 @@ class EpgViewModel(
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
+    private val _programmeSearchHits = MutableStateFlow<List<ProgrammeSearchHit>>(emptyList())
+    val programmeSearchHits: StateFlow<List<ProgrammeSearchHit>> = _programmeSearchHits.asStateFlow()
+
+    private val _programmeSearching = MutableStateFlow(false)
+    val programmeSearching: StateFlow<Boolean> = _programmeSearching.asStateFlow()
+    private var programmeSearchJob: kotlinx.coroutines.Job? = null
+
     /**
      * The rows the grid has already read, newest-used first and **hard-capped**.
      *
@@ -474,7 +486,10 @@ class EpgViewModel(
             .drop(1)
             .debounce(300)
             .distinctUntilChanged()
-            .onEach { load() }
+            .onEach { q ->
+                load()
+                searchProgrammesAsync(q)
+            }
             .launchIn(viewModelScope)
         // Reload the guide when its own sort, or (for the LIVE_TV mode) the Live sort, changes.
         // drop(1): the screen triggers the initial load itself.
@@ -580,7 +595,78 @@ class EpgViewModel(
 
     fun setQuery(q: String) {
         _query.value = q
+        if (q.trim().length < 2) {
+            programmeSearchJob?.cancel()
+            _programmeSearchHits.value = emptyList()
+            _programmeSearching.value = false
+        }
     }
+    /** Search live & upcoming programmes by title/description across the active profile's guide channels. */
+    private fun searchProgrammesAsync(rawQuery: String) {
+        programmeSearchJob?.cancel()
+        val needle = rawQuery.trim()
+        if (needle.length < 2) {
+            _programmeSearchHits.value = emptyList()
+            _programmeSearching.value = false
+            return
+        }
+        programmeSearchJob = viewModelScope.launch {
+            _programmeSearching.value = true
+            try {
+                val pid = currentProfileId() ?: run {
+                    _programmeSearchHits.value = emptyList()
+                    return@launch
+                }
+                val playlistIds = activeSourceIds(settings, sourceDao, pid, MediaType.LIVE)
+                val epgIds = epgSourceStore.getAll().map { it.id }
+                val ids = playlistIds + epgIds
+                if (playlistIds.isEmpty()) {
+                    _programmeSearchHits.value = emptyList()
+                    return@launch
+                }
+                val now = System.currentTimeMillis()
+                val searchStart = now - 30L * 60_000L
+                val searchEnd = now + 24L * 3_600_000L
+                val cust = customize.observeVisible(pid, MediaType.LIVE).first()
+                val shiftGlobal = epgOffset.value
+                val hits = withContext(Dispatchers.IO) {
+                    val baseChannels = channelDao.channelsWithGuide(ids, "", MAX_PROGRAMME_SEARCH_CHANNELS)
+                        .filter { CustomizeKeys.channel(it) !in cust.hiddenItems && it.categoryId !in cust.sealedCategoryIds }
+                        .map { ch -> cust.itemNames[CustomizeKeys.channel(ch)]?.let { ch.copy(name = it) } ?: ch }
+                    val resolved = applyEpgMatches(baseChannels, cust, playlistIds, "")
+                    val out = ArrayList<ProgrammeSearchHit>(32)
+                    for (ch in resolved) {
+                        val progs = cachedProgrammes(ch)
+                            ?: runCatching { guideReader.row(ch, cust, shiftGlobal, searchStart, searchEnd) }.getOrDefault(emptyList())
+                        for (p in progs) {
+                            if (p.stopMs <= now && !canCatchup(ch, p, now)) continue
+                            val matchTitle = p.title.contains(needle, ignoreCase = true)
+                            val matchDesc = !matchTitle && (p.description?.contains(needle, ignoreCase = true) == true)
+                            if (matchTitle || matchDesc) {
+                                out.add(ProgrammeSearchHit(ch, p))
+                                if (out.size >= MAX_PROGRAMME_SEARCH_HITS) break
+                            }
+                        }
+                        if (out.size >= MAX_PROGRAMME_SEARCH_HITS) break
+                    }
+                    out.sortedWith(
+                        compareByDescending<ProgrammeSearchHit> { now in it.programme.startMs until it.programme.stopMs }
+                            .thenBy { it.programme.startMs }
+                            .thenBy { it.channel.name.lowercase() },
+                    )
+                }
+                _programmeSearchHits.value = hits
+                // If channel-name search returned empty, populate the grid/agenda with the channels airing matching programmes
+                if (hits.isNotEmpty() && _state.value.channels.isEmpty() && _query.value.trim().equals(needle, ignoreCase = true)) {
+                    val hitChannels = hits.map { it.channel }.distinctBy { it.id }
+                    _state.value = _state.value.copy(channels = hitChannels, message = null)
+                }
+            } finally {
+                _programmeSearching.value = false
+            }
+        }
+    }
+
 
     /** The channel last tuned from the guide — the screen refocuses its row after fullscreen exits. */
     var lastTunedChannelId: Long? = null
@@ -1224,5 +1310,7 @@ class EpgViewModel(
         // Bound values sent to a single `IN (...)`. SQLite's parameter ceiling is 999 on older
         // Android; core chunks its own bulk lookups at the same size.
         private const val QUERY_CHUNK = 500
+        private const val MAX_PROGRAMME_SEARCH_CHANNELS = 450
+        private const val MAX_PROGRAMME_SEARCH_HITS = 40
     }
 }

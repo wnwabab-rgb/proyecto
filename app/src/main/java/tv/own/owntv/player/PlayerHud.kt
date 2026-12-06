@@ -2,6 +2,19 @@ package tv.own.owntv.player
 
 import tv.own.owntv.ui.theme.hudShade
 import tv.own.owntv.ui.theme.hudInk
+import tv.own.owntv.ui.theme.animationsOn
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
 import tv.own.owntv.ui.theme.hudAccent
 import tv.own.owntv.ui.theme.OwnTVTheme
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,10 +97,10 @@ private const val PLAYER_SHORTCUT_LONG_PRESS_MS = 600L
 private val SKIP_PILL_BOTTOM = 165.dp
 private const val TRACK_POLL_MS = 300L
 private const val TRACK_POLL_TRIES = 20
-private const val RECONNECT_NOTICE_AFTER_MS = 10_000L
+private const val RECONNECT_NOTICE_AFTER_MS = 4_500L
 
 internal enum class HudDialog {
-    NONE, AUDIO_SUBS, AUDIO, SUBS, SPEED, ZOOM, QUALITY, VOLUME, JUMP_BACK, SLEEP_TIMER, SOURCES, STYLE, PARAMS
+    NONE, AUDIO_SUBS, AUDIO, SUBS, SPEED, ZOOM, QUALITY, VOLUME, JUMP_BACK, SLEEP_TIMER, SOURCES, VOD_SOURCES, STYLE, PARAMS
 }
 
 class HudSources(
@@ -169,6 +182,14 @@ fun PlayerHud(
     currentEpisodeId: Long? = null,
     onSelectEpisode: ((EpisodeEntity) -> Unit)? = null,
     icyTitleOverride: String? = null,
+    vodSources: List<tv.own.owntv.core.parser.OtvVideoVariant> = emptyList(),
+    currentVodUrl: String? = null,
+    onSelectVodSource: ((tv.own.owntv.core.parser.OtvVideoVariant) -> Unit)? = null,
+    preferSdr: Boolean? = null,
+    onTogglePreferSdr: (() -> Unit)? = null,
+    radioStations: List<ChannelEntity> = emptyList(),
+    radioFavoriteIds: Set<Long> = emptySet(),
+    onSelectRadioStation: ((ChannelEntity) -> Unit)? = null,
 ) {
     val timeshiftOffset: () -> Int? = { timeshiftOffsetSec?.invoke() }
     val layoutDirection = LocalLayoutDirection.current
@@ -200,6 +221,7 @@ fun PlayerHud(
     // Movies & Series always use one unified cinema player (never Live TV EPG styles)
     val hudStyle = if (isLive) rawHudStyle else PlayerHudStyle.UNIFIED_BAR
     val liveBarPos by PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
+    val audioDecoderMode by PlaybackUiPrefs.audioDecoderMode.collectAsStateWithLifecycle()
     val isLiveTopBar = isLive && liveBarPos == LiveBarPosition.TOP
     val audioOnlyMedia by player.audioOnlyMedia.collectAsStateWithLifecycle()
     val engineIcyTitle by player.icyTitle.collectAsStateWithLifecycle()
@@ -555,6 +577,11 @@ fun PlayerHud(
                 // Down from visible bottom bar opens Recent Channels (Live) or Episodes (Series)
                 controlsVisible && error == null && dialog == HudDialog.NONE && e.key == Key.DirectionDown -> {
                     when {
+                        audioOnlyMedia && !showRecentStrip && radioStations.size > 1 && onSelectRadioStation != null -> {
+                            showRecentStrip = true
+                            wakeTick++
+                            true
+                        }
                         isLive && !showRecentStrip && recentChannels.isNotEmpty() && onSelectRecentChannel != null -> {
                             showRecentStrip = true
                             wakeTick++
@@ -662,51 +689,84 @@ fun PlayerHud(
             )
         }
 
-        // Dedicated clean Radio / Audio-Only overlay with live ICY stream metadata (Artist - Song)
+        // Enriched Radio / Audio-Only Stage: blurred dynamic logo backdrop + animated equalizer + ICY live metadata
         if (audioOnlyMedia && error == null) {
             val radioMeta by player.currentMeta.collectAsStateWithLifecycle()
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF090B10)),
+                    .background(Color(0xFF080A10)),
                 contentAlignment = Alignment.Center,
             ) {
+                if (!radioMeta.logoUrl.isNullOrBlank()) {
+                    val blurMod = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        Modifier.blur(48.dp)
+                    } else Modifier
+                    AsyncImage(
+                        model = radioMeta.logoUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(0.28f)
+                            .then(blurMod),
+                    )
+                }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    hudAccent.copy(alpha = 0.18f),
+                                    Color(0xCC090B11),
+                                    Color(0xF507090E),
+                                ),
+                            ),
+                        ),
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
                     modifier = Modifier.padding(horizontal = 64.dp),
                 ) {
                     ChannelLogo(
                         logoUrl = radioMeta.logoUrl,
                         title = radioMeta.title,
-                        heightDp = 128,
+                        heightDp = 136,
                     )
                     Text(
                         text = radioMeta.title.orEmpty(),
-                        style = tv.own.owntv.ui.theme.stageText(32, 800),
+                        style = tv.own.owntv.ui.theme.stageText(36, 800),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (!icyTitle.isNullOrBlank()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(hudAccent.copy(alpha = 0.16f))
-                                .border(1.dp, hudAccent.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 20.dp, vertical = 10.dp),
-                        ) {
-                            OwnTVIcon(OwnTVIcon.HEADPHONES, tint = hudAccent, modifier = Modifier.size(20.dp))
-                            Text(
-                                text = "Sonando ahora: $icyTitle",
-                                style = tv.own.owntv.ui.theme.stageText(18, 600),
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(hudAccent.copy(alpha = 0.16f))
+                            .border(1.dp, hudAccent.copy(alpha = 0.48f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 22.dp, vertical = 10.dp),
+                    ) {
+                        RadioEqualizerBars(active = isPlaying && !buffering)
+                        Text(
+                            text = if (!icyTitle.isNullOrBlank()) "Sonando ahora: $icyTitle" else "Radio en vivo",
+                            style = tv.own.owntv.ui.theme.stageText(19, 600),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!controlsVisible && radioStations.size > 1) {
+                        Text(
+                            text = "OK controles · ▼ cambiar emisora",
+                            style = tv.own.owntv.ui.theme.stageText(14, 500),
+                            color = Color.White.copy(alpha = 0.55f),
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
                     }
                 }
             }
@@ -823,6 +883,17 @@ fun PlayerHud(
                     showEpisodesStrip = showEpisodesStrip,
                     onToggleEpisodesStrip = { showEpisodesStrip = !showEpisodesStrip; wakeTick++ },
                     episodesStripFocus = episodesStripFocus,
+                    vodSourcesCount = if (!isLive) vodSources.size else 0,
+                    isRadioMedia = audioOnlyMedia,
+                    radioStations = radioStations,
+                    radioFavoriteIds = radioFavoriteIds,
+                    onSelectRadioStation = onSelectRadioStation?.let { cb ->
+                        { ch ->
+                            showRecentStrip = false
+                            controlsVisible = false
+                            cb(ch)
+                        }
+                    },
                     modifier = Modifier.align(if (isLiveTopBar) Alignment.TopCenter else Alignment.BottomCenter),
                 )
             }
@@ -943,14 +1014,25 @@ fun PlayerHud(
                         value = true
                     }
                     if (showNotice) {
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            stringResource(R.string.player_reconnecting),
-                            style = tv.own.owntv.ui.theme.stageText(24, 400),
-                            color = Color.White.copy(alpha = 0.85f),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(0.7f),
-                        )
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xD910131C))
+                                .border(1.dp, hudAccent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                        ) {
+                            OwnTVIcon(OwnTVIcon.REFRESH, tint = hudAccent, modifier = Modifier.size(18.dp))
+                            Text(
+                                stringResource(R.string.player_reconnecting),
+                                style = tv.own.owntv.ui.theme.stageText(19, 600),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 providerBackOff?.let { wait ->
@@ -1036,6 +1118,23 @@ fun PlayerHud(
                 isLive = isLive,
                 decoderLabel = decoderLabel,
                 onToggleDecoder = onToggleDecoder,
+                audioDecoderValue = audioDecoderMode.displayName,
+                onCycleAudioDecoder = {
+                    val next = audioDecoderMode.next()
+                    PlaybackUiPrefs.setAudioDecoderMode(context, next)
+                    engineMsg = "Audio: ${next.displayName}"
+                    engineFlash++
+                },
+                preferSdrOn = preferSdr,
+                onTogglePreferSdr = onTogglePreferSdr?.let { cb ->
+                    {
+                        cb()
+                        engineMsg = if (preferSdr == true) "HDR → SDR: Desactivado" else "HDR → SDR: Activado"
+                        engineFlash++
+                    }
+                },
+                vodSourcesCount = if (!isLive) vodSources.size else 0,
+                onOpenVodSources = if (!isLive && vodSources.size > 1 && onSelectVodSource != null) ({ dialog = HudDialog.VOD_SOURCES }) else null,
                 hasQuality = heights.isNotEmpty(),
                 qualityValue = qualityLabel,
                 onOpenQuality = { dialog = HudDialog.QUALITY },
@@ -1077,6 +1176,21 @@ fun PlayerHud(
         HudDialog.SOURCES -> sources?.let { s ->
             SourcesDialog(s, onDismiss = { dialog = HudDialog.NONE })
         } ?: run { dialog = HudDialog.NONE }
+        HudDialog.VOD_SOURCES -> if (vodSources.size > 1 && onSelectVodSource != null) {
+            VodSourcesDialog(
+                variants = vodSources,
+                currentUrl = currentVodUrl,
+                onSelect = { v ->
+                    dialog = HudDialog.NONE
+                    onSelectVodSource(v)
+                    engineMsg = v.name?.takeIf { it.isNotBlank() } ?: v.height?.let { "Fuente ${it}p" } ?: "Cambiando fuente…"
+                    engineFlash++
+                },
+                onDismiss = { dialog = HudDialog.NONE },
+            )
+        } else {
+            dialog = HudDialog.NONE
+        }
         HudDialog.SLEEP_TIMER -> SleepTimerDialog(
             timer = sleepTimer,
             programmeEndMs = remember { sleepProgrammeEndMs?.invoke() },
@@ -1113,5 +1227,36 @@ fun PlayerHud(
             }
         }
         HudDialog.NONE -> Unit
+    }
+}
+
+
+@Composable
+private fun RadioEqualizerBars(active: Boolean) {
+    val heights = if (!active || !animationsOn) {
+        listOf(0.45f, 0.75f, 0.55f, 0.85f)
+    } else {
+        val transition = rememberInfiniteTransition(label = "radioEq")
+        listOf(
+            transition.animateFloat(0.28f, 1.0f, infiniteRepeatable(tween(460, easing = LinearEasing), RepeatMode.Reverse), label = "b0").value,
+            transition.animateFloat(0.95f, 0.25f, infiniteRepeatable(tween(580, easing = LinearEasing), RepeatMode.Reverse), label = "b1").value,
+            transition.animateFloat(0.35f, 0.92f, infiniteRepeatable(tween(410, easing = LinearEasing), RepeatMode.Reverse), label = "b2").value,
+            transition.animateFloat(0.82f, 0.30f, infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse), label = "b3").value,
+        )
+    }
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier.height(18.dp),
+    ) {
+        heights.forEach { frac ->
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .height((18f * frac).dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(hudAccent),
+            )
+        }
     }
 }

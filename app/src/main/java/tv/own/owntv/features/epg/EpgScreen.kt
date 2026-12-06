@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.scrollBy
@@ -190,6 +191,9 @@ fun EpgScreen(
     remember(context) { PlayerStylePrefs.init(context); tv.own.owntv.player.PlaybackUiPrefs.init(context) }
     val headerStyle by PlayerStylePrefs.epgHeaderStyle.collectAsStateWithLifecycle()
     val headerPos by tv.own.owntv.player.PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
+    val epgViewMode by tv.own.owntv.player.PlaybackUiPrefs.epgViewMode.collectAsStateWithLifecycle()
+    val programmeHits by vm.programmeSearchHits.collectAsStateWithLifecycle()
+    val programmeSearching by vm.programmeSearching.collectAsStateWithLifecycle()
 
     val state by vm.state.collectAsStateWithLifecycle()
     val cacheRevision by vm.cacheRevision.collectAsStateWithLifecycle()
@@ -633,7 +637,7 @@ fun EpgScreen(
                     onClick = { returnTo = { runCatching { dayTool.requestFocus() } }; dayOpen = true },
                     modifier = Modifier.focusRequester(dayTool),
                 )
-                StageTool(text = "Ahora", icon = OwnTVIcon.NOW, onClick = { cursorTime = System.currentTimeMillis() })
+                StageTool(text = "Ahora", icon = OwnTVIcon.NOW, onClick = { val t = System.currentTimeMillis(); cursorTime = t; showTime(t) })
                 StageTool(
                     text = null, icon = OwnTVIcon.LIST, value = categoryLabel, valueAccent = true, trailingIcon = OwnTVIcon.CHEVRON_DOWN,
                     onClick = { sheetOpen = true },
@@ -654,6 +658,13 @@ fun EpgScreen(
                 )
                 StageTool(
                     text = null,
+                    icon = if (epgViewMode == tv.own.owntv.player.EpgViewMode.AGENDA) OwnTVIcon.GRID else OwnTVIcon.LIST,
+                    value = epgViewMode.displayName,
+                    valueAccent = true,
+                    onClick = { tv.own.owntv.player.PlaybackUiPrefs.setEpgViewMode(context, epgViewMode.next()) },
+                )
+                StageTool(
+                    text = null,
                     icon = OwnTVIcon.MOVE,
                     value = headerPos.displayName,
                     onClick = { tv.own.owntv.player.PlaybackUiPrefs.setLiveBarPosition(context, headerPos.next()) },
@@ -663,7 +674,7 @@ fun EpgScreen(
                 if (searchOpen || query.isNotEmpty()) {
                     StageSearchField(
                         query = query, onQueryChange = vm::setQuery,
-                        placeholder = stringResource(R.string.content_epg_search_hint).trimEnd('…'),
+                        placeholder = "Buscar canal o programa",
                         modifier = Modifier.width(300.mpx).focusRequester(searchFocus)
                             .onFocusChanged {
                                 if (it.hasFocus) searchHadFocus = true
@@ -672,6 +683,86 @@ fun EpgScreen(
                     )
                 } else {
                     StageTool(text = null, icon = OwnTVIcon.SEARCH, onClick = { searchOpen = true })
+                }
+            }
+
+            if (query.trim().length >= 2 && (programmeSearching || programmeHits.isNotEmpty())) {
+                val accent = stageAccent.accent
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = fx(64), end = fx(64), top = 8.mpx),
+                    verticalArrangement = Arrangement.spacedBy(6.mpx),
+                ) {
+                    Text(
+                        text = if (programmeSearching && programmeHits.isEmpty()) "Buscando programas…" else "Programas encontrados (${programmeHits.size})",
+                        style = stageText(14, 700),
+                        color = accent,
+                    )
+                    if (programmeHits.isNotEmpty()) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth().focusGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                        ) {
+                            itemsIndexed(programmeHits, key = { idx, h -> "${h.channel.id}_${h.programme.startMs}_$idx" }) { _, hit ->
+                                val airingNow = liveNow in hit.programme.startMs until hit.programme.stopMs
+                                val chName = rowName(hit.channel)
+                                tv.own.owntv.ui.stage.StageSurface(
+                                    onClick = { onOk(hit.channel, hit.programme) },
+                                    onLongClick = { returnTo = null; menuFor = hit.channel to hit.programme },
+                                    radius = 12.mpx,
+                                    focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
+                                    idle = Modifier.background(
+                                        if (airingNow) accent.copy(alpha = 0.16f) else Color(0xBB10131C),
+                                        RoundedCornerShape(12.mpx),
+                                    ),
+                                    modifier = Modifier
+                                        .width(300.mpx)
+                                        .height(82.mpx)
+                                        .onFocusChanged { if (it.isFocused) selected = hit.channel to hit.programme },
+                                ) { focused ->
+                                    Row(
+                                        Modifier.fillMaxSize().padding(horizontal = 12.mpx, vertical = 8.mpx),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                                    ) {
+                                        GuideFramelessLogo(
+                                            logoUrl = hit.channel.displayLogoUrl,
+                                            title = chName,
+                                            height = 38.mpx,
+                                            maxWidth = 68.mpx,
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.mpx),
+                                            ) {
+                                                Text(
+                                                    if (airingNow) "AHORA" else agendaFormatTime(hit.programme.startMs),
+                                                    style = stageText(12, 800),
+                                                    color = if (focused) StageColors.FxText else accent,
+                                                )
+                                                Text(
+                                                    chName,
+                                                    style = stageText(13, 600),
+                                                    color = if (focused) StageColors.FxText.copy(alpha = 0.85f) else StageColors.Muted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Text(
+                                                hit.programme.title,
+                                                style = stageText(16, 800),
+                                                color = if (focused) StageColors.FxText else StageColors.Text,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -690,6 +781,92 @@ fun EpgScreen(
                         action = stringResource(R.string.content_epg_match_button), actionIcon = OwnTVIcon.SPARKLE, onAction = vm::autoMatchEpg,
                     )
                     state.channels.isEmpty() -> GuideEmpty(title = state.message?.let { epgMessageText(it) } ?: stringResource(R.string.content_epg_no_guide))
+                    epgViewMode == tv.own.owntv.player.EpgViewMode.GRID -> {
+                        val numberW = 54.mpx
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(start = fx(48), end = fx(64)),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(34.mpx),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Spacer(Modifier.width(labelW))
+                                GuideRuler(
+                                    windowStart = state.windowStart,
+                                    windowEnd = state.windowEnd,
+                                    now = liveNow,
+                                    scrollPx = readScrollPx,
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                )
+                            }
+                            CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides edgeScrollSpec) {
+                                LazyColumn(
+                                    state = rowListState,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .onFocusChanged { gridHasFocus = it.hasFocus }
+                                        .focusProperties { onEnter = { runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() } } }
+                                        .focusGroup(),
+                                    verticalArrangement = Arrangement.spacedBy(4.mpx),
+                                    contentPadding = PaddingValues(bottom = 14.mpx),
+                                ) {
+                                    itemsIndexed(state.channels, key = { _, ch -> ch.id }) { index, channel ->
+                                        GuideRow(
+                                            vm = vm,
+                                            channel = channel,
+                                            name = rowName(channel),
+                                            dot = null,
+                                            labelWidth = labelW,
+                                            numberWidth = numberW,
+                                            windowStart = state.windowStart,
+                                            windowEnd = state.windowEnd,
+                                            now = liveNow,
+                                            scrollPx = readScrollPx,
+                                            focusRequester = rowFocus(index),
+                                            selectedRow = index == focusedRow,
+                                            cursorTime = if (cursorTime > 0L) cursorTime else liveNow,
+                                            cellMode = inCellMode && index == focusedRow,
+                                            onEnterCell = {
+                                                if (cursorTime <= 0L) cursorTime = liveNow
+                                                inCellMode = true
+                                            },
+                                            recordingStarts = recordingsByChannel[channel.id].orEmpty(),
+                                            reminderStarts = remindersByChannel[channel.id].orEmpty(),
+                                            onFocused = {
+                                                focusedRow = index
+                                                if (!effectivePreview || !previewOnOk) liveVm.onChannelFocused(channel)
+                                            },
+                                            onCursor = { t -> cursorTime = t },
+                                            onShow = { prog -> selected = channel to prog },
+                                            onStep = { delta ->
+                                                val to = (stepTarget ?: index) + delta
+                                                when {
+                                                    to in state.channels.indices -> { stepTo(to); true }
+                                                    delta < 0 -> false
+                                                    else -> true
+                                                }
+                                            },
+                                            onOk = { prog ->
+                                                if (okPreviews(channel)) liveVm.onChannelFocused(channel)
+                                                else onOk(channel, prog)
+                                            },
+                                            onMenu = { prog ->
+                                                returnTo = null
+                                                if (prog != null) menuFor = channel to prog else channelMenuFor = channel
+                                            },
+                                            onDetails = { prog ->
+                                                returnTo = null
+                                                if (prog != null) detailsFor = channel to prog
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     else -> {
                         val accent = stageAccent.accent
                         Row(
@@ -1072,7 +1249,9 @@ fun EpgScreen(
             currentDay = currentDay,
             onPick = { day ->
                 val now = System.currentTimeMillis()
-                showTime(day + (now - localMidnight(now)))
+                val target = day + (now - localMidnight(now))
+                cursorTime = target
+                showTime(target)
             },
             onDismiss = { dayOpen = false },
         )

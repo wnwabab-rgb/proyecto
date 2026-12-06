@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -74,7 +75,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -121,7 +121,6 @@ import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import tv.own.owntv.features.live.LiveRailItem
 import tv.own.owntv.features.live.displayLabel
 import org.koin.androidx.compose.koinViewModel
@@ -133,7 +132,6 @@ import tv.own.owntv.core.database.entity.EpisodeEntity
 import tv.own.owntv.core.database.entity.SeriesEntity
 import tv.own.owntv.features.customize.MoveToCategoryDialog
 import tv.own.owntv.ui.components.TextInputDialog
-import tv.own.owntv.features.live.displayLabel
 import tv.own.owntv.core.settings.PanelSection
 import tv.own.owntv.features.settings.data.computePanelWidths
 import tv.own.owntv.core.settings.SettingsRepository
@@ -256,6 +254,9 @@ private fun SeriesGrid(
     val seriesProgress by vm.seriesProgress.collectAsStateWithLifecycle()
     val searchQuery by vm.searchQuery.collectAsStateWithLifecycle()
     val sortMode by vm.sortMode.collectAsStateWithLifecycle()
+    val catalogFilter by vm.catalogFilter.collectAsStateWithLifecycle()
+    var genreFilterOpen by remember { mutableStateOf(false) }
+    var yearFilterOpen by remember { mutableStateOf(false) }
     val storedViewMode by vm.viewMode.collectAsStateWithLifecycle()
     val selectedSeries by vm.selectedSeries.collectAsStateWithLifecycle()
     val selectedSeriesMeta by vm.selectedSeriesMeta.collectAsStateWithLifecycle()
@@ -671,17 +672,52 @@ private fun SeriesGrid(
                         )
                     }
                     item(key = "cat_all") {
-                        val active = selectedKey == LiveKey.All && sortMode != SettingsRepository.SortMode.DATE_ADDED
+                        val active = selectedKey == LiveKey.All && sortMode != SettingsRepository.SortMode.DATE_ADDED && catalogFilter.isEmpty
                         StageTool(
                             text = "Todas",
                             icon = OwnTVIcon.SERIES,
                             boxed = active,
                             valueAccent = active,
                             onClick = {
+                                vm.clearCatalogFilter()
                                 vm.select(LiveKey.All)
                                 if (sortMode == SettingsRepository.SortMode.DATE_ADDED) vm.setSort(SettingsRepository.SortMode.ALPHA)
                             },
                         )
+                    }
+                    item(key = "filter_genre") {
+                        StageTool(
+                            text = catalogFilter.genre ?: "Género",
+                            icon = OwnTVIcon.LAYERS,
+                            boxed = !catalogFilter.genre.isNullOrBlank(),
+                            valueAccent = !catalogFilter.genre.isNullOrBlank(),
+                            onClick = { genreFilterOpen = true },
+                        )
+                    }
+                    item(key = "filter_year") {
+                        StageTool(
+                            text = catalogFilter.year?.toString() ?: "Año",
+                            icon = OwnTVIcon.CALENDAR,
+                            boxed = catalogFilter.year != null,
+                            valueAccent = catalogFilter.year != null,
+                            onClick = { yearFilterOpen = true },
+                        )
+                    }
+                    if (!catalogFilter.isEmpty) {
+                        val chipText = listOfNotNull(
+                            catalogFilter.person?.let { "Filtro: $it" },
+                            catalogFilter.genre,
+                            catalogFilter.year?.toString(),
+                        ).joinToString(" · ")
+                        item(key = "filter_clear") {
+                            StageTool(
+                                text = "$chipText ✕",
+                                icon = OwnTVIcon.CLOSE,
+                                boxed = true,
+                                valueAccent = true,
+                                onClick = { vm.clearCatalogFilter() },
+                            )
+                        }
                     }
                     items(railItems.filter { (it.key is LiveKey.Folder || it.key is LiveKey.Custom) && !it.sealed }, key = { it.key.toString() }) { cat ->
                         val active = selectedKey == cat.key
@@ -1136,7 +1172,49 @@ private fun SeriesGrid(
             runCatching { contextFocus.requestFocus() }
         }
     }
-    trailerVideoKey?.let { key ->
+    if (genreFilterOpen) {
+        val genres = remember { tv.own.owntv.core.parser.OtvMetadataStore.allGenres("series") }
+        tv.own.owntv.ui.stage.StagePopup(
+            onDismiss = { genreFilterOpen = false },
+            title = "Filtrar por género",
+            width = 560.mpx,
+        ) {
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = "Todos los géneros",
+                chosen = catalogFilter.genre == null,
+                onClick = { vm.setFilterGenre(null); genreFilterOpen = false },
+            )
+            genres.forEach { g ->
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = g,
+                    chosen = catalogFilter.genre.equals(g, ignoreCase = true),
+                    onClick = { vm.setFilterGenre(g); genreFilterOpen = false },
+                )
+            }
+        }
+    }
+    if (yearFilterOpen) {
+        val years = remember { (2026 downTo 1980).toList() }
+        tv.own.owntv.ui.stage.StagePopup(
+            onDismiss = { yearFilterOpen = false },
+            title = "Filtrar por año",
+            width = 480.mpx,
+        ) {
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = "Todos los años",
+                chosen = catalogFilter.year == null,
+                onClick = { vm.setFilterYear(null); yearFilterOpen = false },
+            )
+            years.forEach { y ->
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = y.toString(),
+                    chosen = catalogFilter.year == y,
+                    onClick = { vm.setFilterYear(y); yearFilterOpen = false },
+                )
+            }
+        }
+    }
+        trailerVideoKey?.let { key ->
         TrailerPlayerScreen(videoKey = key, title = trailerTitle, onExit = { trailerVideoKey = null })
     }
 
@@ -1502,6 +1580,33 @@ private fun EpisodeView(
             categoryName?.let {
                 Text(it, style = stageText(21, 700), color = tv.own.owntv.ui.theme.stageAccent.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            val seriesOtv = remember(series.id, series.name) {
+                tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
+            }
+            val ageBadge = seriesOtv?.ageRating?.takeIf { it.isNotBlank() } ?: if (seriesOtv?.adult == true) "+18" else null
+            ageBadge?.let { badge ->
+                Text(
+                    badge,
+                    style = stageText(13, 800),
+                    color = if (badge == "+18") Color(0xFFFF8A80) else StageColors.Text,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.mpx))
+                        .background(if (badge == "+18") Color(0x33FF5252) else Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.mpx, vertical = 2.mpx),
+                )
+            }
+            seriesOtv?.status?.takeIf { it.isNotBlank() }?.let { status ->
+                val ongoing = status.contains("emisión", ignoreCase = true)
+                Text(
+                    status,
+                    style = stageText(13, 800),
+                    color = if (ongoing) Color(0xFF69F0AE) else StageColors.Muted,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.mpx))
+                        .background(if (ongoing) Color(0x2269F0AE) else Color.White.copy(alpha = 0.10f))
+                        .padding(horizontal = 8.mpx, vertical = 2.mpx),
+                )
+            }
         }
         Column(Modifier.padding(start = fx(84), top = 104.mpx).width(fx(980))) {
             // At most 170 high, the room the films' hero gives its title, so two lines shrink rather than
@@ -1530,6 +1635,44 @@ private fun EpisodeView(
                 rating = info.rating, tags = info.tags, size = 20,
                 modifier = Modifier.padding(top = 18.mpx, bottom = 12.mpx),
             )
+            val seriesTagsOtv = remember(series.id, series.name) {
+                tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
+            }
+            val clickableGenres = seriesTagsOtv?.genre.orEmpty().take(3)
+            val clickablePeople = (seriesTagsOtv?.director.orEmpty().take(1) + seriesTagsOtv?.cast.orEmpty().take(3)).distinct()
+            if (clickableGenres.isNotEmpty() || clickablePeople.isNotEmpty()) {
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier = Modifier.padding(bottom = 10.mpx).fillMaxWidth().focusGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                ) {
+                    items(clickableGenres.size, key = { i -> "sg_${clickableGenres[i]}" }) { i ->
+                        val g = clickableGenres[i]
+                        StageTool(
+                            text = g,
+                            icon = OwnTVIcon.LAYERS,
+                            boxed = true,
+                            onClick = {
+                                vm.clearCatalogFilter()
+                                vm.setFilterGenre(g)
+                                vm.closeSeries()
+                            },
+                        )
+                    }
+                    items(clickablePeople.size, key = { i -> "sp_${clickablePeople[i]}" }) { i ->
+                        val person = clickablePeople[i]
+                        StageTool(
+                            text = person,
+                            icon = OwnTVIcon.PERSON,
+                            boxed = true,
+                            onClick = {
+                                vm.clearCatalogFilter()
+                                vm.setFilterPerson(person)
+                                vm.closeSeries()
+                            },
+                        )
+                    }
+                }
+            }
             info.plot?.takeIf { it.isNotBlank() }?.let {
                 Text(
                     it, style = stageText(19.5f, 400).copy(lineHeight = (19.5f * 1.55f).mpxSp), color = StageColors.Body,

@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -113,7 +114,6 @@ import tv.own.owntv.core.database.entity.ContentOrderEntity
 import tv.own.owntv.core.database.entity.MovieEntity
 import tv.own.owntv.features.customize.MoveToCategoryDialog
 import tv.own.owntv.ui.components.TextInputDialog
-import tv.own.owntv.features.live.displayLabel
 import tv.own.owntv.core.settings.PanelSection
 import tv.own.owntv.features.settings.data.computePanelWidths
 import tv.own.owntv.core.settings.SettingsRepository
@@ -176,6 +176,9 @@ fun MoviesScreen(
     val storedViewMode by vm.viewMode.collectAsStateWithLifecycle()
     val selectedMovie by vm.selectedMovie.collectAsStateWithLifecycle()
     val openedMovie by vm.openedMovie.collectAsStateWithLifecycle()
+    val catalogFilter by vm.catalogFilter.collectAsStateWithLifecycle()
+    var genreFilterOpen by remember { mutableStateOf(false) }
+    var yearFilterOpen by remember { mutableStateOf(false) }
     val selectedMovieMeta by vm.selectedMovieMeta.collectAsStateWithLifecycle()
     val metadataMode by vm.metadataMode.collectAsStateWithLifecycle()
     val moveState by vm.moveState.collectAsStateWithLifecycle()
@@ -615,17 +618,52 @@ fun MoviesScreen(
                         )
                     }
                     item(key = "cat_all") {
-                        val active = selectedKey == LiveKey.All && sortMode != SettingsRepository.SortMode.DATE_ADDED
+                        val active = selectedKey == LiveKey.All && sortMode != SettingsRepository.SortMode.DATE_ADDED && catalogFilter.isEmpty
                         StageTool(
                             text = "Todas",
                             icon = OwnTVIcon.MOVIES,
                             boxed = active,
                             valueAccent = active,
                             onClick = {
+                                vm.clearCatalogFilter()
                                 vm.select(LiveKey.All)
                                 if (sortMode == SettingsRepository.SortMode.DATE_ADDED) vm.setSort(SettingsRepository.SortMode.ALPHA)
                             },
                         )
+                    }
+                    item(key = "filter_genre") {
+                        StageTool(
+                            text = catalogFilter.genre ?: "Género",
+                            icon = OwnTVIcon.LAYERS,
+                            boxed = !catalogFilter.genre.isNullOrBlank(),
+                            valueAccent = !catalogFilter.genre.isNullOrBlank(),
+                            onClick = { genreFilterOpen = true },
+                        )
+                    }
+                    item(key = "filter_year") {
+                        StageTool(
+                            text = catalogFilter.year?.toString() ?: "Año",
+                            icon = OwnTVIcon.CALENDAR,
+                            boxed = catalogFilter.year != null,
+                            valueAccent = catalogFilter.year != null,
+                            onClick = { yearFilterOpen = true },
+                        )
+                    }
+                    if (!catalogFilter.isEmpty) {
+                        val chipText = listOfNotNull(
+                            catalogFilter.person?.let { "Filtro: $it" },
+                            catalogFilter.genre,
+                            catalogFilter.year?.toString(),
+                        ).joinToString(" · ")
+                        item(key = "filter_clear") {
+                            StageTool(
+                                text = "$chipText ✕",
+                                icon = OwnTVIcon.CLOSE,
+                                boxed = true,
+                                valueAccent = true,
+                                onClick = { vm.clearCatalogFilter() },
+                            )
+                        }
                     }
                     items(railItems.filter { (it.key is LiveKey.Folder || it.key is LiveKey.Custom) && !it.sealed }, key = { it.key.toString() }) { cat ->
                         val active = selectedKey == cat.key
@@ -1147,6 +1185,49 @@ fun MoviesScreen(
             runCatching { contextFocus.requestFocus() }
         }
     }
+    if (genreFilterOpen) {
+        val genres = remember { tv.own.owntv.core.parser.OtvMetadataStore.allGenres("movie") }
+        tv.own.owntv.ui.stage.StagePopup(
+            onDismiss = { genreFilterOpen = false },
+            title = "Filtrar por género",
+            width = 560.mpx,
+        ) {
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = "Todos los géneros",
+                chosen = catalogFilter.genre == null,
+                onClick = { vm.setFilterGenre(null); genreFilterOpen = false },
+            )
+            genres.forEach { g ->
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = g,
+                    chosen = catalogFilter.genre.equals(g, ignoreCase = true),
+                    onClick = { vm.setFilterGenre(g); genreFilterOpen = false },
+                )
+            }
+        }
+    }
+    if (yearFilterOpen) {
+        val years = remember { (2026 downTo 1980).toList() }
+        tv.own.owntv.ui.stage.StagePopup(
+            onDismiss = { yearFilterOpen = false },
+            title = "Filtrar por año",
+            width = 480.mpx,
+        ) {
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = "Todos los años",
+                chosen = catalogFilter.year == null,
+                onClick = { vm.setFilterYear(null); yearFilterOpen = false },
+            )
+            years.forEach { y ->
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = y.toString(),
+                    chosen = catalogFilter.year == y,
+                    onClick = { vm.setFilterYear(y); yearFilterOpen = false },
+                )
+            }
+        }
+    }
+
     openedMovie?.let { movie ->
         MovieDetailOverlay(
             movie = movie,
@@ -1155,10 +1236,24 @@ fun MoviesScreen(
             downloadsAllowed = true,
             isDownloaded = downloadStates[movie.id] != null,
             onPlay = { startMovie(movie) },
+            onPlayVariant = { variant ->
+                vm.playVariant(movie, variant, 0L)
+                if (!vm.externalPlayerOn.value) onFullscreen()
+            },
             onTrailer = { key -> trailerTitle = movie.name; trailerVideoKey = key },
             onToggleFavorite = { vm.toggleFavorite(movie) },
             onDownload = { vm.download(movie) },
             onOpenRelated = { rel -> vm.openMovie(rel) },
+            onFilterGenre = { g ->
+                vm.clearCatalogFilter()
+                vm.setFilterGenre(g)
+                vm.closeMovie()
+            },
+            onFilterPerson = { p ->
+                vm.clearCatalogFilter()
+                vm.setFilterPerson(p)
+                vm.closeMovie()
+            },
             onBack = { vm.closeMovie() },
         )
     }
@@ -1340,10 +1435,13 @@ private fun MovieDetailOverlay(
     downloadsAllowed: Boolean,
     isDownloaded: Boolean,
     onPlay: () -> Unit,
+    onPlayVariant: (tv.own.owntv.core.parser.OtvVideoVariant) -> Unit,
     onTrailer: (String) -> Unit,
     onToggleFavorite: () -> Unit,
     onDownload: () -> Unit,
     onOpenRelated: (MovieEntity) -> Unit,
+    onFilterGenre: (String) -> Unit,
+    onFilterPerson: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     val selectedMeta by vm.selectedMovieMeta.collectAsStateWithLifecycle()
@@ -1351,6 +1449,8 @@ private fun MovieDetailOverlay(
     val otv = remember(movie.id, movie.streamUrl, movie.name) {
         tv.own.owntv.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
     }
+    val variants = otv?.videos.orEmpty()
+    var showVariantsPopup by remember { mutableStateOf(false) }
     val related by androidx.compose.runtime.produceState<List<MovieEntity>>(initialValue = emptyList(), movie.id) {
         value = vm.relatedMovies(movie)
     }
@@ -1359,7 +1459,9 @@ private fun MovieDetailOverlay(
         delay(60)
         runCatching { playFocus.requestFocus() }
     }
-    BackHandler { onBack() }
+    BackHandler {
+        if (showVariantsPopup) showVariantsPopup = false else onBack()
+    }
 
     val backdropUrl = otv?.bgUrl
         ?: otv?.backdropUrl
@@ -1376,9 +1478,10 @@ private fun MovieDetailOverlay(
         val mins = secs / 60
         if (mins >= 60) "${mins / 60} h ${mins % 60} min" else "$mins min"
     }
-    val genres = otv?.genre.orEmpty().take(3).joinToString(" · ").takeIf { it.isNotBlank() }
-    val castLine = otv?.cast.orEmpty().take(5).joinToString(", ").takeIf { it.isNotBlank() }
-    val directorLine = otv?.director.orEmpty().take(2).joinToString(", ").takeIf { it.isNotBlank() }
+    val ageRating = otv?.ageRating?.takeIf { it.isNotBlank() } ?: if (otv?.adult == true) "+18" else null
+    val genreList = otv?.genre.orEmpty().take(5)
+    val directorList = otv?.director.orEmpty().take(3)
+    val castList = otv?.cast.orEmpty().take(8)
     val accent = stageAccent.accent
 
     Box(
@@ -1390,7 +1493,7 @@ private fun MovieDetailOverlay(
         androidx.compose.foundation.lazy.LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 76.mpx, end = 64.mpx, top = 34.mpx, bottom = 48.mpx),
-            verticalArrangement = Arrangement.spacedBy(28.mpx),
+            verticalArrangement = Arrangement.spacedBy(24.mpx),
         ) {
             item(key = "movie_detail_hero") {
                 Row(
@@ -1410,16 +1513,32 @@ private fun MovieDetailOverlay(
                         )
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(
-                            "PELÍCULA",
-                            style = stageText(15, 800),
-                            color = accent,
-                            maxLines = 1,
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "PELÍCULA",
+                                style = stageText(15, 800),
+                                color = accent,
+                                maxLines = 1,
+                            )
+                            ageRating?.let { badge ->
+                                Text(
+                                    badge,
+                                    style = stageText(13, 800),
+                                    color = if (badge == "+18") Color(0xFFFF8A80) else StageColors.Text,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.mpx))
+                                        .background(if (badge == "+18") Color(0x33FF5252) else Color.White.copy(alpha = 0.14f))
+                                        .padding(horizontal = 8.mpx, vertical = 2.mpx),
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(6.mpx))
                         Text(
                             movie.name,
-                            style = stageText(58, 800),
+                            style = stageText(56, 800),
                             color = StageColors.Text,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -1429,7 +1548,7 @@ private fun MovieDetailOverlay(
                             horizontalArrangement = Arrangement.spacedBy(12.mpx),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            listOfNotNull(yearText, durationText, genres).forEachIndexed { idx, part ->
+                            listOfNotNull(yearText, durationText).forEachIndexed { idx, part ->
                                 if (idx > 0) Text("•", style = stageText(19, 500), color = StageColors.Dim)
                                 Text(part, style = stageText(19, 600), color = StageColors.Body, maxLines = 1)
                             }
@@ -1443,7 +1562,7 @@ private fun MovieDetailOverlay(
                             }
                         }
                         plot?.let {
-                            Spacer(Modifier.height(14.mpx))
+                            Spacer(Modifier.height(12.mpx))
                             Text(
                                 it,
                                 style = stageText(20, 400),
@@ -1453,16 +1572,7 @@ private fun MovieDetailOverlay(
                                 modifier = Modifier.widthIn(max = 880.mpx),
                             )
                         }
-                        if (directorLine != null || castLine != null) {
-                            Spacer(Modifier.height(10.mpx))
-                            directorLine?.let {
-                                Text("Dirección: $it", style = stageText(16, 500), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            castLine?.let {
-                                Text("Elenco: $it", style = stageText(16, 400), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        Spacer(Modifier.height(22.mpx))
+                        Spacer(Modifier.height(20.mpx))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(14.mpx),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1478,6 +1588,15 @@ private fun MovieDetailOverlay(
                                 textSize = 20,
                                 modifier = Modifier.focusRequester(playFocus),
                             )
+                            if (variants.size > 1) {
+                                tv.own.owntv.ui.stage.StageButton(
+                                    text = "Fuentes (${variants.size})",
+                                    onClick = { showVariantsPopup = true },
+                                    icon = OwnTVIcon.LAYERS,
+                                    height = 58.mpx,
+                                    textSize = 20,
+                                )
+                            }
                             if (!trailerKey.isNullOrBlank()) {
                                 tv.own.owntv.ui.stage.StageButton(
                                     text = "Ver tráiler",
@@ -1502,6 +1621,48 @@ private fun MovieDetailOverlay(
                                     icon = OwnTVIcon.DOWNLOADS,
                                     height = 58.mpx,
                                     textSize = 20,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (genreList.isNotEmpty() || directorList.isNotEmpty() || castList.isNotEmpty()) {
+                item(key = "movie_detail_clickable_tags") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.mpx)) {
+                        Text(
+                            "Explorar catálogo por género, dirección o elenco",
+                            style = stageText(16, 700),
+                            color = StageColors.Muted,
+                        )
+                        androidx.compose.foundation.lazy.LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                            contentPadding = PaddingValues(end = 32.mpx),
+                            modifier = Modifier.focusGroup(),
+                        ) {
+                            items(genreList, key = { "g_$it" }) { g ->
+                                StageTool(
+                                    text = g,
+                                    icon = OwnTVIcon.LAYERS,
+                                    boxed = true,
+                                    onClick = { onFilterGenre(g) },
+                                )
+                            }
+                            items(directorList, key = { "d_$it" }) { d ->
+                                StageTool(
+                                    text = "Dir. $d",
+                                    icon = OwnTVIcon.VIDEO,
+                                    boxed = true,
+                                    onClick = { onFilterPerson(d) },
+                                )
+                            }
+                            items(castList, key = { "c_$it" }) { actor ->
+                                StageTool(
+                                    text = actor,
+                                    icon = OwnTVIcon.PERSON,
+                                    boxed = true,
+                                    onClick = { onFilterPerson(actor) },
                                 )
                             }
                         }
@@ -1541,6 +1702,33 @@ private fun MovieDetailOverlay(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        if (showVariantsPopup && variants.size > 1) {
+            tv.own.owntv.ui.stage.StagePopup(
+                onDismiss = { showVariantsPopup = false },
+                title = "Servidores y calidades",
+                width = 620.mpx,
+            ) {
+                variants.forEachIndexed { idx, v ->
+                    val label = v.name?.takeIf { it.isNotBlank() }
+                        ?: v.height?.let { "${it}p" }
+                        ?: "Servidor ${idx + 1}"
+                    val badge = listOfNotNull(
+                        v.height?.let { "${it}p" }?.takeIf { !label.contains(it, ignoreCase = true) },
+                        v.sourceFormat?.uppercase(),
+                    ).joinToString(" · ").ifEmpty { null }
+                    tv.own.owntv.ui.stage.StagePopupOption(
+                        title = label,
+                        value = badge,
+                        chosen = v.video == movie.streamUrl,
+                        onClick = {
+                            showVariantsPopup = false
+                            onPlayVariant(v)
+                        },
+                    )
                 }
             }
         }

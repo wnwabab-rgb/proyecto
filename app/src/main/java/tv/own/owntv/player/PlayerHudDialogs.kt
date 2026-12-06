@@ -261,6 +261,12 @@ internal fun PlayerParamsDialog(
     isLive: Boolean,
     decoderLabel: String?,
     onToggleDecoder: (() -> Unit)?,
+    audioDecoderValue: String? = null,
+    onCycleAudioDecoder: (() -> Unit)? = null,
+    preferSdrOn: Boolean? = null,
+    onTogglePreferSdr: (() -> Unit)? = null,
+    vodSourcesCount: Int = 0,
+    onOpenVodSources: (() -> Unit)? = null,
     hasQuality: Boolean,
     qualityValue: String,
     onOpenQuality: () -> Unit,
@@ -298,6 +304,17 @@ internal fun PlayerParamsDialog(
             }
             return Modifier
         }
+        if (!isLive && vodSourcesCount > 1 && onOpenVodSources != null) {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = PlayerStyleCopy.vodSourcesLabel,
+                    value = "$vodSourcesCount fuentes",
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.LAYERS) },
+                    modifier = firstMod(),
+                    onClick = { onDismiss(); onOpenVodSources() },
+                )
+            }
+        }
         if (onToggleDecoder != null && decoderLabel != null) {
             item {
                 tv.own.owntv.ui.stage.StagePopupOption(
@@ -306,6 +323,28 @@ internal fun PlayerParamsDialog(
                     leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.SWAP) },
                     modifier = firstMod(),
                     onClick = { onToggleDecoder(); onDismiss() },
+                )
+            }
+        }
+        if (onCycleAudioDecoder != null && audioDecoderValue != null) {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = PlayerStyleCopy.audioDecoderLabel,
+                    value = audioDecoderValue,
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.HEADPHONES) },
+                    modifier = firstMod(),
+                    onClick = { onCycleAudioDecoder(); onDismiss() },
+                )
+            }
+        }
+        if (onTogglePreferSdr != null && preferSdrOn != null) {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = PlayerStyleCopy.preferSdrLabel,
+                    value = stringResource(if (preferSdrOn) R.string.common_on else R.string.common_off),
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.VIDEO) },
+                    modifier = firstMod(),
+                    onClick = { onTogglePreferSdr(); onDismiss() },
                 )
             }
         }
@@ -786,4 +825,39 @@ private fun OptionRow(label: String, selected: Boolean, modifier: Modifier = Mod
 @Composable
 private fun ActionRow(label: String, icon: OwnTVIcon, onClick: () -> Unit) {
     tv.own.owntv.ui.stage.StagePopupOption(title = label, onClick = onClick, leading = { tv.own.owntv.ui.stage.StagePopupIcon(icon) })
+}
+
+
+@Composable
+internal fun VodSourcesDialog(
+    variants: List<tv.own.owntv.core.parser.OtvVideoVariant>,
+    currentUrl: String?,
+    onSelect: (tv.own.owntv.core.parser.OtvVideoVariant) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { requestFocusRetrying(focus) }
+    BackHandler { onDismiss() }
+    val focusIndex = variants.indexOfFirst { it.video == currentUrl }.coerceAtLeast(0)
+    DialogScaffold(title = PlayerStyleCopy.vodSourcesLabel, onDismiss = onDismiss) {
+        items(variants.size) { index ->
+            val v = variants[index]
+            val playing = v.video == currentUrl
+            val label = v.name?.takeIf { it.isNotBlank() }
+                ?: v.height?.let { "${it}p" }
+                ?: "Servidor ${index + 1}"
+            val badge = listOfNotNull(
+                v.height?.let { "${it}p" }?.takeIf { !label.contains(it, ignoreCase = true) },
+                v.sourceFormat?.uppercase(),
+            ).joinToString(" · ").ifEmpty { null }
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = label,
+                value = badge,
+                chosen = playing,
+                modifier = if (index == focusIndex) Modifier.focusRequester(focus) else Modifier,
+                leading = { f -> tv.own.owntv.ui.stage.StagePopupRadio(playing, f) },
+                onClick = { onDismiss(); if (!playing) onSelect(v) },
+            )
+        }
+    }
 }

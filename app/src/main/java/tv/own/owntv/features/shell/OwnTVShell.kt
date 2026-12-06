@@ -274,6 +274,8 @@ fun OwnTVShell(
     val movieVm = org.koin.androidx.compose.koinViewModel<MovieViewModel>()
     val seriesVm = org.koin.androidx.compose.koinViewModel<SeriesViewModel>()
     val searchVm = org.koin.androidx.compose.koinViewModel<SearchViewModel>()
+    val shellSettingsVm = org.koin.androidx.compose.koinViewModel<tv.own.owntv.features.settings.SettingsViewModel>()
+    val shellPreferSdr by shellSettingsVm.preferSdr.collectAsStateWithLifecycle()
     // Same activity-scoped instances the Live/Guide screens use — lets the fullscreen HUD zap channels
     // up/down (CH+/CH-). Guide tunes start through LiveViewModel too (they set zapSource = LIVE_TV), so
     // there is exactly ONE zap path: liveVm's. The Guide keeps its own EpgViewModel only for the grid.
@@ -1292,7 +1294,7 @@ fun OwnTVShell(
                                     vm = myListVm,
                                     setEntry = { myListEntry = it },
                                     onPlayChannel = { id -> scope.launch { if (liveVm.ensurePlayingByIdAsync(id)) openFullscreen(MainSection.LIVE_TV) } },
-                                    onPlayMovie = { id -> scope.launch { if (movieVm.playByIdAsync(id, 0L) && !movieVm.externalPlayerOn.value) openFullscreen(MainSection.MOVIES) } },
+                                    onPlayMovie = { id -> extraTab = null; movieVm.openMovieById(id); restoreFocus = true; onSelectSection(MainSection.MOVIES) },
                                     onOpenSeries = { id -> extraTab = null; seriesVm.openSeriesById(id); restoreFocus = true; onSelectSection(MainSection.SERIES) },
                                 )
                             }
@@ -2045,6 +2047,26 @@ fun OwnTVShell(
                     currentEpisodeId = currentPlayingEpisode?.id,
                     onSelectEpisode = if (zapSource == MainSection.SERIES) { { ep -> seriesVm.playEpisode(ep, 0) } } else null,
                     icyTitleOverride = activeIcyTitle,
+                    vodSources = when (zapSource) {
+                        MainSection.MOVIES -> playingMovie?.let { m ->
+                            tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")?.videos.orEmpty()
+                        }.orEmpty()
+                        MainSection.SERIES -> currentPlayingEpisode?.let { ep ->
+                            tv.own.owntv.core.parser.OtvMetadataStore.findForItem(ep.streamUrl, ep.name, "episode")?.videos.orEmpty()
+                        }.orEmpty()
+                        else -> emptyList()
+                    },
+                    currentVodUrl = player.currentMediaUrl,
+                    onSelectVodSource = when (zapSource) {
+                        MainSection.MOVIES -> playingMovie?.let { m -> { v -> movieVm.playVariant(m, v) } }
+                        MainSection.SERIES -> currentPlayingEpisode?.let { ep -> { v -> seriesVm.playEpisodeVariant(ep, v) } }
+                        else -> null
+                    },
+                    preferSdr = shellPreferSdr,
+                    onTogglePreferSdr = { shellSettingsVm.setPreferSdr(!shellPreferSdr) },
+                    radioStations = radioChannels,
+                    radioFavoriteIds = liveFavoriteIds,
+                    onSelectRadioStation = if (radioChannels.size > 1) { { st -> liveVm.watchFullscreen(st, radioChannels) } } else null,
                     modifier = Modifier.fillMaxSize(),
                 )
                 goalToast?.let { a ->
@@ -2318,6 +2340,19 @@ fun OwnTVShell(
             if (playerMode == PlayerMode.FULLSCREEN) exitPlayer()
             localSubToast.show(filmOpenFailed)
         }
+    }
+    val syncNotice by tv.own.owntv.core.parser.OtvMetadataStore.lastSyncNotice.collectAsStateWithLifecycle()
+    LaunchedEffect(syncNotice) {
+        val n = syncNotice ?: return@LaunchedEffect
+        val parts = buildList {
+            if (n.addedMovies > 0) add("+${n.addedMovies} películas")
+            if (n.addedSeries > 0) add("+${n.addedSeries} series")
+            if (n.addedChannels > 0) add("+${n.addedChannels} canales")
+        }
+        if (parts.isNotEmpty()) {
+            localSubToast.show("Actualizado (${n.sourceName}): ${parts.joinToString(", ")}")
+        }
+        tv.own.owntv.core.parser.OtvMetadataStore.clearSyncNotice()
     }
     tv.own.owntv.ui.components.InAppToast(localSubToast)
 

@@ -303,9 +303,53 @@ class MovieViewModel(
     private val _openedMovie = MutableStateFlow<MovieEntity?>(null)
     val openedMovie: StateFlow<MovieEntity?> = _openedMovie.asStateFlow()
 
+    data class CatalogFilter(
+        val year: Int? = null,
+        val genre: String? = null,
+        val person: String? = null,
+    ) {
+        val isEmpty: Boolean get() = year == null && genre.isNullOrBlank() && person.isNullOrBlank()
+    }
+
+    private val _catalogFilter = MutableStateFlow(CatalogFilter())
+    val catalogFilter: StateFlow<CatalogFilter> = _catalogFilter.asStateFlow()
+
+    fun setFilterYear(year: Int?) {
+        _catalogFilter.value = _catalogFilter.value.copy(year = year)
+        if (year != null) select(LiveKey.All, remember = false)
+    }
+
+    fun setFilterGenre(genre: String?) {
+        _catalogFilter.value = _catalogFilter.value.copy(genre = genre?.takeIf { it.isNotBlank() })
+        if (!genre.isNullOrBlank()) select(LiveKey.All, remember = false)
+    }
+
+    fun setFilterPerson(person: String?) {
+        _catalogFilter.value = _catalogFilter.value.copy(person = person?.takeIf { it.isNotBlank() })
+        if (!person.isNullOrBlank()) select(LiveKey.All, remember = false)
+    }
+
+    fun clearCatalogFilter() {
+        _catalogFilter.value = CatalogFilter()
+    }
+
     fun openMovie(movie: MovieEntity) {
         _selectedMovie.value = movie
         _openedMovie.value = movie
+    }
+
+    fun openMovieById(movieId: Long) {
+        viewModelScope.launch {
+            val movie = movieDao.getById(movieId) ?: return@launch
+            openMovie(movie)
+        }
+    }
+
+    fun markMovieWatchedById(movieId: Long) {
+        viewModelScope.launch {
+            val movie = movieDao.getById(movieId) ?: return@launch
+            markMovieWatched(movie)
+        }
     }
 
     fun closeMovie() {
@@ -506,7 +550,8 @@ class MovieViewModel(
         // Rebuild the pager when a folder gains/loses manual order: the fast-path plain
         // PagingSource doesn't observe content_order, so the switch must recreate it.
         .combine(orderedContexts) { p, _ -> p }
-        .flatMapLatest { (args, cs) ->
+        .combine(_catalogFilter) { (args, cs), catFilter -> Triple(args, cs, catFilter) }
+        .flatMapLatest { (args, cs, catFilter) ->
             // Hidden items/categories are filtered on each fresh PagingData inside the pager chain —
             // a customization change re-creates the pager (same pattern as Live TV).
             Pager(PagingConfig(pageSize = 60, prefetchDistance = 30, initialLoadSize = 90, maxSize = 300)) {
@@ -514,7 +559,7 @@ class MovieViewModel(
             }.flow.map { paging ->
                 val cust = cs.cust
                 val movedFrom = cust.movedFromOrigin
-                if (cust.hiddenItems.isEmpty() && cust.itemNames.isEmpty() && cs.hiddenCats.isEmpty() && movedFrom.isEmpty() && cust.sealedCategories.isEmpty()) paging
+                val baseFiltered = if (cust.hiddenItems.isEmpty() && cust.itemNames.isEmpty() && cs.hiddenCats.isEmpty() && movedFrom.isEmpty() && cust.sealedCategories.isEmpty()) paging
                 else paging.filter { m ->
                     CustomizeKeys.movie(m) !in cust.hiddenItems && !cust.seals(args.key) && !cust.sealsItemIn(m.categoryId) &&
                         (m.categoryId == null || m.categoryId !in cs.hiddenCats) &&
@@ -525,6 +570,20 @@ class MovieViewModel(
                 }.map { m ->
                     // Bulk-renamed titles (Customize items screen) show here like Live TV does.
                     cust.itemNames[CustomizeKeys.movie(m)]?.let { m.copy(name = it) } ?: m
+                }
+                if (catFilter.isEmpty) baseFiltered
+                else baseFiltered.filter { m ->
+                    val okYear = catFilter.year == null || m.year == catFilter.year
+                    if (!okYear) return@filter false
+                    val needMeta = !catFilter.genre.isNullOrBlank() || !catFilter.person.isNullOrBlank()
+                    if (!needMeta) return@filter true
+                    val otv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")
+                    val okGenre = catFilter.genre.isNullOrBlank() ||
+                        otv?.genre?.any { it.equals(catFilter.genre, ignoreCase = true) } == true
+                    val okPerson = catFilter.person.isNullOrBlank() ||
+                        otv?.cast?.any { it.contains(catFilter.person, ignoreCase = true) } == true ||
+                        otv?.director?.any { it.contains(catFilter.person, ignoreCase = true) } == true
+                    okGenre && okPerson
                 }
             }
         }
@@ -851,6 +910,51 @@ class MovieViewModel(
                 }
             }
         }
+    }
+
+    /** Switch the currently playing movie to another OTV server/quality variant keeping current position. */
+    fun playVariant(
+        movie: MovieEntity,
+        variant: tv.own.owntv.core.parser.OtvVideoVariant,
+        startPositionMs: Long = player.position.value.coerceAtLeast(0L),
+    ) {
+        val encodedHeaders = if (variant.headers.isNotEmpty()) {
+            tv.own.owntv.core.network.StreamHeaders.encode(variant.headers)
+        } else {
+            movie.httpHeaders
+        }
+        val encodedDrm = if (!variant.drmType.isNullOrBlank() && !variant.drmKey.isNullOrBlank()) {
+            tv.own.owntv.core.drm.DrmConfig.encode(
+                tv.own.owntv.core.drm.DrmConfig.fromKodiProps(
+                    mapOf(
+                        tv.own.owntv.core.drm.DrmConfig.PROP_LICENSE_TYPE to variant.drmType!!,
+                        tv.own.owntv.core.drm.DrmConfig.PROP_LICENSE_KEY to variant.drmKey!!,
+                    ),
+                ),
+            )
+        } else {
+            movie.drmConfig
+        }
+        val encodedManifest = variant.sourceFormat?.takeIf { it.isNotBlank() }?.let { fmt ->
+            val mapped = when (fmt.trim().lowercase()) {
+                "dash", "mpd" -> "mpd"
+                "hls", "m3u8" -> "hls"
+                "ss", "ism", "smoothstreaming" -> "ism"
+                else -> fmt.trim().lowercase()
+            }
+            tv.own.owntv.core.player.ManifestType.encode(
+                tv.own.owntv.core.player.ManifestType.fromKodiProps(mapOf("manifest_type" to mapped)),
+            )
+        } ?: movie.manifestType
+        play(
+            movie.copy(
+                streamUrl = variant.video,
+                httpHeaders = encodedHeaders,
+                drmConfig = encodedDrm,
+                manifestType = encodedManifest,
+            ),
+            startPositionMs = startPositionMs,
+        )
     }
 
     suspend fun playByIdAsync(movieId: Long, startPositionMs: Long = 0): Boolean {

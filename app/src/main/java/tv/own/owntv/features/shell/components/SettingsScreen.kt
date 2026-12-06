@@ -1228,7 +1228,10 @@ fun SettingsScreen(
                             focus = if (row.key == menuReturnKey) menuReturnFocus else null,
                         )
                     }
-                    if (group == SettingsGroup.APP) VideoPlayerGroupRows(VideoGroup.DIAGNOSTICS, pageScroll, firstHeading = false)
+                    if (group == SettingsGroup.APP) {
+                        ImageCacheMaintenanceRows()
+                        VideoPlayerGroupRows(VideoGroup.DIAGNOSTICS, pageScroll, firstHeading = false)
+                    }
                 }
             }
         }
@@ -2818,11 +2821,12 @@ private fun CustomPlaybackPreferencesRows() {
     val context = androidx.compose.ui.platform.LocalContext.current
     remember(context) { tv.own.owntv.player.PlaybackUiPrefs.init(context) }
     val audioDecoder by tv.own.owntv.player.PlaybackUiPrefs.audioDecoderMode.collectAsStateWithLifecycle()
+    val smartLatam by tv.own.owntv.player.PlaybackUiPrefs.smartLatamAudioSubs.collectAsStateWithLifecycle()
     val barPos by tv.own.owntv.player.PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
     val liveZoom by tv.own.owntv.player.PlaybackUiPrefs.liveZoomMode.collectAsStateWithLifecycle()
     val vodZoom by tv.own.owntv.player.PlaybackUiPrefs.vodZoomMode.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Preferencias rápidas de reproducción", 4, first = true)
+    StageSettingsHeading("Preferencias rápidas de reproducción", 5, first = true)
 
     val decoderModes = tv.own.owntv.player.AudioDecoderMode.entries
     StageSettingRow(
@@ -2840,12 +2844,20 @@ private fun CustomPlaybackPreferencesRows() {
         },
     )
 
+    StageSettingRow(
+        icon = OwnTVIcon.SUBTITLE,
+        title = "Prioridad inteligente Español Latino (es-419)",
+        desc = "Elige automáticamente audio Español Latino; si solo hay idioma original, activa subtítulos en español (o forzados si hay doblaje).",
+        value = SettingValue.Switch(smartLatam),
+        onClick = { tv.own.owntv.player.PlaybackUiPrefs.setSmartLatamAudioSubs(context, !smartLatam) },
+    )
+
     val barPositions = tv.own.owntv.player.LiveBarPosition.entries
     StageSettingRow(
         icon = OwnTVIcon.MOVE,
         title = "Posición de barra en TV y EPG",
         desc = "Elegí si la barra de canal y la cabecera de la guía aparecen arriba o abajo.",
-        value = tv.own.owntv.features.settings.SettingValue.Segmented(
+        value = SettingValue.Segmented(
             barPositions.map { it.displayName },
             barPositions.indexOf(barPos).coerceAtLeast(0),
         ),
@@ -2858,7 +2870,7 @@ private fun CustomPlaybackPreferencesRows() {
         icon = OwnTVIcon.ASPECT,
         title = "Relación de aspecto por defecto (TV en vivo)",
         desc = "Formato de imagen aplicado al abrir canales en vivo.",
-        value = tv.own.owntv.features.settings.SettingValue.Opens(stringResource(liveZoom.labelRes)),
+        value = SettingValue.Opens(stringResource(liveZoom.labelRes)),
         onClick = {
             val next = zooms[(zooms.indexOf(liveZoom) + 1) % zooms.size]
             tv.own.owntv.player.PlaybackUiPrefs.setLiveZoomMode(context, next)
@@ -2873,7 +2885,7 @@ private fun CustomPlaybackPreferencesRows() {
         icon = OwnTVIcon.ASPECT,
         title = "Relación de aspecto por defecto (Películas y Series)",
         desc = "Formato de imagen aplicado al iniciar películas o episodios.",
-        value = tv.own.owntv.features.settings.SettingValue.Opens(stringResource(vodZoom.labelRes)),
+        value = SettingValue.Opens(stringResource(vodZoom.labelRes)),
         onClick = {
             val next = zooms[(zooms.indexOf(vodZoom) + 1) % zooms.size]
             tv.own.owntv.player.PlaybackUiPrefs.setVodZoomMode(context, next)
@@ -2883,4 +2895,83 @@ private fun CustomPlaybackPreferencesRows() {
             tv.own.owntv.player.PlaybackUiPrefs.setVodZoomMode(context, next)
         },
     )
+}
+
+@Composable
+private fun ImageCacheMaintenanceRows() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var cleaning by remember { mutableStateOf(false) }
+    var cleanedMessage by remember { mutableStateOf<String?>(null) }
+    var cacheBytes by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(refreshTick) {
+        cacheBytes = withContext(Dispatchers.IO) { computeImageCacheBytes(context) }
+    }
+
+    val sizeLabel = when {
+        cleaning -> "Limpiando…"
+        cleanedMessage != null -> cleanedMessage!!
+        cacheBytes == null -> "Calculando…"
+        else -> formatCacheBytes(cacheBytes!!)
+    }
+
+    StageSettingsHeading("Almacenamiento y caché", 1, first = false)
+    StageSettingRow(
+        icon = OwnTVIcon.TRASH,
+        title = "Caché de carátulas e imágenes",
+        desc = "Espacio usado por pósters y logos descargados. Limpiar libera almacenamiento sin borrar tus listas ni Mi Lista.",
+        value = SettingValue.Action("$sizeLabel · Limpiar"),
+        onClick = {
+            if (cleaning) return@StageSettingRow
+            cleaning = true
+            cleanedMessage = null
+            scope.launch {
+                val freed = withContext(Dispatchers.IO) { clearImageCaches(context) }
+                cleaning = false
+                cleanedMessage = "Liberados ${formatCacheBytes(freed)}"
+                refreshTick++
+            }
+        },
+    )
+}
+
+private fun imageCacheDirs(context: android.content.Context): List<File> {
+    val base = context.cacheDir
+    val names = listOf("image_cache", "coil3_disk_cache", "coil_cache", "http_cache", "okhttp_cache")
+    val dirs = names.map { File(base, it) }.filter { it.exists() }.toMutableList()
+    if (dirs.isEmpty() && base.exists()) dirs.add(base)
+    return dirs
+}
+
+private fun directorySizeBytes(dir: File): Long {
+    if (!dir.exists()) return 0L
+    if (dir.isFile) return dir.length()
+    return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+}
+
+private fun computeImageCacheBytes(context: android.content.Context): Long =
+    imageCacheDirs(context).sumOf { directorySizeBytes(it) }
+
+private fun clearImageCaches(context: android.content.Context): Long {
+    val before = computeImageCacheBytes(context)
+    imageCacheDirs(context).forEach { dir ->
+        if (dir == context.cacheDir) {
+            dir.listFiles()?.forEach { child ->
+                if (child.name != "subtitle-fonts") runCatching { child.deleteRecursively() }
+            }
+        } else {
+            runCatching { dir.deleteRecursively() }
+        }
+    }
+    val after = computeImageCacheBytes(context)
+    return (before - after).coerceAtLeast(0L)
+}
+
+private fun formatCacheBytes(bytes: Long): String = when {
+    bytes < 1024L -> "$bytes B"
+    bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
+    bytes < 1024L * 1024L * 1024L -> String.format(Locale.getDefault(), "%.1f MB", bytes / (1024.0 * 1024.0))
+    else -> String.format(Locale.getDefault(), "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
 }

@@ -202,6 +202,8 @@ fun HomeScreen(
     var detailsItem by remember { mutableStateOf<TrendingHomeItem?>(null) }
     // A trending poster's long-press menu (OK held, or the Menu key).
     var contextTrendingItem by remember { mutableStateOf<TrendingHomeItem?>(null) }
+    var contextContinueHero by remember { mutableStateOf<HeroItem?>(null) }
+    var contextContinuePoster by remember { mutableStateOf<Pair<LauncherContinuationItem, Boolean>?>(null) }
     val movieDownloads by movieVm.downloadStates.collectAsStateWithLifecycle()
     val alreadyDownloadedMessage = stringResource(R.string.content_already_downloaded)
     var detailsMetadata by remember { mutableStateOf<MetadataCacheEntity?>(null) }
@@ -619,6 +621,7 @@ fun HomeScreen(
                                             is HeroItem.LiveHero -> onPlayChannel(item.channel.id, state.recentLive)
                                         }
                                     },
+                                    onLongClick = { hero -> contextContinueHero = hero },
                                     track = track,
                                     modifier = rowModifier,
                                 )
@@ -700,6 +703,7 @@ fun HomeScreen(
                                 items = state.continueMovies,
                                 start = contentStart,
                                 onItemClick = { onPlayMovie(it.sourceItemId, it.positionMs) },
+                                onLongClick = { contextContinuePoster = it to true },
                                 onFocus = onNonHeroFocused,
                                 firstItemFocusRequester = firstItemFocusRequester,
                                 track = track,
@@ -711,6 +715,7 @@ fun HomeScreen(
                                 items = state.continueSeries,
                                 start = contentStart,
                                 onItemClick = { onPlayEpisode(0L, it.targetItemId, it.positionMs) },
+                                onLongClick = { contextContinuePoster = it to false },
                                 onFocus = onNonHeroFocused,
                                 firstItemFocusRequester = firstItemFocusRequester,
                                 track = track,
@@ -890,7 +895,139 @@ fun HomeScreen(
             }
         })
     }
-    contextTrendingItem?.let { ci ->
+    contextContinueHero?.let { hero ->
+        val title = when (hero) {
+            is HeroItem.MovieHero -> hero.item.title
+            is HeroItem.SeriesHero -> hero.series.name
+            is HeroItem.LiveHero -> hero.channel.name
+        }
+        val subtitle = when (hero) {
+            is HeroItem.MovieHero -> "Película · Continuar viendo"
+            is HeroItem.SeriesHero -> "Serie · T${hero.episode.seasonNumber} E${hero.episode.episodeNumber}"
+            is HeroItem.LiveHero -> "TV en vivo"
+        }
+        tv.own.owntv.ui.stage.StagePopup(
+            onDismiss = { contextContinueHero = null },
+            title = title,
+            body = subtitle,
+            width = 620.mpx,
+        ) {
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = "Reproducir",
+                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.PLAY) },
+                onClick = {
+                    contextContinueHero = null
+                    vm.stopPreview()
+                    when (hero) {
+                        is HeroItem.MovieHero -> onPlayMovie(hero.movie.id, hero.positionMs)
+                        is HeroItem.SeriesHero -> onPlayEpisode(hero.series.id, hero.episode.id, hero.positionMs)
+                        is HeroItem.LiveHero -> onPlayChannel(hero.channel.id, state.recentLive)
+                    }
+                },
+            )
+            when (hero) {
+                is HeroItem.MovieHero -> {
+                    tv.own.owntv.ui.stage.StagePopupOption(
+                        title = "Ir a la ficha",
+                        leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.INFO) },
+                        onClick = {
+                            contextContinueHero = null
+                            onOpenMovie(hero.movie)
+                        },
+                    )
+                    tv.own.owntv.ui.stage.StagePopupOption(
+                        title = "Marcar como vista",
+                        leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.CHECK) },
+                        onClick = {
+                            contextContinueHero = null
+                            movieVm.markMovieWatched(hero.movie)
+                            vm.refresh()
+                        },
+                    )
+                    tv.own.owntv.ui.stage.StagePopupOption(
+                        title = "Quitar de Continuar viendo",
+                        danger = true,
+                        leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.TRASH, StageColors.Danger) },
+                        onClick = {
+                            contextContinueHero = null
+                            movieVm.removeFromHistory(hero.movie.id)
+                            vm.refresh()
+                        },
+                    )
+                }
+                is HeroItem.SeriesHero -> {
+                    tv.own.owntv.ui.stage.StagePopupOption(
+                        title = "Ir a la serie",
+                        leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.INFO) },
+                        onClick = {
+                            contextContinueHero = null
+                            onOpenSeries(hero.series)
+                        },
+                    )
+                    tv.own.owntv.ui.stage.StagePopupOption(
+                        title = "Marcar episodio como visto",
+                        leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.CHECK) },
+                        onClick = {
+                            contextContinueHero = null
+                            seriesVm.markEpisodeWatched(hero.episode)
+                            vm.refresh()
+                        },
+                    )
+                    tv.own.owntv.ui.stage.StagePopupOption(
+                        title = "Quitar de Continuar viendo",
+                        danger = true,
+                        leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.TRASH, StageColors.Danger) },
+                        onClick = {
+                            contextContinueHero = null
+                            seriesVm.removeFromHistory(hero.series.id)
+                            vm.refresh()
+                        },
+                    )
+                }
+                is HeroItem.LiveHero -> Unit
+            }
+        }
+    }
+    contextContinuePoster?.let { (item, isMovie) ->
+        tv.own.owntv.ui.stage.StagePopup(
+            onDismiss = { contextContinuePoster = null },
+            title = item.title,
+            body = if (isMovie) "Película · Continuar viendo" else "Serie · Continuar viendo",
+            width = 620.mpx,
+        ) {
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = "Continuar viendo",
+                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.PLAY) },
+                onClick = {
+                    contextContinuePoster = null
+                    if (isMovie) onPlayMovie(item.sourceItemId, item.positionMs)
+                    else onPlayEpisode(0L, item.targetItemId, item.positionMs)
+                },
+            )
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = "Marcar como visto",
+                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.CHECK) },
+                onClick = {
+                    contextContinuePoster = null
+                    if (isMovie) movieVm.markMovieWatchedById(item.sourceItemId)
+                    else seriesVm.markEpisodeWatchedById(item.targetItemId)
+                    vm.refresh()
+                },
+            )
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = "Quitar de Continuar viendo",
+                danger = true,
+                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.TRASH, StageColors.Danger) },
+                onClick = {
+                    contextContinuePoster = null
+                    if (isMovie) movieVm.removeFromHistory(item.sourceItemId)
+                    else seriesVm.removeFromHistory(item.sourceItemId)
+                    vm.refresh()
+                },
+            )
+        }
+    }
+            contextTrendingItem?.let { ci ->
         val isMovie = ci is TrendingHomeItem.Movie
         val title = ci.snapshot.localizedTitle
         val posterUrl = when (ci) {
@@ -1345,6 +1482,7 @@ private fun KeepWatchingRow(
     firstFocusRequester: FocusRequester,
     onCardFocusChanged: (index: Int, hasFocus: Boolean) -> Unit,
     onPlay: (HeroItem) -> Unit,
+    onLongClick: (HeroItem) -> Unit = {},
     track: (FocusRequester) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1393,6 +1531,14 @@ private fun KeepWatchingRow(
                     modifier = Modifier
                         .then(if (index == 0) Modifier.focusRequester(firstFocusRequester) else Modifier)
                         .tracked(track = track)
+                        .onPreviewKeyEvent { e ->
+                            if (e.type == KeyEventType.KeyDown &&
+                                (e.key == Key.Menu || ((e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) && e.nativeKeyEvent.repeatCount > 0))
+                            ) {
+                                onLongClick(item)
+                                true
+                            } else false
+                        }
                         .onFocusChanged { onCardFocusChanged(index, it.hasFocus) },
                 ) {
                     // The video sits under the still, which lifts off once frames arrive. (A TextureView
@@ -1495,6 +1641,7 @@ private fun ContinuePosterRow(
     items: List<LauncherContinuationItem>,
     start: Dp,
     onItemClick: (LauncherContinuationItem) -> Unit,
+    onLongClick: (LauncherContinuationItem) -> Unit = {},
     onFocus: () -> Unit,
     firstItemFocusRequester: FocusRequester?,
     track: (FocusRequester) -> Unit,
@@ -1511,6 +1658,7 @@ private fun ContinuePosterRow(
                 StagePoster(
                     title = item.title,
                     onClick = { onItemClick(item) },
+                    onLongClick = { onLongClick(item) },
                     width = 196.mpx,
                     height = 294.mpx,
                     modifier = Modifier
