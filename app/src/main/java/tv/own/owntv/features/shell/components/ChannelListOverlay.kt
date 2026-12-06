@@ -145,7 +145,7 @@ fun ChannelListOverlay(
                 },
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(if (history) 740.mpx else 660.mpx),
+                    .width(if (history) 780.mpx else 700.mpx),
             )
             // Integrated live EPG schedule beside the focused channel (never minimizes video!)
             if (!alignEnd && !history && focusedChannel != null) {
@@ -187,6 +187,7 @@ internal fun ChannelSideEpgPanel(
     Column(
         modifier = modifier
             .stageGlass(StageRadii.Sheet, overContent = true)
+            .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(StageRadii.Sheet))
             .padding(horizontal = 22.mpx, vertical = 24.mpx),
     ) {
         Row(
@@ -197,8 +198,8 @@ internal fun ChannelSideEpgPanel(
             GuideFramelessLogo(
                 logoUrl = channel.displayLogoUrl,
                 title = channel.name,
-                height = 48.mpx,
-                maxWidth = 104.mpx,
+                height = 54.mpx,
+                maxWidth = 118.mpx,
             )
             Column(Modifier.weight(1f)) {
                 Text(
@@ -362,6 +363,7 @@ internal fun ChannelListPanel(
     Column(
         modifier = modifier
             .stageGlass(StageRadii.Sheet, overContent = true)
+            .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(StageRadii.Sheet))
             .onPreviewKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown && e.key.horizontalDirection(layoutDirection) == outward) {
                     onOutward()
@@ -427,7 +429,7 @@ internal fun ChannelListPanel(
                     },
                 ),
             contentPadding = PaddingValues(horizontal = 4.mpx, vertical = 4.mpx),
-            verticalArrangement = Arrangement.spacedBy(2.mpx),
+            verticalArrangement = Arrangement.spacedBy(6.mpx),
         ) {
             itemsIndexed(channels, key = { _, ch -> ch.id }) { index, ch ->
                 val isPlaying = index == playingIndex

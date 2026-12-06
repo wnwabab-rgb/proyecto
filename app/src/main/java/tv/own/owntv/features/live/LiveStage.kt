@@ -3,6 +3,10 @@ package tv.own.owntv.features.live
 import tv.own.owntv.ui.theme.stageTone
 import tv.own.owntv.ui.theme.stageShadow
 import androidx.compose.foundation.background
+import tv.own.owntv.ui.stage.StageFocus
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -148,56 +152,80 @@ internal fun LiveStageRow(
     nowMs: Long = System.currentTimeMillis(),
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    StageRow(
+    val rowShape = RoundedCornerShape(18.mpx)
+    StageSurface(
         onClick = onClick,
         onLongClick = onLongClick,
-        height = 84.mpx,
-        modifier = modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onFocus() },
+        radius = 18.mpx,
+        focusStyle = StageFocus.FX,
+        idle = Modifier
+            .background(Color(0x9E10141F), rowShape)
+            .border(1.mpx, Color.White.copy(alpha = 0.09f), rowShape),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(96.mpx)
+            .onFocusChanged { if (it.hasFocus) onFocus() },
+        contentAlignment = Alignment.CenterStart,
     ) { focused ->
-        if (showNumber) {
-            Text(
-                channel.number?.toString().orEmpty(),
-                style = stageText(20, 600).copy(textAlign = TextAlign.End, fontFeatureSettings = Tabular),
-                color = if (focused) stageTone(Color(0xFFE6F2EE), StageColors.FxLine) else StageColors.Dim,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(50.mpx),
-            )
-        }
-        LivePlate(channel.displayLogoUrl, 76.mpx, 54.mpx)
-        Column(Modifier.weight(1f)) {
-            Text(name.name, style = stageText(22, 700), color = if (focused) StageColors.FxText else StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val title = now?.title ?: nowTitle
-            if (title != null) {
-                val left = now?.let { timeLeftText(minutesLeft(it, nowMs)) }
-                Spacer(Modifier.height(2.mpx))
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.mpx),
+            horizontalArrangement = Arrangement.spacedBy(18.mpx),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showNumber) {
                 Text(
-                    buildAnnotatedString {
-                        append(title)
-                        if (left != null) withStyle(SpanStyle(color = (if (focused) StageColors.FxLine else StageColors.Muted).copy(alpha = 0.6f))) { append(" · $left") }
-                    },
-                    style = stageText(17, 400), color = if (focused) StageColors.FxLine else StageColors.Muted,
+                    channel.number?.toString().orEmpty(),
+                    style = stageText(21, 700).copy(textAlign = TextAlign.End, fontFeatureSettings = Tabular),
+                    color = if (focused) stageTone(Color(0xFFE6F2EE), StageColors.FxLine) else StageColors.Dim,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(54.mpx),
                 )
             }
-            if (now != null) {
-                Spacer(Modifier.height(8.mpx))
-                StageProgress(progressOf(now, nowMs), Modifier.width(300.mpx), flat = true)
+            LivePlate(channel.displayLogoUrl, 92.mpx, 60.mpx)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    name.name,
+                    style = stageText(24, 700),
+                    color = if (focused) StageColors.FxText else StageColors.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val title = now?.title ?: nowTitle
+                if (title != null) {
+                    val left = now?.let { timeLeftText(minutesLeft(it, nowMs)) }
+                    Spacer(Modifier.height(3.mpx))
+                    Text(
+                        buildAnnotatedString {
+                            append(title)
+                            if (left != null) withStyle(SpanStyle(color = (if (focused) StageColors.FxLine else StageColors.Muted).copy(alpha = 0.65f))) { append(" · $left") }
+                        },
+                        style = stageText(18.5f, 400),
+                        color = if (focused) StageColors.FxLine else StageColors.Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (now != null) {
+                    Spacer(Modifier.height(8.mpx))
+                    StageProgress(progressOf(now, nowMs), Modifier.width(320.mpx), flat = true)
+                }
             }
-        }
-        if (trailing != null) trailing()
-        else Row(horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically) {
-            name.tags.forEach { StageTag(it) }
-            if (channel.catchup) OwnTVIcon(OwnTVIcon.REWIND, StageColors.Dim, Modifier.size(22.mpx))
-            if (isFavorite) OwnTVIcon(OwnTVIcon.FAVORITE, stageAccent.accent, Modifier.size(22.mpx), filled = true)
-            mark?.let { StagePlaylistMark(it) }
+            if (trailing != null) trailing()
+            else Row(horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically) {
+                name.tags.forEach { StageTag(it) }
+                if (channel.catchup) OwnTVIcon(OwnTVIcon.REWIND, StageColors.Dim, Modifier.size(22.mpx))
+                if (isFavorite) OwnTVIcon(OwnTVIcon.FAVORITE, stageAccent.accent, Modifier.size(22.mpx), filled = true)
+                mark?.let { StagePlaylistMark(it) }
+            }
         }
     }
 }
 
 /**
- * `.plate`: the logo, radius 12 (the guide's 10). Transparent logos keep their transparency; only one
- * that would be unreadable on the dark UI gets a plate ([ChannelLogoTile]). A white plate under every
- * logo made white-ink logos (Sky) vanish.
+ * Frameless channel logo stripped of baked white rectangular backgrounds via [rememberCleanLogoModel].
+ * No container plate box behind logos; falls back cleanly to a subtle TV icon when no logo is present.
  */
 @Composable
 internal fun LivePlate(
@@ -206,9 +234,20 @@ internal fun LivePlate(
     height: androidx.compose.ui.unit.Dp,
     radius: androidx.compose.ui.unit.Dp = StageRadii.Plate,
 ) {
-    Box(Modifier.size(width, height).clip(RoundedCornerShape(radius))) {
-        ChannelLogoTile(logoUrl = logoUrl, modifier = Modifier.fillMaxSize(), fill = StageColors.ControlFill) {
-            OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.align(Alignment.Center).size(height * 0.5f))
+    val cleanModel = tv.own.owntv.ui.components.rememberCleanLogoModel(logoUrl)
+    Box(
+        modifier = Modifier.size(width, height),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (cleanModel != null) {
+            AsyncImage(
+                model = cleanModel,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.size(height * 0.52f))
         }
     }
 }
@@ -286,11 +325,17 @@ internal fun LiveStagePane(
             contentAlignment = Alignment.Center,
         ) {
             if (channel != null) {
-                ChannelLogoTile(
-                    logoUrl = channel.displayLogoUrl,
-                    modifier = Modifier.size(288.mpx),
-                    fill = Color.Transparent,
-                ) { OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.size(56.mpx)) }
+                val cleanPreviewLogo = tv.own.owntv.ui.components.rememberCleanLogoModel(channel.displayLogoUrl)
+                if (cleanPreviewLogo != null) {
+                    AsyncImage(
+                        model = cleanPreviewLogo,
+                        contentDescription = channelName,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(260.mpx, 160.mpx),
+                    )
+                } else {
+                    OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.size(56.mpx))
+                }
             }
             if (playing) tv.own.owntv.player.ExoPreviewSurface(engine = previewEngine, modifier = Modifier.fillMaxSize())
             if (loading) OwnTVSpinner(sizeDp = 28)
@@ -311,7 +356,7 @@ internal fun LiveStagePane(
                     horizontalArrangement = Arrangement.spacedBy(14.mpx),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LivePlate(channel.displayLogoUrl, 64.mpx, 46.mpx)
+                    LivePlate(channel.displayLogoUrl, 76.mpx, 52.mpx)
                     Column {
                         channel.number?.let { Text(it.toString(), style = stageText(15, 600), color = Color(0xFFCFD8D4), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         Text(channelName.orEmpty(), style = stageText(22, 700), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -531,7 +576,7 @@ internal fun LiveCategories(
     val a = stageAccent
     Column(
         modifier
-            .then(if (sheet) Modifier.stageGlass(StageRadii.Sheet, overContent = true).padding(horizontal = 16.mpx, vertical = 26.mpx) else Modifier),
+            .then(if (sheet) Modifier.stageGlass(StageRadii.Sheet, overContent = true).border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(StageRadii.Sheet)).padding(horizontal = 16.mpx, vertical = 26.mpx) else Modifier),
     ) {
         if (sheet) {
             Row(
