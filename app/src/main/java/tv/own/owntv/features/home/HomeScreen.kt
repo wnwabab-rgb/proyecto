@@ -101,7 +101,6 @@ import tv.own.owntv.ui.components.MenuAction
 import tv.own.owntv.features.movies.MovieViewModel
 import tv.own.owntv.features.series.SeriesViewModel
 import tv.own.owntv.player.HeroPreviewEngine
-import tv.own.owntv.ui.components.BrandLockup
 import tv.own.owntv.ui.components.InAppToast
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.components.TrailerPlayerScreen
@@ -1843,7 +1842,7 @@ private fun HeroFallbackPane(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BrandLockup(markSize = 72)
+            OwnTVIcon(OwnTVIcon.PLAY_CIRCLE, tint = tv.own.owntv.ui.theme.stageAccent.accent, modifier = Modifier.size(64.dp))
             Spacer(Modifier.height(14.dp))
             Text(
                 text = stringResource(R.string.home_no_preview),
@@ -1875,7 +1874,7 @@ private fun EmptyHomeState(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BrandLockup(markSize = 84)
+            OwnTVIcon(OwnTVIcon.LIVE_TV, tint = tv.own.owntv.ui.theme.stageAccent.accent, modifier = Modifier.size(72.dp))
             Spacer(Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.home_start_watching),
@@ -1907,7 +1906,7 @@ private fun AllRowsHiddenState(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BrandLockup(markSize = 84)
+            OwnTVIcon(OwnTVIcon.LIVE_TV, tint = tv.own.owntv.ui.theme.stageAccent.accent, modifier = Modifier.size(72.dp))
             Spacer(Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.home_no_rows),

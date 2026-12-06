@@ -1208,6 +1208,20 @@ class SeriesViewModel(
                         httpHeaders = tv.own.owntv.core.settings.SourceOverrides.headersWithReferer(ep.httpHeaders, source),
                         drmConfig = ep.drmConfig,
                         manifestType = ep.manifestType,
+                        externalSubs = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(ep.streamUrl, ep.name, "episode")
+                            ?.subtitles.orEmpty().mapIndexedNotNull { idx, sub ->
+                                val u = sub.url.trim().takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
+                                val label = listOfNotNull(
+                                    sub.lang?.takeIf { it.isNotBlank() },
+                                    sub.name?.takeIf { it.isNotBlank() },
+                                ).distinct().joinToString(" - ").ifBlank { "Subtítulo ${idx + 1}" }
+                                OwnTVPlayer.ExternalSub(
+                                    path = u,
+                                    title = label,
+                                    lang = sub.lang,
+                                    source = tv.own.owntv.player.ExternalSubtitleSource.LOCAL,
+                                )
+                            },
                     )
                 },
                 startIndex = startIndex,
@@ -1220,28 +1234,7 @@ class SeriesViewModel(
             // gives the OpenSubtitles search its strongest episode match.
             val showDetails = runCatching { metadata.resolveSeries(show) }.getOrNull()
             player.setTitleLogo(showKey, tv.own.owntv.core.metadata.MetadataImages.logo(showDetails?.logoPath))
-            val epOtv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(episode.streamUrl, episode.name, "episode")
-            if (epOtv != null && epOtv.subtitles.isNotEmpty()) {
-                val extSubs = epOtv.subtitles.mapIndexedNotNull { idx, sub ->
-                    val u = sub.url.trim().takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
-                    val label = listOfNotNull(
-                        sub.lang?.takeIf { it.isNotBlank() },
-                        sub.name?.takeIf { it.isNotBlank() },
-                    ).distinct().joinToString(" - ").ifBlank { "Subtítulo ${idx + 1}" }
-                    OwnTVPlayer.ExternalSub(
-                        path = u,
-                        title = label,
-                        lang = sub.lang,
-                        source = tv.own.owntv.player.ExternalSubtitleSource.LOCAL,
-                    )
-                }
-                if (extSubs.isNotEmpty()) {
-                    viewModelScope.launch {
-                        delay(900)
-                        player.restoreExternalSubtitles(extSubs)
-                    }
-                }
-            }
+
             if (pid != null) {
                 val parentTmdbId = showDetails?.tmdbId?.toLong()
                 subtitleController.setEpisode(pid, show, episode, parentTmdbId)

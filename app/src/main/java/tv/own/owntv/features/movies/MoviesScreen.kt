@@ -3,6 +3,7 @@
 package tv.own.owntv.features.movies
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.CompositionLocalProvider
@@ -56,12 +57,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import tv.own.owntv.ui.theme.stageAccent
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
@@ -248,6 +251,7 @@ fun MoviesScreen(
     val listState = rememberLazyListState()
     val selFocus = remember { FocusRequester() }
     val firstItemFocus = remember { FocusRequester() }
+    val detailPlayFocus = remember { FocusRequester() }
     // Right from the rail on an empty list: the list's search box, so a search with no results can be cleared.
     val listSearchFocus = remember { FocusRequester() }
 
@@ -404,7 +408,8 @@ fun MoviesScreen(
     fun focusCurrentTitle(): Boolean =
         runCatching { selFocus.requestFocus() }.getOrDefault(false) ||
             runCatching { contextFocus.requestFocus() }.getOrDefault(false) ||
-            runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
+            runCatching { firstItemFocus.requestFocus() }.getOrDefault(false) ||
+            runCatching { listSearchFocus.requestFocus() }.getOrDefault(false)
     // From the categories to the titles: the remembered movie, else the first; a locked one's Enter PIN button; else the search field.
     fun focusTitles() {
         val targetId = if (rememberMovies) perCategoryMovieIds[selectedKey] ?: selectedMovie?.id else selectedMovie?.id
@@ -431,10 +436,14 @@ fun MoviesScreen(
     // The way in from the rail: Separate lands on the open category in the column (as Live TV's
     // Separate panels), Cinematic on the title the hero shows. The shell's focus restorer would
     // otherwise return to whatever had focus last, such as the search field.
-    DisposableEffect(onEntryHook, cinematic) {
+    val movieDetailOpen = openedMovie != null
+    DisposableEffect(onEntryHook, cinematic, movieDetailOpen) {
         onEntryHook?.invoke {
-            // The column's own row path (scrolls to it if needed), not the list's first child: the search field.
-            if (!cinematic && lockedKey == null) { railFocusRow = selectedIndex; true } else focusCurrentTitle()
+            when {
+                movieDetailOpen -> runCatching { detailPlayFocus.requestFocus() }.getOrDefault(false)
+                !cinematic && lockedKey == null -> { railFocusRow = selectedIndex; true }
+                else -> focusCurrentTitle()
+            }
         }
         onDispose { onEntryHook?.invoke(null) }
     }
@@ -556,8 +565,8 @@ fun MoviesScreen(
                     // column reaches the category column. Nothing lies to the right.
                     androidx.compose.ui.focus.FocusDirection.Left -> if (cinematic) cancelFocusChange()
                     androidx.compose.ui.focus.FocusDirection.Right -> cancelFocusChange()
-                    // Pinned (More) keeps Up for its tabs.
-                    androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Down ->
+                    // Allow Up to return cleanly to the top header bar; block only Down out of bounds.
+                    androidx.compose.ui.focus.FocusDirection.Down ->
                         if (lockedKey == null) cancelFocusChange()
                     else -> Unit
                 }
@@ -591,7 +600,13 @@ fun MoviesScreen(
                 titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 22.mpx).width(fx(1040)).height(heroH)) }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
                     Row(
-                        Modifier.padding(start = fx(68), end = fx(64)).fillMaxWidth()
+                        Modifier
+                            .padding(start = fx(68), end = fx(64))
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.mpx))
+                            .background(Color(0xCC111520))
+                            .border(1.mpx, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.mpx))
+                            .padding(horizontal = 14.mpx, vertical = 8.mpx)
                             .onPreviewKeyEvent { e -> e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && focusCurrentTitle() }
                             .focusGroup(),
                         horizontalArrangement = Arrangement.spacedBy(10.mpx),
@@ -600,32 +615,34 @@ fun MoviesScreen(
                         StageSearchField(
                             query = searchQuery, onQueryChange = vm::setSearchQuery,
                             placeholder = stringResource(R.string.content_search_in, headerLabel),
-                            modifier = Modifier.width(380.mpx).focusRequester(listSearchFocus).then(searchLeft),
+                            modifier = Modifier.width(360.mpx).focusRequester(listSearchFocus).then(searchLeft),
                             onEditingChange = { searchEditing = it },
                         )
                         VodSortTool(sortMode, selectedKey.hasFixedOrder, Modifier.focusRequester(sortFocus)) { sortOpen = true }
-                        StageTool(text = headerLabel, icon = OwnTVIcon.LIST, boxed = true, onClick = { categoriesOpen = true })
-                        StageTool(
+                        MovieOutlinedChip(
+                            text = headerLabel,
+                            icon = OwnTVIcon.LIST,
+                            active = true,
+                            onClick = { categoriesOpen = true },
+                        )
+                        MovieOutlinedChip(
                             text = catalogFilter.genre ?: "Género",
                             icon = OwnTVIcon.LAYERS,
-                            boxed = !catalogFilter.genre.isNullOrBlank(),
-                            valueAccent = !catalogFilter.genre.isNullOrBlank(),
+                            active = !catalogFilter.genre.isNullOrBlank(),
                             onClick = { genreFilterOpen = true },
                         )
-                        StageTool(
+                        MovieOutlinedChip(
                             text = catalogFilter.year?.toString() ?: "Año",
                             icon = OwnTVIcon.CALENDAR,
-                            boxed = catalogFilter.year != null,
-                            valueAccent = catalogFilter.year != null,
+                            active = catalogFilter.year != null,
                             onClick = { yearFilterOpen = true },
                         )
                         if (!catalogFilter.isEmpty) {
                             val chipText = listOfNotNull(catalogFilter.person, catalogFilter.genre, catalogFilter.year?.toString()).joinToString(" · ")
-                            StageTool(
+                            MovieOutlinedChip(
                                 text = "$chipText ✕",
                                 icon = OwnTVIcon.CLOSE,
-                                boxed = true,
-                                valueAccent = true,
+                                active = true,
                                 onClick = { vm.clearCatalogFilter() },
                             )
                         }
@@ -1167,6 +1184,7 @@ fun MoviesScreen(
     openedMovie?.let { movie ->
         MovieDetailOverlay(
             movie = movie,
+            playFocus = detailPlayFocus,
             vm = vm,
             isFavorite = movie.id in favoriteIds,
             downloadsAllowed = true,
@@ -1366,6 +1384,7 @@ internal fun movieTitleInfo(
 @Composable
 private fun MovieDetailOverlay(
     movie: MovieEntity,
+    playFocus: FocusRequester,
     vm: MovieViewModel,
     isFavorite: Boolean,
     downloadsAllowed: Boolean,
@@ -1390,7 +1409,6 @@ private fun MovieDetailOverlay(
     val related by androidx.compose.runtime.produceState<List<MovieEntity>>(initialValue = emptyList(), movie.id) {
         value = vm.relatedMovies(movie)
     }
-    val playFocus = remember { FocusRequester() }
     val detailListState = rememberLazyListState()
     val relatedRowState = rememberLazyListState()
     LaunchedEffect(movie.id) {
@@ -1426,22 +1444,39 @@ private fun MovieDetailOverlay(
     val castList = otv?.cast.orEmpty().take(8)
     val accent = stageAccent.accent
 
+    // Never shove the hero poster off-screen when Play button takes initial focus
+    val detailBringSpec = remember {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val trailing = offset + size - containerSize
+                return when {
+                    offset >= 0f && trailing <= 0f -> 0f
+                    offset < 0f -> offset
+                    else -> trailing
+                }
+            }
+        }
+    }
+    val detailScope = rememberCoroutineScope()
     Box(
         Modifier
             .fillMaxSize()
             .background(tv.own.owntv.ui.theme.LocalStagePalette.current.page),
     ) {
         VodCinematicBackdrop(backdropUrl, series = false, Modifier.align(Alignment.TopEnd))
+        CompositionLocalProvider(LocalBringIntoViewSpec provides detailBringSpec) {
         androidx.compose.foundation.lazy.LazyColumn(
             state = detailListState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 76.mpx, end = 64.mpx, top = 34.mpx, bottom = 48.mpx),
-            verticalArrangement = Arrangement.spacedBy(24.mpx),
+            contentPadding = PaddingValues(start = 52.mpx, end = 52.mpx, top = 18.mpx, bottom = 44.mpx),
+            verticalArrangement = Arrangement.spacedBy(20.mpx),
         ) {
             item(key = "movie_detail_hero") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(32.mpx),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { if (it.hasFocus) detailScope.launch { runCatching { detailListState.animateScrollToItem(0) } } },
+                    horizontalArrangement = Arrangement.spacedBy(26.mpx),
                     verticalAlignment = Alignment.Top,
                 ) {
                     if (!posterUrl.isNullOrBlank()) {
@@ -1450,9 +1485,9 @@ private fun MovieDetailOverlay(
                             contentDescription = movie.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .width(236.mpx)
-                                .height(354.mpx)
-                                .clip(RoundedCornerShape(18.mpx)),
+                                .width(196.mpx)
+                                .height(294.mpx)
+                                .clip(RoundedCornerShape(16.mpx)),
                         )
                     }
                     Column(Modifier.weight(1f)) {
@@ -1462,7 +1497,7 @@ private fun MovieDetailOverlay(
                         ) {
                             Text(
                                 "PELÍCULA",
-                                style = stageText(15, 800),
+                                style = stageText(14, 800),
                                 color = accent,
                                 maxLines = 1,
                             )
@@ -1478,48 +1513,48 @@ private fun MovieDetailOverlay(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(6.mpx))
+                        Spacer(Modifier.height(4.mpx))
                         Text(
                             movie.name,
-                            style = stageText(56, 800),
+                            style = stageText(44, 800),
                             color = StageColors.Text,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(10.mpx))
+                        Spacer(Modifier.height(8.mpx))
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                            horizontalArrangement = Arrangement.spacedBy(10.mpx),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             listOfNotNull(yearText, durationText).forEachIndexed { idx, part ->
-                                if (idx > 0) Text("•", style = stageText(19, 500), color = StageColors.Dim)
-                                Text(part, style = stageText(19, 600), color = StageColors.Body, maxLines = 1)
+                                if (idx > 0) Text("•", style = stageText(18, 500), color = StageColors.Dim)
+                                Text(part, style = stageText(18, 600), color = StageColors.Body, maxLines = 1)
                             }
                             ratingVal?.let { r ->
-                                Text("•", style = stageText(19, 500), color = StageColors.Dim)
+                                Text("•", style = stageText(18, 500), color = StageColors.Dim)
                                 Text(
                                     "★ ${String.format(java.util.Locale.getDefault(), "%.1f", r)}",
-                                    style = stageText(19, 700),
+                                    style = stageText(18, 700),
                                     color = StageColors.RatingStar,
                                 )
                             }
                         }
                         plot?.let {
-                            Spacer(Modifier.height(12.mpx))
+                            Spacer(Modifier.height(10.mpx))
                             Text(
                                 it,
-                                style = stageText(20, 400),
+                                style = stageText(18.5f, 400),
                                 color = StageColors.Body,
-                                maxLines = 4,
+                                maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 880.mpx),
+                                modifier = Modifier.widthIn(max = 840.mpx),
                             )
                         }
-                        Spacer(Modifier.height(20.mpx))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.mpx),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.focusGroup(),
+                        Spacer(Modifier.height(16.mpx))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                            verticalArrangement = Arrangement.spacedBy(10.mpx),
+                            modifier = Modifier.fillMaxWidth().focusGroup(),
                         ) {
                             tv.own.owntv.ui.stage.StageButton(
                                 text = "Reproducir",
@@ -1527,8 +1562,8 @@ private fun MovieDetailOverlay(
                                 icon = OwnTVIcon.PLAY,
                                 iconFilled = true,
                                 tinted = true,
-                                height = 58.mpx,
-                                textSize = 20,
+                                height = 50.mpx,
+                                textSize = 18,
                                 modifier = Modifier.focusRequester(playFocus),
                             )
                             if (variants.size > 1) {
@@ -1536,8 +1571,8 @@ private fun MovieDetailOverlay(
                                     text = "Fuentes (${variants.size})",
                                     onClick = { showVariantsPopup = true },
                                     icon = OwnTVIcon.LAYERS,
-                                    height = 58.mpx,
-                                    textSize = 20,
+                                    height = 50.mpx,
+                                    textSize = 18,
                                 )
                             }
                             if (!trailerKey.isNullOrBlank()) {
@@ -1545,8 +1580,8 @@ private fun MovieDetailOverlay(
                                     text = "Ver tráiler",
                                     onClick = { onTrailer(trailerKey) },
                                     icon = OwnTVIcon.PLAY_CIRCLE,
-                                    height = 58.mpx,
-                                    textSize = 20,
+                                    height = 50.mpx,
+                                    textSize = 18,
                                 )
                             }
                             tv.own.owntv.ui.stage.StageButton(
@@ -1554,16 +1589,16 @@ private fun MovieDetailOverlay(
                                 onClick = onToggleFavorite,
                                 icon = OwnTVIcon.FAVORITE,
                                 iconFilled = isFavorite,
-                                height = 58.mpx,
-                                textSize = 20,
+                                height = 50.mpx,
+                                textSize = 18,
                             )
                             if (downloadsAllowed && !isDownloaded) {
                                 tv.own.owntv.ui.stage.StageButton(
                                     text = "Descargar",
                                     onClick = onDownload,
                                     icon = OwnTVIcon.DOWNLOADS,
-                                    height = 58.mpx,
-                                    textSize = 20,
+                                    height = 50.mpx,
+                                    textSize = 18,
                                 )
                             }
                         }
@@ -1580,31 +1615,31 @@ private fun MovieDetailOverlay(
                             color = StageColors.Muted,
                         )
                         androidx.compose.foundation.lazy.LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                            contentPadding = PaddingValues(end = 32.mpx),
+                            horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                            contentPadding = PaddingValues(end = 32.mpx, top = 4.mpx, bottom = 4.mpx),
                             modifier = Modifier.focusGroup(),
                         ) {
                             items(genreList, key = { "g_$it" }) { g ->
-                                StageTool(
+                                MovieOutlinedChip(
                                     text = g,
                                     icon = OwnTVIcon.LAYERS,
-                                    boxed = true,
+                                    active = false,
                                     onClick = { onFilterGenre(g) },
                                 )
                             }
                             items(directorList, key = { "d_$it" }) { d ->
-                                StageTool(
+                                MovieOutlinedChip(
                                     text = "Dir. $d",
                                     icon = OwnTVIcon.VIDEO,
-                                    boxed = true,
+                                    active = false,
                                     onClick = { onFilterPerson(d) },
                                 )
                             }
                             items(castList, key = { "c_$it" }) { actor ->
-                                StageTool(
+                                MovieOutlinedChip(
                                     text = actor,
                                     icon = OwnTVIcon.PERSON,
-                                    boxed = true,
+                                    active = false,
                                     onClick = { onFilterPerson(actor) },
                                 )
                             }
@@ -1650,6 +1685,8 @@ private fun MovieDetailOverlay(
             }
         }
 
+        }
+
         if (showVariantsPopup && variants.size > 1) {
             tv.own.owntv.ui.stage.StagePopup(
                 onDismiss = { showVariantsPopup = false },
@@ -1675,6 +1712,53 @@ private fun MovieDetailOverlay(
                     )
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+internal fun MovieOutlinedChip(
+    text: String,
+    icon: OwnTVIcon,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = stageAccent.accent
+    val shape = RoundedCornerShape(14.mpx)
+    tv.own.owntv.ui.stage.StageSurface(
+        onClick = onClick,
+        radius = 14.mpx,
+        focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
+        idle = Modifier
+            .background(if (active) accent.copy(alpha = 0.20f) else Color(0xCC161B26), shape)
+            .border(
+                1.2.mpx,
+                if (active) accent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.26f),
+                shape,
+            ),
+        modifier = modifier.height(44.mpx),
+        contentAlignment = Alignment.Center,
+    ) { focused ->
+        val fg = when {
+            focused -> StageColors.FxText
+            active -> accent
+            else -> StageColors.Text
+        }
+        Row(
+            modifier = Modifier.padding(horizontal = 16.mpx),
+            horizontalArrangement = Arrangement.spacedBy(8.mpx),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OwnTVIcon(icon, fg, Modifier.size(18.mpx))
+            Text(
+                text = text,
+                style = stageText(17, 700),
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

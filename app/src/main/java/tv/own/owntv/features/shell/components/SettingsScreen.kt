@@ -2835,8 +2835,17 @@ private fun CustomPlaybackPreferencesRows() {
     val barPos by tv.own.owntv.player.PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
     val liveZoom by tv.own.owntv.player.PlaybackUiPrefs.liveZoomMode.collectAsStateWithLifecycle()
     val vodZoom by tv.own.owntv.player.PlaybackUiPrefs.vodZoomMode.collectAsStateWithLifecycle()
+    val vodInstant by tv.own.owntv.player.PlaybackUiPrefs.vodInstantTrackSwitch.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Preferencias rápidas de reproducción", 5, first = true)
+    StageSettingsHeading("Preferencias rápidas de reproducción", 6, first = true)
+
+    StageSettingRow(
+        icon = OwnTVIcon.PLAY_CIRCLE,
+        title = "Cambio instantáneo de audio y subtítulos (Películas y Series)",
+        desc = "Usa el mismo motor de TV en vivo para cambiar de audio y subtítulos al instante sin reiniciar el capítulo o película (con respaldo automático a mpv).",
+        value = SettingValue.Switch(vodInstant),
+        onClick = { tv.own.owntv.player.PlaybackUiPrefs.setVodInstantTrackSwitch(context, !vodInstant) },
+    )
 
     val decoderModes = tv.own.owntv.player.AudioDecoderMode.entries
     StageSettingRow(
@@ -2997,7 +3006,7 @@ private fun TvSafeAreaSettingsRow() {
     StageSettingRow(
         icon = OwnTVIcon.ZOOM,
         title = "Margen de seguridad de pantalla",
-        desc = "Ajustá este margen si tu televisor recorta los bordes de la interfaz o del reproductor (0% = sin margen, 3% recomendado).",
+        desc = "Ajustá este margen solo si tu televisor recorta los bordes de la interfaz (0% = sin margen, valor por defecto).",
         value = SettingValue.Stepper("$safePct%"),
         onClick = {
             val next = (safePct + 1) % 7

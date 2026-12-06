@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -37,6 +39,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -139,61 +142,37 @@ fun StageRail(
     }
     val icon = rememberAppliedIcon()
 
-    Box(modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(82.mpx)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xE80A0C12), Color(0x990A0C12), Color.Transparent),
-                    ),
-                ),
-        )
+    val railScroll = rememberScrollState()
+    Box(modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 12.mpx, top = 8.mpx, end = 12.mpx)
-                .height(54.mpx)
-                .clip(RoundedCornerShape(27.mpx))
-                .background(Color(0xEB10131A))
-                .border(1.mpx, Color.White.copy(alpha = 0.12f), RoundedCornerShape(27.mpx))
-                .padding(horizontal = 8.mpx, vertical = 4.mpx)
+                .align(Alignment.CenterStart)
+                .fillMaxWidth()
+                .height(56.mpx)
+                .horizontalScroll(railScroll)
+                .padding(horizontal = 4.mpx, vertical = 2.mpx)
                 .onFocusChanged {
                     val entered = it.hasFocus && !hasFocus
                     hasFocus = it.hasFocus
                     if (it.hasFocus) onFocused()
                     if (entered) scope.launch { runCatching { selectedItemFocusRequester.requestFocus() } }
                 }
-                .focusProperties {
-                    onExit = {
-                        if (requestedFocusDirection == FocusDirection.Down) {
-                            if (enterContent != null) {
-                                cancelFocusChange()
-                                scope.launch {
-                                    withFrameNanos { }
-                                    if (!enterContent()) runCatching { contentFocusRequester.requestFocus() }
-                                }
-                            } else if (runCatching { contentFocusRequester.requestFocus() }.getOrDefault(false)) {
-                                cancelFocusChange()
-                            }
-                        }
-                    }
-                }
-                .onKeyEvent { e ->
+                .onPreviewKeyEvent { e ->
                     if (e.key == Key.DirectionDown && e.type == KeyEventType.KeyDown) {
                         scope.launch {
-                            if (enterContent?.invoke() != true) runCatching { contentFocusRequester.requestFocus() }
+                            withFrameNanos { }
+                            val entered = runCatching { enterContent?.invoke() == true }.getOrDefault(false)
+                            if (!entered) {
+                                runCatching { contentFocusRequester.requestFocus() }
+                            }
                         }
                         true
                     } else false
                 }
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.mpx),
+            horizontalArrangement = Arrangement.spacedBy(6.mpx),
         ) {
-            BrandMark(icon, 30.mpx, Modifier.padding(start = 4.mpx, end = 2.mpx))
 
             primaryItems.forEach { section ->
                 val active = extraTab == null && section == selected
@@ -289,11 +268,11 @@ fun StageRail(
                 onClick = { showProfileMenu = true },
                 onLongClick = onPickAvatar,
                 radius = 21.mpx,
-                modifier = Modifier.size(42.mpx),
+                modifier = Modifier.size(46.mpx),
                 focusStyle = StageFocus.POSTER,
                 contentAlignment = Alignment.Center,
             ) {
-                RailAvatar(initial, size = 38, textSize = 17, avatarId = avatarId, imagePath = avatarPath)
+                RailAvatar(initial, size = 42, textSize = 18, avatarId = avatarId, imagePath = avatarPath)
             }
         }
     }
@@ -350,12 +329,20 @@ private fun TopNavPill(
     modifier: Modifier = Modifier,
 ) {
     val a = stageAccent
-    val r = 21.mpx
+    val r = 24.mpx
     StageSurface(
         onClick = onClick,
         radius = r,
-        modifier = modifier.height(40.mpx),
-        idle = if (active) Modifier.background(a.accent.copy(alpha = 0.20f), RoundedCornerShape(r)) else Modifier,
+        modifier = modifier.height(46.mpx),
+        idle = if (active) {
+            Modifier
+                .background(a.accent.copy(alpha = 0.22f), RoundedCornerShape(r))
+                .border(1.mpx, a.accent.copy(alpha = 0.50f), RoundedCornerShape(r))
+        } else {
+            Modifier
+                .background(Color.White.copy(alpha = 0.04f), RoundedCornerShape(r))
+                .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(r))
+        },
         contentAlignment = Alignment.Center,
     ) { focused ->
         val tint = when {
@@ -364,15 +351,15 @@ private fun TopNavPill(
             else -> StageColors.NavText
         }
         Row(
-            modifier = Modifier.padding(horizontal = if (label != null) 11.mpx else 9.mpx),
+            modifier = Modifier.padding(horizontal = if (label != null) 14.mpx else 12.mpx),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.mpx),
+            horizontalArrangement = Arrangement.spacedBy(7.mpx),
         ) {
-            OwnTVIcon(icon, tint, Modifier.size(18.mpx))
+            OwnTVIcon(icon, tint, Modifier.size(21.mpx))
             if (label != null) {
                 Text(
                     label,
-                    style = stageText(15.5f, if (active || focused) 700 else 600),
+                    style = stageText(18, if (active || focused) 800 else 600),
                     color = if (focused) a.onAccent else if (active) a.accent else StageColors.Text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

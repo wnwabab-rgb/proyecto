@@ -693,17 +693,8 @@ fun PlayerHud(
 
         val cleanChips = streamChips.ifEmpty { listOfNotNull(videoRes) }
 
-        // Unified bottom Zapping Banner (same EPG design as the player bar!)
+        // Clean floating Zapping Banner (zero black gradient shadow over the video!)
         if (isLive && !controlsVisible && error == null && (tuned != null || showFlash)) {
-            Box(
-                Modifier.align(if (isLiveTopBar) Alignment.TopStart else Alignment.BottomStart).fillMaxWidth().height(210.dp)
-                    .gradientWash(
-                        vertical = true,
-                        0.0f to if (isLiveTopBar) Color(0xFF0A0A0D).copy(alpha = 0.85f) else Color.Transparent,
-                        0.45f to hudShade(0.55f),
-                        1.0f to if (isLiveTopBar) Color.Transparent else Color(0xFF0A0A0D).copy(alpha = 0.85f),
-                    ),
-            )
             UnifiedZapBanner(
                 player = player,
                 zapChannel = tuned ?: zapChannel,
@@ -1176,6 +1167,7 @@ fun PlayerHud(
                 subTracks = subTracks,
                 initialFocusSubs = dialog == HudDialog.SUBS,
                 onSelectAudio = { picked ->
+                    tv.own.owntv.features.diagnostics.UserActionTracker.record("TRK", "AUDIO id=${picked.mpvId} lang=${picked.lang.orEmpty()} label=${picked.label}")
                     player.selectAudio(picked.mpvId)
                     audioTracks = audioTracks.map { t -> t.copy(selected = t.mpvId == picked.mpvId) }
                     hudScope.launch {
@@ -1188,6 +1180,7 @@ fun PlayerHud(
                     }
                 },
                 onSelectSub = { picked ->
+                    tv.own.owntv.features.diagnostics.UserActionTracker.record("TRK", "SUB id=${picked.mpvId} lang=${picked.lang.orEmpty()} img=${picked.image} label=${picked.label}")
                     player.selectSubtitle(picked.mpvId)
                     subTracks = subTracks.map { t -> t.copy(selected = t.mpvId == picked.mpvId) }
                     hudScope.launch {

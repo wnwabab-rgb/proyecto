@@ -581,6 +581,7 @@ internal fun ErrorLogPage(setEntry: (() -> Boolean) -> Unit, onCountChanged: () 
     var refresh by remember { mutableIntStateOf(0) }
     var exportPath by remember { mutableStateOf<String?>(null) }
     var exportFailed by remember { mutableStateOf(false) }
+    var showQrReport by remember { mutableStateOf(false) }
     val entries by produceState<List<PlaybackErrorLog.Entry>?>(initialValue = null, refresh) {
         value = withContext(Dispatchers.IO) { PlaybackErrorLog.read(context) }
     }
@@ -592,6 +593,12 @@ internal fun ErrorLogPage(setEntry: (() -> Boolean) -> Unit, onCountChanged: () 
         PageHead(stringResource(R.string.settings_playback_error_log)) {
             Text((entries?.size ?: 0).toString(), style = stageText(22, 700), color = StageColors.Muted)
             Spacer(Modifier.weight(1f))
+            StageTool(
+                text = "Reporte PC / QR",
+                boxed = true,
+                icon = OwnTVIcon.INFO,
+                onClick = { showQrReport = true },
+            )
             // Export also carries the live diagnostics ring, so it stays even when the list is empty.
             StageTool(stringResource(R.string.settings_export), boxed = true, icon = OwnTVIcon.DOWNLOADS, modifier = Modifier.focusRequester(exportFocus), onClick = {
                 scope.launch {
@@ -657,6 +664,9 @@ internal fun ErrorLogPage(setEntry: (() -> Boolean) -> Unit, onCountChanged: () 
             }
         }
     }
+    if (showQrReport) {
+        tv.own.owntv.features.diagnostics.QrDiagnosticDialog(onDismiss = { showQrReport = false })
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -665,79 +675,84 @@ internal fun ErrorLogPage(setEntry: (() -> Boolean) -> Unit, onCountChanged: () 
 
 @Composable
 internal fun AboutPage(vm: MoreCountsViewModel, entry: FocusRequester, onOpenLanguage: () -> Unit) {
-    val context = LocalContext.current
     val manager: UpdateManager = koinInject()
     val updateState by manager.state.collectAsStateWithLifecycle()
     val checkedAt by vm.lastUpdateCheckAt.collectAsStateWithLifecycle()
     var showUpdate by remember { mutableStateOf(false) }
+    var showQrReport by remember { mutableStateOf(false) }
     val updateFocus = remember { FocusRequester() }
     var updateWasOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(showUpdate) { if (showUpdate) updateWasOpen = true else if (updateWasOpen) { updateWasOpen = false; withFrameNanos { }; runCatching { updateFocus.requestFocus() } } }
-    val sep = stringResource(R.string.content_epg_bits_separator)
+    LaunchedEffect(showUpdate) {
+        if (showUpdate) updateWasOpen = true
+        else if (updateWasOpen) { updateWasOpen = false; withFrameNanos { }; runCatching { updateFocus.requestFocus() } }
+    }
     val accent = stageAccent.accent
 
     Column(Modifier.fillMaxSize().focusGroup()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(40.mpx), verticalAlignment = Alignment.CenterVertically) {
-            // The app's own icon (150) and the wordmark (300).
-            BrandMark(rememberAppliedIcon(), 150.mpx)
-            Column {
-                Wordmark(300.mpx)
-                Row(Modifier.padding(top = 16.mpx), horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME), style = stageText(22, 700), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    // Only what a real check said: no tag before one has run.
-                    val tag = when (updateState) {
-                        UpdateManager.State.UpToDate -> stringResource(R.string.more_about_up_to_date)
-                        is UpdateManager.State.Available -> stringResource(R.string.update_available)
-                        else -> null
-                    }
-                    tag?.let {
-                        Text(it.uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), style = stageText(13, 800, 0.05.em), color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.background(accent.copy(alpha = 0.2f), RoundedCornerShape(6.mpx)).padding(horizontal = 7.mpx, vertical = 3.mpx))
-                    }
-                }
+        PageHead("Información de la aplicación")
+        Spacer(Modifier.height(18.mpx))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME),
+                style = stageText(24, 800),
+                color = StageColors.Text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val tag = when (updateState) {
+                UpdateManager.State.UpToDate -> stringResource(R.string.more_about_up_to_date)
+                is UpdateManager.State.Available -> stringResource(R.string.update_available)
+                else -> null
+            }
+            tag?.let {
                 Text(
-                    listOfNotNull(
-                        checkedAt?.let { stringResource(R.string.more_about_checked, recordingWhen(it)) },
-                        stringResource(R.string.more_about_license),
-                    ).joinToString(sep),
-                    style = stageText(17, 500), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 6.mpx),
+                    it.uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]),
+                    style = stageText(13, 800, 0.05.em),
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .background(accent.copy(alpha = 0.2f), RoundedCornerShape(6.mpx))
+                        .padding(horizontal = 8.mpx, vertical = 3.mpx),
                 )
             }
         }
-        Text(stringResource(R.string.more_about_description), style = stageText(18, 500).copy(lineHeight = 29.mpxSp), color = stageTone(Color(0xFFD3DCD8), StageColors.Body),
-            modifier = Modifier.padding(top = 26.mpx).widthIn(max = 860.mpx))
-        Text(stringResource(R.string.settings_contributions), style = stageText(16, 500), color = StageColors.Dim,
-            modifier = Modifier.padding(top = 10.mpx, bottom = 24.mpx).widthIn(max = 860.mpx))
-        StageTile(Modifier.width(640.mpx)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(20.mpx), verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(R.drawable.telegram_qr),
-                    contentDescription = stringResource(R.string.settings_telegram_qr),
-                    modifier = Modifier.size(150.mpx).clip(RoundedCornerShape(14.mpx)).background(Color.White),
-                )
-                Column {
-                    Text(stringResource(R.string.settings_join_telegram), style = stageText(22, 800), color = StageColors.Text)
-                    Text(TELEGRAM_LINK, style = stageText(17, 500), color = accent, modifier = Modifier.padding(top = 4.mpx))
-                    Text(stringResource(R.string.more_about_scan), style = stageText(15.5f, 500), color = StageColors.Muted, modifier = Modifier.padding(top = 8.mpx))
-                }
-            }
+        checkedAt?.let {
+            Text(
+                stringResource(R.string.more_about_checked, recordingWhen(it)),
+                style = stageText(17, 500),
+                color = StageColors.Muted,
+                modifier = Modifier.padding(top = 8.mpx),
+            )
         }
-        Row(Modifier.padding(top = 22.mpx), horizontalArrangement = Arrangement.spacedBy(10.mpx)) {
-            // The link is for reading: a TV has no browser to open it in.
-            Row(
-                Modifier.height(44.mpx).background(StageColors.ControlFill, RoundedCornerShape(15.mpx)).padding(horizontal = 16.mpx),
-                horizontalArrangement = Arrangement.spacedBy(9.mpx), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OwnTVIcon(OwnTVIcon.NETWORK, StageColors.Text, Modifier.size(18.mpx))
-                Text(GITHUB_REPO, style = stageText(16, 700), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        Row(Modifier.padding(top = 28.mpx), horizontalArrangement = Arrangement.spacedBy(12.mpx)) {
             val languages = SupportedLocales.all.count { it.packaged }
-            StageTool(pluralStringResource(R.plurals.more_about_languages, languages, languages), onClick = onOpenLanguage, icon = OwnTVIcon.LIST, boxed = true, modifier = Modifier.focusRequester(entry))
-            StageTool(stringResource(R.string.settings_check_updates), onClick = { showUpdate = true }, icon = OwnTVIcon.REFRESH, boxed = true, modifier = Modifier.focusRequester(updateFocus))
+            StageTool(
+                pluralStringResource(R.plurals.more_about_languages, languages, languages),
+                onClick = onOpenLanguage,
+                icon = OwnTVIcon.LIST,
+                boxed = true,
+                modifier = Modifier.focusRequester(entry),
+            )
+            StageTool(
+                stringResource(R.string.settings_check_updates),
+                onClick = { showUpdate = true },
+                icon = OwnTVIcon.REFRESH,
+                boxed = true,
+                modifier = Modifier.focusRequester(updateFocus),
+            )
+            StageTool(
+                "Reporte PC / QR",
+                onClick = { showQrReport = true },
+                icon = OwnTVIcon.INFO,
+                boxed = true,
+            )
         }
     }
     if (showUpdate) {
         UpdateDialog(onDismiss = { showUpdate = false }, checkOnOpen = true)
+    }
+    if (showQrReport) {
+        tv.own.owntv.features.diagnostics.QrDiagnosticDialog(onDismiss = { showQrReport = false })
     }
 }

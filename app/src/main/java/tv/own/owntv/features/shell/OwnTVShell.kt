@@ -2,6 +2,7 @@ package tv.own.owntv.features.shell
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -288,6 +290,11 @@ fun OwnTVShell(
     val searchVm = org.koin.androidx.compose.koinViewModel<SearchViewModel>()
     val shellSettingsVm = org.koin.androidx.compose.koinViewModel<tv.own.owntv.features.settings.SettingsViewModel>()
     val shellPreferSdr by shellSettingsVm.preferSdr.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        if (tv.own.owntv.player.PlaybackUiPrefs.consumeDefaultStageLiveMigration(shellAppContext)) {
+            shellSettingsVm.setLiveLayout(tv.own.owntv.core.settings.SettingsRepository.LiveLayout.STAGE)
+        }
+    }
     // Same activity-scoped instances the Live/Guide screens use — lets the fullscreen HUD zap channels
     // up/down (CH+/CH-). Guide tunes start through LiveViewModel too (they set zapSource = LIVE_TV), so
     // there is exactly ONE zap path: liveVm's. The Guide keeps its own EpgViewModel only for the grid.
@@ -1237,6 +1244,99 @@ fun OwnTVShell(
                   )
               }
           } else null
+          Row(
+              modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 16.mpx, vertical = 8.mpx)
+                  .clip(RoundedCornerShape(22.mpx))
+                  .background(Color(0xEE10131C))
+                  .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.mpx))
+                  .padding(horizontal = 14.mpx, vertical = 8.mpx),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(14.mpx),
+          ) {
+            tv.own.owntv.features.shell.components.StageRail(
+                state = railState,
+                size = railSize,
+                length = navLength,
+                selected = selectedSection,
+                visibleSections = visibleSections,
+                onSelect = selectFromNav,
+                count = { section -> railCounts[section]?.takeIf { it > 0 } },
+                detail = { section -> railDetail(section, railDetails) },
+                profileName = profileName.ifBlank { stringResource(R.string.common_own_tv_user) },
+                profileLine = stringResource(R.string.shell_rail_profile_line, playlistLabel),
+                onSwitchProfile = onSwitchProfile,
+                onPickAvatar = { showAvatarPicker = true },
+                avatarId = avatarId,
+                avatarPath = avatarPath,
+                selectedItemFocusRequester = sidebarFocus,
+                contentFocusRequester = contentAreaFocus,
+                enterContent = when {
+                    extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.MY_LIST -> myListEntry
+                    extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO -> radioEntry
+                    else -> when (selectedSection) {
+                        MainSection.HOME -> homeEntry
+                        MainSection.EPG, MainSection.LIVE_TV -> guideEntry
+                        MainSection.MOVIES, MainSection.SERIES -> vodEntry
+                        MainSection.DOWNLOADS -> downloadsEntry
+                        MainSection.SEARCH -> searchEntry
+                        MainSection.MORE -> moreEntry
+                        MainSection.SPORTS -> sportsEntry
+                        else -> null
+                    }
+                },
+                onFocused = { focusedLayer = ShellLayer.SIDEBAR },
+                nowPlaying = nowPlayingRail,
+                onNowPlaying = enterNowPlaying,
+                extraTab = extraTab,
+                hasRadio = true,
+                onSelectExtraTab = { tab -> extraTab = tab },
+                modifier = Modifier.weight(1f),
+                onOpenSettingsDirect = {
+                    if (selectedSection != MainSection.SETTINGS && selectedSection != MainSection.MORE) {
+                        settingsReturnSection = selectedSection
+                    }
+                    extraTab = null
+                    settingsStart = null
+                    onSelectSection(MainSection.MORE)
+                },
+            )
+
+            tv.own.owntv.features.shell.components.StageStatusCluster(
+                // Not on Sports: its header runs to the top right, and in a long language the pill
+                // covered its tabs.
+                continuePill = continueTarget?.takeIf { selectedSection != MainSection.SPORTS }?.let { target ->
+                    val live = target.kind == tv.own.owntv.features.home.ContinueKind.LIVE
+                    tv.own.owntv.features.shell.components.ContinuePill(
+                        icon = if (live) OwnTVIcon.LIVE_TV else OwnTVIcon.PLAY,
+                        iconFilled = !live,
+                        action = stringResource(
+                            when (target.action) {
+                                tv.own.owntv.features.home.ContinueAction.RESUME -> R.string.content_action_resume
+                                tv.own.owntv.features.home.ContinueAction.PLAY -> R.string.content_action_play
+                                tv.own.owntv.features.home.ContinueAction.NEXT_UP -> R.string.content_action_next_episode
+                                tv.own.owntv.features.home.ContinueAction.LAST_CHANNEL -> R.string.content_action_last_channel
+                            },
+                        ),
+                        title = target.name,
+                        onClick = continueLastWatched,
+                    )
+                },
+                audioBar = audioBarContent,
+                playlistLabel = playlistLabel,
+                playlistInteractive = playlists.size > 1,
+                onPlaylistClick = { showPlaylistPicker = true },
+                // Out of reach from deep in a list: from the rail or on Home only.
+                pillsFocusable = focusedLayer == ShellLayer.SIDEBAR || clusterFocused || selectedSection == MainSection.HOME,
+                weatherInfo = weatherInfo,
+                weatherFahrenheit = weatherFahrenheit,
+                clockColors = clockColors,
+                playlistDownFocusRequester = homeFirstRowFocus.takeIf { selectedSection == MainSection.HOME },
+                onPlaylistPillBounds = { playlistPillBounds = it },
+                modifier = Modifier.onFocusChanged { clusterFocused = it.hasFocus }.focusGroup(),
+            )
+          }
           Box(Modifier.weight(1f).fillMaxWidth()) {
           Row(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -1275,9 +1375,7 @@ fun OwnTVShell(
                             // The floating rail sits over the content, so the content starts at the screen
                             // edge (or beside a docked rail).
                             Modifier
-                                .padding(
-                                    top = if (extraTab == null && selectedSection == MainSection.HOME) 66.mpx else 68.mpx,
-                                )
+                                .padding(top = 0.dp)
                                 // ◀ with nothing further left in the content goes back to the rail, however the
                                 // content was entered. The D-pad search alone missed it whenever the open rail
                                 // overlapped the content's left edge, which left Back as the only way out.
@@ -1563,85 +1661,6 @@ fun OwnTVShell(
                 }
             }
           }
-            tv.own.owntv.features.shell.components.StageStatusCluster(
-                // Not on Sports: its header runs to the top right, and in a long language the pill
-                // covered its tabs.
-                continuePill = continueTarget?.takeIf { selectedSection != MainSection.SPORTS }?.let { target ->
-                    val live = target.kind == tv.own.owntv.features.home.ContinueKind.LIVE
-                    tv.own.owntv.features.shell.components.ContinuePill(
-                        icon = if (live) OwnTVIcon.LIVE_TV else OwnTVIcon.PLAY,
-                        iconFilled = !live,
-                        action = stringResource(
-                            when (target.action) {
-                                tv.own.owntv.features.home.ContinueAction.RESUME -> R.string.content_action_resume
-                                tv.own.owntv.features.home.ContinueAction.PLAY -> R.string.content_action_play
-                                tv.own.owntv.features.home.ContinueAction.NEXT_UP -> R.string.content_action_next_episode
-                                tv.own.owntv.features.home.ContinueAction.LAST_CHANNEL -> R.string.content_action_last_channel
-                            },
-                        ),
-                        title = target.name,
-                        onClick = continueLastWatched,
-                    )
-                },
-                audioBar = audioBarContent,
-                playlistLabel = playlistLabel,
-                playlistInteractive = playlists.size > 1,
-                onPlaylistClick = { showPlaylistPicker = true },
-                // Out of reach from deep in a list: from the rail or on Home only.
-                pillsFocusable = focusedLayer == ShellLayer.SIDEBAR || clusterFocused || selectedSection == MainSection.HOME,
-                weatherInfo = weatherInfo,
-                weatherFahrenheit = weatherFahrenheit,
-                clockColors = clockColors,
-                playlistDownFocusRequester = homeFirstRowFocus.takeIf { selectedSection == MainSection.HOME },
-                onPlaylistPillBounds = { playlistPillBounds = it },
-                modifier = Modifier.align(Alignment.TopEnd).onFocusChanged { clusterFocused = it.hasFocus }.focusGroup(),
-            )
-            tv.own.owntv.features.shell.components.StageRail(
-                state = railState,
-                size = railSize,
-                length = navLength,
-                selected = selectedSection,
-                visibleSections = visibleSections,
-                onSelect = selectFromNav,
-                count = { section -> railCounts[section]?.takeIf { it > 0 } },
-                detail = { section -> railDetail(section, railDetails) },
-                profileName = profileName.ifBlank { stringResource(R.string.common_own_tv_user) },
-                profileLine = stringResource(R.string.shell_rail_profile_line, playlistLabel),
-                onSwitchProfile = onSwitchProfile,
-                onPickAvatar = { showAvatarPicker = true },
-                avatarId = avatarId,
-                avatarPath = avatarPath,
-                selectedItemFocusRequester = sidebarFocus,
-                contentFocusRequester = contentAreaFocus,
-                enterContent = when {
-                    extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.MY_LIST -> myListEntry
-                    extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO -> radioEntry
-                    else -> when (selectedSection) {
-                        MainSection.HOME -> homeEntry
-                        MainSection.EPG, MainSection.LIVE_TV -> guideEntry
-                        MainSection.MOVIES, MainSection.SERIES -> vodEntry
-                        MainSection.DOWNLOADS -> downloadsEntry
-                        MainSection.SEARCH -> searchEntry
-                        MainSection.MORE -> moreEntry
-                        MainSection.SPORTS -> sportsEntry
-                        else -> null
-                    }
-                },
-                onFocused = { focusedLayer = ShellLayer.SIDEBAR },
-                nowPlaying = nowPlayingRail,
-                onNowPlaying = enterNowPlaying,
-                extraTab = extraTab,
-                hasRadio = radioChannels.isNotEmpty(),
-                onSelectExtraTab = { tab -> extraTab = tab },
-                onOpenSettingsDirect = {
-                    if (selectedSection != MainSection.SETTINGS && selectedSection != MainSection.MORE) {
-                        settingsReturnSection = selectedSection
-                    }
-                    extraTab = null
-                    settingsStart = null
-                    onSelectSection(MainSection.MORE)
-                },
-            )
           }
         }
         // The solid-mode wizard aura is deliberately drawn after the opaque browse surfaces so it

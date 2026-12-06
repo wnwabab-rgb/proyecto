@@ -857,6 +857,20 @@ class MovieViewModel(
             val playUrl = resolvedUrlOrNull(movie) ?: return@launch
             Log.d(TAG, "play movieId=${movie.id} profile=$pid startPositionMs=$startPositionMs")
             val pinKey = tv.own.owntv.core.player.enginePinKey(movie.sourceId, "MOVIE", movie.remoteId)
+            val otvMeta = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
+            val initialExtSubs = otvMeta?.subtitles.orEmpty().mapIndexedNotNull { idx, sub ->
+                val u = sub.url.trim().takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
+                val label = listOfNotNull(
+                    sub.lang?.takeIf { it.isNotBlank() },
+                    sub.name?.takeIf { it.isNotBlank() },
+                ).distinct().joinToString(" - ").ifBlank { "Subtítulo ${idx + 1}" }
+                OwnTVPlayer.ExternalSub(
+                    path = u,
+                    title = label,
+                    lang = sub.lang,
+                    source = tv.own.owntv.player.ExternalSubtitleSource.LOCAL,
+                )
+            }
             player.play(
                 playUrl,
                 title = movie.name,
@@ -868,11 +882,7 @@ class MovieViewModel(
                 vodEngineOverride = SourceOverrides.vodEngineOf(source),
                 drmConfig = movie.drmConfig,
                 manifestType = movie.manifestType,
-                // Engine pins key on this, not on playUrl (a Stalker playUrl is minted per play).
                 contentKey = pinKey,
-                // A Stalker create_link URL dies before a long film ends; give the player a way to
-                // mint a fresh one instead of retrying the expired link. Null for M3U/Xtream, which also
-                // clears any provider the previous item left on the player.
                 reconnectProvider = if (streamUrlResolver.needsResolve(source)) {
                     tv.own.owntv.core.stalker.ReconnectUrlProvider {
                         runCatching { streamUrlResolver.resolve(source!!, movie.streamUrl, vod = true, movieId = movie.remoteId) }
@@ -880,33 +890,10 @@ class MovieViewModel(
                             .getOrNull()
                     }
                 } else null,
+                initialExternalSubs = initialExtSubs,
             )
             _playingMovie.value = movie
             playingRef = pid?.let { PlayingRef(movie, it, pinKey) }
-            // The film's TMDB details, looked up after playback has started: its title art for the
-            // player bar, and its tmdbId as a stronger match for the OpenSubtitles search.
-            val otvMeta = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
-            if (otvMeta != null && otvMeta.subtitles.isNotEmpty()) {
-                val extSubs = otvMeta.subtitles.mapIndexedNotNull { idx, sub ->
-                    val u = sub.url.trim().takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
-                    val label = listOfNotNull(
-                        sub.lang?.takeIf { it.isNotBlank() },
-                        sub.name?.takeIf { it.isNotBlank() },
-                    ).distinct().joinToString(" - ").ifBlank { "Subtítulo ${idx + 1}" }
-                    OwnTVPlayer.ExternalSub(
-                        path = u,
-                        title = label,
-                        lang = sub.lang,
-                        source = tv.own.owntv.player.ExternalSubtitleSource.LOCAL,
-                    )
-                }
-                if (extSubs.isNotEmpty()) {
-                    viewModelScope.launch {
-                        delay(900)
-                        player.restoreExternalSubtitles(extSubs)
-                    }
-                }
-            }
             val details = runCatching { metadata.resolveMovie(movie) }.getOrNull()
             player.setTitleLogo(pinKey, tv.own.owntv.core.metadata.MetadataImages.logo(details?.logoPath))
             if (pid != null) {

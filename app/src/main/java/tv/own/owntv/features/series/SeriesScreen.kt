@@ -67,6 +67,7 @@ import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageText
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -202,6 +203,7 @@ fun SeriesScreen(
             onChildFocused = onChildFocused,
             restoreFocus = restoreFocus,
             onRestored = onRestored,
+            onEntryHook = onEntryHook,
             modifier = modifier,
         )
     } else {
@@ -463,7 +465,8 @@ private fun SeriesGrid(
     fun focusCurrentTitle(): Boolean =
         runCatching { gridSelFocus.requestFocus() }.getOrDefault(false) ||
             runCatching { contextFocus.requestFocus() }.getOrDefault(false) ||
-            runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
+            runCatching { firstItemFocus.requestFocus() }.getOrDefault(false) ||
+            runCatching { listSearchFocus.requestFocus() }.getOrDefault(false)
     // From the categories to the shows: the remembered one, else the first; a locked one's Enter PIN button; else the search field.
     fun focusTitles() {
         val targetId = if (rememberSeries) perCategorySeriesIds[selectedKey] ?: selectedSeries?.id else selectedSeries?.id
@@ -611,8 +614,8 @@ private fun SeriesGrid(
                     // column reaches the category column. Nothing lies to the right.
                     androidx.compose.ui.focus.FocusDirection.Left -> if (cinematic) cancelFocusChange()
                     androidx.compose.ui.focus.FocusDirection.Right -> cancelFocusChange()
-                    // Pinned (More) keeps Up for its tabs.
-                    androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Down ->
+                    // Allow Up to return cleanly to the top header bar; block only Down out of bounds.
+                    androidx.compose.ui.focus.FocusDirection.Down ->
                         if (lockedKey == null) cancelFocusChange()
                     else -> Unit
                 }
@@ -646,7 +649,13 @@ private fun SeriesGrid(
                 titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 22.mpx).width(fx(1040)).height(heroH)) }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
                     Row(
-                        Modifier.padding(start = fx(68), end = fx(64)).fillMaxWidth()
+                        Modifier
+                            .padding(start = fx(68), end = fx(64))
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.mpx))
+                            .background(Color(0xCC111520))
+                            .border(1.mpx, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.mpx))
+                            .padding(horizontal = 14.mpx, vertical = 8.mpx)
                             // ▼ from the toolbar returns to the title the hero shows, not the poster below the tool.
                             .onPreviewKeyEvent { e -> e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && focusCurrentTitle() }
                             .focusGroup(),
@@ -656,32 +665,34 @@ private fun SeriesGrid(
                         StageSearchField(
                             query = searchQuery, onQueryChange = vm::setSearchQuery,
                             placeholder = stringResource(R.string.content_search_in, headerLabel),
-                            modifier = Modifier.width(440.mpx).focusRequester(listSearchFocus).then(searchLeft),
+                            modifier = Modifier.width(360.mpx).focusRequester(listSearchFocus).then(searchLeft),
                             onEditingChange = { searchEditing = it },
                         )
                         VodSortTool(sortMode, selectedKey.hasFixedOrder, Modifier.focusRequester(sortFocus)) { sortOpen = true }
-                        StageTool(text = headerLabel, icon = OwnTVIcon.LIST, boxed = true, onClick = { categoriesOpen = true })
-                        StageTool(
+                        tv.own.owntv.features.movies.MovieOutlinedChip(
+                            text = headerLabel,
+                            icon = OwnTVIcon.LIST,
+                            active = true,
+                            onClick = { categoriesOpen = true },
+                        )
+                        tv.own.owntv.features.movies.MovieOutlinedChip(
                             text = catalogFilter.genre ?: "Género",
                             icon = OwnTVIcon.LAYERS,
-                            boxed = !catalogFilter.genre.isNullOrBlank(),
-                            valueAccent = !catalogFilter.genre.isNullOrBlank(),
+                            active = !catalogFilter.genre.isNullOrBlank(),
                             onClick = { genreFilterOpen = true },
                         )
-                        StageTool(
+                        tv.own.owntv.features.movies.MovieOutlinedChip(
                             text = catalogFilter.year?.toString() ?: "Año",
                             icon = OwnTVIcon.CALENDAR,
-                            boxed = catalogFilter.year != null,
-                            valueAccent = catalogFilter.year != null,
+                            active = catalogFilter.year != null,
                             onClick = { yearFilterOpen = true },
                         )
                         if (!catalogFilter.isEmpty) {
                             val chipText = listOfNotNull(catalogFilter.person, catalogFilter.genre, catalogFilter.year?.toString()).joinToString(" · ")
-                            StageTool(
+                            tv.own.owntv.features.movies.MovieOutlinedChip(
                                 text = "$chipText ✕",
                                 icon = OwnTVIcon.CLOSE,
-                                boxed = true,
-                                valueAccent = true,
+                                active = true,
                                 onClick = { vm.clearCatalogFilter() },
                             )
                         }
@@ -1311,6 +1322,7 @@ private fun EpisodeView(
     onChildFocused: () -> Unit,
     restoreFocus: Boolean,
     onRestored: () -> Unit,
+    onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
     modifier: Modifier,
 ) {
     val alreadyDownloadedMessage = stringResource(R.string.content_already_downloaded)
@@ -1367,6 +1379,15 @@ private fun EpisodeView(
     val toast = rememberInAppToast()
 
     BackHandler { vm.closeSeries() }
+    val heroPlayFocus = remember { FocusRequester() }
+    DisposableEffect(onEntryHook) {
+        onEntryHook?.invoke {
+            runCatching { selFocus.requestFocus() }.getOrDefault(false) ||
+                runCatching { firstEpFocus.requestFocus() }.getOrDefault(false) ||
+                runCatching { heroPlayFocus.requestFocus() }.getOrDefault(false)
+        }
+        onDispose { onEntryHook?.invoke(null) }
+    }
     // The show's own details (backdrop, genres, synopsis) are resolved for the focused show; opening one
     // from Home or a Continue pill never focused it in the grid.
     LaunchedEffect(series.id) { vm.onSeriesFocused(series) }
@@ -1392,10 +1413,7 @@ private fun EpisodeView(
         .sortedBy { it == 0 }
     val activeSeason = if (seasons.contains(selectedSeason)) selectedSeason else seasons.firstOrNull() ?: 1
     val seasonEpisodes = episodes.filter { it.seasonNumber == activeSeason }
-        .let { list ->
-            if (seriesOrder.episodesDescending) list.sortedByDescending { ep -> ep.episodeNumber }
-            else list.sortedBy { ep -> ep.episodeNumber }
-        }
+        .sortedBy { ep -> ep.episodeNumber }
     // "Hide watched" drops episodes watched to ≥95%. Focus-index math below uses this list so a
     // filtered-out last-watched episode falls back to the first visible one instead of losing focus.
     val visibleEpisodes = remember(seasonEpisodes, hideWatched, completedIds) {
@@ -1590,14 +1608,15 @@ private fun EpisodeView(
                 if (clickableGenres.isNotEmpty() || clickablePeople.isNotEmpty()) {
                     androidx.compose.foundation.lazy.LazyRow(
                         modifier = Modifier.padding(bottom = 8.mpx).fillMaxWidth().focusGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                        horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                        contentPadding = PaddingValues(vertical = 2.mpx),
                     ) {
                         items(clickableGenres.size, key = { i -> "sg_${clickableGenres[i]}" }) { i ->
                             val g = clickableGenres[i]
-                            StageTool(
+                            tv.own.owntv.features.movies.MovieOutlinedChip(
                                 text = g,
                                 icon = OwnTVIcon.LAYERS,
-                                boxed = true,
+                                active = false,
                                 onClick = {
                                     vm.clearCatalogFilter()
                                     vm.setFilterGenre(g)
@@ -1607,10 +1626,10 @@ private fun EpisodeView(
                         }
                         items(clickablePeople.size, key = { i -> "sp_${clickablePeople[i]}" }) { i ->
                             val person = clickablePeople[i]
-                            StageTool(
+                            tv.own.owntv.features.movies.MovieOutlinedChip(
                                 text = person,
                                 icon = OwnTVIcon.PERSON,
-                                boxed = true,
+                                active = false,
                                 onClick = {
                                     vm.clearCatalogFilter()
                                     vm.setFilterPerson(person)
@@ -1638,6 +1657,7 @@ private fun EpisodeView(
                             trailing = secondsLeft(target)?.let { "· " + stringResource(R.string.home_time_left, vodRuntime(it)) },
                             onClick = { startEpisode(target) },
                             icon = OwnTVIcon.PLAY, iconFilled = true, tinted = true, height = 54.mpx, textSize = 19,
+                            modifier = Modifier.focusRequester(heroPlayFocus),
                         )
                     }
                     val seriesTrailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", series.name)?.youtubeVideoId
@@ -1729,12 +1749,7 @@ private fun EpisodeView(
                             }
                         },
                     )
-                    StageTool(
-                        text = null, icon = OwnTVIcon.SORT,
-                        value = stringResource(if (seriesOrder.episodesDescending) R.string.content_newest_first else R.string.content_oldest_first),
-                        trailingIcon = OwnTVIcon.CHEVRON_DOWN, onClick = { showSorting = true },
-                        modifier = Modifier.focusRequester(sortFocus),
-                    )
+
                 }
             }
 

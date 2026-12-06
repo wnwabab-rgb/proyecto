@@ -272,9 +272,8 @@ fun EpgScreen(
     fun rowFocus(i: Int): FocusRequester = rowRequesters.getOrPut(i) { FocusRequester() }
     var focusedRow by remember { mutableIntStateOf(0) }
     var gridHasFocus by remember { mutableStateOf(false) }
-    var cursorTime by remember { mutableStateOf(0L) }
-    var inCellMode by remember { mutableStateOf(false) }
-    BackHandler(enabled = inCellMode && gridHasFocus) { inCellMode = false }
+    var cursorTime by remember { mutableStateOf(System.currentTimeMillis()) }
+    var inCellMode by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity?>?>(null) }
 
     var stepTarget by remember { mutableStateOf<Int?>(null) }
@@ -378,7 +377,7 @@ fun EpgScreen(
         delay(60)
         (returnTo ?: { focusGrid() }).invoke()
     }
-    LaunchedEffect(gridHasFocus, anyOverlay) { if (!gridHasFocus && !anyOverlay) inCellMode = false }
+    LaunchedEffect(gridHasFocus, anyOverlay) { if (gridHasFocus && cursorTime <= 0L) cursorTime = System.currentTimeMillis() }
 
     val channelsNow = state.channels
     val watch: (ChannelEntity) -> Unit = { ch ->
@@ -520,8 +519,7 @@ fun EpgScreen(
                                     modifier = Modifier.padding(end = 104.mpx, top = 2.mpx).fillMaxWidth(),
                                 )
                             }
-                            GuideHeaderClock(modifier = Modifier.align(Alignment.TopEnd))
-                        }
+                                                    }
                     }
                 }
 
@@ -563,8 +561,7 @@ fun EpgScreen(
                                     modifier = Modifier.fillMaxWidth().padding(end = 104.mpx, bottom = 12.mpx),
                                 )
                             }
-                            GuideHeaderClock(modifier = Modifier.align(Alignment.TopEnd))
-                        }
+                                                    }
                     }
                 }
 
@@ -583,7 +580,7 @@ fun EpgScreen(
                     ) {
                         if (topChannel != null) {
                             val chName = ProviderTags.parse(topChannel.name).name
-                            GuideFramelessLogo(
+                            EpgCleanChannelLogo(
                                 logoUrl = topChannel.displayLogoUrl,
                                 title = chName,
                                 height = 62.mpx,
@@ -602,8 +599,7 @@ fun EpgScreen(
                         } else {
                             Spacer(Modifier.weight(1f))
                         }
-                        GuideHeaderClock()
-                    }
+                                            }
                 }
             }
         }
@@ -731,7 +727,7 @@ fun EpgScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.mpx),
                                     ) {
-                                        GuideFramelessLogo(
+                                        EpgCleanChannelLogo(
                                             logoUrl = hit.channel.displayLogoUrl,
                                             title = chName,
                                             height = 38.mpx,
@@ -833,7 +829,7 @@ fun EpgScreen(
                                             focusRequester = rowFocus(index),
                                             selectedRow = index == focusedRow,
                                             cursorTime = if (cursorTime > 0L) cursorTime else liveNow,
-                                            cellMode = inCellMode && index == focusedRow,
+                                            cellMode = index == focusedRow,
                                             onEnterCell = {
                                                 if (cursorTime <= 0L) cursorTime = liveNow
                                                 inCellMode = true
@@ -1395,8 +1391,13 @@ private fun GuideRow(
                         Key.Menu -> { if (down) onMenu(programmeAt(progs, cursorTime)); true }
                         Key.Info -> { if (down) onDetails(programmeAt(progs, cursorTime)); true }
                         Key.DirectionLeft -> if (!cellMode) false else {
-                            if (down) onCursor(cursorStep(progs, cursorTime, -1, windowStart, windowEnd))
-                            true
+                            val next = cursorStep(progs, cursorTime, -1, windowStart, windowEnd)
+                            if (next >= cursorTime || cursorTime <= windowStart + 60_000L) {
+                                false
+                            } else {
+                                if (down) onCursor(next)
+                                true
+                            }
                         }
                         Key.DirectionRight -> {
                             if (down && !cellMode) onEnterCell()
