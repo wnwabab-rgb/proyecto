@@ -162,8 +162,65 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 payloads = vm.remotePayloads,
                 onStartListener = { port -> vm.startRemoteEditListener(port, src) },
                 onStopListener = { vm.stopRemoteListener() },
-                // The submission pre-fills the edit form; Save there applies it.
-                onPayloadReceived = { editRemote = false },
+                // Apply remote edits directly without requiring an extra manual Save click.
+                onPayloadReceived = { payload ->
+                    if (payload.type == src.type) {
+                        val curRefresh = playlistAutoRefresh[src.id] ?: PlaylistRefresh.OFF
+                        val curDefault = src.id == defaultId
+                        when (src.type) {
+                            SourceType.M3U -> if (payload.server.isNotBlank()) {
+                                vm.updateSource(
+                                    src.id, payload.name.ifBlank { src.name }, payload.server, "", "",
+                                    payload.userAgent, payload.epgUrl, curRefresh, curDefault,
+                                    catchupPreferHls = src.catchupPreferHls, httpReferer = src.httpReferer.orEmpty(),
+                                )
+                                vm.consumeRemotePayload()
+                                vm.stopRemoteListener()
+                                editRemote = false
+                                editingSource = null
+                            } else {
+                                editRemote = false
+                            }
+                            SourceType.STALKER -> if (
+                                tv.own.owntv.core.stalker.StalkerClient.isValidPortalUrl(payload.portalUrl) &&
+                                tv.own.owntv.core.stalker.StalkerClient.canonicalizeMac(payload.mac) != null
+                            ) {
+                                vm.updateSource(
+                                    src.id, payload.name.ifBlank { src.name }, payload.portalUrl,
+                                    payload.user, payload.pass, payload.userAgent, "", curRefresh, curDefault,
+                                    mac = payload.mac, httpReferer = src.httpReferer.orEmpty(),
+                                    stalkerSerialNumber = payload.serialNumber, stalkerDeviceId = payload.deviceId,
+                                    stalkerDeviceId2 = payload.deviceId2, stalkerSignature = payload.signature,
+                                    syncLive = src.syncLive, syncMovies = src.syncMovies, syncSeries = src.syncSeries,
+                                )
+                                vm.consumeRemotePayload()
+                                vm.stopRemoteListener()
+                                editRemote = false
+                                editingSource = null
+                            } else {
+                                editRemote = false
+                            }
+                            else -> if (payload.server.isNotBlank() && payload.user.isNotBlank()) {
+                                vm.updateSource(
+                                    src.id, payload.name.ifBlank { src.name }, payload.server,
+                                    payload.user, payload.pass.ifEmpty { src.password.orEmpty() },
+                                    payload.userAgent, payload.epgUrl, curRefresh, curDefault,
+                                    httpReferer = src.httpReferer.orEmpty(),
+                                    syncLive = src.syncLive, syncMovies = src.syncMovies, syncSeries = src.syncSeries,
+                                    preferHls = src.preferHls, catchupPreferHls = src.catchupPreferHls,
+                                )
+                                vm.consumeRemotePayload()
+                                vm.stopRemoteListener()
+                                editRemote = false
+                                editingSource = null
+                            } else {
+                                editRemote = false
+                            }
+                        }
+                    } else {
+                        editRemote = false
+                    }
+                },
                 onBack = { vm.stopRemoteListener(); editRemote = false },
                 modifier = Modifier,
                 parents = listOf(stringResource(R.string.settings_playlists), stringResource(R.string.setup_edit_source)),
@@ -218,8 +275,50 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         payloads = vm.remotePayloads,
                         onStartListener = { port -> vm.startRemoteListener(port) },
                         onStopListener = { vm.stopRemoteListener() },
-                        // A remote submission hands off to the pre-filled Manual form.
-                        onPayloadReceived = { addMode = AddMode.MANUAL },
+                        // Auto-import directly as soon as credentials/URL arrive from phone or PC browser.
+                        onPayloadReceived = { payload ->
+                            val refresh = PlaylistRefresh.parse(payload.autoRefresh)
+                            val makeDefault = sources.isNotEmpty() && payload.isDefault
+                            val started = when (payload.type) {
+                                SourceType.M3U -> if (payload.server.isNotBlank()) {
+                                    vm.addM3u(
+                                        payload.name.ifBlank { defaultPlaylistName },
+                                        payload.server, payload.userAgent, payload.epgUrl, refresh, makeDefault,
+                                    )
+                                    true
+                                } else false
+                                SourceType.STALKER -> if (
+                                    tv.own.owntv.core.stalker.StalkerClient.isValidPortalUrl(payload.portalUrl) &&
+                                    tv.own.owntv.core.stalker.StalkerClient.canonicalizeMac(payload.mac) != null
+                                ) {
+                                    vm.addStalker(
+                                        payload.name.ifBlank { defaultPortalName },
+                                        payload.portalUrl, payload.mac, payload.serialNumber,
+                                        payload.deviceId, payload.deviceId2, payload.signature,
+                                        payload.userAgent, refresh, makeDefault,
+                                        payload.syncLive, payload.syncMovies, payload.syncSeries,
+                                        login = payload.user, password = payload.pass,
+                                    )
+                                    true
+                                } else false
+                                else -> if (payload.server.isNotBlank() && payload.user.isNotBlank() && payload.pass.isNotBlank()) {
+                                    vm.addXtream(
+                                        payload.name.ifBlank { defaultIptvName },
+                                        payload.server, payload.user, payload.pass,
+                                        payload.userAgent, payload.epgUrl, refresh,
+                                        payload.syncLive, payload.syncMovies, payload.syncSeries,
+                                        makeDefault, false, false,
+                                    )
+                                    true
+                                } else false
+                            }
+                            if (started) {
+                                vm.consumeRemotePayload()
+                                vm.stopRemoteListener()
+                            } else {
+                                addMode = AddMode.MANUAL
+                            }
+                        },
                         onBack = { vm.stopRemoteListener(); addMode = null },
                         modifier = Modifier,
                     )
@@ -262,27 +361,11 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     tv.own.owntv.ui.stage.StageButton(stringResource(R.string.common_cancel), onClick = { showAdd = false; vm.cancelImport() })
                 }
                 is SettingsViewModel.ImportState.Success -> {
-                    // Semi-auto EPG: ask → sync (with a live count, like the import) → done, before returning.
-                    if (epgSync !is EpgSyncUi.Hidden) {
-                        EpgSyncDialog(state = epgSync, onSync = vm::syncPendingEpg, onDismiss = vm::dismissPendingEpg)
-                    } else if (s.warnings.isNotEmpty() || s.remainder.hasAny) {
-                        CenterStatus {
-                            Text(stringResource(R.string.settings_sources_import_title), style = stageText(38, 800), color = StageColors.Text)
-                            Spacer(Modifier.height(12.mpx))
-                            Text(s.counts.summaryText(), style = stageText(18, 400), color = StageColors.Muted)
-                            s.warnings.warningText()?.let { warning ->
-                                Spacer(Modifier.height(6.mpx))
-                                Text(warning, style = stageText(18, 400), color = StageColors.Muted)
-                            }
-                            s.remainder.remainderText()?.let { remainder ->
-                                Spacer(Modifier.height(6.mpx))
-                                Text(remainder, style = stageText(18, 400), color = StageColors.Muted)
-                            }
-                            Spacer(Modifier.height(30.mpx))
-                            tv.own.owntv.ui.stage.StageButton(stringResource(R.string.common_done), onClick = { showAdd = false; vm.resetImport() }, tinted = true)
-                        }
-                    } else {
-                        LaunchedEffect(Unit) { showAdd = false; vm.resetImport() }
+                    // Silent completion: trigger EPG sync in the background if available and return straight to the list.
+                    LaunchedEffect(s) {
+                        if (epgSync !is EpgSyncUi.Hidden) vm.syncPendingEpg()
+                        showAdd = false
+                        vm.resetImport()
                     }
                 }
                 is SettingsViewModel.ImportState.Failed -> CenterStatus {

@@ -163,8 +163,47 @@ fun Onboarding(firstRun: Boolean, onDone: (Long?) -> Unit, onCancel: () -> Unit,
                 payloads = vm.remotePayloads,
                 onStartListener = { port -> vm.startRemoteListener(port) },
                 onStopListener = { vm.stopRemoteListener() },
-                // A remote submission hands off to the pre-filled form (the user presses Start Import).
-                onPayloadReceived = { step = Step.ADD_SOURCE },
+                // Auto-import directly as soon as credentials/URL arrive from phone or PC browser.
+                onPayloadReceived = { payload ->
+                    val refresh = tv.own.owntv.core.settings.PlaylistRefresh.parse(payload.autoRefresh)
+                    val started = when (payload.type) {
+                        tv.own.owntv.core.model.SourceType.M3U -> if (payload.server.isNotBlank()) {
+                            importName = payload.name.ifBlank { defaultPlaylistName }
+                            vm.startM3u(importName!!, payload.server, payload.userAgent, payload.epgUrl, refresh)
+                            true
+                        } else false
+                        tv.own.owntv.core.model.SourceType.STALKER -> if (
+                            tv.own.owntv.core.stalker.StalkerClient.isValidPortalUrl(payload.portalUrl) &&
+                            tv.own.owntv.core.stalker.StalkerClient.canonicalizeMac(payload.mac) != null
+                        ) {
+                            importName = payload.name.ifBlank { defaultPortalName }
+                            vm.startStalker(
+                                importName!!, payload.portalUrl, payload.mac, payload.serialNumber,
+                                payload.deviceId, payload.deviceId2, payload.signature, payload.userAgent,
+                                refresh, payload.syncLive, payload.syncMovies, payload.syncSeries,
+                                login = payload.user, password = payload.pass,
+                            )
+                            true
+                        } else false
+                        else -> if (payload.server.isNotBlank() && payload.user.isNotBlank() && payload.pass.isNotBlank()) {
+                            importName = payload.name.ifBlank { defaultIptvName }
+                            vm.startXtream(
+                                importName!!, payload.server, payload.user, payload.pass,
+                                payload.userAgent, payload.epgUrl, refresh,
+                                payload.syncLive, payload.syncMovies, payload.syncSeries,
+                            )
+                            true
+                        } else false
+                    }
+                    if (started) {
+                        vm.consumeRemotePayload()
+                        vm.stopRemoteListener()
+                        importOrigin = Step.ADD_SOURCE
+                        step = Step.IMPORTING
+                    } else {
+                        step = Step.ADD_SOURCE
+                    }
+                },
                 onBack = { vm.stopRemoteListener(); step = Step.ADD_CONTENT },
             )
             Step.ADD_SOURCE -> AddSourceScreen(

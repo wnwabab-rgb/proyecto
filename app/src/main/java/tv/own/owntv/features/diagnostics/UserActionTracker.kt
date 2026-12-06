@@ -251,7 +251,9 @@ private class LocalReportHttpServer(private val context: Context) {
 
     fun start(): String? {
         val ip = findLanIpv4() ?: return null
-        val srv = runCatching { ServerSocket(0) }.getOrNull() ?: return null
+        val srv = runCatching { ServerSocket(8787) }.getOrNull()
+            ?: runCatching { ServerSocket(0) }.getOrNull()
+            ?: return null
         socket = srv
         running = true
         val port = srv.localPort
@@ -261,7 +263,7 @@ private class LocalReportHttpServer(private val context: Context) {
                 handleClient(client)
             }
         }, "owntv-qr-report").apply { isDaemon = true; start() }
-        return "http://$ip:$port/owntv-reporte.txt"
+        return "http://$ip:$port/reporte"
     }
 
     fun stop() {
@@ -283,7 +285,7 @@ private class LocalReportHttpServer(private val context: Context) {
                 }
                 val reportBytes = UserActionTracker.buildFullReport(context).toByteArray(Charsets.UTF_8)
                 val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(Date())
-                val isDownload = reqLine.contains("download=1") || reqLine.contains(".txt")
+                val isDownload = !reqLine.contains("ver=1")
                 val headers = buildString {
                     append("HTTP/1.1 200 OK\r\n")
                     append("Content-Type: text/plain; charset=utf-8\r\n")
@@ -302,11 +304,18 @@ private class LocalReportHttpServer(private val context: Context) {
     }
 
     private fun findLanIpv4(): String? = runCatching {
-        val ifaces = NetworkInterface.getNetworkInterfaces() ?: return null
+        val ifaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .filter { it.isUp && !it.isLoopback }
+            .sortedBy { iface ->
+                val n = iface.name.lowercase(Locale.ROOT)
+                when {
+                    n.startsWith("eth") -> 0
+                    n.startsWith("wlan") -> 1
+                    else -> 2
+                }
+            }
         val candidates = ArrayList<String>()
-        while (ifaces.hasMoreElements()) {
-            val iface = ifaces.nextElement()
-            if (!iface.isUp || iface.isLoopback) continue
+        for (iface in ifaces) {
             val addrs = iface.inetAddresses
             while (addrs.hasMoreElements()) {
                 val addr = addrs.nextElement()
@@ -344,8 +353,8 @@ fun QrDiagnosticDialog(onDismiss: () -> Unit) {
 
     StagePopup(
         onDismiss = onDismiss,
-        title = "Reporte detallado por QR",
-        body = "Escaneá con el celular en la misma red Wi-Fi para descargar el archivo .txt completo (acciones, pantalla, reproductor y errores). Guardado fuera de la caché.",
+        title = "Descargar reporte (PC o QR)",
+        body = "Escribí esta dirección en el navegador de tu PC (cable Ethernet o Wi-Fi) para descargar el archivo .txt directo, o escaneá el QR con el celular. Guardado fuera de la caché.",
         width = 880.mpx,
         buttons = {
             StageButton(
@@ -393,8 +402,8 @@ fun QrDiagnosticDialog(onDismiss: () -> Unit) {
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.mpx)) {
                 Text(
-                    url ?: "Conectá el TV al Wi-Fi o cable para generar el enlace local",
-                    style = stageText(17, 700),
+                    url ?: "Conectá el TV por cable Ethernet o Wi-Fi para generar el enlace local",
+                    style = stageText(22, 800),
                     color = stageAccent.accent,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
