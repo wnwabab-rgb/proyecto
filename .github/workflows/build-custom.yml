@@ -63,9 +63,10 @@ jobs:
         run: |
           if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
             echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/owntv-release.keystore"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/owntv-release.keystore" >> "$GITHUB_ENV"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/owntv-release.keystore" >> "$GITHUB_ENV"
           else
-            echo "::warning::SIGNING_KEYSTORE_BASE64 no está definido; el APK podría quedar sin firma de release."
+            echo "::error::SIGNING_KEYSTORE_BASE64 no está definido; sin keystore el APK release queda sin firma y Android no permite instalarlo."
+            exit 1
           fi
 
       - name: Dar permisos a gradlew
@@ -84,8 +85,6 @@ jobs:
             -Powntv.corePath=../OwnTV_Core \
             -x :app:verifyI18nLiterals \
             -x :OwnTV_Core:core:verifyI18nLiterals \
-            -PversionName="${VERSION_NAME}" \
-            -PversionCode="${VERSION_CODE}" \
             --max-workers=2 \
             --no-daemon
 
@@ -102,8 +101,6 @@ jobs:
             -Powntv.corePath=../OwnTV_Core \
             -x :app:verifyI18nLiterals \
             -x :OwnTV_Core:core:verifyI18nLiterals \
-            -PversionName="${VERSION_NAME}" \
-            -PversionCode="${VERSION_CODE}" \
             --max-workers=2 \
             --no-daemon
 
@@ -111,15 +108,16 @@ jobs:
         run: |
           mkdir -p release-apks
 
-          STD_APK=$(find OwnTV/app/build/outputs/apk/standard/release -name "*.apk" | head -n 1)
+          STD_APK=$(find OwnTV/app/build/outputs/apk/standard/release -name "*.apk" ! -name "*unsigned*" | head -n 1)
           if [ -z "$STD_APK" ]; then
-            echo "::error::No se encontró el APK standardRelease"
+            echo "::error::No se encontró el APK firmado standardRelease (revisá los secrets de keystore)."
+            ls -la OwnTV/app/build/outputs/apk/standard/release || true
             exit 1
           fi
           cp "$STD_APK" "release-apks/OwnTV-v${VERSION_NAME}.apk"
 
           if [ "${{ inputs.build_x86_64 }}" = "true" ]; then
-            X86_APK=$(find OwnTV/app/build/outputs/apk/x86_64/release -name "*.apk" | head -n 1)
+            X86_APK=$(find OwnTV/app/build/outputs/apk/x86_64/release -name "*.apk" ! -name "*unsigned*" | head -n 1)
             if [ -n "$X86_APK" ]; then
               cp "$X86_APK" "release-apks/OwnTV-x86_64-v${VERSION_NAME}.apk"
             fi
