@@ -29,6 +29,8 @@ jobs:
     steps:
       - name: Checkout OwnTV (app)
         uses: actions/checkout@v4
+        with:
+          path: OwnTV
 
       - name: Checkout OwnTV_Core (proyecto3core)
         uses: actions/checkout@v4
@@ -67,9 +69,11 @@ jobs:
           fi
 
       - name: Dar permisos a gradlew
+        working-directory: OwnTV
         run: chmod +x ./gradlew
 
       - name: Compilar APK Standard Release (ARM / TV Box)
+        working-directory: OwnTV
         env:
           GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -77,6 +81,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           ./gradlew :app:assembleStandardRelease \
+            -Powntv.corePath=../OwnTV_Core \
             -x :app:verifyI18nLiterals \
             -x :OwnTV_Core:core:verifyI18nLiterals \
             -PversionName="${VERSION_NAME}" \
@@ -86,6 +91,7 @@ jobs:
 
       - name: Compilar APK x86_64 Release (Emulador)
         if: ${{ inputs.build_x86_64 }}
+        working-directory: OwnTV
         env:
           GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -93,6 +99,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           ./gradlew :app:assembleX86_64Release \
+            -Powntv.corePath=../OwnTV_Core \
             -x :app:verifyI18nLiterals \
             -x :OwnTV_Core:core:verifyI18nLiterals \
             -PversionName="${VERSION_NAME}" \
@@ -104,7 +111,7 @@ jobs:
         run: |
           mkdir -p release-apks
 
-          STD_APK=$(find app/build/outputs/apk/standard/release -name "*.apk" | head -n 1)
+          STD_APK=$(find OwnTV/app/build/outputs/apk/standard/release -name "*.apk" | head -n 1)
           if [ -z "$STD_APK" ]; then
             echo "::error::No se encontró el APK standardRelease"
             exit 1
@@ -112,7 +119,7 @@ jobs:
           cp "$STD_APK" "release-apks/OwnTV-v${VERSION_NAME}.apk"
 
           if [ "${{ inputs.build_x86_64 }}" = "true" ]; then
-            X86_APK=$(find app/build/outputs/apk/x86_64/release -name "*.apk" | head -n 1)
+            X86_APK=$(find OwnTV/app/build/outputs/apk/x86_64/release -name "*.apk" | head -n 1)
             if [ -n "$X86_APK" ]; then
               cp "$X86_APK" "release-apks/OwnTV-x86_64-v${VERSION_NAME}.apk"
             fi
