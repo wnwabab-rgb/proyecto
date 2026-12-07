@@ -1647,7 +1647,7 @@ private fun EpisodeView(
                     }
                 }
                 info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
-                    val cleanPlot = rawPlot.replace(Regex("\s+"), " ").trim()
+                    val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
                     val (fontSize, lineHeight, lines) = when {
                         cleanPlot.length > 320 -> Triple(16f, 22.mpxSp, 5)
                         else -> Triple(17.5f, 24.mpxSp, 4)

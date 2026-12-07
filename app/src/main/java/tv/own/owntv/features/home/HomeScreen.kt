@@ -2105,7 +2105,7 @@ private fun RecentlyAddedHeroCarousel(
             item.plot?.takeIf { it.isNotBlank() }?.let { plot ->
                 Spacer(Modifier.height(12.mpx))
                 Text(
-                    plot.replace(Regex("\s+"), " ").trim(),
+                    plot.replace(Regex("""\s+"""), " ").trim(),
                     style = stageText(18.5f, 400).copy(lineHeight = 26.mpxSp),
                     color = StageColors.Body,
                     maxLines = 4,

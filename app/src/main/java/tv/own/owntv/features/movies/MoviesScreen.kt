@@ -1841,7 +1841,7 @@ internal fun CinematicBrowseHero(
             modifier = Modifier.padding(top = 6.mpx, bottom = 8.mpx),
         )
         info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
-            val cleanPlot = rawPlot.replace(Regex("\s+"), " ").trim()
+            val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
             val (fontSize, lineHeight, lines) = when {
                 cleanPlot.length > 380 -> Triple(15.5f, 21.mpxSp, 6)
                 cleanPlot.length > 240 -> Triple(16.5f, 22.5f.mpxSp, 5)
