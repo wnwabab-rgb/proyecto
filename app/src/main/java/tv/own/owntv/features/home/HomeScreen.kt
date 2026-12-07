@@ -350,7 +350,13 @@ fun HomeScreen(
         return
     }
     if (showEmptyState) {
-        EmptyHomeState(modifier = modifier.fillMaxSize())
+        if (libraryLoadingTitles > 0) {
+            Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                tv.own.owntv.ui.components.OwnTVSpinner(sizeDp = 44)
+            }
+        } else {
+            EmptyHomeState(modifier = modifier.fillMaxSize())
+        }
         return
     }
 

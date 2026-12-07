@@ -44,16 +44,16 @@ fun UpdateStatusToast(onDone: () -> Unit, onViewChangelog: () -> Unit, modifier:
     val state by manager.state.collectAsStateWithLifecycle()
     val focus = remember { FocusRequester() }
 
-    // Transient outcomes hide themselves; an available update keeps the card up.
+    // Silent unless an actual update is available or downloading.
     LaunchedEffect(state) {
         when (state) {
-            UpdateManager.State.UpToDate -> { delay(2_000); manager.reset(); onDone() }
-            is UpdateManager.State.Failed -> { delay(2_500); manager.reset(); onDone() }
+            UpdateManager.State.UpToDate, is UpdateManager.State.Failed -> { manager.reset(); onDone() }
             is UpdateManager.State.Available -> runCatching { focus.requestFocus() }
             UpdateManager.State.Idle -> onDone()
             else -> Unit
         }
     }
+    if (state !is UpdateManager.State.Available && state !is UpdateManager.State.Downloading) return
 
     Column(
         modifier = modifier

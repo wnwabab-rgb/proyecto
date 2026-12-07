@@ -73,7 +73,7 @@ enum class EpgHeaderStyle(
 
     companion object {
         fun fromKey(raw: String?): EpgHeaderStyle =
-            entries.firstOrNull { it.key == raw } ?: UNIFIED
+            entries.firstOrNull { it.key == raw } ?: SEPARATED
     }
 }
 
@@ -134,7 +134,7 @@ object PlayerStylePrefs {
     private val _playerStyle = MutableStateFlow(PlayerHudStyle.UNIFIED_BAR)
     val playerStyle: StateFlow<PlayerHudStyle> = _playerStyle.asStateFlow()
 
-    private val _epgHeaderStyle = MutableStateFlow(EpgHeaderStyle.UNIFIED)
+    private val _epgHeaderStyle = MutableStateFlow(EpgHeaderStyle.SEPARATED)
     val epgHeaderStyle: StateFlow<EpgHeaderStyle> = _epgHeaderStyle.asStateFlow()
 
     fun init(context: Context) {

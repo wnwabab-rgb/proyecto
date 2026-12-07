@@ -333,6 +333,7 @@ class HomeViewModel(
     private val _previewEnabled = MutableStateFlow(true)
     private val _lastHeroInteractionMs = MutableStateFlow(0L)
     private val resolvingHeroKeys = mutableSetOf<String>()
+    private var emptyRetryIssued = false
 
     val lastHeroInteractionMs: StateFlow<Long> = _lastHeroInteractionMs.asStateFlow()
 
@@ -560,6 +561,13 @@ class HomeViewModel(
             isLoading = false,
         )
         tv.own.owntv.core.util.Perf.stamp("home-data")
+        if (data.heroItems.isEmpty() && rec.recentMovies.isEmpty() && rec.recentSeries.isEmpty() && data.recentLive.isEmpty() && rec.fallbackLive.isEmpty() && !emptyRetryIssued) {
+            emptyRetryIssued = true
+            viewModelScope.launch {
+                delay(1_800)
+                reloadRequests.emit(profileId)
+            }
+        }
         _uiState.value.trendingItems.getOrNull(_uiState.value.activeTrendingIndex)?.let(::resolveTrendingExtras)
         // Keep watching shows every card as a still, so each needs its artwork up front, not on focus.
         _uiState.value.heroItems.indices.forEach { resolveHeroMetadata(it) }
@@ -657,7 +665,7 @@ class HomeViewModel(
 
         val poolSeries = if (seriesSources.isEmpty()) emptyList() else runCatching {
             val res = seriesDao.pagingAllDateAdded(seriesSources).load(
-                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 40, placeholdersEnabled = false),
+                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 80, placeholdersEnabled = false),
             )
             (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
         }.getOrDefault(emptyList())
@@ -760,9 +768,14 @@ class HomeViewModel(
                 .sortedWith(compareByDescending<Pair<SeriesEntity, Int>> { it.second }.thenByDescending { it.first.rating ?: 0.0 })
                 .map { it.first }
                 .take(14)
-            if (scored.isNotEmpty()) {
+            val finalSeriesRecs = scored.ifEmpty {
+                poolSeries.filter { it.id != seedSeriesHero.id }
+                    .sortedByDescending { it.rating ?: 0.0 }
+                    .take(14)
+            }
+            if (finalSeriesRecs.isNotEmpty()) {
                 becauseSeriesTitle = seedSeriesHero.name
-                becauseSeries = scored
+                becauseSeries = finalSeriesRecs
             }
         }
 

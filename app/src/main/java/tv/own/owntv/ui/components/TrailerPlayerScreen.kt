@@ -155,7 +155,14 @@ fun TrailerPlayerScreen(
         }
     }
 
-    OwnTVPopup(onDismissRequest = exitOnce, stageLayout = true) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = exitOnce,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+        ),
+    ) {
         BackHandler { exitOnce() }
         Box(
             modifier = Modifier
@@ -355,8 +362,8 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
     background: #000; overflow: hidden;
   }
   #wrap {
-    position: fixed; inset: -64px -4px;
-    width: calc(100% + 8px); height: calc(100% + 128px);
+    position: fixed; inset: -74px -6px;
+    width: calc(100% + 12px); height: calc(100% + 148px);
     pointer-events: none;
   }
   #player, iframe {

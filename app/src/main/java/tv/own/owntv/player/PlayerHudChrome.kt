@@ -10,6 +10,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -293,15 +294,18 @@ private fun CleanBadgeStrip(
 private fun simplifyTechChip(raw: String): String? {
     val t = raw.trim()
     val u = t.uppercase()
-    if (u.isEmpty() || u == "EXO" || u == "MPV" || u == "HW" || u == "SW" || u.contains("HZ") || u.contains("MBPS") || u == "16:9" || u == "4:3" || u == "STEREO" || u == "MONO") {
+    if (u.isEmpty() || u == "EXO" || u == "MPV" || u == "HW" || u == "SW" ||
+        u.contains("HZ") || u.contains("MBPS") || u == "16:9" || u == "4:3" ||
+        u == "STEREO" || u == "MONO" || u == "5.1" || u == "7.1" || u.contains("ATMOS") ||
+        u.startsWith("EAC3") || u.startsWith("AC3") || u.startsWith("DTS") ||
+        u.startsWith("AAC") || u.startsWith("OPUS") || u.startsWith("TRUEHD") ||
+        u.startsWith("MP2") || u.startsWith("MP3") || u.startsWith("PCM") || u.startsWith("FLAC")
+    ) {
         return null
     }
     if (u.contains("FPS")) {
         val num = Regex("""\d+""").find(u)?.value ?: return null
         return "${num}fps"
-    }
-    if (u.startsWith("EAC3") || u.startsWith("AC3") || u.startsWith("DTS") || u.startsWith("AAC") || u.startsWith("OPUS") || u.startsWith("TRUEHD")) {
-        return t
     }
     return when {
         u.contains("2160") || u == "4K" || u == "UHD" -> "4K"
@@ -310,9 +314,6 @@ private fun simplifyTechChip(raw: String): String? {
         u.contains("480") || u.contains("576") || u == "SD" -> "SD"
         u.contains("DOLBY") || u == "DV" -> "Dolby Vision"
         u.contains("HDR") -> "HDR"
-        u.contains("ATMOS") -> "Atmos"
-        u.contains("5.1") -> "5.1"
-        u.contains("7.1") -> "7.1"
         else -> null
     }
 }
@@ -348,35 +349,39 @@ internal fun LiveEpgBannerContent(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChannelLogo(
-            logoUrl = logoUrl,
-            title = cleanTitle,
-            heightDp = if (compact) 54 else 64,
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
+        // Vertical stacked channel identity: Logo on top -> #Number + Channel Name -> Video Quality below.
+        // Leaves ample horizontal space for AHORA + DESPUÉS + Clock even at 100% UI zoom.
+        Column(
+            modifier = Modifier.widthIn(min = 148.dp, max = 216.dp),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            ChannelLogo(
+                logoUrl = logoUrl,
+                title = cleanTitle,
+                heightDp = if (compact) 40 else 48,
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 numberLabel?.takeIf { it.isNotBlank() }?.let { num ->
                     Text(
                         num,
-                        style = tv.own.owntv.ui.theme.stageText(if (compact) 25 else 28, 800),
+                        style = tv.own.owntv.ui.theme.stageText(if (compact) 18 else 20, 800),
                         color = hudAccent,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(6.dp))
                 }
                 Text(
                     cleanTitle,
-                    style = tv.own.owntv.ui.theme.stageText(if (compact) 26 else 30, 800),
+                    style = tv.own.owntv.ui.theme.stageText(if (compact) 18 else 21, 800),
                     color = hudInk,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.basicMarquee(),
                 )
             }
             if (chips.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
                 CleanBadgeStrip(
                     isLive = true,
                     year = null,
@@ -390,12 +395,14 @@ internal fun LiveEpgBannerContent(
             matchLine?.invoke()
         }
         if (liveEpgCard != null) {
-            Spacer(Modifier.width(16.dp))
-            Box(Modifier.widthIn(max = 520.dp)) {
+            Spacer(Modifier.width(18.dp))
+            Box(Modifier.weight(1f)) {
                 liveEpgCard()
             }
+        } else {
+            Spacer(Modifier.weight(1f))
         }
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(14.dp))
         PlayerClock(watchingMs = watchingWallMs)
     }
 }
@@ -770,13 +777,24 @@ internal fun BottomBar(
                                 CtrlButton(OwnTVIcon.LIST_GRID, label = stringResource(R.string.sports_other_channels_count, otherChannelsCount)) { onOtherChannels() }
                             }
                         } else {
-                            // VOD single clean horizontal bar (OK = Play/Pause, Left/Right = Seek on remote!)
+                            // VOD single clean horizontal bar with prominent Play/Pause button right inside the player bar
+                            if (nav.hasPrev) {
+                                CircleButton(OwnTVIcon.SKIP_PREVIOUS, size = 44) { player.previous() }
+                            }
+                            CircleButton(
+                                if (isPlaying) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
+                                size = 48,
+                                primary = true,
+                                modifier = Modifier.focusRequester(primaryFocus),
+                            ) { player.togglePlayPause() }
+                            if (nav.hasNext) {
+                                CircleButton(OwnTVIcon.SKIP_NEXT, size = 44) { player.next() }
+                            }
                             CtrlButton(
                                 OwnTVIcon.AUDIO,
                                 badge = totalTracksBadge.takeIf { it > 0 },
                                 label = PlayerStyleCopy.audioSubsToolLabel,
                                 alwaysShowLabel = true,
-                                modifier = Modifier.focusRequester(primaryFocus),
                             ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
 
                             if (hasEpisodes && onToggleEpisodesStrip != null) {

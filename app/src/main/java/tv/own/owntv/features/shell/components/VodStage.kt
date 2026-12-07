@@ -251,11 +251,15 @@ internal fun VodHero(info: VodTitleInfo, modifier: Modifier = Modifier) {
             val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
             Text(
                 cleanPlot,
-                style = stageText(19.5f, 400).copy(lineHeight = (19.5f * 1.42f).mpxSp),
-                color = StageColors.Body,
+                style = stageText(21f, 500).copy(lineHeight = 29.mpxSp),
+                color = Color.White.copy(alpha = 0.94f),
                 maxLines = 5,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 1080.mpx),
+                modifier = Modifier
+                    .widthIn(max = 1120.mpx)
+                    .clip(RoundedCornerShape(12.mpx))
+                    .background(Color(0x7A070A12))
+                    .padding(horizontal = 12.mpx, vertical = 8.mpx),
             )
         }
         if (info.cast.isNotEmpty()) VodCast(info.cast, 6, Modifier.padding(top = 16.mpx))

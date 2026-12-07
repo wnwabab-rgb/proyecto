@@ -403,6 +403,7 @@ class EpgViewModel(
 
     /** The load in flight, so the next one can cancel it instead of racing it. */
     private var loadJob: kotlinx.coroutines.Job? = null
+    @Volatile private var silentAutoMatchDone = false
     private val loadMutex = kotlinx.coroutines.sync.Mutex()
 
     @Volatile private var loadedSourceIds: List<Long> = emptyList()
@@ -1210,6 +1211,16 @@ class EpgViewModel(
             channels = channels, windowStart = windowStart, windowEnd = windowEnd, now = now,
             loading = stillSyncingEmpty, message = if (stillSyncingEmpty) null else message, hasEpgSources = hasEpg,
         )
+        // Silently apply high-confidence name matches (e.g. TN, América, Crónica) once per session when guide data exists
+        if (!silentAutoMatchDone && stored > 0 && playlistIds.isNotEmpty() && epgActivity.active.value.isEmpty()) {
+            silentAutoMatchDone = true
+            viewModelScope.launch(Dispatchers.IO) {
+                val outcome = runCatching { autoMatcher.run(cust, playlistIds) }.getOrNull() ?: return@launch
+                if (outcome.applied.isNotEmpty()) {
+                    matchInBackground(pid, outcome.applied.toMap())
+                }
+            }
+        }
 
         tv.own.owntv.core.CorePerf.log {
             "guide_load channels=${channels.size} rawChannels=${rawChannels.size} " +

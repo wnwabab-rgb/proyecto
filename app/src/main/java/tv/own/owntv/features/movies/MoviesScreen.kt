@@ -1444,11 +1444,13 @@ private fun MovieDetailOverlay(
         if (mins >= 60) "${mins / 60} h ${mins % 60} min" else "$mins min"
     }
     val ageRating = otv?.ageRating?.takeIf { it.isNotBlank() } ?: if (otv?.adult == true) "+18" else null
+    val countryText = otv?.country.orEmpty().filter { it.isNotBlank() }.take(2).joinToString(", ").ifBlank { null }
     val genreList = otv?.genre.orEmpty()
         .filterNot { g -> val s = g.trim().uppercase(); s.matches(Regex("^\\+?\\d{1,2}\\+?$")) || s == "ATP" }
         .take(5)
     val directorList = otv?.director.orEmpty().take(3)
     val castList = otv?.cast.orEmpty().take(8)
+    var showFullPlotDialog by remember(movie.id) { mutableStateOf(false) }
     val accent = stageAccent.accent
 
     // Never shove the hero poster off-screen when Play button takes initial focus
@@ -1533,7 +1535,7 @@ private fun MovieDetailOverlay(
                             horizontalArrangement = Arrangement.spacedBy(10.mpx),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            listOfNotNull(yearText, durationText).forEachIndexed { idx, part ->
+                            listOfNotNull(yearText, countryText, durationText).forEachIndexed { idx, part ->
                                 if (idx > 0) Text("•", style = stageText(18, 500), color = StageColors.Dim)
                                 Text(part, style = stageText(18, 600), color = StageColors.Body, maxLines = 1)
                             }
@@ -1546,14 +1548,38 @@ private fun MovieDetailOverlay(
                                 )
                             }
                         }
-                        plot?.let {
+                        plot?.let { rawPlot ->
+                            val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
+                            var plotOverflows by remember(cleanPlot) { mutableStateOf(false) }
                             Spacer(Modifier.height(10.mpx))
-                            Text(
-                                it,
-                                style = stageText(20f, 400).copy(lineHeight = 28.mpxSp),
-                                color = StageColors.Body,
-                                modifier = Modifier.widthIn(max = 1040.mpx),
-                            )
+                            tv.own.owntv.ui.stage.StageSurface(
+                                onClick = { showFullPlotDialog = true },
+                                radius = 14.mpx,
+                                focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
+                                idle = Modifier
+                                    .background(Color(0x88080B14), RoundedCornerShape(14.mpx))
+                                    .border(1.mpx, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.mpx)),
+                                modifier = Modifier.widthIn(max = 1060.mpx),
+                            ) { focused ->
+                                Column(Modifier.padding(horizontal = 14.mpx, vertical = 10.mpx)) {
+                                    Text(
+                                        cleanPlot,
+                                        style = stageText(21f, 500).copy(lineHeight = 29.mpxSp),
+                                        color = if (focused) StageColors.FxText else Color.White.copy(alpha = 0.94f),
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis,
+                                        onTextLayout = { res -> plotOverflows = res.hasVisualOverflow },
+                                    )
+                                    if (plotOverflows || focused) {
+                                        Text(
+                                            "OK para leer sinopsis completa",
+                                            style = stageText(14, 700),
+                                            color = if (focused) StageColors.FxText else accent,
+                                            modifier = Modifier.padding(top = 4.mpx),
+                                        )
+                                    }
+                                }
+                            }
                         }
                         Spacer(Modifier.height(16.mpx))
                         FlowRow(
@@ -1712,6 +1738,19 @@ private fun MovieDetailOverlay(
 
         }
 
+        if (showFullPlotDialog && !plot.isNullOrBlank()) {
+            tv.own.owntv.ui.stage.StagePopup(
+                onDismiss = { showFullPlotDialog = false },
+                title = movie.name,
+                width = 860.mpx,
+            ) {
+                Text(
+                    text = plot.replace(Regex("""\s+"""), " ").trim(),
+                    style = stageText(22f, 400).copy(lineHeight = 32.mpxSp),
+                    color = StageColors.Text,
+                )
+            }
+        }
         if (showVariantsPopup && variants.size > 1) {
             tv.own.owntv.ui.stage.StagePopup(
                 onDismiss = { showVariantsPopup = false },

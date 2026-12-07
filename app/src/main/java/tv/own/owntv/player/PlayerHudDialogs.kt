@@ -203,7 +203,7 @@ internal fun AudioSubtitleDialog(
                     items(subTracks.size) { index ->
                         val track = subTracks[index]
                         OptionRow(
-                            label = if (!track.image) track.displayLabel() else stringResource(R.string.player_image_track, track.displayLabel()),
+                            label = track.displayLabel(),
                             selected = track.selected,
                             modifier = if (index == selectedSubIdx) Modifier.focusRequester(subFocus) else Modifier,
                             onClick = { onSelectSub(track) },
@@ -514,7 +514,7 @@ internal fun TrackDialog(
             val focusThis = index == selectedIndex || (selectedIndex < 0 && onOff == null && index == 0)
             if (focusThis) LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos {}; runCatching { focus.requestFocus() } }
             OptionRow(
-                label = if (!track.image) track.displayLabel() else stringResource(R.string.player_image_track, track.displayLabel()),
+                label = track.displayLabel(),
                 selected = track.selected,
                 modifier = if (focusThis) Modifier.focusRequester(focus) else Modifier,
                 onClick = { onSelect(track) },

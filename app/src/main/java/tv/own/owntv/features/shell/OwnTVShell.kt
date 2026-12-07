@@ -596,7 +596,11 @@ fun OwnTVShell(
     // open felt slow. So warm EPG in the background shortly after the shell renders — opening the Guide is then
     // instant, matching how it behaved before. (EpgScreen also calls load() on mount, so this is a pure pre-warm
     // and is skipped if the user is already on EPG.)
-    // EPG loads lazily when the user enters TV Guide (avoids RAM/CPU contention on 2GB TV boxes at startup).
+    // Gentle delayed EPG warm-up after startup settles so TV Guide opens ready without competing with boot.
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(3_000)
+        if (selectedSection != MainSection.EPG) epgVm.load()
+    }
 
     // Opening content from a browse screen goes fullscreen — UNLESS the player is already docked as a
     // mini-player, in which case it stays docked and just swaps to the newly-selected stream (the VM
@@ -1302,25 +1306,8 @@ fun OwnTVShell(
             )
 
             tv.own.owntv.features.shell.components.StageStatusCluster(
-                // Not on Sports: its header runs to the top right, and in a long language the pill
-                // covered its tabs.
-                continuePill = continueTarget?.takeIf { selectedSection != MainSection.SPORTS }?.let { target ->
-                    val live = target.kind == tv.own.owntv.features.home.ContinueKind.LIVE
-                    tv.own.owntv.features.shell.components.ContinuePill(
-                        icon = if (live) OwnTVIcon.LIVE_TV else OwnTVIcon.PLAY,
-                        iconFilled = !live,
-                        action = stringResource(
-                            when (target.action) {
-                                tv.own.owntv.features.home.ContinueAction.RESUME -> R.string.content_action_resume
-                                tv.own.owntv.features.home.ContinueAction.PLAY -> R.string.content_action_play
-                                tv.own.owntv.features.home.ContinueAction.NEXT_UP -> R.string.content_action_next_episode
-                                tv.own.owntv.features.home.ContinueAction.LAST_CHANNEL -> R.string.content_action_last_channel
-                            },
-                        ),
-                        title = target.name,
-                        onClick = continueLastWatched,
-                    )
-                },
+                // Keep the top navigation bar roomy so all sections fit even at 100% UI zoom.
+                continuePill = null,
                 audioBar = audioBarContent,
                 playlistLabel = playlistLabel,
                 playlistInteractive = playlists.size > 1,
@@ -2419,6 +2406,7 @@ fun OwnTVShell(
     }
 
         val updateManager = koinInject<UpdateManager>()
+        val updateState by updateManager.state.collectAsStateWithLifecycle()
         var showStartupToast by remember { mutableStateOf(false) }
         var showChangelog by remember { mutableStateOf(false) }
         val settingsRepo = koinInject<tv.own.owntv.core.settings.SettingsRepository>()
@@ -2441,7 +2429,10 @@ fun OwnTVShell(
                 updateManager.reset()
             }
             UpdateDialog(onDismiss = dismissChangelog, checkOnOpen = false)
-        } else if (showStartupToast && selectedSection != MainSection.SETTINGS && playerMode == PlayerMode.NONE) {
+        } else if (showStartupToast &&
+            (updateState is UpdateManager.State.Available || updateState is UpdateManager.State.Downloading) &&
+            selectedSection != MainSection.SETTINGS && playerMode == PlayerMode.NONE
+        ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
                 UpdateStatusToast(
                     onDone = { showStartupToast = false; updateManager.reset() },

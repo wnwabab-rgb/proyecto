@@ -810,15 +810,17 @@ fun StagePoster(
     val accent = stageAccent
     val r = StageRadii.Poster
     val badge = Color(8, 12, 14)
+    val posterScale by animateFloatAsState(if (focused) 1.0f else 0.94f, ownTvTween(170), label = "posterScale")
     Column(
         modifier
             .width(width)
-            .stageLift(focused, StageFocus.POSTER)
             .stageClickable(interaction, true, onClick, onLongClick),
     ) {
         Box(
             Modifier
                 .size(width, height)
+                .padding(5.mpx)
+                .graphicsLayer { scaleX = posterScale; scaleY = posterScale }
                 .then(
                     if (focused) {
                         Modifier.stageFocusDecor(StageFocus.POSTER, r, accent, LocalStagePalette.current)
@@ -950,6 +952,7 @@ fun StageEpisode(
     width: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
+    plot: String? = null,
     onLongClick: (() -> Unit)? = null,
     artwork: @Composable BoxScope.(ColorFilter?) -> Unit,
 ) {
@@ -1016,6 +1019,16 @@ fun StageEpisode(
         if (line != null) {
             Spacer(Modifier.height(3.mpx))
             Text(line, style = stageText(15.5f, 400), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        plot?.takeIf { it.isNotBlank() }?.let { epPlot ->
+            Spacer(Modifier.height(4.mpx))
+            Text(
+                epPlot.replace(Regex("""\s+"""), " ").trim(),
+                style = stageText(14.5f, 400),
+                color = StageColors.Body.copy(alpha = 0.84f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

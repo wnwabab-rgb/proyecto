@@ -1556,6 +1556,7 @@ private fun EpisodeView(
                 val seriesOtv = remember(series.id, series.name) {
                     tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
                 }
+                val seriesCountry = seriesOtv?.country.orEmpty().filter { it.isNotBlank() }.take(2).joinToString(", ").ifBlank { null }
                 val ageBadge = seriesOtv?.ageRating?.takeIf { it.isNotBlank() } ?: if (seriesOtv?.adult == true) "+18" else null
                 ageBadge?.let { badge ->
                     Text(
@@ -1596,62 +1597,131 @@ private fun EpisodeView(
                 } else {
                     tv.own.owntv.features.shell.components.VodHeroTitle(series.name, Modifier.heightIn(max = 112.mpx))
                 }
+                val seriesTagsOtv = remember(series.id, series.name) {
+                    tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
+                }
+                val seriesCountryLine = seriesTagsOtv?.country.orEmpty().filter { it.isNotBlank() }.take(2).joinToString(", ").ifBlank { null }
                 VodMeta(
                     parts = listOfNotNull(
                         info.year?.toString(),
+                        seriesCountryLine,
                         info.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
                         seasons.count { it > 0 }.takeIf { it > 0 }?.let { androidx.compose.ui.res.pluralStringResource(R.plurals.home_trending_seasons, it, it) },
                     ),
                     rating = info.rating, tags = info.tags, size = 19,
-                    modifier = Modifier.padding(top = 8.mpx, bottom = 8.mpx),
+                    modifier = Modifier.padding(top = 6.mpx, bottom = 6.mpx),
                 )
-                val seriesTagsOtv = remember(series.id, series.name) {
-                    tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
-                }
                 val clickableGenres = seriesTagsOtv?.genre.orEmpty()
                     .filterNot { g -> val s = g.trim().uppercase(); s.matches(Regex("^\\+?\\d{1,2}\\+?$")) || s == "ATP" }
                     .take(3)
-                val clickablePeople = (seriesTagsOtv?.director.orEmpty().take(1) + seriesTagsOtv?.cast.orEmpty().take(3)).distinct()
-                if (clickableGenres.isNotEmpty() || clickablePeople.isNotEmpty()) {
+                val clickableDirectors = seriesTagsOtv?.director.orEmpty().filter { it.isNotBlank() }.take(2)
+                val clickableCast = seriesTagsOtv?.cast.orEmpty().filter { it.isNotBlank() }.take(6)
+                if (clickableGenres.isNotEmpty() || clickableDirectors.isNotEmpty() || clickableCast.isNotEmpty()) {
                     androidx.compose.foundation.lazy.LazyRow(
                         modifier = Modifier.padding(bottom = 8.mpx).fillMaxWidth().focusGroup(),
                         horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                        contentPadding = PaddingValues(vertical = 2.mpx),
+                        contentPadding = PaddingValues(end = 48.mpx, top = 2.mpx, bottom = 2.mpx),
                     ) {
-                        items(clickableGenres.size, key = { i -> "sg_${clickableGenres[i]}" }) { i ->
-                            val g = clickableGenres[i]
-                            tv.own.owntv.features.movies.MovieOutlinedChip(
-                                text = g,
-                                icon = OwnTVIcon.LAYERS,
-                                active = false,
-                                onClick = {
-                                    vm.clearCatalogFilter()
-                                    vm.setFilterGenre(g)
-                                    vm.closeSeries()
-                                },
-                            )
+                        if (clickableGenres.isNotEmpty()) {
+                            items(clickableGenres.size, key = { i -> "sg_${clickableGenres[i]}" }) { i ->
+                                val g = clickableGenres[i]
+                                tv.own.owntv.features.movies.MovieOutlinedChip(
+                                    text = g,
+                                    icon = OwnTVIcon.LAYERS,
+                                    active = false,
+                                    onClick = {
+                                        vm.clearCatalogFilter()
+                                        vm.setFilterGenre(g)
+                                        vm.closeSeries()
+                                    },
+                                )
+                            }
                         }
-                        items(clickablePeople.size, key = { i -> "sp_${clickablePeople[i]}" }) { i ->
-                            val person = clickablePeople[i]
-                            tv.own.owntv.features.movies.MovieOutlinedChip(
-                                text = person,
-                                icon = OwnTVIcon.PERSON,
-                                active = false,
-                                onClick = {
-                                    vm.clearCatalogFilter()
-                                    vm.setFilterPerson(person)
-                                    vm.closeSeries()
-                                },
-                            )
+                        if (clickableDirectors.isNotEmpty()) {
+                            items(clickableDirectors.size, key = { i -> "sd_${clickableDirectors[i]}" }) { i ->
+                                val d = clickableDirectors[i]
+                                tv.own.owntv.features.movies.MovieOutlinedChip(
+                                    text = "Dir.: $d",
+                                    icon = OwnTVIcon.VIDEO,
+                                    active = false,
+                                    onClick = {
+                                        vm.clearCatalogFilter()
+                                        vm.setFilterPerson(d)
+                                        vm.closeSeries()
+                                    },
+                                )
+                            }
+                        }
+                        if (clickableCast.isNotEmpty()) {
+                            item(key = "cast_label") {
+                                Text(
+                                    "Reparto:",
+                                    style = stageText(15, 700),
+                                    color = StageColors.Muted,
+                                    modifier = Modifier.padding(start = 6.mpx, top = 12.mpx),
+                                )
+                            }
+                            items(clickableCast.size, key = { i -> "sp_${clickableCast[i]}" }) { i ->
+                                val person = clickableCast[i]
+                                tv.own.owntv.features.movies.MovieOutlinedChip(
+                                    text = person,
+                                    icon = OwnTVIcon.PERSON,
+                                    active = false,
+                                    onClick = {
+                                        vm.clearCatalogFilter()
+                                        vm.setFilterPerson(person)
+                                        vm.closeSeries()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-                info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
-                    val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
-                    Text(
-                        cleanPlot, style = stageText(19.5f, 400).copy(lineHeight = 27.mpxSp), color = StageColors.Body,
-                        maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 1040.mpx),
-                    )
+                var showFullSeriesPlot by remember(series.id) { mutableStateOf(false) }
+                val seriesPlotClean = info.plot?.takeIf { it.isNotBlank() }?.replace(Regex("""\s+"""), " ")?.trim()
+                if (seriesPlotClean != null) {
+                    var plotOverflows by remember(seriesPlotClean) { mutableStateOf(false) }
+                    tv.own.owntv.ui.stage.StageSurface(
+                        onClick = { showFullSeriesPlot = true },
+                        radius = 14.mpx,
+                        focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
+                        idle = Modifier
+                            .background(Color(0x96080B14), RoundedCornerShape(14.mpx))
+                            .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.mpx)),
+                        modifier = Modifier.widthIn(max = 1080.mpx),
+                    ) { focused ->
+                        Column(Modifier.padding(horizontal = 14.mpx, vertical = 9.mpx)) {
+                            Text(
+                                seriesPlotClean,
+                                style = stageText(20.5f, 500).copy(lineHeight = 28.mpxSp),
+                                color = if (focused) StageColors.FxText else Color.White.copy(alpha = 0.95f),
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                onTextLayout = { res -> plotOverflows = res.hasVisualOverflow },
+                            )
+                            if (plotOverflows || focused) {
+                                Text(
+                                    "OK para leer sinopsis completa",
+                                    style = stageText(14, 700),
+                                    color = if (focused) StageColors.FxText else tv.own.owntv.ui.theme.stageAccent.accent,
+                                    modifier = Modifier.padding(top = 3.mpx),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (showFullSeriesPlot && seriesPlotClean != null) {
+                    tv.own.owntv.ui.stage.StagePopup(
+                        onDismiss = { showFullSeriesPlot = false },
+                        title = series.name,
+                        width = 860.mpx,
+                    ) {
+                        Text(
+                            text = seriesPlotClean,
+                            style = stageText(22f, 400).copy(lineHeight = 32.mpxSp),
+                            color = StageColors.Text,
+                        )
+                    }
                 }
                 Row(
                     Modifier.padding(top = 14.mpx).focusGroup(),
@@ -1744,14 +1814,21 @@ private fun EpisodeView(
                             label = if (season == 0) stringResource(R.string.content_season_specials) else stringResource(R.string.content_season, season),
                             count = localizedInteger(episodes.count { it.seasonNumber == season }, grouping = false),
                             selected = season == activeSeason,
-                            modifier = if (season == activeSeason) Modifier.focusRequester(activeSeasonFocus) else Modifier,
+                            modifier = Modifier
+                                .then(if (season == activeSeason) Modifier.focusRequester(activeSeasonFocus) else Modifier)
+                                .onFocusChanged { st ->
+                                    // Instant season switching when moving left/right across season tabs (no OK required!)
+                                    if (st.isFocused && activeSeason != season) {
+                                        vm.selectSeason(season)
+                                        scope.launch {
+                                            runCatching { epCarouselState.scrollToItem(0) }
+                                            runCatching { epGridState.scrollToItem(0) }
+                                            runCatching { epListState.scrollToItem(0) }
+                                        }
+                                    }
+                                },
                             onClick = {
-                                vm.selectSeason(season)
-                                scope.launch {
-                                    runCatching { epCarouselState.scrollToItem(0) }
-                                    runCatching { epGridState.scrollToItem(0) }
-                                    runCatching { epListState.scrollToItem(0) }
-                                }
+                                if (activeSeason != season) vm.selectSeason(season)
                             },
                         )
                     }
@@ -1762,13 +1839,15 @@ private fun EpisodeView(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val (modeLabel, modeIcon) = when {
-                        episodeHorizontalCarousel -> "Carrusel" to OwnTVIcon.LIST_GRID
-                        isEpisodeGrid -> stringResource(R.string.settings_view_grid) to OwnTVIcon.GRID
-                        else -> stringResource(R.string.settings_view_list) to OwnTVIcon.LIST
+                        episodeHorizontalCarousel -> "Vista: Carrusel" to OwnTVIcon.LIST_GRID
+                        isEpisodeGrid -> "Vista: ${stringResource(R.string.settings_view_grid)}" to OwnTVIcon.GRID
+                        else -> "Vista: ${stringResource(R.string.settings_view_list)}" to OwnTVIcon.LIST
                     }
-                    StageTool(
+                    // High-contrast outlined button: focusing it does NOTHING; cycles view mode ONLY on OK!
+                    tv.own.owntv.features.movies.MovieOutlinedChip(
                         text = modeLabel,
                         icon = modeIcon,
+                        active = true,
                         onClick = {
                             when {
                                 episodeHorizontalCarousel -> {
@@ -1789,14 +1868,29 @@ private fun EpisodeView(
             }
 
             // Episodes container fills all remaining vertical space cleanly
-            val epModifierFor: (Int, EpisodeEntity) -> Modifier = { index, ep ->
+            val epModifierFor: (Int, EpisodeEntity, Boolean) -> Modifier = { index, ep, isTopRow ->
                 Modifier
                     .then(if (ep.id == lastPlayedId) Modifier.focusRequester(selFocus) else Modifier)
                     .then(if (index == 0) Modifier.focusRequester(firstEpFocus) else Modifier)
                     .then(if (ep.id == contextEpisodeId) Modifier.focusRequester(epContextFocus) else Modifier)
                     .onFocusChanged { if (it.isFocused) vm.onEpisodeFocused(ep) }
                     .onPreviewKeyEvent { e ->
-                        if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) { contextEpisode = ep; contextEpisodeId = ep.id; true } else false
+                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when {
+                            e.key == Key.Menu -> { contextEpisode = ep; contextEpisodeId = ep.id; true }
+                            e.key == Key.DirectionUp && isTopRow -> {
+                                if (!runCatching { activeSeasonFocus.requestFocus() }.getOrDefault(false)) {
+                                    val idx = seasons.indexOf(activeSeason).coerceAtLeast(0)
+                                    scope.launch {
+                                        runCatching { seasonRowState.scrollToItem(idx) }
+                                        withFrameNanos { }
+                                        runCatching { activeSeasonFocus.requestFocus() }
+                                    }
+                                }
+                                true
+                            }
+                            else -> false
+                        }
                     }
             }
             val epArea = Modifier
@@ -1867,9 +1961,11 @@ private fun EpisodeView(
                             val completed = ep.id in completedIds
                             val prog = episodeProgress[ep.id]
                             val title = epName(ep, meta)
+                            val epPlot = if (metadataMode.tmdbWins) meta?.overview ?: ep.plot else ep.plot?.takeIf { it.isNotBlank() } ?: meta?.overview
                             StageEpisode(
                                 title = title,
                                 line = episodeLine(rememberAirDateLabel(ep, meta), durationSecs(ep), secondsLeft(ep), watched = false),
+                                plot = epPlot,
                                 number = localizedInteger(ep.episodeNumber, grouping = false),
                                 watched = completed,
                                 progress = prog?.takeIf { it.durationMs > 0 }?.let { (it.positionMs.toFloat() / it.durationMs).coerceIn(0f, 1f) },
@@ -1877,7 +1973,7 @@ private fun EpisodeView(
                                 onLongClick = { openMenu(ep) },
                                 width = 380.mpx,
                                 height = 214.mpx,
-                                modifier = epModifierFor(index, ep),
+                                modifier = epModifierFor(index, ep, true),
                             ) { filter -> EpisodeStill(episodeStillUrl(ep, meta, series, "w780"), filter) }
                         }
                     }
@@ -1902,16 +1998,18 @@ private fun EpisodeView(
                             val completed = ep.id in completedIds
                             val prog = episodeProgress[ep.id]
                             val title = epName(ep, meta)
+                            val epPlot = if (metadataMode.tmdbWins) meta?.overview ?: ep.plot else ep.plot?.takeIf { it.isNotBlank() } ?: meta?.overview
                             StageEpisode(
                                 title = title,
                                 line = episodeLine(rememberAirDateLabel(ep, meta), durationSecs(ep), secondsLeft(ep), watched = false),
+                                plot = epPlot,
                                 number = localizedInteger(ep.episodeNumber, grouping = false),
                                 watched = completed,
                                 progress = prog?.takeIf { it.durationMs > 0 }?.let { (it.positionMs.toFloat() / it.durationMs).coerceIn(0f, 1f) },
                                 onClick = { startEpisode(ep) },
                                 onLongClick = { openMenu(ep) },
                                 width = tileW, height = tileW * (189f / 336f),
-                                modifier = epModifierFor(index, ep),
+                                modifier = epModifierFor(index, ep, index < columns),
                             ) { filter -> EpisodeStill(episodeStillUrl(ep, meta, series, "w780"), filter) }
                         }
                     }
@@ -1936,7 +2034,7 @@ private fun EpisodeView(
                                 onClick = { startEpisode(ep) },
                                 onLongClick = { openMenu(ep) },
                                 height = 138.mpx, horizontalPadding = 22.mpx, gap = 24.mpx, radius = 24.mpx,
-                                modifier = epModifierFor(index, ep).fillMaxWidth(),
+                                modifier = epModifierFor(index, ep, index == 0).fillMaxWidth(),
                             ) { focused ->
                                 Box(Modifier.size(224.mpx, 126.mpx).clip(RoundedCornerShape(14.mpx))) {
                                     EpisodeStill(episodeStillUrl(ep, meta, series, "w300"), null)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -143,14 +144,21 @@ fun StageRail(
     val icon = rememberAppliedIcon()
 
     val railScroll = rememberScrollState()
-    Box(modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // Adapt spacing & padding cleanly when UI zoom is 100% so Inicio..Ajustes stay visible together
+        val compactBar = maxWidth < 740.dp
+        val pillH = if (compactBar) 50.mpx else 56.mpx
+        val pillFont = if (compactBar) 18 else 20
+        val pillIcon = if (compactBar) 21.mpx else 24.mpx
+        val pillPadH = if (compactBar) 11.mpx else 15.mpx
+        val iconOnlyPadH = if (compactBar) 10.mpx else 13.mpx
         Row(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxWidth()
-                .height(72.mpx)
+                .height(if (compactBar) 60.mpx else 68.mpx)
                 .horizontalScroll(railScroll)
-                .padding(horizontal = 6.mpx, vertical = 3.mpx)
+                .padding(horizontal = 4.mpx, vertical = 2.mpx)
                 .onFocusChanged {
                     val entered = it.hasFocus && !hasFocus
                     hasFocus = it.hasFocus
@@ -171,7 +179,7 @@ fun StageRail(
                 }
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+            horizontalArrangement = Arrangement.spacedBy(if (compactBar) 5.mpx else 8.mpx),
         ) {
 
             primaryItems.forEach { section ->
@@ -186,6 +194,10 @@ fun StageRail(
                     label = compactLabel,
                     active = active,
                     onClick = { onSelect(section) },
+                    pillHeight = pillH,
+                    fontSize = pillFont,
+                    iconSize = pillIcon,
+                    padH = pillPadH,
                     modifier = if (section == focusSection) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
                 )
             }
@@ -196,6 +208,10 @@ fun StageRail(
                 label = "Mi Lista",
                 active = extraTab == ShellExtraTab.MY_LIST,
                 onClick = { onSelectExtraTab(ShellExtraTab.MY_LIST) },
+                pillHeight = pillH,
+                fontSize = pillFont,
+                iconSize = pillIcon,
+                padH = pillPadH,
                 modifier = if (extraTab == ShellExtraTab.MY_LIST) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
             )
 
@@ -206,6 +222,10 @@ fun StageRail(
                     label = "Radio",
                     active = extraTab == ShellExtraTab.RADIO,
                     onClick = { onSelectExtraTab(ShellExtraTab.RADIO) },
+                    pillHeight = pillH,
+                    fontSize = pillFont,
+                    iconSize = pillIcon,
+                    padH = pillPadH,
                     modifier = if (extraTab == ShellExtraTab.RADIO) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
                 )
             }
@@ -217,6 +237,10 @@ fun StageRail(
                     label = stringResource(section.labelRes),
                     active = active,
                     onClick = { onSelect(section) },
+                    pillHeight = pillH,
+                    fontSize = pillFont,
+                    iconSize = pillIcon,
+                    padH = pillPadH,
                     modifier = if (section == focusSection) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
                 )
             }
@@ -227,6 +251,10 @@ fun StageRail(
                 label = null,
                 active = extraTab == null && selected == MainSection.SEARCH,
                 onClick = { onSelect(MainSection.SEARCH) },
+                pillHeight = pillH,
+                fontSize = pillFont,
+                iconSize = pillIcon,
+                padH = iconOnlyPadH,
                 modifier = if (focusSection == MainSection.SEARCH) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
             )
 
@@ -236,6 +264,10 @@ fun StageRail(
                 label = null,
                 active = extraTab == null && (selected == MainSection.SETTINGS || selected == MainSection.MORE),
                 onClick = { onOpenSettingsDirect?.invoke() ?: onSelect(MainSection.SETTINGS) },
+                pillHeight = pillH,
+                fontSize = pillFont,
+                iconSize = pillIcon,
+                padH = iconOnlyPadH,
                 modifier = if (focusSection == MainSection.SETTINGS) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
             )
 
@@ -267,12 +299,12 @@ fun StageRail(
             StageSurface(
                 onClick = { showProfileMenu = true },
                 onLongClick = onPickAvatar,
-                radius = 29.mpx,
-                modifier = Modifier.size(58.mpx),
+                radius = 26.mpx,
+                modifier = Modifier.size(pillH),
                 focusStyle = StageFocus.POSTER,
                 contentAlignment = Alignment.Center,
             ) {
-                RailAvatar(initial, size = 52, textSize = 22, avatarId = avatarId, imagePath = avatarPath)
+                RailAvatar(initial, size = if (compactBar) 44 else 50, textSize = if (compactBar) 19 else 21, avatarId = avatarId, imagePath = avatarPath)
             }
         }
     }
@@ -327,13 +359,17 @@ private fun TopNavPill(
     active: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    pillHeight: androidx.compose.ui.unit.Dp = 54.mpx,
+    fontSize: Int = 20,
+    iconSize: androidx.compose.ui.unit.Dp = 24.mpx,
+    padH: androidx.compose.ui.unit.Dp = 14.mpx,
 ) {
     val a = stageAccent
-    val r = 29.mpx
+    val r = pillHeight / 2f
     StageSurface(
         onClick = onClick,
         radius = r,
-        modifier = modifier.height(58.mpx),
+        modifier = modifier.height(pillHeight),
         idle = if (active) {
             Modifier
                 .background(a.accent.copy(alpha = 0.22f), RoundedCornerShape(r))
@@ -351,15 +387,15 @@ private fun TopNavPill(
             else -> StageColors.NavText
         }
         Row(
-            modifier = Modifier.padding(horizontal = if (label != null) 18.mpx else 15.mpx),
+            modifier = Modifier.padding(horizontal = padH),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.mpx),
+            horizontalArrangement = Arrangement.spacedBy(7.mpx),
         ) {
-            OwnTVIcon(icon, tint, Modifier.size(26.mpx))
+            OwnTVIcon(icon, tint, Modifier.size(iconSize))
             if (label != null) {
                 Text(
                     label,
-                    style = stageText(22, if (active || focused) 800 else 600),
+                    style = stageText(fontSize, if (active || focused) 800 else 600),
                     color = if (focused) a.onAccent else if (active) a.accent else StageColors.Text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
