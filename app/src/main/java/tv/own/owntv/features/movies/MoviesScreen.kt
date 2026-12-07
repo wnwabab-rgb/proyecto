@@ -452,6 +452,11 @@ fun MoviesScreen(
     // the posters and the details card (Poster panel 0% = no card); Cinematic = the sheet and the hero height.
     val panelShares = rememberPanelShares(PanelSection.MOVIES, settingsVm)
     val cinematicSheetPct by settingsVm.cinematicSheetWidth(PanelSection.MOVIES).collectAsStateWithLifecycle()
+    LaunchedEffect(movies.itemCount, selectedMovie?.id) {
+        if (selectedMovie == null && movies.itemCount > 0) {
+            movies.peek(0)?.let { vm.onMovieFocused(it) }
+        }
+    }
     val selectedMeta = selectedMovieMeta?.takeIf { it.movieId == selectedMovie?.id }?.cache
     val titleInfo = selectedMovie?.takeUnless { selectedItem?.sealed == true || movies.itemCount == 0 }?.let { movieTitleInfo(it, selectedMeta, metadataMode.tmdbWins) }
     val selectedTrailerKey = selectedMovie?.let { m ->
@@ -1545,9 +1550,9 @@ private fun MovieDetailOverlay(
                                 it,
                                 style = stageText(18.5f, 400),
                                 color = StageColors.Body,
-                                maxLines = 3,
+                                maxLines = 12,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 840.mpx),
+                                modifier = Modifier.widthIn(max = 860.mpx),
                             )
                         }
                         Spacer(Modifier.height(16.mpx))
@@ -1660,7 +1665,7 @@ private fun MovieDetailOverlay(
                         androidx.compose.foundation.lazy.LazyRow(
                             state = relatedRowState,
                             horizontalArrangement = Arrangement.spacedBy(22.mpx),
-                            contentPadding = PaddingValues(start = 18.mpx, end = 48.mpx, top = 14.mpx, bottom = 22.mpx),
+                            contentPadding = PaddingValues(start = 18.mpx, end = 110.mpx, top = 16.mpx, bottom = 24.mpx),
                             modifier = Modifier.fillMaxWidth().focusGroup(),
                         ) {
                             items(related, key = { it.id }) { rel ->

@@ -600,10 +600,9 @@ fun PlayerHud(
                             wakeTick++
                             true
                         }
-                        !isLive && !showEpisodesStrip && vodEpisodes.size > 1 && onSelectEpisode != null -> {
-                            showEpisodesStrip = true
+                        !isLive && !showEpisodesStrip -> {
                             wakeTick++
-                            true
+                            false
                         }
                         else -> { wakeTick++; false }
                     }
@@ -626,9 +625,6 @@ fun PlayerHud(
                 }
                 !controlsVisible && !isLive && error == null && (e.key == Key.DirectionUp || e.key == Key.DirectionDown || e.key == Key.Menu) -> {
                     controlsVisible = true
-                    if (e.key == Key.DirectionDown && vodEpisodes.size > 1 && onSelectEpisode != null) {
-                        showEpisodesStrip = true
-                    }
                     true
                 }
                 !controlsVisible && audioOnlyMedia && error == null && e.key == Key.DirectionDown && radioStations.size > 1 && onSelectRadioStation != null -> {

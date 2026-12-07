@@ -221,7 +221,7 @@ fun HomeScreen(
         state.recentlyAddedSeries.isNotEmpty()
     val heroVisible = HomeRow.HERO in orderedRows
     val hasNonHeroContent = orderedRows.any { it != HomeRow.HERO && rowHasData(it, state, sportsCards.size) }
-    val showHeroFallback = heroVisible && state.heroItems.isEmpty() && !hasNonHeroContent && !hasCatalogRecs
+    val showHeroFallback = false
     val renderRows = orderedRows.filter { rowCanRender(it, state, showHeroFallback, sportsCards.size) }
     val firstDataRow = renderRows.firstOrNull { it != HomeRow.HERO && rowHasData(it, state, sportsCards.size) }
     val showAllHiddenState = orderedRows.isEmpty()
@@ -654,7 +654,13 @@ fun HomeScreen(
                                 firstItemFocusRequester = firstItemFocusRequester,
                                 start = contentStart,
                                 track = track,
-                                modifier = rowModifier,
+                                modifier = rowModifier.focusProperties {
+                                    onEnter = {
+                                        if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
+                                            firstItemFocusRequester?.let { runCatching { it.requestFocus() } }
+                                        }
+                                    }
+                                },
                             )
 
                             HomeRow.FAVORITE_CHANNELS -> HomeLiveRow(
@@ -743,11 +749,11 @@ fun HomeScreen(
                         }
                     }
                 }
-                if (!state.becauseWatchedTitle.isNullOrBlank() && state.becauseWatchedSeries.isNotEmpty()) {
+                if (!state.becauseWatchedSeriesTitle.isNullOrBlank() && state.becauseWatchedSeries.isNotEmpty()) {
                     item(key = "catalog_because_series") {
                         CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
                             CatalogRecommendationRow(
-                                title = "Porque viste ${state.becauseWatchedTitle}",
+                                title = "Porque viste ${state.becauseWatchedSeriesTitle}",
                                 items = state.becauseWatchedSeries,
                                 key = { it.id },
                                 name = { it.name },
@@ -1505,7 +1511,7 @@ private fun KeepWatchingRow(
         LazyRow(
             state = listState,
             horizontalArrangement = Arrangement.spacedBy((if (big) 24 else 20).mpx),
-            contentPadding = PaddingValues(start = start, end = 64.mpx),
+            contentPadding = PaddingValues(start = start, end = 64.mpx, top = 18.mpx, bottom = 10.mpx),
             modifier = Modifier.onFocusChanged { rowHasFocus = it.hasFocus }.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.heroKey() }) { index, item ->
@@ -1651,7 +1657,7 @@ private fun ContinuePosterRow(
         HomeRowHeader(title, small = items.size.toString(), start = start)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(20.mpx),
-            contentPadding = PaddingValues(start = start, end = 64.mpx),
+            contentPadding = PaddingValues(start = start, end = 64.mpx, top = 18.mpx, bottom = 10.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.stableKey }) { index, item ->
@@ -1692,7 +1698,7 @@ private fun <T> FavoritePosterRow(
         HomeRowHeader(title, small = items.size.toString(), start = start)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(20.mpx),
-            contentPadding = PaddingValues(start = start, end = 64.mpx),
+            contentPadding = PaddingValues(start = start, end = 64.mpx, top = 18.mpx, bottom = 10.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
@@ -1736,7 +1742,7 @@ private fun TrendingPosterRow(
         Spacer(Modifier.height(headerGap))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(20.mpx),
-            contentPadding = PaddingValues(start = start, end = 64.mpx),
+            contentPadding = PaddingValues(start = start, end = 64.mpx, top = 18.mpx, bottom = 10.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.stableKey }) { index, item ->
@@ -2166,7 +2172,7 @@ private fun <T> CatalogRecommendationRow(
         HomeRowHeader(title, small = items.size.toString(), start = start)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(20.mpx),
-            contentPadding = PaddingValues(start = start, end = 64.mpx),
+            contentPadding = PaddingValues(start = start, end = 64.mpx, top = 18.mpx, bottom = 10.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> key(item) }) { _, item ->

@@ -505,6 +505,11 @@ private fun SeriesGrid(
     // the posters and the details card (Poster panel 0% = no card); Cinematic = the sheet and the hero height.
     val panelShares = rememberPanelShares(PanelSection.SERIES, settingsVm)
     val cinematicSheetPct by settingsVm.cinematicSheetWidth(PanelSection.SERIES).collectAsStateWithLifecycle()
+    LaunchedEffect(series.itemCount, selectedSeries?.id) {
+        if (selectedSeries == null && series.itemCount > 0) {
+            series.peek(0)?.let { vm.onSeriesFocused(it) }
+        }
+    }
     val selectedMeta = selectedSeriesMeta?.takeIf { it.seriesId == selectedSeries?.id }?.cache
     val titleInfo = selectedSeries?.takeUnless { selectedItem?.sealed == true || series.itemCount == 0 }?.let { seriesTitleInfo(it, selectedMeta, metadataMode.tmdbWins) }
     val (categoryEntries, groupsHeading) = vodCategoryEntries(railItems, railCounts, playlistMarks, series = true)
@@ -1687,7 +1692,8 @@ private fun EpisodeView(
                 }
             }
 
-            // Season tabs + view switcher — flows naturally below hero buttons with ZERO overlap!
+            // Season tabs + single cycling view-mode button — stable Up/Down focus!
+            val activeSeasonFocus = remember { FocusRequester() }
             Row(
                 Modifier
                     .padding(top = 14.mpx)
@@ -1701,7 +1707,22 @@ private fun EpisodeView(
                                 runCatching { firstEpFocus.requestFocus() }
                             }
                             true
+                        } else if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
+                            runCatching { heroPlayFocus.requestFocus() }
+                            true
                         } else false
+                    }
+                    .focusProperties {
+                        onEnter = {
+                            if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
+                                val idx = seasons.indexOf(activeSeason).coerceAtLeast(0)
+                                scope.launch {
+                                    runCatching { seasonRowState.scrollToItem(idx) }
+                                    withFrameNanos { }
+                                    runCatching { activeSeasonFocus.requestFocus() }
+                                }
+                            }
+                        }
                     }
                     .focusGroup(),
                 verticalAlignment = Alignment.Bottom,
@@ -1717,6 +1738,7 @@ private fun EpisodeView(
                             label = if (season == 0) stringResource(R.string.content_season_specials) else stringResource(R.string.content_season, season),
                             count = localizedInteger(episodes.count { it.seasonNumber == season }, grouping = false),
                             selected = season == activeSeason,
+                            modifier = if (season == activeSeason) Modifier.focusRequester(activeSeasonFocus) else Modifier,
                             onClick = {
                                 vm.selectSeason(season)
                                 scope.launch {
@@ -1733,23 +1755,30 @@ private fun EpisodeView(
                     horizontalArrangement = Arrangement.spacedBy(10.mpx),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    StageSegmented(
-                        options = listOf("Carrusel", stringResource(R.string.settings_view_grid), stringResource(R.string.settings_view_list)),
-                        selected = when {
-                            episodeHorizontalCarousel -> 0
-                            isEpisodeGrid -> 1
-                            else -> 2
-                        },
-                        icons = listOf(OwnTVIcon.LIST_GRID, OwnTVIcon.GRID, OwnTVIcon.LIST),
-                        onSelect = { i ->
-                            when (i) {
-                                0 -> episodeHorizontalCarousel = true
-                                1 -> { episodeHorizontalCarousel = false; vm.setEpisodeViewMode(SettingsRepository.VodViewMode.GRID) }
-                                else -> { episodeHorizontalCarousel = false; vm.setEpisodeViewMode(SettingsRepository.VodViewMode.LIST) }
+                    val (modeLabel, modeIcon) = when {
+                        episodeHorizontalCarousel -> "Carrusel" to OwnTVIcon.LIST_GRID
+                        isEpisodeGrid -> stringResource(R.string.settings_view_grid) to OwnTVIcon.GRID
+                        else -> stringResource(R.string.settings_view_list) to OwnTVIcon.LIST
+                    }
+                    StageTool(
+                        text = modeLabel,
+                        icon = modeIcon,
+                        onClick = {
+                            when {
+                                episodeHorizontalCarousel -> {
+                                    episodeHorizontalCarousel = false
+                                    vm.setEpisodeViewMode(SettingsRepository.VodViewMode.GRID)
+                                }
+                                isEpisodeGrid -> {
+                                    episodeHorizontalCarousel = false
+                                    vm.setEpisodeViewMode(SettingsRepository.VodViewMode.LIST)
+                                }
+                                else -> {
+                                    episodeHorizontalCarousel = true
+                                }
                             }
                         },
                     )
-
                 }
             }
 

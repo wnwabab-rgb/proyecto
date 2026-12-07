@@ -120,7 +120,7 @@ fun TrailerPlayerScreen(
             fun onState(state: Int) {
                 mainHandler.post {
                     when (state) {
-                        1 -> { isLoading = false; isPlaying = true }
+                        1 -> { isLoading = false; isPlaying = true; osdBadge = OwnTVIcon.PLAY to "Reproduciendo"; osdTick++ }
                         2 -> { isPlaying = false; hudVisible = true; hudTick++ }
                         3 -> { isLoading = true }
                         0 -> exitOnce()
@@ -233,7 +233,7 @@ fun TrailerPlayerScreen(
                                 return !(host.contains("youtube.com") || host.contains("youtube-nocookie.com") || host.contains("googlevideo.com") || host.contains("ytimg.com"))
                             }
                         }
-                        loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
+                        loadDataWithBaseURL("https://owntv.app", html, "text/html", "UTF-8", null)
                         webViewRef = this
                     }
                 },
@@ -371,7 +371,7 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
   var player = null;
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('player', {
-      host: 'https://www.youtube.com',
+      host: 'https://www.youtube-nocookie.com',
       videoId: '$videoId',
       playerVars: {
         autoplay: 1,
@@ -381,7 +381,8 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
         fs: 0,
         iv_load_policy: 3,
         modestbranding: 1,
-        origin: 'https://www.youtube.com',
+        origin: 'https://owntv.app',
+        widget_referrer: 'https://owntv.app',
         playsinline: 1,
         rel: 0,
         showinfo: 0

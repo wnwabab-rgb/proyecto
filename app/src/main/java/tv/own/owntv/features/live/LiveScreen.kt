@@ -690,7 +690,7 @@ fun LiveScreen(
             // Header tools + channel list: one focus group.
             Column(
                 modifier = Modifier
-                    .padding(start = listX, top = 62.mpx)
+                    .padding(start = listX, top = 76.mpx)
                     .width(listWidth)
                     .fillMaxHeight()
                     .onFocusChanged { channelPaneFocused = it.hasFocus }
@@ -830,7 +830,7 @@ fun LiveScreen(
                             )
                             layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-extra, 0) }
                         },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = glowRoom, end = glowRoom, bottom = 16.mpx),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = glowRoom, end = glowRoom, top = 10.mpx, bottom = 16.mpx),
                     ) {
                         items(
                             count = channels.itemCount,
@@ -914,12 +914,17 @@ fun LiveScreen(
                 }
             }
 
-            // Under the preview, bottom right, so the list runs down to the bottom edge.
+            // Under the preview, constrained inside the right stage column so it never touches the channel list.
             if (lockedKey == null && previewShown) {
-                tv.own.owntv.ui.stage.StageKeyHints(
-                    liveHints,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = margin, bottom = 40.mpx),
-                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = screenW - margin - stageW + 12.mpx, end = margin, bottom = 36.mpx)
+                        .width(stageW - 12.mpx),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    tv.own.owntv.ui.stage.StageKeyHints(liveHints)
+                }
             }
         }
 
@@ -936,8 +941,9 @@ fun LiveScreen(
                 previewEngine = vm.previewEngine,
                 showVideo = effectivePreview && (!previewOnOk || paneChannel != null),
                 singleSessionBlocked = previewBlockedSingleSession,
+                showNumber = showChannelNumbers,
                 modifier = Modifier
-                    .padding(start = screenW - margin - stageW, top = 62.mpx)
+                    .padding(start = screenW - margin - stageW, top = 76.mpx)
                     .width(stageW),
             )
         }

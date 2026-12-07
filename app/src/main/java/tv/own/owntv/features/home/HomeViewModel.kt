@@ -152,6 +152,7 @@ data class HomeUiState(
     val topRatedSeries: List<SeriesEntity> = emptyList(),
     val becauseWatchedTitle: String? = null,
     val becauseWatchedMovies: List<MovieEntity> = emptyList(),
+    val becauseWatchedSeriesTitle: String? = null,
     val becauseWatchedSeries: List<SeriesEntity> = emptyList(),
     val config: HomeConfig = HomeConfig(),
     val recentGuide: GuideSliceState = GuideSliceState(),
@@ -512,7 +513,7 @@ class HomeViewModel(
     private suspend fun loadHomeData(profileId: Long) {
         val previous = _uiState.value
         val data = feed.load(profileId)
-        val rec = withContext(Dispatchers.IO) { loadCatalogRecommendations(profileId, data.heroItems, data.continueMovies, data.favoriteMovies, data.favoriteSeries) }
+        val rec = withContext(Dispatchers.IO) { loadCatalogRecommendations(profileId, data.heroItems, data.continueMovies, data.continueSeries, data.favoriteMovies, data.favoriteSeries) }
         _uiState.value = HomeUiState(
             trendingItems = data.trendingItems,
             activeTrendingIndex = previous.activeTrendingIndex
@@ -536,6 +537,7 @@ class HomeViewModel(
             topRatedSeries = rec.topRatedSeries,
             becauseWatchedTitle = rec.becauseWatchedTitle,
             becauseWatchedMovies = rec.becauseWatchedMovies,
+            becauseWatchedSeriesTitle = rec.becauseWatchedSeriesTitle,
             becauseWatchedSeries = rec.becauseWatchedSeries,
             config = data.config,
             recentGuide = data.recentGuide,
@@ -610,6 +612,7 @@ class HomeViewModel(
         val topRatedSeries: List<SeriesEntity> = emptyList(),
         val becauseWatchedTitle: String? = null,
         val becauseWatchedMovies: List<MovieEntity> = emptyList(),
+        val becauseWatchedSeriesTitle: String? = null,
         val becauseWatchedSeries: List<SeriesEntity> = emptyList(),
     )
 
@@ -617,6 +620,7 @@ class HomeViewModel(
         profileId: Long,
         heroItems: List<HeroItem>,
         continueMovies: List<LauncherContinuationItem>,
+        continueSeries: List<LauncherContinuationItem>,
         favoriteMovies: List<MovieEntity>,
         favoriteSeries: List<SeriesEntity>,
     ): CatalogRecommendations {
@@ -645,16 +649,16 @@ class HomeViewModel(
             val res = movieDao.pagingAllRating(movieSources).load(
                 androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 16, placeholdersEnabled = false),
             )
-            (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
-                .filter { (it.rating ?: 0.0) >= 6.5 }
+            val all = (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+            all.filter { (it.rating ?: 0.0) >= 6.5 }.ifEmpty { all.take(15) }
         }.getOrDefault(emptyList())
 
         val topSeries = if (seriesSources.isEmpty()) emptyList() else runCatching {
             val res = seriesDao.pagingAllRating(seriesSources).load(
                 androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 16, placeholdersEnabled = false),
             )
-            (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
-                .filter { (it.rating ?: 0.0) >= 6.5 }
+            val all = (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+            all.filter { (it.rating ?: 0.0) >= 6.5 }.ifEmpty { all.take(15) }
         }.getOrDefault(emptyList())
 
         val movieHeroCandidates = recentMovies.take(6).map { m ->
@@ -704,10 +708,12 @@ class HomeViewModel(
             ?: continueMovies.firstOrNull()?.let { runCatching { movieDao.getById(it.sourceItemId) }.getOrNull() }
             ?: favoriteMovies.firstOrNull()
         val seedSeriesHero = heroItems.filterIsInstance<HeroItem.SeriesHero>().firstOrNull()?.series
+            ?: continueSeries.firstOrNull()?.let { runCatching { seriesDao.getSeriesById(it.sourceItemId) }.getOrNull() }
             ?: favoriteSeries.firstOrNull()
 
         var becauseTitle: String? = null
         var becauseMovies: List<MovieEntity> = emptyList()
+        var becauseSeriesTitle: String? = null
         var becauseSeries: List<SeriesEntity> = emptyList()
 
         if (seedMovieHero != null) {
@@ -731,7 +737,8 @@ class HomeViewModel(
                 becauseTitle = seedMovieHero.name
                 becauseMovies = scored
             }
-        } else if (seedSeriesHero != null) {
+        }
+        if (seedSeriesHero != null) {
             val seedMeta = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", seedSeriesHero.name)
             val seedGenres = seedMeta?.genre.orEmpty().map { it.lowercase() }.toSet()
             val seedWords = seedSeriesHero.name.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).filter { it.length >= 4 }.toSet()
@@ -747,7 +754,7 @@ class HomeViewModel(
                 .map { it.first }
                 .take(14)
             if (scored.isNotEmpty()) {
-                becauseTitle = seedSeriesHero.name
+                becauseSeriesTitle = seedSeriesHero.name
                 becauseSeries = scored
             }
         }
@@ -760,6 +767,7 @@ class HomeViewModel(
             topRatedSeries = topSeries.take(15),
             becauseWatchedTitle = becauseTitle,
             becauseWatchedMovies = becauseMovies,
+            becauseWatchedSeriesTitle = becauseSeriesTitle,
             becauseWatchedSeries = becauseSeries,
         )
     }

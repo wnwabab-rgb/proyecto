@@ -948,13 +948,19 @@ class LiveViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Dedicated radio stations detected by M3uParser / OtvMetadataStore (`type="radio"`). */
-    val radioChannels: StateFlow<List<ChannelEntity>> = ctx
+    val radioChannels: StateFlow<List<ChannelEntity>> = combine(
+        ctx,
+        tv.own.owntv.core.parser.OtvMetadataStore.radioVersion,
+    ) { c, _ -> c }
         .flatMapLatest { c ->
             if (c.profileId < 0 || c.sourceIds.isEmpty()) flowOf(emptyList())
             else flow {
                 val all = withContext(Dispatchers.IO) { channelDao.snapshotAll(c.sourceIds, 5_000) }
+                val cats = withContext(Dispatchers.IO) { categoryDao.observe(c.sourceIds, MediaType.LIVE).first() }
+                val radioCatIds = cats.filter { it.name.contains("radio", ignoreCase = true) }.map { it.id }.toSet()
                 emit(all.filter { ch ->
-                    tv.own.owntv.core.parser.OtvMetadataStore.isRadio(ch.sourceId, ch.remoteId, ch.streamUrl)
+                    tv.own.owntv.core.parser.OtvMetadataStore.isRadio(ch.sourceId, ch.remoteId, ch.streamUrl) ||
+                        (ch.categoryId != null && ch.categoryId in radioCatIds)
                 })
             }
         }

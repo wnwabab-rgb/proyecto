@@ -2255,7 +2255,7 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     StageFullPage(
         parents = listOf(stringResource(R.string.settings_group_sound_subtitles)),
         title = stringResource(R.string.settings_subtitle_appearance),
-        count = pluralStringResource(R.plurals.settings_setting_count, if (enabled) 8 else 1, if (enabled) 8 else 1),
+        count = pluralStringResource(R.plurals.settings_setting_count, if (enabled) 7 else 1, if (enabled) 7 else 1),
         onBack = onBack,
         modifier = modifier,
         // The point of every row is how the subtitle looks, so the preview stays at the top of the panel.
@@ -2270,10 +2270,8 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             modifier = Modifier.focusRequester(first),
         )
         if (enabled) {
-            SubStyleRow(stringResource(R.string.settings_subtitle_size) + dotSeparator() + stringResource(R.string.settings_player_exoplayer),
+            SubStyleRow(stringResource(R.string.settings_subtitle_size),
                 stringResource(R.string.settings_subtitle_size_description), SettingValue.Choice(subSizeName(scaleExo)), sizes.map { it.second }) { editing = SubEdit.SIZE_EXO }
-            SubStyleRow(stringResource(R.string.settings_subtitle_size) + dotSeparator() + stringResource(R.string.settings_player_mpv),
-                stringResource(R.string.settings_subtitle_size_description), SettingValue.Choice(subSizeName(scaleMpv)), sizes.map { it.second }) { editing = SubEdit.SIZE_MPV }
             val fonts = listOf("" to stringResource(R.string.settings_subtitle_default)) + AppFontFamily.entries.map { it.name to subtitleFontFamilyLabel(it) }
             SubStyleRow(stringResource(R.string.settings_subtitle_font), stringResource(R.string.settings_choose_font),
                 SettingValue.Choice(font?.let { subtitleFontFamilyLabel(it) } ?: stringResource(R.string.settings_subtitle_default)), fonts.map { it.second }) { editing = SubEdit.FONT }
@@ -2302,12 +2300,16 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val close = { editing = null }
         when (editing) {
             SubEdit.SIZE_EXO, SubEdit.SIZE_MPV -> {
-                val exo = editing == SubEdit.SIZE_EXO
                 PickerDialog(
                     title = stringResource(R.string.settings_subtitle_size),
                     options = sizes,
-                    selected = nearestSubSize(if (exo) scaleExo else scaleMpv).first.toString(),
-                    onSelect = { v -> if (exo) vm.setSubtitleScaleExo(v.toFloat()) else vm.setSubtitleScaleMpv(v.toFloat()); close() },
+                    selected = nearestSubSize(scaleExo).first.toString(),
+                    onSelect = { v ->
+                        val f = v.toFloat()
+                        vm.setSubtitleScaleExo(f)
+                        vm.setSubtitleScaleMpv(f)
+                        close()
+                    },
                     onDismiss = close,
                 )
             }
