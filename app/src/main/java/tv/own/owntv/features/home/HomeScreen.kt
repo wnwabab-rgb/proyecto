@@ -378,7 +378,7 @@ fun HomeScreen(
     val density = LocalDensity.current
     val rowBringIntoViewSpec = remember(contentStart, density) {
         val before = with(density) { contentStart.toPx() }
-        val after = with(density) { 64.mpx.toPx() }
+        val after = with(density) { 128.mpx.toPx() }
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 val leading = offset - before
@@ -658,7 +658,10 @@ fun HomeScreen(
                                 modifier = rowModifier.focusProperties {
                                     onEnter = {
                                         if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
-                                            firstItemFocusRequester?.let { runCatching { it.requestFocus() } }
+                                            firstItemFocusRequester?.let {
+                                                cancelFocusChange()
+                                                runCatching { it.requestFocus() }
+                                            }
                                         }
                                     }
                                 },
@@ -1509,10 +1512,11 @@ private fun KeepWatchingRow(
     }
     Column(modifier) {
         HomeRowHeader(title, small = if (big) null else items.size.toString(), start = start, big = big)
+        Spacer(Modifier.height(10.mpx))
         LazyRow(
             state = listState,
             horizontalArrangement = Arrangement.spacedBy((if (big) 24 else 20).mpx),
-            contentPadding = PaddingValues(start = start, end = 64.mpx, top = 18.mpx, bottom = 10.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 22.mpx, bottom = 26.mpx),
             modifier = Modifier.onFocusChanged { rowHasFocus = it.hasFocus }.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.heroKey() }) { index, item ->
@@ -1656,9 +1660,10 @@ private fun ContinuePosterRow(
 ) {
     Column(modifier) {
         HomeRowHeader(title, small = items.size.toString(), start = start)
+        Spacer(Modifier.height(10.mpx))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(20.mpx),
-            contentPadding = PaddingValues(start = start, end = 64.mpx, top = 18.mpx, bottom = 10.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 22.mpx, bottom = 26.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.stableKey }) { index, item ->
@@ -1697,9 +1702,10 @@ private fun <T> FavoritePosterRow(
 ) {
     Column(modifier) {
         HomeRowHeader(title, small = items.size.toString(), start = start)
+        Spacer(Modifier.height(10.mpx))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(20.mpx),
-            contentPadding = PaddingValues(start = start, end = 64.mpx, top = 18.mpx, bottom = 10.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 22.mpx, bottom = 26.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
@@ -1743,7 +1749,7 @@ private fun TrendingPosterRow(
         Spacer(Modifier.height(headerGap))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(20.mpx),
-            contentPadding = PaddingValues(start = start, end = 64.mpx, top = 18.mpx, bottom = 10.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 22.mpx, bottom = 26.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.stableKey }) { index, item ->
@@ -2097,14 +2103,14 @@ private fun RecentlyAddedHeroCarousel(
                 }
             }
             item.plot?.takeIf { it.isNotBlank() }?.let { plot ->
-                Spacer(Modifier.height(14.mpx))
+                Spacer(Modifier.height(12.mpx))
                 Text(
-                    plot,
-                    style = stageText(20, 400).copy(lineHeight = 30.mpxSp),
+                    plot.replace(Regex("\s+"), " ").trim(),
+                    style = stageText(18.5f, 400).copy(lineHeight = 26.mpxSp),
                     color = StageColors.Body,
-                    maxLines = 2,
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 760.mpx),
+                    modifier = Modifier.widthIn(max = 880.mpx),
                 )
             }
             Spacer(Modifier.height(28.mpx))
@@ -2171,9 +2177,10 @@ private fun <T> CatalogRecommendationRow(
 ) {
     Column(modifier) {
         HomeRowHeader(title, small = items.size.toString(), start = start)
+        Spacer(Modifier.height(10.mpx))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(20.mpx),
-            contentPadding = PaddingValues(start = start, end = 64.mpx, top = 18.mpx, bottom = 10.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 22.mpx, bottom = 26.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> key(item) }) { _, item ->

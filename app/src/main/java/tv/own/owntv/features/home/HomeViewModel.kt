@@ -245,6 +245,21 @@ class HomeViewModel(
                 reloadRequests.emit(null)
             }
         }
+        viewModelScope.launch {
+            tv.own.owntv.core.parser.OtvMetadataStore.lastSyncNotice.drop(1).collect { notice ->
+                if (notice != null) reloadRequests.emit(null)
+            }
+        }
+        viewModelScope.launch {
+            var wasLoading = false
+            libraryLoading.titles.collect { count ->
+                if (count > 0) wasLoading = true
+                else if (wasLoading) {
+                    wasLoading = false
+                    reloadRequests.emit(null)
+                }
+            }
+        }
         // A lock closing or opening (the relock on leaving the app, a PIN entry) changes which titles
         // the rows may show. drop(1): the shell asks for the first load.
         viewModelScope.launch {

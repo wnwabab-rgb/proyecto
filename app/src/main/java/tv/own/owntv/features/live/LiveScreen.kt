@@ -314,7 +314,13 @@ fun LiveScreen(
                 row.offset + row.size + step > info.viewportEndOffset -> row.offset + row.size + step - info.viewportEndOffset
                 else -> 0f
             }
-            if (delta != 0f) runCatching { effectiveListState.scrollBy(delta) }
+            if (delta != 0f) {
+                val snapped = if (step > 0f) {
+                    if (delta > 0f) kotlin.math.ceil((delta / step).toDouble()).toFloat() * step
+                    else kotlin.math.floor((delta / step).toDouble()).toFloat() * step
+                } else delta
+                runCatching { effectiveListState.scrollBy(snapped) }
+            }
             if (effectiveListState.layoutInfo.visibleItemsInfo.none { it.index == i }) runCatching { effectiveListState.scrollToItem(i) }
             withFrameNanos { }
             runCatching { rowFocus(i).requestFocus() }
@@ -690,7 +696,7 @@ fun LiveScreen(
             // Header tools + channel list: one focus group.
             Column(
                 modifier = Modifier
-                    .padding(start = listX, top = 76.mpx)
+                    .padding(start = listX, top = 86.mpx)
                     .width(listWidth)
                     .fillMaxHeight()
                     .onFocusChanged { channelPaneFocused = it.hasFocus }
@@ -943,7 +949,7 @@ fun LiveScreen(
                 singleSessionBlocked = previewBlockedSingleSession,
                 showNumber = showChannelNumbers,
                 modifier = Modifier
-                    .padding(start = screenW - margin - stageW, top = 76.mpx)
+                    .padding(start = screenW - margin - stageW, top = 86.mpx)
                     .width(stageW),
             )
         }

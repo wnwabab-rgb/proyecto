@@ -187,6 +187,7 @@ fun PlayerHud(
     onSelectVodSource: ((tv.own.owntv.core.parser.OtvVideoVariant) -> Unit)? = null,
     preferSdr: Boolean? = null,
     onTogglePreferSdr: (() -> Unit)? = null,
+    forceRadioMode: Boolean = false,
     radioStations: List<ChannelEntity> = emptyList(),
     radioFavoriteIds: Set<Long> = emptySet(),
     onSelectRadioStation: ((ChannelEntity) -> Unit)? = null,
@@ -222,8 +223,9 @@ fun PlayerHud(
     val hudStyle = if (isLive) rawHudStyle else PlayerHudStyle.UNIFIED_BAR
     val liveBarPos by PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
     val audioDecoderMode by PlaybackUiPrefs.audioDecoderMode.collectAsStateWithLifecycle()
-    val isLiveTopBar = isLive && liveBarPos == LiveBarPosition.TOP
     val audioOnlyMedia by player.audioOnlyMedia.collectAsStateWithLifecycle()
+    val isRadioActive = forceRadioMode || audioOnlyMedia
+    val isLiveTopBar = isLive && !isRadioActive && liveBarPos == LiveBarPosition.TOP
     val engineIcyTitle by player.icyTitle.collectAsStateWithLifecycle()
     val icyTitle = icyTitleOverride?.takeIf { it.isNotBlank() } ?: engineIcyTitle
 
@@ -590,7 +592,7 @@ fun PlayerHud(
                 // Down from visible bottom bar opens Recent Channels (Live) or Episodes (Series)
                 controlsVisible && error == null && dialog == HudDialog.NONE && e.key == Key.DirectionDown -> {
                     when {
-                        audioOnlyMedia && !showRecentStrip && radioStations.size > 1 && onSelectRadioStation != null -> {
+                        isRadioActive && !showRecentStrip && radioStations.size > 1 && onSelectRadioStation != null -> {
                             showRecentStrip = true
                             wakeTick++
                             true
@@ -627,7 +629,7 @@ fun PlayerHud(
                     controlsVisible = true
                     true
                 }
-                !controlsVisible && audioOnlyMedia && error == null && e.key == Key.DirectionDown && radioStations.size > 1 && onSelectRadioStation != null -> {
+                !controlsVisible && isRadioActive && error == null && e.key == Key.DirectionDown && radioStations.size > 1 && onSelectRadioStation != null -> {
                     controlsVisible = true
                     showRecentStrip = true
                     true
@@ -649,8 +651,23 @@ fun PlayerHud(
                     }
                     true
                 }
+                // Media Play/Pause hardware remote key on VOD shows transient OSD inside the player
+                !isLive && !isRadioActive && error == null && (e.key == Key.MediaPlayPause || e.key == Key.MediaPlay || e.key == Key.MediaPause) -> {
+                    val willPause = when (e.key) {
+                        Key.MediaPause -> true
+                        Key.MediaPlay -> false
+                        else -> isPlaying
+                    }
+                    if ((e.key == Key.MediaPlayPause) || (willPause && isPlaying) || (!willPause && !isPlaying)) {
+                        player.togglePlayPause()
+                    }
+                    quickOsdIcon = if (willPause) OwnTVIcon.PAUSE else OwnTVIcon.PLAY
+                    quickOsdText = if (willPause) "En pausa" else "Reproduciendo"
+                    quickOsdTick++
+                    true
+                }
                 // Left (Start) = Quick Channel List; Right (End) = TV Guide (useful instead of history!)
-                onOpenChannelList != null && !audioOnlyMedia && !controlsVisible &&
+                onOpenChannelList != null && !isRadioActive && !controlsVisible &&
                     e.key.horizontalDirection(layoutDirection) == HorizontalDirection.START -> { onOpenChannelList(); true }
                 openGuideAction != null && isLive && !controlsVisible &&
                     e.key.horizontalDirection(layoutDirection) == HorizontalDirection.END -> { openGuideAction(); true }
@@ -690,7 +707,7 @@ fun PlayerHud(
         val cleanChips = streamChips.ifEmpty { listOfNotNull(videoRes) }
 
         // Clean floating Zapping Banner (zero black gradient shadow over the video!)
-        if (isLive && !controlsVisible && error == null && (tuned != null || showFlash)) {
+        if (isLive && !isRadioActive && !controlsVisible && error == null && (tuned != null || showFlash)) {
             UnifiedZapBanner(
                 player = player,
                 zapChannel = tuned ?: zapChannel,
@@ -706,7 +723,7 @@ fun PlayerHud(
         }
 
         // Enriched Radio / Audio-Only Stage: blurred dynamic logo backdrop + animated equalizer + ICY live metadata
-        if (audioOnlyMedia && error == null) {
+        if (isRadioActive && error == null) {
             val radioMeta by player.currentMeta.collectAsStateWithLifecycle()
             val songCoverUrl by produceState<String?>(initialValue = null, icyTitle) {
                 value = if (icyTitle.isNullOrBlank()) null else RadioSongArtworkResolver.resolve(icyTitle)
@@ -890,7 +907,7 @@ fun PlayerHud(
                     1.0f to Color(0xFF0A0A0D).copy(alpha = (scrimAlpha + 0.08f).coerceAtMost(0.94f)),
                 ))
 
-            if (!isLiveTopBar && !isLive && !audioOnlyMedia) {
+            if (!isLiveTopBar && !isLive && !isRadioActive) {
                 TopBar(
                     player = player,
                     isLive = isLive,
@@ -973,7 +990,7 @@ fun PlayerHud(
                     onToggleEpisodesStrip = { showEpisodesStrip = !showEpisodesStrip; wakeTick++ },
                     episodesStripFocus = episodesStripFocus,
                     vodSourcesCount = if (!isLive) vodSources.size else 0,
-                    isRadioMedia = audioOnlyMedia,
+                    isRadioMedia = isRadioActive,
                     radioStations = radioStations,
                     radioFavoriteIds = radioFavoriteIds,
                     onSelectRadioStation = onSelectRadioStation?.let { cb ->

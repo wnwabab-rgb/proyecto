@@ -2099,6 +2099,14 @@ fun OwnTVShell(
                     },
                     preferSdr = shellPreferSdr,
                     onTogglePreferSdr = { shellSettingsVm.setPreferSdr(!shellPreferSdr) },
+                    forceRadioMode = isLiveChannel && previewChannel != null && (
+                        radioChannels.any { it.id == previewChannel?.id } ||
+                            tv.own.owntv.core.parser.OtvMetadataStore.isRadio(
+                                previewChannel!!.sourceId,
+                                previewChannel!!.remoteId,
+                                previewChannel!!.streamUrl,
+                            )
+                        ),
                     radioStations = radioChannels,
                     radioFavoriteIds = liveFavoriteIds,
                     onSelectRadioStation = if (radioChannels.size > 1) { { st -> liveVm.watchFullscreen(st, radioChannels) } } else null,

@@ -4,6 +4,7 @@ package tv.own.owntv.features.series
 
 import tv.own.owntv.ui.components.onDpadLeft
 import tv.own.owntv.ui.stage.backdropLeftWash
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
@@ -106,6 +107,7 @@ import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
@@ -648,11 +650,11 @@ private fun SeriesGrid(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 258.mpx
-            val toolTop = 30.mpx + heroH
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 284.mpx
+            val toolTop = 24.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = true, Modifier.align(Alignment.TopEnd))
-                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 22.mpx).width(fx(1040)).height(heroH)) }
+                titleInfo?.let { tv.own.owntv.features.movies.CinematicBrowseHero(it, Modifier.padding(start = fx(84), top = 16.mpx).width(fx(1180)).height(heroH)) }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
                     Row(
                         Modifier
@@ -710,19 +712,18 @@ private fun SeriesGrid(
                     } else {
                         // The 196 × 294 posters, 26 apart, as many across as fit; the grid grows downwards
                         // (a grid, not a single row). Glow room on every side.
-                        val glowRoom = 24.mpx
-                        val rowW = screenW - fx(84) - fx(64)
+                        val glowRoom = 28.mpx
+                        val rowW = screenW - fx(84) - fx(88)
                         val columns = ((rowW + 26.mpx) / 222.mpx).toInt().coerceAtLeast(1)
-                        // A fixed gap under the toolbar that scrolling posters never enter; the grid's own
-                        // top padding is only the room the focused poster's lift and ring need.
-                        Spacer(Modifier.height(14.mpx))
+                        // Symmetric right margin (88.mpx) + bottom clearance so the last poster in every row never clips.
+                        Spacer(Modifier.height(12.mpx))
                         CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
                             LazyVerticalGrid(
                                 state = effectiveGridState,
                                 columns = GridCells.Fixed(columns),
                                 horizontalArrangement = Arrangement.spacedBy(26.mpx),
                                 verticalArrangement = Arrangement.spacedBy(30.mpx),
-                                contentPadding = PaddingValues(start = fx(84), end = fx(64), top = 14.mpx, bottom = glowRoom),
+                                contentPadding = PaddingValues(start = fx(84), end = fx(88), top = 20.mpx, bottom = 44.mpx),
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                             ) {
                                 items(count = series.itemCount, key = series.itemKey { it.id }, contentType = series.itemContentType { "series" }) { index ->
@@ -1645,10 +1646,15 @@ private fun EpisodeView(
                         }
                     }
                 }
-                info.plot?.takeIf { it.isNotBlank() }?.let {
+                info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
+                    val cleanPlot = rawPlot.replace(Regex("\s+"), " ").trim()
+                    val (fontSize, lineHeight, lines) = when {
+                        cleanPlot.length > 320 -> Triple(16f, 22.mpxSp, 5)
+                        else -> Triple(17.5f, 24.mpxSp, 4)
+                    }
                     Text(
-                        it, style = stageText(18.5f, 400).copy(lineHeight = (18.5f * 1.45f).mpxSp), color = StageColors.Body,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 860.mpx),
+                        cleanPlot, style = stageText(fontSize, 400).copy(lineHeight = lineHeight), color = StageColors.Body,
+                        maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 1040.mpx),
                     )
                 }
                 Row(
@@ -1716,11 +1722,14 @@ private fun EpisodeView(
                     .focusProperties {
                         onEnter = {
                             if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
-                                val idx = seasons.indexOf(activeSeason).coerceAtLeast(0)
-                                scope.launch {
-                                    runCatching { seasonRowState.scrollToItem(idx) }
-                                    withFrameNanos { }
-                                    runCatching { activeSeasonFocus.requestFocus() }
+                                cancelFocusChange()
+                                if (!runCatching { activeSeasonFocus.requestFocus() }.getOrDefault(false)) {
+                                    val idx = seasons.indexOf(activeSeason).coerceAtLeast(0)
+                                    scope.launch {
+                                        runCatching { seasonRowState.scrollToItem(idx) }
+                                        withFrameNanos { }
+                                        runCatching { activeSeasonFocus.requestFocus() }
+                                    }
                                 }
                             }
                         }
@@ -1834,11 +1843,27 @@ private fun EpisodeView(
                 )
             }
             episodeHorizontalCarousel -> {
-                CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
+                val carDensity = LocalDensity.current
+                val carBringSpec = remember(carDensity, screenW) {
+                    val beforePx = with(carDensity) { fx(84).toPx() }
+                    val afterPx = with(carDensity) { 128.mpx.toPx() }
+                    object : BringIntoViewSpec {
+                        override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                            val leading = offset - beforePx
+                            val trailing = offset + size - (containerSize - afterPx)
+                            return when {
+                                leading >= 0f && trailing <= 0f -> 0f
+                                leading < 0f || size > containerSize - beforePx - afterPx -> leading
+                                else -> trailing
+                            }
+                        }
+                    }
+                }
+                CompositionLocalProvider(LocalBringIntoViewSpec provides carBringSpec) {
                     androidx.compose.foundation.lazy.LazyRow(
                         state = epCarouselState,
                         horizontalArrangement = Arrangement.spacedBy(24.mpx),
-                        contentPadding = PaddingValues(start = fx(84), end = fx(64), top = 28.mpx, bottom = 36.mpx),
+                        contentPadding = PaddingValues(start = fx(84), end = 128.mpx, top = 28.mpx, bottom = 36.mpx),
                         modifier = epArea,
                     ) {
                         itemsIndexed(visibleEpisodes, key = { _, ep -> ep.id }) { index, ep ->

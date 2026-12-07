@@ -233,7 +233,7 @@ fun TrailerPlayerScreen(
                                 return !(host.contains("youtube.com") || host.contains("youtube-nocookie.com") || host.contains("googlevideo.com") || host.contains("ytimg.com"))
                             }
                         }
-                        loadDataWithBaseURL("https://owntv.app", html, "text/html", "UTF-8", null)
+                        loadDataWithBaseURL("https://tv.own.owntv", html, "text/html", "UTF-8", null)
                         webViewRef = this
                     }
                 },
@@ -348,6 +348,7 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
   html, body {
@@ -371,7 +372,7 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
   var player = null;
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('player', {
-      host: 'https://www.youtube-nocookie.com',
+      host: 'https://www.youtube.com',
       videoId: '$videoId',
       playerVars: {
         autoplay: 1,
@@ -381,8 +382,8 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
         fs: 0,
         iv_load_policy: 3,
         modestbranding: 1,
-        origin: 'https://owntv.app',
-        widget_referrer: 'https://owntv.app',
+        origin: 'https://tv.own.owntv',
+        widget_referrer: 'https://tv.own.owntv',
         playsinline: 1,
         rel: 0,
         showinfo: 0
@@ -406,6 +407,9 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
         },
         onStateChange: function(e) {
           if (window.OwnTvTrailer) window.OwnTvTrailer.onState(e.data);
+        },
+        onError: function(e) {
+          if (window.OwnTvTrailer) window.OwnTvTrailer.onReady();
         }
       }
     });
