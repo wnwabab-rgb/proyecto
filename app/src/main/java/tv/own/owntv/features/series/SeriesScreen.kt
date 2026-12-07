@@ -650,11 +650,11 @@ private fun SeriesGrid(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 284.mpx
-            val toolTop = 24.mpx + heroH
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 286.mpx
+            val toolTop = 26.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = true, Modifier.align(Alignment.TopEnd))
-                titleInfo?.let { tv.own.owntv.features.movies.CinematicBrowseHero(it, Modifier.padding(start = fx(84), top = 16.mpx).width(fx(1180)).height(heroH)) }
+                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 16.mpx).width(fx(1140)).height(heroH)) }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
                     Row(
                         Modifier
@@ -829,7 +829,7 @@ private fun SeriesGrid(
                 val glowWide = Modifier.layout { measurable, constraints ->
                     val extra = glowRoom.roundToPx()
                     val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth + extra * 2, maxWidth = constraints.maxWidth + extra * 2))
-                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-extra, 0) }
+                    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
                 }
                 if (series.itemCount == 0) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1648,13 +1648,9 @@ private fun EpisodeView(
                 }
                 info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
                     val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
-                    val (fontSize, lineHeight, lines) = when {
-                        cleanPlot.length > 320 -> Triple(16f, 22.mpxSp, 5)
-                        else -> Triple(17.5f, 24.mpxSp, 4)
-                    }
                     Text(
-                        cleanPlot, style = stageText(fontSize, 400).copy(lineHeight = lineHeight), color = StageColors.Body,
-                        maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 1040.mpx),
+                        cleanPlot, style = stageText(19.5f, 400).copy(lineHeight = 27.mpxSp), color = StageColors.Body,
+                        maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 1040.mpx),
                     )
                 }
                 Row(

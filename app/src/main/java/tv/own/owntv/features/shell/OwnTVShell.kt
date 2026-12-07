@@ -596,10 +596,7 @@ fun OwnTVShell(
     // open felt slow. So warm EPG in the background shortly after the shell renders — opening the Guide is then
     // instant, matching how it behaved before. (EpgScreen also calls load() on mount, so this is a pure pre-warm
     // and is skipped if the user is already on EPG.)
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(1_200)
-        if (selectedSection != MainSection.EPG) { tv.own.owntv.core.util.Perf.stamp("epg-preload"); epgVm.load() }
-    }
+    // EPG loads lazily when the user enters TV Guide (avoids RAM/CPU contention on 2GB TV boxes at startup).
 
     // Opening content from a browse screen goes fullscreen — UNLESS the player is already docked as a
     // mini-player, in which case it stays docked and just swaps to the newly-selected stream (the VM
@@ -1018,7 +1015,8 @@ fun OwnTVShell(
         if (selectedSection != MainSection.HOME || playerMode != PlayerMode.NONE) homeVm.stopPreview()
     }
 
-    LaunchedEffect(selectedSection, playerMode, activeProfileId, activePlaylistId) {
+    val playlistsSyncKey = remember(playlists) { playlists.map { "${it.id}:${it.lastSyncAt}" } }
+    LaunchedEffect(selectedSection, playerMode, activeProfileId, activePlaylistId, playlistsSyncKey) {
         if (selectedSection == MainSection.HOME && playerMode == PlayerMode.NONE && (activeProfileId?.let { it >= 0 } == true)) {
             homeVm.refresh(activeProfileId)
         }
@@ -1247,11 +1245,11 @@ fun OwnTVShell(
           Row(
               modifier = Modifier
                   .fillMaxWidth()
-                  .padding(horizontal = 16.mpx, vertical = 8.mpx)
-                  .clip(RoundedCornerShape(22.mpx))
+                  .padding(horizontal = 16.mpx, vertical = 6.mpx)
+                  .clip(RoundedCornerShape(26.mpx))
                   .background(Color(0xEE10131C))
-                  .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.mpx))
-                  .padding(horizontal = 14.mpx, vertical = 8.mpx),
+                  .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.mpx))
+                  .padding(horizontal = 16.mpx, vertical = 8.mpx),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(14.mpx),
           ) {

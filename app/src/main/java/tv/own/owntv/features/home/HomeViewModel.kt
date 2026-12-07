@@ -541,7 +541,7 @@ class HomeViewModel(
             continueMovies = data.continueMovies,
             continueSeries = data.continueSeries,
             heroMetadata = previous.heroMetadata.filterKeys { key -> data.heroItems.any { it.homeKey == key } },
-            recentLive = data.recentLive,
+            recentLive = data.recentLive.ifEmpty { rec.fallbackLive },
             favoriteLive = data.favoriteLive,
             favoriteMovies = data.favoriteMovies,
             favoriteSeries = data.favoriteSeries,
@@ -629,6 +629,7 @@ class HomeViewModel(
         val becauseWatchedMovies: List<MovieEntity> = emptyList(),
         val becauseWatchedSeriesTitle: String? = null,
         val becauseWatchedSeries: List<SeriesEntity> = emptyList(),
+        val fallbackLive: List<ChannelEntity> = emptyList(),
     )
 
     private suspend fun loadCatalogRecommendations(
@@ -646,37 +647,43 @@ class HomeViewModel(
             tv.own.owntv.core.repository.activeSourceIds(settings, sourceDao, profileId, MediaType.SERIES)
         }.getOrDefault(emptyList())
 
-        val recentMovies = if (movieSources.isEmpty()) emptyList() else runCatching {
+        // Single lightweight fetch per catalog type (reused for Recent, Top Rated, Hero & Because Watched)
+        val poolMovies = if (movieSources.isEmpty()) emptyList() else runCatching {
             val res = movieDao.pagingAllDateAdded(movieSources).load(
-                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 18, placeholdersEnabled = false),
+                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 40, placeholdersEnabled = false),
             )
             (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
         }.getOrDefault(emptyList())
 
-        val recentSeries = if (seriesSources.isEmpty()) emptyList() else runCatching {
+        val poolSeries = if (seriesSources.isEmpty()) emptyList() else runCatching {
             val res = seriesDao.pagingAllDateAdded(seriesSources).load(
-                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 18, placeholdersEnabled = false),
+                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 40, placeholdersEnabled = false),
             )
             (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
         }.getOrDefault(emptyList())
 
-        val topMovies = if (movieSources.isEmpty()) emptyList() else runCatching {
-            val res = movieDao.pagingAllRating(movieSources).load(
-                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 16, placeholdersEnabled = false),
-            )
-            val all = (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
-            all.filter { (it.rating ?: 0.0) >= 6.5 }.ifEmpty { all.take(15) }
-        }.getOrDefault(emptyList())
+        val recentMovies = poolMovies.take(15)
+        val recentSeries = poolSeries.take(15)
+        val topMovies = poolMovies
+            .sortedByDescending { it.rating ?: 0.0 }
+            .filter { (it.rating ?: 0.0) >= 6.5 }
+            .ifEmpty { poolMovies.take(15) }
+            .take(15)
+        val topSeries = poolSeries
+            .sortedByDescending { it.rating ?: 0.0 }
+            .filter { (it.rating ?: 0.0) >= 6.5 }
+            .ifEmpty { poolSeries.take(15) }
+            .take(15)
 
-        val topSeries = if (seriesSources.isEmpty()) emptyList() else runCatching {
-            val res = seriesDao.pagingAllRating(seriesSources).load(
-                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 16, placeholdersEnabled = false),
-            )
-            val all = (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
-            all.filter { (it.rating ?: 0.0) >= 6.5 }.ifEmpty { all.take(15) }
-        }.getOrDefault(emptyList())
+        val fallbackLive = if (recentMovies.isEmpty() && recentSeries.isEmpty() && heroItems.isEmpty()) {
+            val liveSources = runCatching {
+                tv.own.owntv.core.repository.activeSourceIds(settings, sourceDao, profileId, MediaType.LIVE)
+            }.getOrDefault(emptyList())
+            if (liveSources.isEmpty()) emptyList()
+            else runCatching { channelDao.snapshotAll(liveSources, 15) }.getOrDefault(emptyList())
+        } else emptyList()
 
-        val movieHeroCandidates = recentMovies.take(6).map { m ->
+        val movieHeroCandidates = recentMovies.take(5).map { m ->
             val otv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")
             HomeFeaturedItem.Movie(
                 movie = m,
@@ -685,7 +692,7 @@ class HomeViewModel(
                 bgUrl = otv?.bgUrl ?: otv?.backdropUrl,
             )
         }
-        val seriesHeroCandidates = recentSeries.take(6).map { s ->
+        val seriesHeroCandidates = recentSeries.take(5).map { s ->
             val otv = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", s.name)
             HomeFeaturedItem.Series(
                 series = s,
@@ -703,21 +710,6 @@ class HomeViewModel(
                     .thenByDescending { it.rating ?: 0.0 },
             )
             .take(5)
-
-        // "Porque viste [Título]" — cross-match most recently watched movie or series against local catalog
-        val poolMovies = if (movieSources.isEmpty()) emptyList() else runCatching {
-            val res = movieDao.pagingAllDateAdded(movieSources).load(
-                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 120, placeholdersEnabled = false),
-            )
-            (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
-        }.getOrDefault(recentMovies)
-
-        val poolSeries = if (seriesSources.isEmpty()) emptyList() else runCatching {
-            val res = seriesDao.pagingAllDateAdded(seriesSources).load(
-                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 120, placeholdersEnabled = false),
-            )
-            (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
-        }.getOrDefault(recentSeries)
 
         val seedMovieHero = heroItems.filterIsInstance<HeroItem.MovieHero>().firstOrNull()?.movie
             ?: continueMovies.firstOrNull()?.let { runCatching { movieDao.getById(it.sourceItemId) }.getOrNull() }
@@ -784,6 +776,7 @@ class HomeViewModel(
             becauseWatchedMovies = becauseMovies,
             becauseWatchedSeriesTitle = becauseSeriesTitle,
             becauseWatchedSeries = becauseSeries,
+            fallbackLive = fallbackLive,
         )
     }
 

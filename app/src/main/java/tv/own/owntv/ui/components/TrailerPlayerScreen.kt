@@ -245,26 +245,7 @@ fun TrailerPlayerScreen(
                 }
             }
 
-            osdBadge?.let { (icon, text) ->
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xD80A0D16))
-                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        OwnTVIcon(icon, accent, Modifier.size(24.dp))
-                        Text(text, style = stageText(20, 800), color = Color.White)
-                    }
-                }
-            }
-
-            if (hudVisible) {
+            if (hudVisible || osdBadge != null) {
                 val progress = if (durationSec > 0f) (currentSec / durationSec).coerceIn(0f, 1f) else 0f
                 Box(
                     modifier = Modifier
@@ -283,6 +264,24 @@ fun TrailerPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.mpx),
                         ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.mpx))
+                                    .background(accent.copy(alpha = 0.22f))
+                                    .border(1.mpx, accent.copy(alpha = 0.55f), RoundedCornerShape(999.mpx))
+                                    .padding(horizontal = 14.mpx, vertical = 6.mpx),
+                            ) {
+                                val barIcon = osdBadge?.first ?: if (isPlaying) OwnTVIcon.PLAY else OwnTVIcon.PAUSE
+                                val barState = osdBadge?.second ?: if (isPlaying) "Reproduciendo" else "En pausa"
+                                OwnTVIcon(barIcon, accent, Modifier.size(18.mpx))
+                                Text(
+                                    text = barState,
+                                    style = stageText(15, 800),
+                                    color = Color.White,
+                                )
+                            }
                             Text(
                                 text = "TRÁILER",
                                 style = stageText(13, 800),

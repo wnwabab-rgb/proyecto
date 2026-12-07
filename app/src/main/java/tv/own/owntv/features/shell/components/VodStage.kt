@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -228,30 +229,36 @@ internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modif
 internal fun VodHero(info: VodTitleInfo, modifier: Modifier = Modifier) {
     Column(modifier.clipToBounds()) {
         var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
-        Box(Modifier.fillMaxWidth().height(170.mpx), contentAlignment = Alignment.BottomStart) {
-            if (!info.logoUrl.isNullOrBlank() && !logoFailed) {
+        val hasLogo = !info.logoUrl.isNullOrBlank() && !logoFailed
+        if (hasLogo) {
+            Box(Modifier.fillMaxWidth().height(104.mpx), contentAlignment = Alignment.BottomStart) {
                 StageTitleArt(
                     url = info.logoUrl,
                     contentDescription = null,
                     onFailed = { logoFailed = true },
                     modifier = Modifier.fillMaxSize(),
                 )
-            } else {
-                VodHeroTitle(info.title)
             }
+        } else {
+            VodHeroTitle(info.title, Modifier.heightIn(max = 96.mpx))
         }
         VodMeta(
             parts = listOfNotNull(info.year?.toString(), info.genres.takeIf { it.isNotEmpty() }?.joinToString(", "), info.runtimeSecs?.let { vodRuntime(it) }),
             rating = info.rating, tags = info.tags, size = 20,
-            modifier = Modifier.padding(top = 18.mpx, bottom = 12.mpx),
+            modifier = Modifier.padding(top = 10.mpx, bottom = 10.mpx),
         )
-        info.plot?.takeIf { it.isNotBlank() }?.let {
+        info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
+            val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
             Text(
-                it, style = stageText(19.5f, 400).copy(lineHeight = (19.5f * 1.55f).mpxSp), color = StageColors.Body,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 860.mpx),
+                cleanPlot,
+                style = stageText(19.5f, 400).copy(lineHeight = (19.5f * 1.42f).mpxSp),
+                color = StageColors.Body,
+                maxLines = 5,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 1080.mpx),
             )
         }
-        if (info.cast.isNotEmpty()) VodCast(info.cast, 6, Modifier.padding(top = 20.mpx))
+        if (info.cast.isNotEmpty()) VodCast(info.cast, 6, Modifier.padding(top = 16.mpx))
     }
 }
 
@@ -384,8 +391,8 @@ internal fun VodDetailsCard(info: VodTitleInfo?, hints: List<Pair<String, String
                     }
                     info.plot?.takeIf { it.isNotBlank() }?.let {
                         Text(
-                            it, style = stageText(17, 400).copy(lineHeight = (17 * 1.55f).mpxSp), color = StageColors.Body,
-                            maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.mpx, bottom = 18.mpx),
+                            it, style = stageText(17, 400).copy(lineHeight = (17 * 1.45f).mpxSp), color = StageColors.Body,
+                            maxLines = 8, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.mpx, bottom = 14.mpx),
                         )
                     }
                     if (info.cast.isNotEmpty()) {

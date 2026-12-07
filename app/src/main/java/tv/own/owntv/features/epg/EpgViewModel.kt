@@ -1205,9 +1205,10 @@ class EpgViewModel(
             channels.isEmpty() -> EpgMessage.MismatchedIds
             else -> null
         }
+        val stillSyncingEmpty = stored == 0 && channels.isEmpty() && epgActivity.active.value.isNotEmpty()
         _state.value = EpgUiState(
             channels = channels, windowStart = windowStart, windowEnd = windowEnd, now = now,
-            loading = false, message = message, hasEpgSources = hasEpg,
+            loading = stillSyncingEmpty, message = if (stillSyncingEmpty) null else message, hasEpgSources = hasEpg,
         )
 
         tv.own.owntv.core.CorePerf.log {
@@ -1287,7 +1288,7 @@ class EpgViewModel(
         // batches land 2.3-6.1 s apart, and 1,500 ms never once coalesced them. 10 s clears the
         // longest observed gap with room to spare; a background refresh showing up ten seconds after
         // it settles is not something anyone is waiting on.
-        private const val GUIDE_DATA_SETTLE_MS = 10_000L
+        private const val GUIDE_DATA_SETTLE_MS = 1_500L
         private const val HALF_HOUR_MS = 30L * 60 * 1000
         private const val GUIDE_VISIBLE_PAST_MS = 2L * 60 * 60 * 1000
         // How many guide rows to keep read. A screen shows ~8; this is generous enough that scrolling

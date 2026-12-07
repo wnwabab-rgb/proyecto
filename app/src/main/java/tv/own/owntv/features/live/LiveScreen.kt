@@ -834,7 +834,7 @@ fun LiveScreen(
                                     minWidth = constraints.minWidth + extra * 2, maxWidth = constraints.maxWidth + extra * 2,
                                 ),
                             )
-                            layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-extra, 0) }
+                            layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
                         },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = glowRoom, end = glowRoom, top = 10.mpx, bottom = 16.mpx),
                     ) {

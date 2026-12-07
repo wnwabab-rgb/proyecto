@@ -267,14 +267,13 @@ fun PlayerHud(
     var controlsVisible by remember { mutableStateOf(true) }
     var showInfo by remember { mutableStateOf(false) }
     var wakeTick by remember { mutableIntStateOf(0) }
-    var quickOsdText by remember { mutableStateOf<String?>(null) }
-    var quickOsdIcon by remember { mutableStateOf<OwnTVIcon?>(null) }
-    var quickOsdTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(quickOsdTick) {
-        if (quickOsdTick > 0) {
-            delay(1_100L)
-            quickOsdText = null
-            quickOsdIcon = null
+    // Brief highlight direction (-1 = prev, +1 = next) for the Radio stage side arrows
+    var radioNavPulse by remember { mutableIntStateOf(0) }
+    var radioNavTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(radioNavTick) {
+        if (radioNavTick > 0) {
+            delay(420L)
+            radioNavPulse = 0
         }
     }
     val forceShow = error != null || dialog != HudDialog.NONE
@@ -566,11 +565,9 @@ fun PlayerHud(
             if (isPlayerOkKey(e.key) && e.type != KeyEventType.Unknown) {
                 if (!controlsVisible && !isLive && !showNextCard && !showSkipPill && !inert && dialog == HudDialog.NONE && !digitsActive && onToastOk == null) {
                     if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
-                        val willPause = isPlaying
                         player.togglePlayPause()
-                        quickOsdIcon = if (willPause) OwnTVIcon.PAUSE else OwnTVIcon.PLAY
-                        quickOsdText = if (willPause) "En pausa" else "Reproduciendo"
-                        quickOsdTick++
+                        controlsVisible = true
+                        wakeTick++
                     }
                     return@onPreviewKeyEvent true
                 }
@@ -629,12 +626,22 @@ fun PlayerHud(
                     controlsVisible = true
                     true
                 }
+                !controlsVisible && isRadioActive && error == null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight) && radioStations.size > 1 && onSelectRadioStation != null -> {
+                    val curName = player.currentMeta.value.title
+                    val curIdx = radioStations.indexOfFirst { it.name.equals(curName, ignoreCase = true) }.let { if (it >= 0) it else 0 }
+                    val delta = if (e.key == Key.DirectionLeft) -1 else 1
+                    val nextIdx = (curIdx + delta + radioStations.size) % radioStations.size
+                    radioNavPulse = delta
+                    radioNavTick++
+                    onSelectRadioStation(radioStations[nextIdx])
+                    true
+                }
                 !controlsVisible && isRadioActive && error == null && e.key == Key.DirectionDown && radioStations.size > 1 && onSelectRadioStation != null -> {
                     controlsVisible = true
                     showRecentStrip = true
                     true
                 }
-                !controlsVisible && error == null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight) &&
+                !controlsVisible && !isRadioActive && error == null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight) &&
                     (if (onScrubLive != null) liveLeftRightRewinds else !isLive && duration > 0L) -> {
                     val back = e.key == Key.DirectionLeft
                     if (onScrubLive != null) {
@@ -643,15 +650,13 @@ fun PlayerHud(
                         controlsVisible = true
                     } else {
                         val step = player.seekStepMs.value
-                        val sec = (step / 1000L).coerceAtLeast(1L)
                         player.seekBy(if (back) -step else step)
-                        quickOsdIcon = if (back) OwnTVIcon.REWIND else OwnTVIcon.FORWARD
-                        quickOsdText = if (back) "-${sec}s" else "+${sec}s"
-                        quickOsdTick++
+                        controlsVisible = true
+                        wakeTick++
                     }
                     true
                 }
-                // Media Play/Pause hardware remote key on VOD shows transient OSD inside the player
+                // Media Play/Pause hardware remote key on VOD reveals the bottom player bar (never center popup)
                 !isLive && !isRadioActive && error == null && (e.key == Key.MediaPlayPause || e.key == Key.MediaPlay || e.key == Key.MediaPause) -> {
                     val willPause = when (e.key) {
                         Key.MediaPause -> true
@@ -661,9 +666,8 @@ fun PlayerHud(
                     if ((e.key == Key.MediaPlayPause) || (willPause && isPlaying) || (!willPause && !isPlaying)) {
                         player.togglePlayPause()
                     }
-                    quickOsdIcon = if (willPause) OwnTVIcon.PAUSE else OwnTVIcon.PLAY
-                    quickOsdText = if (willPause) "En pausa" else "Reproduciendo"
-                    quickOsdTick++
+                    controlsVisible = true
+                    wakeTick++
                     true
                 }
                 // Left (Start) = Quick Channel List; Right (End) = TV Guide (useful instead of history!)
@@ -722,7 +726,7 @@ fun PlayerHud(
             )
         }
 
-        // Enriched Radio / Audio-Only Stage: blurred dynamic logo backdrop + animated equalizer + ICY live metadata
+        // Redesigned Radio Stage: ambient cover backdrop, prominent side arrows ◀ ▶ with prev/next station previews & instant Left/Right switching
         if (isRadioActive && error == null) {
             val radioMeta by player.currentMeta.collectAsStateWithLifecycle()
             val songCoverUrl by produceState<String?>(initialValue = null, icyTitle) {
@@ -730,16 +734,28 @@ fun PlayerHud(
             }
             val parsedTrack = remember(icyTitle) { parseRadioIcyMetadata(icyTitle) }
             val ambientArt = songCoverUrl ?: radioMeta.logoUrl
+            val curStationIdx = remember(radioStations, radioMeta.title) {
+                radioStations.indexOfFirst { it.name.equals(radioMeta.title, ignoreCase = true) }
+            }
+            val hasMultiStations = radioStations.size > 1 && onSelectRadioStation != null
+            val prevStation = if (hasMultiStations) {
+                val base = if (curStationIdx >= 0) curStationIdx else 0
+                radioStations[(base - 1 + radioStations.size) % radioStations.size]
+            } else null
+            val nextStation = if (hasMultiStations) {
+                val base = if (curStationIdx >= 0) curStationIdx else 0
+                radioStations[(base + 1) % radioStations.size]
+            } else null
 
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF07090F)),
+                    .background(Color(0xFF06080E)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (!ambientArt.isNullOrBlank()) {
                     val blurMod = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                        Modifier.blur(56.dp)
+                        Modifier.blur(64.dp)
                     } else Modifier
                     AsyncImage(
                         model = ambientArt,
@@ -747,7 +763,7 @@ fun PlayerHud(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .alpha(0.32f)
+                            .alpha(0.36f)
                             .then(blurMod),
                     )
                 }
@@ -757,47 +773,155 @@ fun PlayerHud(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    hudAccent.copy(alpha = 0.22f),
-                                    Color(0xC8080A11),
-                                    Color(0xF606080D),
+                                    hudAccent.copy(alpha = 0.24f),
+                                    Color(0xC6070A12),
+                                    Color(0xF705070C),
                                 ),
                             ),
                         ),
                 )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.padding(horizontal = 64.dp, vertical = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 48.dp, vertical = 28.dp),
                 ) {
-                    // Album cover art (from song metadata) OR crisp station logo / headphones icon (never truncated "ASPE")
-                    Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
-                            .size(210.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xCC121622))
-                            .border(1.5.dp, hudAccent.copy(alpha = 0.40f), RoundedCornerShape(24.dp)),
-                        contentAlignment = Alignment.Center,
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
                     ) {
-                        when {
-                            !songCoverUrl.isNullOrBlank() -> AsyncImage(
-                                model = songCoverUrl,
-                                contentDescription = icyTitle,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            !radioMeta.logoUrl.isNullOrBlank() -> AsyncImage(
-                                model = radioMeta.logoUrl,
-                                contentDescription = radioMeta.title,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize().padding(22.dp),
-                            )
-                            else -> OwnTVIcon(OwnTVIcon.HEADPHONES, hudAccent, Modifier.size(84.dp))
+                        RadioEqualizerBars(active = isPlaying && !buffering)
+                        Text(
+                            text = if (hasMultiStations && curStationIdx >= 0) {
+                                "RADIO EN VIVO  ·  ${curStationIdx + 1} / ${radioStations.size}"
+                            } else {
+                                "RADIO EN VIVO"
+                            },
+                            style = tv.own.owntv.ui.theme.stageText(15, 800),
+                            color = Color.White.copy(alpha = 0.92f),
+                        )
+                    }
+
+                    // Horizontal Carousel Row: [ ◀ Prev ]   [ MAIN ARTWORK ]   [ Next ▶ ]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                    ) {
+                        if (prevStation != null) {
+                            val leftActive = radioNavPulse < 0
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier
+                                    .width(260.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(if (leftActive) hudAccent.copy(alpha = 0.28f) else Color(0x88101420))
+                                    .border(
+                                        1.5.dp,
+                                        if (leftActive) hudAccent else Color.White.copy(alpha = 0.14f),
+                                        RoundedCornerShape(20.dp),
+                                    )
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                            ) {
+                                OwnTVIcon(
+                                    OwnTVIcon.CHEVRON_LEFT,
+                                    tint = if (leftActive) hudAccent else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(34.dp),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = "ANTERIOR",
+                                        style = tv.own.owntv.ui.theme.stageText(12, 700),
+                                        color = if (leftActive) hudAccent else Color.White.copy(alpha = 0.50f),
+                                    )
+                                    Text(
+                                        text = prevStation.name,
+                                        style = tv.own.owntv.ui.theme.stageText(18, 700),
+                                        color = Color.White.copy(alpha = 0.88f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(246.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(Color(0xCC111624))
+                                .border(2.dp, hudAccent.copy(alpha = 0.55f), RoundedCornerShape(28.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when {
+                                !songCoverUrl.isNullOrBlank() -> AsyncImage(
+                                    model = songCoverUrl,
+                                    contentDescription = icyTitle,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                !radioMeta.logoUrl.isNullOrBlank() -> AsyncImage(
+                                    model = radioMeta.logoUrl,
+                                    contentDescription = radioMeta.title,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                                )
+                                else -> OwnTVIcon(OwnTVIcon.HEADPHONES, hudAccent, Modifier.size(92.dp))
+                            }
+                        }
+
+                        if (nextStation != null) {
+                            val rightActive = radioNavPulse > 0
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier
+                                    .width(260.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(if (rightActive) hudAccent.copy(alpha = 0.28f) else Color(0x88101420))
+                                    .border(
+                                        1.5.dp,
+                                        if (rightActive) hudAccent else Color.White.copy(alpha = 0.14f),
+                                        RoundedCornerShape(20.dp),
+                                    )
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                            ) {
+                                Column(
+                                    Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.End,
+                                ) {
+                                    Text(
+                                        text = "SIGUIENTE",
+                                        style = tv.own.owntv.ui.theme.stageText(12, 700),
+                                        color = if (rightActive) hudAccent else Color.White.copy(alpha = 0.50f),
+                                    )
+                                    Text(
+                                        text = nextStation.name,
+                                        style = tv.own.owntv.ui.theme.stageText(18, 700),
+                                        color = Color.White.copy(alpha = 0.88f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                OwnTVIcon(
+                                    OwnTVIcon.CHEVRON,
+                                    tint = if (rightActive) hudAccent else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(34.dp),
+                                )
+                            }
                         }
                     }
 
                     Text(
                         text = radioMeta.title.orEmpty(),
-                        style = tv.own.owntv.ui.theme.stageText(34, 800),
+                        style = tv.own.owntv.ui.theme.stageText(38, 800),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -810,70 +934,33 @@ fun PlayerHud(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(hudAccent.copy(alpha = 0.18f))
-                                .border(1.dp, hudAccent.copy(alpha = 0.50f), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 24.dp, vertical = 10.dp),
+                                .background(hudAccent.copy(alpha = 0.20f))
+                                .border(1.dp, hudAccent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 26.dp, vertical = 11.dp),
                         ) {
                             RadioEqualizerBars(active = isPlaying && !buffering)
                             Text(
                                 text = if (artist != null) "$song  ·  $artist" else song,
-                                style = tv.own.owntv.ui.theme.stageText(20, 700),
+                                style = tv.own.owntv.ui.theme.stageText(21, 700),
                                 color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 22.dp, vertical = 10.dp),
-                        ) {
-                            RadioEqualizerBars(active = isPlaying && !buffering)
-                            Text(
-                                text = "Radio en vivo",
-                                style = tv.own.owntv.ui.theme.stageText(18, 600),
-                                color = Color.White.copy(alpha = 0.90f),
                             )
                         }
                     }
 
                     if (!controlsVisible) {
                         Text(
-                            text = if (radioStations.size > 1) "OK controles · ▼ cambiar emisora · Back salir" else "OK controles · Back salir",
-                            style = tv.own.owntv.ui.theme.stageText(14, 500),
-                            color = Color.White.copy(alpha = 0.55f),
+                            text = if (hasMultiStations) {
+                                "◀ ▶ Cambiar emisora  ·  OK Controles  ·  ▼ Todas las emisoras  ·  Back Salir"
+                            } else {
+                                "OK Controles  ·  Back Salir"
+                            },
+                            style = tv.own.owntv.ui.theme.stageText(15, 600),
+                            color = Color.White.copy(alpha = 0.60f),
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }
-                }
-            }
-        }
-
-        // Minimalist transient OSD pill for remote Play/Pause & Seek on VOD
-        quickOsdText?.let { osdLabel ->
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xD60C0F18))
-                    .border(1.dp, hudAccent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 26.dp, vertical = 14.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    quickOsdIcon?.let { ic -> OwnTVIcon(ic, hudAccent, Modifier.size(26.dp)) }
-                    Text(
-                        text = osdLabel,
-                        style = tv.own.owntv.ui.theme.stageText(22, 800),
-                        color = Color.White,
-                    )
                 }
             }
         }

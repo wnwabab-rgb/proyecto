@@ -600,11 +600,11 @@ fun MoviesScreen(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 284.mpx
-            val toolTop = 24.mpx + heroH
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 286.mpx
+            val toolTop = 26.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = false, Modifier.align(Alignment.TopEnd))
-                titleInfo?.let { CinematicBrowseHero(it, Modifier.padding(start = fx(84), top = 16.mpx).width(fx(1180)).height(heroH)) }
+                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 16.mpx).width(fx(1140)).height(heroH)) }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
                     Row(
                         Modifier
@@ -787,7 +787,7 @@ fun MoviesScreen(
                 val glowWide = Modifier.layout { measurable, constraints ->
                     val extra = glowRoom.roundToPx()
                     val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth + extra * 2, maxWidth = constraints.maxWidth + extra * 2))
-                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-extra, 0) }
+                    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
                 }
                 if (movies.itemCount == 0) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1550,9 +1550,9 @@ private fun MovieDetailOverlay(
                             Spacer(Modifier.height(10.mpx))
                             Text(
                                 it,
-                                style = stageText(18f, 400).copy(lineHeight = 25.mpxSp),
+                                style = stageText(20f, 400).copy(lineHeight = 28.mpxSp),
                                 color = StageColors.Body,
-                                modifier = Modifier.widthIn(max = 980.mpx),
+                                modifier = Modifier.widthIn(max = 1040.mpx),
                             )
                         }
                         Spacer(Modifier.height(16.mpx))
@@ -1678,24 +1678,13 @@ private fun MovieDetailOverlay(
                                 }
                             }
                         }
-                        val rowBleed = 52.mpx
                         CompositionLocalProvider(LocalBringIntoViewSpec provides relatedBringSpec) {
                         androidx.compose.foundation.lazy.LazyRow(
                             state = relatedRowState,
                             horizontalArrangement = Arrangement.spacedBy(22.mpx),
-                            contentPadding = PaddingValues(start = rowBleed + 8.mpx, end = rowBleed + 96.mpx, top = 22.mpx, bottom = 30.mpx),
+                            contentPadding = PaddingValues(start = 18.mpx, end = 128.mpx, top = 20.mpx, bottom = 28.mpx),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .layout { measurable, constraints ->
-                                    val extra = rowBleed.roundToPx()
-                                    val placeable = measurable.measure(
-                                        constraints.copy(
-                                            minWidth = constraints.minWidth + extra * 2,
-                                            maxWidth = constraints.maxWidth + extra * 2,
-                                        ),
-                                    )
-                                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-extra, 0) }
-                                }
                                 .focusGroup(),
                         ) {
                             items(related, key = { it.id }) { rel ->
@@ -1794,66 +1783,6 @@ internal fun MovieOutlinedChip(
                 color = fg,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-
-/**
- * Roomier Cinematic browse hero shared by Movies and Series: keeps the title + metadata compact
- * and adapts synopsis font size so longer plots stay readable without premature "..." truncation.
- */
-@Composable
-internal fun CinematicBrowseHero(
-    info: VodTitleInfo,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.Top) {
-        var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
-        val logo = info.logoUrl?.takeIf { it.isNotBlank() && !logoFailed }
-        if (logo != null) {
-            tv.own.owntv.ui.stage.StageTitleArt(
-                url = logo,
-                contentDescription = info.title,
-                onFailed = { logoFailed = true },
-                alignment = Alignment.BottomStart,
-                modifier = Modifier.fillMaxWidth(0.50f).height(76.mpx),
-            )
-        } else {
-            Text(
-                text = info.title,
-                style = stageText(44, 800, (-1.2).mpxSp),
-                color = StageColors.Text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        tv.own.owntv.features.shell.components.VodMeta(
-            parts = listOfNotNull(
-                info.year?.toString(),
-                info.genres.take(3).takeIf { it.isNotEmpty() }?.joinToString(", "),
-                info.runtimeSecs?.takeIf { it > 0 }?.let { tv.own.owntv.features.shell.components.vodRuntime(it) },
-            ),
-            rating = info.rating,
-            tags = info.tags,
-            size = 18,
-            modifier = Modifier.padding(top = 6.mpx, bottom = 8.mpx),
-        )
-        info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
-            val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
-            val (fontSize, lineHeight, lines) = when {
-                cleanPlot.length > 380 -> Triple(15.5f, 21.mpxSp, 6)
-                cleanPlot.length > 240 -> Triple(16.5f, 22.5f.mpxSp, 5)
-                else -> Triple(18f, 24.5f.mpxSp, 4)
-            }
-            Text(
-                text = cleanPlot,
-                style = stageText(fontSize, 400).copy(lineHeight = lineHeight),
-                color = StageColors.Body,
-                maxLines = lines,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

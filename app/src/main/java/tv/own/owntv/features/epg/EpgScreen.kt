@@ -238,7 +238,7 @@ fun EpgScreen(
 
     val previewOnOk by vm.guidePreviewOnOk.collectAsStateWithLifecycle()
     val paneChannel by liveVm.paneChannel.collectAsStateWithLifecycle()
-    val effectivePreview = previewEnabled && livePreviewSetting && guidePreview
+    val effectivePreview = previewEnabled && livePreviewSetting && guidePreview && headerStyle != EpgHeaderStyle.PANORAMIC
     val okPreviews: (ChannelEntity) -> Boolean = { ch ->
         okAction(previewOnOk, effectivePreview, paneChannel?.id?.takeIf { previewArmed }, ch.id) == OkAction.PREVIEW
     }
@@ -891,8 +891,15 @@ fun EpgScreen(
                                 ) {
                                     itemsIndexed(state.channels, key = { _, ch -> ch.id }) { index, channel ->
                                         val isCurrent = index == focusedRow
-                                        val nowShow = remember(channel.id, cacheRevision, liveNow) {
-                                            programmeAt(vm.cachedProgrammes(channel), liveNow)
+                                        val rowProgs by produceState(
+                                            initialValue = vm.cachedProgrammes(channel),
+                                            channel.id,
+                                            cacheRevision,
+                                        ) {
+                                            value = vm.cachedProgrammes(channel) ?: vm.programmesFor(channel)
+                                        }
+                                        val nowShow = remember(rowProgs, liveNow) {
+                                            programmeAt(rowProgs, liveNow)
                                         }
                                         val chName = rowName(channel)
                                         tv.own.owntv.ui.stage.StageSurface(
@@ -1332,11 +1339,6 @@ private fun GuideRow(
     val cacheRevision by vm.cacheRevision.collectAsStateWithLifecycle()
     val programmes by produceState(initialValue = vm.cachedProgrammes(channel), channel.id, windowStart, cacheRevision) {
         value = vm.cachedProgrammes(channel) ?: vm.programmesFor(channel)
-        repeat(2) {
-            if (value?.isNotEmpty() == true) return@produceState
-            delay(3_000)
-            value = vm.programmesFor(channel)
-        }
     }
     var focused by remember { mutableStateOf(false) }
     var okDown by remember { mutableStateOf(false) }

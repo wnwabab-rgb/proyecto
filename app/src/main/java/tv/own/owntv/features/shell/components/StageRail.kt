@@ -148,9 +148,9 @@ fun StageRail(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxWidth()
-                .height(56.mpx)
+                .height(72.mpx)
                 .horizontalScroll(railScroll)
-                .padding(horizontal = 4.mpx, vertical = 2.mpx)
+                .padding(horizontal = 6.mpx, vertical = 3.mpx)
                 .onFocusChanged {
                     val entered = it.hasFocus && !hasFocus
                     hasFocus = it.hasFocus
@@ -171,7 +171,7 @@ fun StageRail(
                 }
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.mpx),
+            horizontalArrangement = Arrangement.spacedBy(10.mpx),
         ) {
 
             primaryItems.forEach { section ->
@@ -244,7 +244,7 @@ fun StageRail(
                     Modifier
                         .padding(horizontal = 3.mpx)
                         .width(1.mpx)
-                        .height(22.mpx)
+                        .height(30.mpx)
                         .background(Color.White.copy(alpha = 0.14f)),
                 )
                 TopNavPill(
@@ -259,7 +259,7 @@ fun StageRail(
                 Modifier
                     .padding(horizontal = 3.mpx)
                     .width(1.mpx)
-                    .height(22.mpx)
+                    .height(30.mpx)
                     .background(Color.White.copy(alpha = 0.14f)),
             )
 
@@ -267,12 +267,12 @@ fun StageRail(
             StageSurface(
                 onClick = { showProfileMenu = true },
                 onLongClick = onPickAvatar,
-                radius = 21.mpx,
-                modifier = Modifier.size(46.mpx),
+                radius = 29.mpx,
+                modifier = Modifier.size(58.mpx),
                 focusStyle = StageFocus.POSTER,
                 contentAlignment = Alignment.Center,
             ) {
-                RailAvatar(initial, size = 42, textSize = 18, avatarId = avatarId, imagePath = avatarPath)
+                RailAvatar(initial, size = 52, textSize = 22, avatarId = avatarId, imagePath = avatarPath)
             }
         }
     }
@@ -329,19 +329,19 @@ private fun TopNavPill(
     modifier: Modifier = Modifier,
 ) {
     val a = stageAccent
-    val r = 24.mpx
+    val r = 29.mpx
     StageSurface(
         onClick = onClick,
         radius = r,
-        modifier = modifier.height(46.mpx),
+        modifier = modifier.height(58.mpx),
         idle = if (active) {
             Modifier
                 .background(a.accent.copy(alpha = 0.22f), RoundedCornerShape(r))
-                .border(1.mpx, a.accent.copy(alpha = 0.50f), RoundedCornerShape(r))
+                .border(1.2.mpx, a.accent.copy(alpha = 0.55f), RoundedCornerShape(r))
         } else {
             Modifier
-                .background(Color.White.copy(alpha = 0.04f), RoundedCornerShape(r))
-                .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(r))
+                .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(r))
+                .border(1.mpx, Color.White.copy(alpha = 0.10f), RoundedCornerShape(r))
         },
         contentAlignment = Alignment.Center,
     ) { focused ->
@@ -351,15 +351,15 @@ private fun TopNavPill(
             else -> StageColors.NavText
         }
         Row(
-            modifier = Modifier.padding(horizontal = if (label != null) 14.mpx else 12.mpx),
+            modifier = Modifier.padding(horizontal = if (label != null) 18.mpx else 15.mpx),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.mpx),
+            horizontalArrangement = Arrangement.spacedBy(9.mpx),
         ) {
-            OwnTVIcon(icon, tint, Modifier.size(21.mpx))
+            OwnTVIcon(icon, tint, Modifier.size(26.mpx))
             if (label != null) {
                 Text(
                     label,
-                    style = stageText(18, if (active || focused) 800 else 600),
+                    style = stageText(22, if (active || focused) 800 else 600),
                     color = if (focused) a.onAccent else if (active) a.accent else StageColors.Text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
