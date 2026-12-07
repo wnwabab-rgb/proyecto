@@ -3,6 +3,11 @@ name: Build & Release OwnTV (OTA)
 on:
   workflow_dispatch:
     inputs:
+      only_tvbox_32bit:
+        description: "Solo TV Box 32-bit armeabi-v7a (~30 MB en vez de 60 MB)"
+        required: false
+        default: true
+        type: boolean
       build_x86_64:
         description: "Compilar también APK x86_64 (emulador/PC)"
         required: false
@@ -68,6 +73,58 @@ jobs:
             echo "::error::SIGNING_KEYSTORE_BASE64 no está definido; sin keystore el APK release queda sin firma y Android no permite instalarlo."
             exit 1
           fi
+
+      - name: Configurar modo Solo TV Box, sin Auto-Backup y APK liviano (~30 MB)
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+
+          # 1. AndroidManifest.xml: solo Android TV (bloquea instalacion en celulares) + sin rastros al desinstalar
+          mf_path = pathlib.Path("OwnTV/app/src/main/AndroidManifest.xml")
+          mf = mf_path.read_text(encoding="utf-8")
+          if 'android:allowBackup=' in mf:
+              mf = re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', mf)
+          else:
+              mf = mf.replace('<application', '<application android:allowBackup="false"', 1)
+          if 'android:fullBackupContent=' in mf:
+              mf = re.sub(r'android:fullBackupContent="[^"]*"', 'android:fullBackupContent="false"', mf)
+          mf = re.sub(r'\s*android:dataExtractionRules="[^"]*"', '', mf)
+          if 'android.software.leanback' in mf:
+              mf = re.sub(
+                  r'<uses-feature[^>]*android:name="android\.software\.leanback"[^>]*/>',
+                  '<uses-feature android:name="android.software.leanback" android:required="true" />',
+                  mf,
+              )
+          else:
+              mf = mf.replace(
+                  '<application',
+                  '<uses-feature android:name="android.software.leanback" android:required="true" />\n    <application',
+                  1,
+              )
+          mf_path.write_text(mf, encoding="utf-8")
+          print("Patched AndroidManifest.xml: TV-only (leanback required=true) + allowBackup=false")
+
+          # 2. app/build.gradle.kts: filtrar ABI a armeabi-v7a cuando only_tvbox_32bit=true (~30 MB)
+          only_32 = "${{ inputs.only_tvbox_32bit }}" == "true"
+          if only_32:
+              bg_path = pathlib.Path("OwnTV/app/build.gradle.kts")
+              bg = bg_path.read_text(encoding="utf-8")
+              bg_new = re.sub(
+                  r'abiFilters\.addAll\(listOf\([^)]*"armeabi-v7a"[^)]*\)\)',
+                  'abiFilters.add("armeabi-v7a")',
+                  bg,
+              )
+              if bg_new == bg:
+                  bg_new = re.sub(
+                      r'abiFilters\s*\+=\s*listOf\([^)]*"armeabi-v7a"[^)]*\)',
+                      'abiFilters += listOf("armeabi-v7a")',
+                      bg,
+                  )
+              if bg_new == bg:
+                  bg_new = bg.replace('"arm64-v8a",', '').replace(', "arm64-v8a"', '')
+              bg_path.write_text(bg_new, encoding="utf-8")
+              print("Patched app/build.gradle.kts: armeabi-v7a only (~30 MB APK)")
+          PY
 
       - name: Dar permisos a gradlew
         working-directory: OwnTV
