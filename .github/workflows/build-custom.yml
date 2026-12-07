@@ -1,98 +1,138 @@
-name: Build Custom OwnTV
+name: Build & Release OwnTV (OTA)
 
 on:
   workflow_dispatch:
     inputs:
       build_x86_64:
-        description: 'Compilar también APK para emulador (x86_64)'
+        description: "Compilar también APK x86_64 (emulador/PC)"
         required: false
-        type: boolean
         default: false
+        type: boolean
+      publish_release:
+        description: "Publicar automáticamente en GitHub Releases (OTA)"
+        required: false
+        default: true
+        type: boolean
+      release_notes:
+        description: "Notas de esta versión (aparecen en el cartel de actualización)"
+        required: false
+        default: "Mejoras generales de estabilidad, interfaz y reproducción."
+        type: string
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Agregar memoria de respaldo (Swap 4 GB)
-        run: |
-          sudo fallocate -l 4G /swapfile_build
-          sudo chmod 600 /swapfile_build
-          sudo mkswap /swapfile_build
-          sudo swapon /swapfile_build
-          free -h
-
-      - name: Descargar OwnTV (Interfaz)
+      - name: Checkout OwnTV (app)
         uses: actions/checkout@v4
-        with:
-          path: OwnTV
 
-      - name: Descargar OwnTV_Core (Motor)
+      - name: Checkout OwnTV_Core (proyecto3core)
         uses: actions/checkout@v4
         with:
           repository: wnwabab-rgb/proyecto3core
-          ref: main
-          path: OwnTV_Core
           token: ${{ secrets.CORE_REPO_TOKEN }}
+          path: OwnTV_Core
 
-      - name: Ajustar límite de memoria para repo privado
-        run: |
-          sed -i 's/^org\.gradle\.jvmargs=.*/org.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8/' OwnTV/gradle.properties
-          sed -i 's/^kotlin\.daemon\.jvmargs=.*/kotlin.daemon.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8/' OwnTV/gradle.properties
-          sed -i 's/^org\.gradle\.workers\.max=.*/org.gradle.workers.max=2/' OwnTV/gradle.properties
-
-      - name: Configurar JDK 25
-        uses: actions/setup-java@v5
+      - name: Configurar Java 25
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: "25"
 
-      - name: Configurar firma Release
+      - name: Configurar versión dinámica (OTA)
+        id: version
+        run: |
+          VERSION_NAME="1.0.${{ github.run_number }}"
+          VERSION_CODE="$((10000 + ${{ github.run_number }}))"
+          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "tag=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Compilando OwnTV v${VERSION_NAME} (code ${VERSION_CODE})"
+
+      - name: Preparar keystore de firma
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
-          SECRET_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
-          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          SECRET_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          KEYSTORE_PATH="${{ github.workspace }}/release.keystore"
-          STORE_PASS="${SECRET_STORE_PASS:-owntvcustom2026}"
-          ALIAS_NAME="${SECRET_KEY_ALIAS:-owntvcustom}"
-          KEY_PASS="${SECRET_KEY_PASS:-owntvcustom2026}"
           if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
-            echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+            echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/owntv-release.keystore"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/owntv-release.keystore" >> "$GITHUB_ENV"
           else
-            keytool -genkeypair -v \
-              -keystore "$KEYSTORE_PATH" \
-              -storepass "$STORE_PASS" \
-              -alias "$ALIAS_NAME" \
-              -keypass "$KEY_PASS" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=CustomTV, OU=Media, O=CustomTV, L=BA, S=BA, C=AR"
+            echo "::warning::SIGNING_KEYSTORE_BASE64 no está definido; el APK podría quedar sin firma de release."
           fi
-          echo "KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-          echo "KEYSTORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
-          echo "KEY_ALIAS=$ALIAS_NAME" >> "$GITHUB_ENV"
-          echo "KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
 
-      - name: Configurar Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Dar permisos a gradlew
+        run: chmod +x ./gradlew
 
-      - name: Compilar APK Release para TV (Standard ARM)
-        working-directory: OwnTV
+      - name: Compilar APK Standard Release (ARM / TV Box)
+        env:
+          GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleStandardRelease -Powntv.corePath=../OwnTV_Core --max-workers=2 -x :app:verifyI18nLiterals -x :OwnTV_Core:core:verifyI18nLiterals
-          ./gradlew --stop
+          ./gradlew :app:assembleStandardRelease \
+            -x :app:verifyI18nLiterals \
+            -x :OwnTV_Core:core:verifyI18nLiterals \
+            -PversionName="${VERSION_NAME}" \
+            -PversionCode="${VERSION_CODE}" \
+            --max-workers=2 \
+            --no-daemon
 
-      - name: Compilar APK Release para Emulador (x86_64)
+      - name: Compilar APK x86_64 Release (Emulador)
         if: ${{ inputs.build_x86_64 }}
-        working-directory: OwnTV
+        env:
+          GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew :app:assembleX86_64Release -Powntv.corePath=../OwnTV_Core --max-workers=2 -x :app:verifyI18nLiterals -x :OwnTV_Core:core:verifyI18nLiterals
-          ./gradlew --stop
+          ./gradlew :app:assembleX86_64Release \
+            -x :app:verifyI18nLiterals \
+            -x :OwnTV_Core:core:verifyI18nLiterals \
+            -PversionName="${VERSION_NAME}" \
+            -PversionCode="${VERSION_CODE}" \
+            --max-workers=2 \
+            --no-daemon
 
-      - name: Subir APKs Release generados
+      - name: Preparar APKs con nombres compatibles con UpdateManager
+        run: |
+          mkdir -p release-apks
+
+          STD_APK=$(find app/build/outputs/apk/standard/release -name "*.apk" | head -n 1)
+          if [ -z "$STD_APK" ]; then
+            echo "::error::No se encontró el APK standardRelease"
+            exit 1
+          fi
+          cp "$STD_APK" "release-apks/OwnTV-v${VERSION_NAME}.apk"
+
+          if [ "${{ inputs.build_x86_64 }}" = "true" ]; then
+            X86_APK=$(find app/build/outputs/apk/x86_64/release -name "*.apk" | head -n 1)
+            if [ -n "$X86_APK" ]; then
+              cp "$X86_APK" "release-apks/OwnTV-x86_64-v${VERSION_NAME}.apk"
+            fi
+          fi
+
+          ls -lh release-apks/
+
+      - name: Subir APKs como Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: custom-owntv-release-apks
-          path: OwnTV/app/build/outputs/apk/*/release/*.apk
+          name: OwnTV-v${{ steps.version.outputs.name }}
+          path: release-apks/*.apk
+
+      - name: Publicar Release OTA en GitHub
+        if: ${{ inputs.publish_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: "OwnTV ${{ steps.version.outputs.tag }}"
+          body: ${{ inputs.release_notes }}
+          make_latest: true
+          files: |
+            release-apks/*.apk
