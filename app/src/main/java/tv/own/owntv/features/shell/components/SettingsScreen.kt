@@ -557,10 +557,6 @@ fun SettingsScreen(
             onClick = { saveScroll(); dialogReturn = catchupSourcesRowFocus; showCatchupSources = true },
         ) else null,
         RootGroup("group_appearance", stringResource(R.string.settings_appearance_group), OwnTVIcon.PALETTE, stringResource(R.string.settings_group_summary_appearance)),
-            chip = themeLabel(themeMode), chipTone = TileTone.PRIMARY,
-            focus = themeRowFocus,
-            onClick = { saveScroll(); dialogReturn = themeRowFocus; showTheme = true },
-        ),
         RootRow(
             "accent", TileTone.SECONDARY, OwnTVIcon.PALETTE,
             title = stringResource(R.string.settings_accent), desc = stringResource(R.string.settings_accent_description),
