@@ -412,9 +412,7 @@ fun MoviesScreen(
         if (runCatching { contextFocus.requestFocus() }.getOrDefault(false)) return true
         if (runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) return true
         if (runCatching { listSearchFocus.requestFocus() }.getOrDefault(false)) return true
-        if (runCatching { sortFocus.requestFocus() }.getOrDefault(false)) return true
-        focusTitles()
-        return true
+        return runCatching { sortFocus.requestFocus() }.getOrDefault(false)
     }
     // From the categories to the titles: the remembered movie, else the first; a locked one's Enter PIN button; else the search field.
     fun focusTitles() {
@@ -448,7 +446,7 @@ fun MoviesScreen(
             when {
                 movieDetailOpen -> runCatching { detailPlayFocus.requestFocus() }.getOrDefault(false)
                 !cinematic && lockedKey == null -> { railFocusRow = selectedIndex; true }
-                else -> focusCurrentTitle()
+                else -> focusCurrentTitle() || run { focusTitles(); true }
             }
         }
         onDispose { onEntryHook?.invoke(null) }
@@ -638,7 +636,7 @@ fun MoviesScreen(
                             .background(Color(0xCC111520))
                             .border(1.mpx, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.mpx))
                             .padding(horizontal = 14.mpx, vertical = 8.mpx)
-                            .onPreviewKeyEvent { e -> e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && focusCurrentTitle() }
+                            .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) focusCurrentTitle() || run { focusTitles(); true } else false }
                             .focusGroup(),
                         horizontalArrangement = Arrangement.spacedBy(10.mpx),
                         verticalAlignment = Alignment.CenterVertically,
