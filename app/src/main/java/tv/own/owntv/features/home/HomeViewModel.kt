@@ -252,6 +252,16 @@ class HomeViewModel(
                 if (notice != null) reloadRequests.emit(null)
             }
         }
+        // Reload Home immediately whenever any playlist finishes syncing (fixes blank Home posters after fresh install!)
+        viewModelScope.launch {
+            sourceDao.observeAll()
+                .map { sources -> sources.map { it.id to it.lastSyncAt } }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    reloadRequests.emit(null)
+                }
+        }
         viewModelScope.launch {
             var wasLoading = false
             libraryLoading.titles.collect { count ->

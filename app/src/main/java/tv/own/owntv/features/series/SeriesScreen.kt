@@ -610,9 +610,12 @@ private fun SeriesGrid(
         )
         .focusProperties {
             onEnter = {
-                val landed = (targetSeriesId != null && focusCurrentTitle()) || runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
-                // Landed on a title: stop the default entry, which would go on to the search field.
-                if (landed) cancelFocusChange()
+                // Only redirect to posters when entering from the side categories sheet — never hijack
+                // Down navigation from the top nav bar or plot, so every toolbar button stays easily selectable!
+                if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Right) {
+                    val landed = (targetSeriesId != null && focusCurrentTitle()) || runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
+                    if (landed) cancelFocusChange()
+                }
             }
         }
         .focusProperties {
@@ -653,8 +656,28 @@ private fun SeriesGrid(
             val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 286.mpx
             val toolTop = 26.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
+                var showSeriesBrowsePlot by remember(titleInfo?.title) { mutableStateOf(false) }
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = true, Modifier.align(Alignment.TopEnd))
-                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 16.mpx).width(fx(1140)).height(heroH)) }
+                titleInfo?.let { info ->
+                    VodHero(
+                        info = info,
+                        modifier = Modifier.padding(start = fx(84), top = 12.mpx).width(fx(1140)).height(heroH),
+                        onClickPlot = if (!info.plot.isNullOrBlank()) { { showSeriesBrowsePlot = true } } else null,
+                    )
+                }
+                if (showSeriesBrowsePlot && !titleInfo?.plot.isNullOrBlank()) {
+                    tv.own.owntv.ui.stage.StagePopup(
+                        onDismiss = { showSeriesBrowsePlot = false },
+                        title = titleInfo?.title.orEmpty(),
+                        width = 860.mpx,
+                    ) {
+                        Text(
+                            text = titleInfo?.plot.orEmpty().replace(Regex("""\s+"""), " ").trim(),
+                            style = stageText(22f, 400).copy(lineHeight = 32.mpxSp),
+                            color = StageColors.Text,
+                        )
+                    }
+                }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
                     Row(
                         Modifier
@@ -712,18 +735,16 @@ private fun SeriesGrid(
                     } else {
                         // The 196 × 294 posters, 26 apart, as many across as fit; the grid grows downwards
                         // (a grid, not a single row). Glow room on every side.
-                        val glowRoom = 28.mpx
-                        val rowW = screenW - fx(84) - fx(88)
-                        val columns = ((rowW + 26.mpx) / 222.mpx).toInt().coerceAtLeast(1)
-                        // Symmetric right margin (88.mpx) + bottom clearance so the last poster in every row never clips.
-                        Spacer(Modifier.height(12.mpx))
+                        val rowW = screenW - fx(72) - fx(72)
+                        val columns = ((rowW + 16.mpx) / 212.mpx).toInt().coerceAtLeast(1)
+                        Spacer(Modifier.height(10.mpx))
                         CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
                             LazyVerticalGrid(
                                 state = effectiveGridState,
                                 columns = GridCells.Fixed(columns),
-                                horizontalArrangement = Arrangement.spacedBy(26.mpx),
-                                verticalArrangement = Arrangement.spacedBy(30.mpx),
-                                contentPadding = PaddingValues(start = fx(84), end = fx(88), top = 20.mpx, bottom = 44.mpx),
+                                horizontalArrangement = Arrangement.spacedBy(16.mpx),
+                                verticalArrangement = Arrangement.spacedBy(22.mpx),
+                                contentPadding = PaddingValues(start = fx(72), end = fx(72), top = 14.mpx, bottom = 36.mpx),
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                             ) {
                                 items(count = series.itemCount, key = series.itemKey { it.id }, contentType = series.itemContentType { "series" }) { index ->

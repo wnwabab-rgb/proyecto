@@ -811,7 +811,7 @@ fun StagePoster(
     val accent = stageAccent
     val r = StageRadii.Poster
     val badge = Color(8, 12, 14)
-    val posterScale by animateFloatAsState(if (focused) 1.0f else 0.94f, ownTvTween(170), label = "posterScale")
+    val posterScale by animateFloatAsState(if (focused) 1.02f else 0.98f, ownTvTween(170), label = "posterScale")
     Column(
         modifier
             .width(width)
@@ -820,7 +820,7 @@ fun StagePoster(
         Box(
             Modifier
                 .size(width, height)
-                .padding(5.mpx)
+                .padding(2.mpx)
                 .graphicsLayer { scaleX = posterScale; scaleY = posterScale }
                 .then(
                     if (focused) {

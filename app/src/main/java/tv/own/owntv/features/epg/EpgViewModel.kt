@@ -541,7 +541,10 @@ class EpgViewModel(
             // The first value is the guide as it already stands — unless a sync was running when the
             // screen opened, in which case the first value is that sync's result and must be loaded.
             .drop(if (epgActivity.active.value.isEmpty()) 1 else 0)
-            .onEach { load() }
+            .onEach {
+                silentAutoMatchDone = false
+                load()
+            }
             .launchIn(viewModelScope)
         // Re-read a row when its channel's past days arrive from the provider's archive (asked for by the
         // rows on screen, see requestArchiveGuide). They are stored apart from every feed, so the stored
@@ -1211,8 +1214,8 @@ class EpgViewModel(
             channels = channels, windowStart = windowStart, windowEnd = windowEnd, now = now,
             loading = stillSyncingEmpty, message = if (stillSyncingEmpty) null else message, hasEpgSources = hasEpg,
         )
-        // Silently apply high-confidence name matches (e.g. TN, América, Crónica) once per session when guide data exists
-        if (!silentAutoMatchDone && stored > 0 && playlistIds.isNotEmpty() && epgActivity.active.value.isEmpty()) {
+        // Silently apply high-confidence name matches even when a fresh XMLTV had 0 exact tvg-id matches (unmatchedGuide)
+        if (!silentAutoMatchDone && (stored > 0 || unmatchedGuide) && playlistIds.isNotEmpty() && epgActivity.active.value.isEmpty()) {
             silentAutoMatchDone = true
             viewModelScope.launch(Dispatchers.IO) {
                 val outcome = runCatching { autoMatcher.run(cust, playlistIds) }.getOrNull() ?: return@launch

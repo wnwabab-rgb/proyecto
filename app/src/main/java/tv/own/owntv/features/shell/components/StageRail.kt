@@ -146,7 +146,7 @@ fun StageRail(
     val railScroll = rememberScrollState()
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // Fit Inicio..Avatar + Clock on a single line even at 100% UI zoom with zero horizontal clipping
-        val compactBar = maxWidth < 860.dp
+        val compactBar = maxWidth < 1640.mpx
         val pillH = if (compactBar) 44.mpx else 54.mpx
         val pillFont = if (compactBar) 15 else 19
         val pillIcon = if (compactBar) 18.mpx else 22.mpx

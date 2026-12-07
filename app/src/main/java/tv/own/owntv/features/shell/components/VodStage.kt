@@ -310,10 +310,10 @@ internal fun VodHeroTitle(title: String, modifier: Modifier = Modifier) {
     BasicText(
         HeadlineTitle.of(title),
         modifier,
-        style = stageText(92, 800, (-2.5f / 92f).em).copy(lineHeight = 1.22.em, color = StageColors.Text),
+        style = stageText(52, 800, (-1.2f / 52f).em).copy(lineHeight = 1.15.em, color = StageColors.Text),
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        autoSize = TextAutoSize.StepBased(minFontSize = 48.mpxSp, maxFontSize = 92.mpxSp, stepSize = 4.mpxSp),
+        autoSize = TextAutoSize.StepBased(minFontSize = 30.mpxSp, maxFontSize = 52.mpxSp, stepSize = 2.mpxSp),
     )
 }
 

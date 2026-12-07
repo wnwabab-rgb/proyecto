@@ -947,21 +947,29 @@ class LiveViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Dedicated radio stations detected by M3uParser / OtvMetadataStore (`type="radio"`). */
+    /** Dedicated radio stations: reactive to playlist syncs, categories, M3U radio tags, names & audio URLs. */
     val radioChannels: StateFlow<List<ChannelEntity>> = combine(
         ctx,
+        sourceDao.observeAll().map { list -> list.map { it.id to it.lastSyncAt } }.distinctUntilChanged(),
         tv.own.owntv.core.parser.OtvMetadataStore.radioVersion,
-    ) { c, _ -> c }
+    ) { c, _, _ -> c }
         .flatMapLatest { c ->
             if (c.profileId < 0 || c.sourceIds.isEmpty()) flowOf(emptyList())
-            else flow {
+            else categoryDao.observe(c.sourceIds, MediaType.LIVE).map { cats ->
                 val all = withContext(Dispatchers.IO) { channelDao.snapshotAll(c.sourceIds, 5_000) }
-                val cats = withContext(Dispatchers.IO) { categoryDao.observe(c.sourceIds, MediaType.LIVE).first() }
-                val radioCatIds = cats.filter { it.name.contains("radio", ignoreCase = true) }.map { it.id }.toSet()
-                emit(all.filter { ch ->
+                val radioCatRx = Regex("""\b(?:radios?|emisoras?|fm|am)\b""", RegexOption.IGNORE_CASE)
+                val radioNameRx = Regex("""\b(?:radio|fm|am\s*\d{3,4})\b""", RegexOption.IGNORE_CASE)
+                val radioCatIds = cats.filter { radioCatRx.containsMatchIn(it.name) }.map { it.id }.toSet()
+                all.filter { ch ->
+                    val urlLow = ch.streamUrl.lowercase()
+                    val isAudioUrl = urlLow.endsWith(".mp3") || urlLow.endsWith(".aac") || urlLow.endsWith(".ogg") ||
+                        urlLow.contains("icecast") || urlLow.contains("shoutcast") || urlLow.contains("zeno.fm") ||
+                        urlLow.contains("radiostream") || urlLow.contains("/radio")
                     tv.own.owntv.core.parser.OtvMetadataStore.isRadio(ch.sourceId, ch.remoteId, ch.streamUrl) ||
-                        (ch.categoryId != null && ch.categoryId in radioCatIds)
-                })
+                        (ch.categoryId != null && ch.categoryId in radioCatIds) ||
+                        radioNameRx.containsMatchIn(ch.name) ||
+                        isAudioUrl
+                }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -1225,6 +1233,17 @@ class LiveViewModel(
 
     init {
         engines.liveTuner = live
+        viewModelScope.launch {
+            sourceDao.observeAll()
+                .map { list -> list.map { it.id to it.lastSyncAt } }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    epgReader.clearCache()
+                    clearNowPlaying()
+                    epgRefresh.value++
+                }
+        }
     }
 
     override fun onCleared() {

@@ -252,13 +252,33 @@ fun TrailerPlayerScreen(
                 }
             }
 
-            // Hide YouTube's native translucent center play triangle when paused
+            // Completely conceal YouTube's native center ▶ icon whenever paused
             if (!isPlaying && !isLoading) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0x9E06080E)),
-                )
+                        .background(Color(0xFA06080E)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.mpx),
+                    ) {
+                        Text(
+                            text = title.orEmpty(),
+                            style = stageText(34, 800),
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 96.mpx),
+                        )
+                        Text(
+                            text = "En pausa  ·  Presioná OK para reanudar",
+                            style = stageText(19, 600),
+                            color = accent,
+                        )
+                    }
+                }
             }
 
             if (hudVisible || osdBadge != null || !isPlaying) {
@@ -269,30 +289,30 @@ fun TrailerPlayerScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 28.dp, vertical = 22.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xE60A0C12))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
-                        .padding(horizontal = 24.dp, vertical = 18.dp),
+                        .padding(horizontal = 44.mpx, vertical = 26.mpx)
+                        .clip(RoundedCornerShape(22.mpx))
+                        .background(Color(0xE80A0C12))
+                        .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.mpx))
+                        .padding(horizontal = 28.mpx, vertical = 20.mpx),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.mpx)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.mpx),
                         ) {
                             Text(
                                 text = "TRÁILER",
-                                style = stageText(14, 800),
+                                style = stageText(13, 800),
                                 color = accent,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(6.mpx))
                                     .background(accent.copy(alpha = 0.22f))
-                                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                                    .padding(horizontal = 10.mpx, vertical = 3.mpx),
                             )
                             Text(
                                 text = title.orEmpty(),
-                                style = stageText(26, 800),
+                                style = stageText(22, 800),
                                 color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -300,57 +320,57 @@ fun TrailerPlayerScreen(
                             )
                             Text(
                                 text = "OK ${if (isPlaying) "pausar" else "reanudar"}  ·  ◀ ▶ ±10s  ·  Back salir",
-                                style = stageText(16, 600),
-                                color = Color.White.copy(alpha = 0.72f),
+                                style = stageText(15, 600),
+                                color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 1,
                             )
                         }
 
-                        // Unified VOD-style timeline with compact transport badge right beside it
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.mpx),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.mpx),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(RoundedCornerShape(999.mpx))
                                     .background(accent.copy(alpha = 0.24f))
-                                    .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                    .border(1.mpx, accent.copy(alpha = 0.55f), RoundedCornerShape(999.mpx))
+                                    .padding(horizontal = 12.mpx, vertical = 5.mpx),
                             ) {
-                                OwnTVIcon(barIcon, accent, Modifier.size(18.dp))
+                                OwnTVIcon(barIcon, accent, Modifier.size(17.mpx))
                                 Text(
                                     text = barState,
-                                    style = stageText(16, 800),
+                                    style = stageText(15, 800),
                                     color = Color.White,
                                 )
                             }
                             Text(
                                 text = formatTrailerSec(currentSec),
-                                style = stageText(18, 700),
+                                style = stageText(17, 700),
                                 color = Color.White.copy(alpha = 0.88f),
                             )
                             Box(
                                 Modifier
                                     .weight(1f)
-                                    .height(7.dp)
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .height(7.mpx)
+                                    .clip(RoundedCornerShape(999.mpx))
                                     .background(Color.White.copy(alpha = 0.22f)),
                             ) {
                                 Box(
                                     Modifier
                                         .fillMaxWidth(progress)
                                         .fillMaxHeight()
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(RoundedCornerShape(999.mpx))
                                         .background(accent),
                                 )
                             }
                             if (durationSec > 0f) {
                                 Text(
                                     text = formatTrailerSec(durationSec),
-                                    style = stageText(18, 700),
+                                    style = stageText(17, 700),
                                     color = Color.White.copy(alpha = 0.88f),
                                 )
                             }

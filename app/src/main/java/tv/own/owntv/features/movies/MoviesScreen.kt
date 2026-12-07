@@ -562,9 +562,12 @@ fun MoviesScreen(
         )
         .focusProperties {
             onEnter = {
-                val landed = (targetMovieId != null && focusCurrentTitle()) || runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
-                // Landed on a title: stop the default entry, which would go on to the search field.
-                if (landed) cancelFocusChange()
+                // Only redirect to posters when entering from the side categories sheet — never hijack
+                // Down navigation from the top nav bar or plot, so every toolbar button stays easily selectable!
+                if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Right) {
+                    val landed = (targetMovieId != null && focusCurrentTitle()) || runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
+                    if (landed) cancelFocusChange()
+                }
             }
         }
         .focusProperties {
@@ -683,19 +686,16 @@ fun MoviesScreen(
                     } else {
                         // The 196 × 294 posters, 26 apart, as many across as fit; the grid grows downwards
                         // (a grid, not a single row). Glow room on every side.
-                        val glowRoom = 28.mpx
-                        val rowW = screenW - fx(84) - fx(88)
-                        val columns = ((rowW + 26.mpx) / 222.mpx).toInt().coerceAtLeast(1)
-                        // A fixed gap under the toolbar that scrolling posters never enter; symmetric
-                        // right margin (88.mpx) + bottom clearance so the last poster in every row never clips.
-                        Spacer(Modifier.height(12.mpx))
+                        val rowW = screenW - fx(72) - fx(72)
+                        val columns = ((rowW + 16.mpx) / 212.mpx).toInt().coerceAtLeast(1)
+                        Spacer(Modifier.height(10.mpx))
                         CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
                             LazyVerticalGrid(
                                 state = effectiveGridState,
                                 columns = GridCells.Fixed(columns),
-                                horizontalArrangement = Arrangement.spacedBy(26.mpx),
-                                verticalArrangement = Arrangement.spacedBy(30.mpx),
-                                contentPadding = PaddingValues(start = fx(84), end = fx(88), top = 20.mpx, bottom = 44.mpx),
+                                horizontalArrangement = Arrangement.spacedBy(16.mpx),
+                                verticalArrangement = Arrangement.spacedBy(22.mpx),
+                                contentPadding = PaddingValues(start = fx(72), end = fx(72), top = 14.mpx, bottom = 36.mpx),
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                             ) {
                                 items(count = movies.itemCount, key = movies.itemKey { it.id }, contentType = movies.itemContentType { "movie" }) { index ->

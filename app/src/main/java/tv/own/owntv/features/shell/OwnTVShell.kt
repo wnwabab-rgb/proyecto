@@ -596,10 +596,13 @@ fun OwnTVShell(
     // open felt slow. So warm EPG in the background shortly after the shell renders — opening the Guide is then
     // instant, matching how it behaved before. (EpgScreen also calls load() on mount, so this is a pure pre-warm
     // and is skipped if the user is already on EPG.)
-    // Gentle delayed EPG warm-up after startup settles so TV Guide opens ready without competing with boot.
+    // Gentle delayed EPG warm-up after startup settles, plus auto-load when entering Live TV.
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(3_000)
+        kotlinx.coroutines.delay(2_500)
         if (selectedSection != MainSection.EPG) epgVm.load()
+    }
+    LaunchedEffect(selectedSection) {
+        if (selectedSection == MainSection.LIVE_TV) epgVm.load()
     }
 
     // Opening content from a browse screen goes fullscreen — UNLESS the player is already docked as a
