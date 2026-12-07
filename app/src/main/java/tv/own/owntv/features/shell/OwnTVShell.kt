@@ -2006,8 +2006,8 @@ fun OwnTVShell(
                     // In-stream favorite toggle for the current channel/movie/series.
                     favorite = favActive,
                     onToggleFavorite = favToggle,
-                    // The zap banner's now/next. Collected inside the slot, so only the banner redraws.
-                    zapGuide = if (isLiveChannel) {
+                    // Radio stations never show EPG cards or zapping guides
+                    zapGuide = if (isLiveChannel && !(previewChannel != null && (radioChannels.any { it.id == previewChannel?.id } || previewChannel?.name?.contains("radio", ignoreCase = true) == true || previewChannel?.name?.contains("fm ", ignoreCase = true) == true || previewChannel?.name?.contains("am ", ignoreCase = true) == true))) {
                         {
                             val guide by liveVm.zapGuide.collectAsStateWithLifecycle()
                             tv.own.owntv.features.shell.components.ZapGuideLines(guide)
@@ -2016,8 +2016,8 @@ fun OwnTVShell(
                     zapChannel = if (isLiveChannel) {
                         previewChannel?.let { tv.own.owntv.player.DirectTuneChannelInfo(it.number.takeIf { directTuneEnabled }, it.name, it.logoUrl) }
                     } else null,
-                    // Guide card for the playing channel (nowNext follows previewChannel = what's playing).
-                    liveEpgCard = if (isLiveChannel) {
+                    // Guide card for the playing channel (never for Radio stations).
+                    liveEpgCard = if (isLiveChannel && !(previewChannel != null && (radioChannels.any { it.id == previewChannel?.id } || previewChannel?.name?.contains("radio", ignoreCase = true) == true || previewChannel?.name?.contains("fm ", ignoreCase = true) == true || previewChannel?.name?.contains("am ", ignoreCase = true) == true))) {
                         {
                             val epg by liveVm.nowNext.collectAsStateWithLifecycle()
                             val archiveEpg by liveVm.archiveNowNext.collectAsStateWithLifecycle()

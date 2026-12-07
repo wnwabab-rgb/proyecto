@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tv.own.owntv.core.content.AdultCategoryClassifier
@@ -528,8 +530,15 @@ class HomeViewModel(
      */
     private suspend fun loadHomeData(profileId: Long) {
         val previous = _uiState.value
-        val data = feed.load(profileId)
-        val rec = withContext(Dispatchers.IO) { loadCatalogRecommendations(profileId, data.heroItems, data.continueMovies, data.continueSeries, data.favoriteMovies, data.favoriteSeries) }
+        // Run Home feed and base catalog queries concurrently so Home paints 2-3x faster on TV boxes
+        val (data, baseCatalog) = coroutineScope {
+            val feedDeferred = async(Dispatchers.IO) { feed.load(profileId) }
+            val catalogDeferred = async(Dispatchers.IO) { loadBaseCatalog(profileId) }
+            feedDeferred.await() to catalogDeferred.await()
+        }
+        val rec = withContext(Dispatchers.IO) {
+            buildCatalogRecommendations(profileId, baseCatalog, data.heroItems, data.continueMovies, data.continueSeries, data.favoriteMovies, data.favoriteSeries)
+        }
         _uiState.value = HomeUiState(
             trendingItems = data.trendingItems,
             activeTrendingIndex = previous.activeTrendingIndex
@@ -640,35 +649,48 @@ class HomeViewModel(
         val fallbackLive: List<ChannelEntity> = emptyList(),
     )
 
-    private suspend fun loadCatalogRecommendations(
-        profileId: Long,
-        heroItems: List<HeroItem>,
-        continueMovies: List<LauncherContinuationItem>,
-        continueSeries: List<LauncherContinuationItem>,
-        favoriteMovies: List<MovieEntity>,
-        favoriteSeries: List<SeriesEntity>,
-    ): CatalogRecommendations {
+    private data class BaseCatalog(
+        val poolMovies: List<MovieEntity> = emptyList(),
+        val poolSeries: List<SeriesEntity> = emptyList(),
+    )
+
+    private suspend fun loadBaseCatalog(profileId: Long): BaseCatalog = coroutineScope {
         val movieSources = runCatching {
             tv.own.owntv.core.repository.activeSourceIds(settings, sourceDao, profileId, MediaType.MOVIE)
         }.getOrDefault(emptyList())
         val seriesSources = runCatching {
             tv.own.owntv.core.repository.activeSourceIds(settings, sourceDao, profileId, MediaType.SERIES)
         }.getOrDefault(emptyList())
+        val mDef = async {
+            if (movieSources.isEmpty()) emptyList() else runCatching {
+                val res = movieDao.pagingAllDateAdded(movieSources).load(
+                    androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 40, placeholdersEnabled = false),
+                )
+                (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+            }.getOrDefault(emptyList())
+        }
+        val sDef = async {
+            if (seriesSources.isEmpty()) emptyList() else runCatching {
+                val res = seriesDao.pagingAllDateAdded(seriesSources).load(
+                    androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 60, placeholdersEnabled = false),
+                )
+                (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+            }.getOrDefault(emptyList())
+        }
+        BaseCatalog(mDef.await(), sDef.await())
+    }
 
-        // Single lightweight fetch per catalog type (reused for Recent, Top Rated, Hero & Because Watched)
-        val poolMovies = if (movieSources.isEmpty()) emptyList() else runCatching {
-            val res = movieDao.pagingAllDateAdded(movieSources).load(
-                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 40, placeholdersEnabled = false),
-            )
-            (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
-        }.getOrDefault(emptyList())
-
-        val poolSeries = if (seriesSources.isEmpty()) emptyList() else runCatching {
-            val res = seriesDao.pagingAllDateAdded(seriesSources).load(
-                androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 80, placeholdersEnabled = false),
-            )
-            (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
-        }.getOrDefault(emptyList())
+    private suspend fun buildCatalogRecommendations(
+        profileId: Long,
+        base: BaseCatalog,
+        heroItems: List<HeroItem>,
+        continueMovies: List<LauncherContinuationItem>,
+        continueSeries: List<LauncherContinuationItem>,
+        favoriteMovies: List<MovieEntity>,
+        favoriteSeries: List<SeriesEntity>,
+    ): CatalogRecommendations {
+        val poolMovies = base.poolMovies
+        val poolSeries = base.poolSeries
 
         val recentMovies = poolMovies.take(15)
         val recentSeries = poolSeries.take(15)

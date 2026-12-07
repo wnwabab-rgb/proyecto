@@ -1583,7 +1583,7 @@ private fun EpisodeView(
                 }
             }
 
-            Column(Modifier.padding(start = fx(84), top = 10.mpx, end = fx(64)).widthIn(max = fx(1040))) {
+            Column(Modifier.fillMaxWidth().padding(start = fx(84), top = 8.mpx, end = fx(64))) {
                 var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
                 val logo = info.logoUrl?.takeIf { it.isNotBlank() && !logoFailed }
                 if (logo != null) {
@@ -1611,71 +1611,23 @@ private fun EpisodeView(
                     rating = info.rating, tags = info.tags, size = 19,
                     modifier = Modifier.padding(top = 6.mpx, bottom = 6.mpx),
                 )
-                val clickableGenres = seriesTagsOtv?.genre.orEmpty()
-                    .filterNot { g -> val s = g.trim().uppercase(); s.matches(Regex("^\\+?\\d{1,2}\\+?$")) || s == "ATP" }
-                    .take(3)
-                val clickableDirectors = seriesTagsOtv?.director.orEmpty().filter { it.isNotBlank() }.take(2)
-                val clickableCast = seriesTagsOtv?.cast.orEmpty().filter { it.isNotBlank() }.take(6)
-                if (clickableGenres.isNotEmpty() || clickableDirectors.isNotEmpty() || clickableCast.isNotEmpty()) {
-                    androidx.compose.foundation.lazy.LazyRow(
-                        modifier = Modifier.padding(bottom = 8.mpx).fillMaxWidth().focusGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                        contentPadding = PaddingValues(end = 48.mpx, top = 2.mpx, bottom = 2.mpx),
-                    ) {
-                        if (clickableGenres.isNotEmpty()) {
-                            items(clickableGenres.size, key = { i -> "sg_${clickableGenres[i]}" }) { i ->
-                                val g = clickableGenres[i]
-                                tv.own.owntv.features.movies.MovieOutlinedChip(
-                                    text = g,
-                                    icon = OwnTVIcon.LAYERS,
-                                    active = false,
-                                    onClick = {
-                                        vm.clearCatalogFilter()
-                                        vm.setFilterGenre(g)
-                                        vm.closeSeries()
-                                    },
-                                )
-                            }
-                        }
-                        if (clickableDirectors.isNotEmpty()) {
-                            items(clickableDirectors.size, key = { i -> "sd_${clickableDirectors[i]}" }) { i ->
-                                val d = clickableDirectors[i]
-                                tv.own.owntv.features.movies.MovieOutlinedChip(
-                                    text = "Dir.: $d",
-                                    icon = OwnTVIcon.VIDEO,
-                                    active = false,
-                                    onClick = {
-                                        vm.clearCatalogFilter()
-                                        vm.setFilterPerson(d)
-                                        vm.closeSeries()
-                                    },
-                                )
-                            }
-                        }
-                        if (clickableCast.isNotEmpty()) {
-                            item(key = "cast_label") {
-                                Text(
-                                    "Reparto:",
-                                    style = stageText(15, 700),
-                                    color = StageColors.Muted,
-                                    modifier = Modifier.padding(start = 6.mpx, top = 12.mpx),
-                                )
-                            }
-                            items(clickableCast.size, key = { i -> "sp_${clickableCast[i]}" }) { i ->
-                                val person = clickableCast[i]
-                                tv.own.owntv.features.movies.MovieOutlinedChip(
-                                    text = person,
-                                    icon = OwnTVIcon.PERSON,
-                                    active = false,
-                                    onClick = {
-                                        vm.clearCatalogFilter()
-                                        vm.setFilterPerson(person)
-                                        vm.closeSeries()
-                                    },
-                                )
-                            }
-                        }
-                    }
+                val seriesDirectors = seriesTagsOtv?.director.orEmpty().filter { it.isNotBlank() }.take(3)
+                val seriesCast = seriesTagsOtv?.cast.orEmpty().filter { it.isNotBlank() }.take(7)
+                if (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty()) {
+                    val creditsLine = buildList {
+                        if (seriesDirectors.isNotEmpty()) add("Dirección: ${seriesDirectors.joinToString(", ")}")
+                        if (seriesCast.isNotEmpty()) add("Reparto: ${seriesCast.joinToString(", ")}")
+                    }.joinToString("   ·   ")
+                    Text(
+                        text = creditsLine,
+                        style = stageText(17.5f, 500),
+                        color = Color.White.copy(alpha = 0.88f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .padding(bottom = 8.mpx)
+                            .widthIn(max = 1280.mpx),
+                    )
                 }
                 var showFullSeriesPlot by remember(series.id) { mutableStateOf(false) }
                 val seriesPlotClean = info.plot?.takeIf { it.isNotBlank() }?.replace(Regex("""\s+"""), " ")?.trim()

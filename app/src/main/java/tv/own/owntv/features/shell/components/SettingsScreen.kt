@@ -3016,8 +3016,8 @@ private fun clearImageCaches(context: android.content.Context): Long {
 private fun formatCacheBytes(bytes: Long): String = when {
     bytes < 1024L -> "$bytes B"
     bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
-    bytes < 1024L * 1024L * 1024L -> String.format(Locale.getDefault(), "%.1f MB", bytes / (1024.0 * 1024.0))
-    else -> String.format(Locale.getDefault(), "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+    bytes < 1024L * 1024L * 1024L -> String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
+    else -> String.format(Locale.ROOT, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
 }
 
 
@@ -3026,8 +3026,20 @@ private fun TvSafeAreaSettingsRow() {
     val context = LocalContext.current
     remember(context) { tv.own.owntv.player.PlaybackUiPrefs.init(context) }
     val safePct by tv.own.owntv.player.PlaybackUiPrefs.tvSafeAreaPct.collectAsStateWithLifecycle()
+    val showPosterTitles by tv.own.owntv.player.PlaybackUiPrefs.showPosterTitles.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Encuadre de televisor (Overscan)", 1, first = false)
+    StageSettingsHeading("Pósters y encuadre", 2, first = false)
+    StageSettingRow(
+        icon = OwnTVIcon.GRID,
+        title = "Títulos debajo de los pósters",
+        desc = "Mostrar u ocultar el nombre centrado debajo de cada póster en Películas y Series.",
+        value = SettingValue.Switch(showPosterTitles),
+        onClick = {
+            val next = !showPosterTitles
+            tv.own.owntv.player.PlaybackUiPrefs.setShowPosterTitles(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "POSTER_TITLES=$next")
+        },
+    )
     StageSettingRow(
         icon = OwnTVIcon.ZOOM,
         title = "Margen de seguridad de pantalla",

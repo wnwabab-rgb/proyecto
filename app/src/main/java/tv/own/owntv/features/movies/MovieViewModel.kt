@@ -268,7 +268,7 @@ class MovieViewModel(
         }
     }
 
-    private val _selected = MutableStateFlow<LiveKey>(RECENT_14_DAYS_LIVE_KEY)
+    private val _selected = MutableStateFlow<LiveKey>(LiveKey.All)
     val selectedKey: StateFlow<LiveKey> = _selected.asStateFlow()
 
     // A playlist switch can leave a category of the previous playlist selected. The rail no longer lists
@@ -1240,7 +1240,34 @@ class MovieViewModel(
     }
 
     private fun countFlow(key: LiveKey, c: Ctx, hiddenCats: Set<Long>, sealedCats: Set<Long>): Flow<Int> =
-        movieCountFlow(if (key == RECENT_14_DAYS_LIVE_KEY) LiveKey.All else key, c.profileId, c.sourceIds, hiddenCats, movieDao, customCategoryDao, sealedCats)
+        if (key == RECENT_14_DAYS_LIVE_KEY) {
+            flow {
+                val ids = c.sourceIds
+                if (ids.isEmpty()) {
+                    emit(0)
+                    return@flow
+                }
+                val recentCount = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val res = runCatching {
+                        movieDao.pagingAllDateAdded(ids).load(
+                            androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 200, placeholdersEnabled = false),
+                        )
+                    }.getOrNull()
+                    val data = (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+                    val cutoffSec = System.currentTimeMillis() / 1000L - 14L * 86_400L
+                    val within14d = data.count { m ->
+                        val ts = m.addedAt ?: return@count false
+                        if (ts <= 0L) return@count false
+                        val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
+                        sec >= cutoffSec
+                    }
+                    if (within14d > 0) within14d else data.size.coerceAtMost(30)
+                }
+                emit(recentCount)
+            }
+        } else {
+            movieCountFlow(key, c.profileId, c.sourceIds, hiddenCats, movieDao, customCategoryDao, sealedCats)
+        }
 
     // "Remember last category — Movies" (Settings → Browsing & lists, on by default), each profile its own.
     // Only a category the user picks is saved; the restore runs at start and again after each profile or
@@ -1269,8 +1296,7 @@ class MovieViewModel(
                             } ?: railItems.value
                         },
                         show = { key ->
-                            val resolved = if (key == LiveKey.All && !hadSavedCategory) RECENT_14_DAYS_LIVE_KEY else key
-                            if (lockedKey != null) previousKey = resolved else _selected.value = resolved
+                            if (lockedKey != null) previousKey = key else _selected.value = key
                         },
                     )
                 }
@@ -1284,10 +1310,10 @@ class MovieViewModel(
         private const val RESTORE_WAIT_MS = 5_000L
         private const val TAG = "OwnTVHome"
         private val defaultRail = listOf(
+            LiveRailItem(LiveKey.All),
             LiveRailItem(RECENT_14_DAYS_LIVE_KEY, title = "Agregados recientemente", icon = OwnTVIcon.SPARKLE),
             LiveRailItem(LiveKey.Favorites, icon = OwnTVIcon.FAVORITE),
             LiveRailItem(LiveKey.History, icon = OwnTVIcon.HISTORY),
-            LiveRailItem(LiveKey.All),
         )
     }
 }

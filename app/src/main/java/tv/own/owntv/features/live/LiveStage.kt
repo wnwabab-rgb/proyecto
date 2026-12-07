@@ -569,7 +569,10 @@ internal fun LiveCategories(
         }
     }
     // Where the fixed entries end and the provider groups begin (the "GROUPS · DE" heading).
-    val firstGroup = entries.indexOfFirst { it.item.key is tv.own.owntv.core.live.LiveKey.Folder || it.item.key is tv.own.owntv.core.live.LiveKey.Custom }
+    val firstGroup = entries.indexOfFirst {
+        val k = it.item.key
+        k is tv.own.owntv.core.live.LiveKey.Folder || (k is tv.own.owntv.core.live.LiveKey.Custom && k.id != "__recent_14d__")
+    }
     val rightKey = Modifier.onPreviewKeyEvent { e ->
         if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) { onNavigateRight(); true } else false
     }

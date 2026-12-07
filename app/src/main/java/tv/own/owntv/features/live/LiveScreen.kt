@@ -171,6 +171,12 @@ fun LiveScreen(
     LaunchedEffect(loadedChannels.size, loadedChannels.firstOrNull()?.id, loadedChannels.lastOrNull()?.id) {
         vm.ensureNowPlaying(loadedChannels)
     }
+    // Re-check EPG 3s after opening Live TV so channels pick up freshly-synced guide data automatically
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(3_000)
+        val snap = channels.itemSnapshotList.items.filterNotNull()
+        if (snap.isNotEmpty()) vm.refreshNowPlaying(snap)
+    }
     // Turnover happens on the minute, so wait for the next one rather than 60s from mount — otherwise
     // rows change late and at different instants from each other.
     LaunchedEffect(Unit) {

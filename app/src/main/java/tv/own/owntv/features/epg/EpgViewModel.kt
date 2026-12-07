@@ -571,7 +571,7 @@ class EpgViewModel(
 
     /** Order ▾ › Show › Channels without guide: list every channel, so a blank one can be matched from here. */
     val showEmpty: StateFlow<Boolean> = settings.guideShowEmpty
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     fun setShowEmpty(show: Boolean) {
         viewModelScope.launch { settings.setGuideShowEmpty(show) }

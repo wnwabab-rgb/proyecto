@@ -237,7 +237,7 @@ internal fun TopBar(
                     color = hudInk.copy(alpha = 0.78f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 820.dp),
+                    modifier = Modifier.fillMaxWidth().padding(end = 16.dp),
                 )
             }
         }
@@ -352,16 +352,19 @@ internal fun LiveEpgBannerContent(
         // Vertical stacked channel identity: Logo on top -> #Number + Channel Name -> Video Quality below.
         // Leaves ample horizontal space for AHORA + DESPUÉS + Clock even at 100% UI zoom.
         Column(
-            modifier = Modifier.widthIn(min = 148.dp, max = 216.dp),
-            horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.widthIn(min = 152.dp, max = 220.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             ChannelLogo(
                 logoUrl = logoUrl,
                 title = cleanTitle,
                 heightDp = if (compact) 40 else 48,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
                 numberLabel?.takeIf { it.isNotBlank() }?.let { num ->
                     Text(
                         num,
@@ -565,6 +568,7 @@ internal fun BottomBar(
     onToggleEpisodesStrip: (() -> Unit)? = null,
     episodesStripFocus: FocusRequester? = null,
     vodSourcesCount: Int = 0,
+    transportIndicator: Pair<OwnTVIcon, String>? = null,
     isRadioMedia: Boolean = false,
     radioStations: List<ChannelEntity> = emptyList(),
     radioFavoriteIds: Set<Long> = emptySet(),
@@ -659,6 +663,28 @@ internal fun BottomBar(
                 }
                 !isLive && duration > 0 -> {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val badgeIcon = transportIndicator?.first ?: if (isPlaying) OwnTVIcon.PLAY else OwnTVIcon.PAUSE
+                        val badgeLabel = transportIndicator?.second
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(hudAccent.copy(alpha = 0.22f))
+                                .border(1.dp, hudAccent.copy(alpha = 0.50f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            OwnTVIcon(badgeIcon, tint = hudAccent, filled = true, modifier = Modifier.size(16.dp))
+                            if (!badgeLabel.isNullOrBlank()) {
+                                Text(
+                                    badgeLabel,
+                                    style = tv.own.owntv.ui.theme.stageText(15, 800),
+                                    color = hudInk,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
                         Box(Modifier.weight(1f)) {
                             VodTimeline(player, position, duration, seekFocus, seekUpFocus)
                         }
@@ -777,24 +803,13 @@ internal fun BottomBar(
                                 CtrlButton(OwnTVIcon.LIST_GRID, label = stringResource(R.string.sports_other_channels_count, otherChannelsCount)) { onOtherChannels() }
                             }
                         } else {
-                            // VOD single clean horizontal bar with prominent Play/Pause button right inside the player bar
-                            if (nav.hasPrev) {
-                                CircleButton(OwnTVIcon.SKIP_PREVIOUS, size = 44) { player.previous() }
-                            }
-                            CircleButton(
-                                if (isPlaying) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
-                                size = 48,
-                                primary = true,
-                                modifier = Modifier.focusRequester(primaryFocus),
-                            ) { player.togglePlayPause() }
-                            if (nav.hasNext) {
-                                CircleButton(OwnTVIcon.SKIP_NEXT, size = 44) { player.next() }
-                            }
+                            // Consistent clean VOD tool row across Movies & Series (Play/Pause/Seek shown inline beside timeline)
                             CtrlButton(
                                 OwnTVIcon.AUDIO,
                                 badge = totalTracksBadge.takeIf { it > 0 },
                                 label = PlayerStyleCopy.audioSubsToolLabel,
                                 alwaysShowLabel = true,
+                                modifier = Modifier.focusRequester(primaryFocus),
                             ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
 
                             if (hasEpisodes && onToggleEpisodesStrip != null) {

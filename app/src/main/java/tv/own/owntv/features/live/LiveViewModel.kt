@@ -2306,6 +2306,7 @@ class LiveViewModel(
     }
 
     private val _nowPlaying = MutableStateFlow<Map<Long, tv.own.owntv.core.parser.XtEpgEntry?>>(emptyMap())
+    private val nullCheckedAt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
 
     /**
      * Channel id → the programme airing now.
@@ -2335,30 +2336,33 @@ class LiveViewModel(
     /** Forget every resolved title — the guide data or the offset moved underneath them. */
     private fun clearNowPlaying() {
         synchronized(nowPlayingCache) { nowPlayingCache.clear() }
+        nullCheckedAt.clear()
         _nowPlaying.value = emptyMap()
     }
 
     /**
-     * Fill in "now playing" for [loaded], querying **only what is missing**.
-     *
-     * The Live screen used to key a producer on the whole paging snapshot, so every appended page
-     * re-asked for every channel already on screen, and a 60-second timer then repeated that for the
-     * full set. Scrolled deep into a large category that is a dozen chunked queries a minute to learn
-     * almost nothing new. The phone has always done it this way; this is the television adopting it.
+     * Fill in "now playing" for [loaded]. Channels without EPG yet are retried after 5 seconds
+     * (never permanently poisoned as null while EPG is syncing).
      */
     fun ensureNowPlaying(loaded: List<ChannelEntity>) {
         if (loaded.isEmpty()) return
         val known = cachedNowPlaying()
         val nowMs = System.currentTimeMillis()
-        // A programme that has ended counts as missing: otherwise a list kept open (the in-player
-        // channel list) shows it for good. A channel with no guide stays remembered as null.
-        val missing = loaded.filter { ch -> ch.id !in known || known[ch.id]?.let { it.stopMs <= nowMs } == true }
+        val missing = loaded.filter { ch ->
+            val entry = known[ch.id]
+            when {
+                entry != null -> entry.stopMs <= nowMs
+                else -> (nowMs - (nullCheckedAt[ch.id] ?: 0L)) >= 5_000L
+            }
+        }
         if (missing.isEmpty()) return
+        missing.forEach { nullCheckedAt[it.id] = nowMs }
         viewModelScope.launch {
             val found = runCatching { nowPlayingFor(missing) }.getOrDefault(emptyMap())
-            // Remember the ones with no guide too, as null — otherwise they are re-queried on
-            // every single append, which is most of the cost this removes.
-            publishNowPlaying(found + missing.filter { it.id !in found }.associate { it.id to null })
+            if (found.isNotEmpty()) {
+                found.keys.forEach { nullCheckedAt.remove(it) }
+                publishNowPlaying(found)
+            }
         }
     }
 

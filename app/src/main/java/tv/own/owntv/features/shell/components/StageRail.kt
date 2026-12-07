@@ -145,20 +145,20 @@ fun StageRail(
 
     val railScroll = rememberScrollState()
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        // Adapt spacing & padding cleanly when UI zoom is 100% so Inicio..Ajustes stay visible together
-        val compactBar = maxWidth < 740.dp
-        val pillH = if (compactBar) 50.mpx else 56.mpx
-        val pillFont = if (compactBar) 18 else 20
-        val pillIcon = if (compactBar) 21.mpx else 24.mpx
-        val pillPadH = if (compactBar) 11.mpx else 15.mpx
-        val iconOnlyPadH = if (compactBar) 10.mpx else 13.mpx
+        // Fit Inicio..Avatar + Clock on a single line even at 100% UI zoom with zero horizontal clipping
+        val compactBar = maxWidth < 860.dp
+        val pillH = if (compactBar) 44.mpx else 54.mpx
+        val pillFont = if (compactBar) 15 else 19
+        val pillIcon = if (compactBar) 18.mpx else 22.mpx
+        val pillPadH = if (compactBar) 9.mpx else 14.mpx
+        val iconOnlyPadH = if (compactBar) 9.mpx else 12.mpx
         Row(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxWidth()
-                .height(if (compactBar) 60.mpx else 68.mpx)
+                .height(if (compactBar) 54.mpx else 64.mpx)
                 .horizontalScroll(railScroll)
-                .padding(horizontal = 4.mpx, vertical = 2.mpx)
+                .padding(horizontal = 6.mpx, vertical = 4.mpx)
                 .onFocusChanged {
                     val entered = it.hasFocus && !hasFocus
                     hasFocus = it.hasFocus
@@ -179,7 +179,7 @@ fun StageRail(
                 }
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compactBar) 5.mpx else 8.mpx),
+            horizontalArrangement = Arrangement.spacedBy(if (compactBar) 4.mpx else 7.mpx),
         ) {
 
             primaryItems.forEach { section ->
@@ -234,13 +234,13 @@ fun StageRail(
                 val active = extraTab == null && section == selected
                 TopNavPill(
                     icon = section.stageIcon,
-                    label = stringResource(section.labelRes),
+                    label = if (compactBar) null else stringResource(section.labelRes),
                     active = active,
                     onClick = { onSelect(section) },
                     pillHeight = pillH,
                     fontSize = pillFont,
                     iconSize = pillIcon,
-                    padH = pillPadH,
+                    padH = if (compactBar) iconOnlyPadH else pillPadH,
                     modifier = if (section == focusSection) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
                 )
             }
@@ -299,12 +299,12 @@ fun StageRail(
             StageSurface(
                 onClick = { showProfileMenu = true },
                 onLongClick = onPickAvatar,
-                radius = 26.mpx,
-                modifier = Modifier.size(pillH),
-                focusStyle = StageFocus.POSTER,
+                radius = pillH / 2f,
+                modifier = Modifier.padding(2.mpx).size(pillH),
+                focusStyle = StageFocus.FILLED,
                 contentAlignment = Alignment.Center,
             ) {
-                RailAvatar(initial, size = if (compactBar) 44 else 50, textSize = if (compactBar) 19 else 21, avatarId = avatarId, imagePath = avatarPath)
+                RailAvatar(initial, size = if (compactBar) 38 else 46, textSize = if (compactBar) 17 else 20, avatarId = avatarId, imagePath = avatarPath)
             }
         }
     }

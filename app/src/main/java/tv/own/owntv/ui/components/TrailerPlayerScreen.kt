@@ -252,88 +252,108 @@ fun TrailerPlayerScreen(
                 }
             }
 
-            if (hudVisible || osdBadge != null) {
+            // Hide YouTube's native translucent center play triangle when paused
+            if (!isPlaying && !isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x9E06080E)),
+                )
+            }
+
+            if (hudVisible || osdBadge != null || !isPlaying) {
                 val progress = if (durationSec > 0f) (currentSec / durationSec).coerceIn(0f, 1f) else 0f
+                val barIcon = osdBadge?.first ?: if (isPlaying) OwnTVIcon.PLAY else OwnTVIcon.PAUSE
+                val barState = osdBadge?.second ?: if (isPlaying) "Play" else "Pausa"
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color(0xBB07090F), Color(0xEC07090F)),
-                            ),
-                        )
-                        .padding(horizontal = 56.mpx, vertical = 30.mpx),
+                        .padding(horizontal = 28.dp, vertical = 22.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xE60A0C12))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 24.dp, vertical = 18.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.mpx)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.mpx),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.mpx))
-                                    .background(accent.copy(alpha = 0.22f))
-                                    .border(1.mpx, accent.copy(alpha = 0.55f), RoundedCornerShape(999.mpx))
-                                    .padding(horizontal = 14.mpx, vertical = 6.mpx),
-                            ) {
-                                val barIcon = osdBadge?.first ?: if (isPlaying) OwnTVIcon.PLAY else OwnTVIcon.PAUSE
-                                val barState = osdBadge?.second ?: if (isPlaying) "Reproduciendo" else "En pausa"
-                                OwnTVIcon(barIcon, accent, Modifier.size(18.mpx))
-                                Text(
-                                    text = barState,
-                                    style = stageText(15, 800),
-                                    color = Color.White,
-                                )
-                            }
                             Text(
                                 text = "TRÁILER",
-                                style = stageText(13, 800),
+                                style = stageText(14, 800),
                                 color = accent,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.mpx))
-                                    .background(accent.copy(alpha = 0.18f))
-                                    .padding(horizontal = 9.mpx, vertical = 3.mpx),
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(accent.copy(alpha = 0.22f))
+                                    .padding(horizontal = 10.dp, vertical = 3.dp),
                             )
                             Text(
                                 text = title.orEmpty(),
-                                style = stageText(24, 800),
+                                style = stageText(26, 800),
                                 color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                text = "${formatTrailerSec(currentSec)} / ${formatTrailerSec(durationSec)}",
-                                style = stageText(16, 700),
-                                color = Color.White.copy(alpha = 0.80f),
+                                text = "OK ${if (isPlaying) "pausar" else "reanudar"}  ·  ◀ ▶ ±10s  ·  Back salir",
+                                style = stageText(16, 600),
+                                color = Color.White.copy(alpha = 0.72f),
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.mpx)
-                                .clip(RoundedCornerShape(3.mpx))
-                                .background(Color.White.copy(alpha = 0.22f)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(progress)
-                                    .fillMaxHeight()
-                                    .background(accent),
-                            )
-                        }
+
+                        // Unified VOD-style timeline with compact transport badge right beside it
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(18.mpx),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text("OK ${if (isPlaying) "pausar" else "reanudar"}", style = stageText(14, 600), color = StageColors.Muted)
-                            Text("◀ ▶ ±10s", style = stageText(14, 600), color = StageColors.Muted)
-                            Spacer(Modifier.weight(1f))
-                            Text("Back salir", style = stageText(14, 600), color = StageColors.Muted)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(accent.copy(alpha = 0.24f))
+                                    .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                            ) {
+                                OwnTVIcon(barIcon, accent, Modifier.size(18.dp))
+                                Text(
+                                    text = barState,
+                                    style = stageText(16, 800),
+                                    color = Color.White,
+                                )
+                            }
+                            Text(
+                                text = formatTrailerSec(currentSec),
+                                style = stageText(18, 700),
+                                color = Color.White.copy(alpha = 0.88f),
+                            )
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color.White.copy(alpha = 0.22f)),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(progress)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(accent),
+                                )
+                            }
+                            if (durationSec > 0f) {
+                                Text(
+                                    text = formatTrailerSec(durationSec),
+                                    style = stageText(18, 700),
+                                    color = Color.White.copy(alpha = 0.88f),
+                                )
+                            }
                         }
                     }
                 }

@@ -350,7 +350,12 @@ fun HomeScreen(
         return
     }
     if (showEmptyState) {
-        if (libraryLoadingTitles > 0) {
+        var gracePeriodOver by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(4_500)
+            gracePeriodOver = true
+        }
+        if (libraryLoadingTitles > 0 || !gracePeriodOver) {
             Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 tv.own.owntv.ui.components.OwnTVSpinner(sizeDp = 44)
             }
@@ -1589,12 +1594,15 @@ private fun StillArtwork(still: HomeStill) {
     when (still) {
         is HomeStill.Picture -> AsyncImage(model = still.url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         is HomeStill.Logo -> Box(Modifier.fillMaxSize().background(tv.own.owntv.ui.stage.stageStillBack), contentAlignment = Alignment.Center) {
-            tv.own.owntv.ui.components.ChannelLogoTile(
-                logoUrl = still.url,
-                modifier = Modifier.fillMaxSize(0.5f).clip(RoundedCornerShape(12.mpx)),
-                imageModifier = Modifier.fillMaxSize().padding(8.mpx),
-                fill = Color.Transparent,
-            ) {}
+            val cleanModel = tv.own.owntv.ui.components.rememberCleanLogoModel(still.url)
+            if (cleanModel != null) {
+                AsyncImage(
+                    model = cleanModel,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(0.62f).padding(10.mpx),
+                )
+            }
         }
         HomeStill.None -> Box(Modifier.fillMaxSize().background(tv.own.owntv.ui.stage.stageStillBack), contentAlignment = Alignment.Center) {
             OwnTVIcon(OwnTVIcon.PLAY_CIRCLE, tint = StageColors.Dim, modifier = Modifier.size(40.mpx))

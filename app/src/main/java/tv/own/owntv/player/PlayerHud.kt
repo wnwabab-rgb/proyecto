@@ -267,7 +267,15 @@ fun PlayerHud(
     var controlsVisible by remember { mutableStateOf(true) }
     var showInfo by remember { mutableStateOf(false) }
     var wakeTick by remember { mutableIntStateOf(0) }
-    // Radio left/right opens the same sleek station drawer as Live TV channels
+    // Sleek inline transport indicator shown right beside the VOD timeline (Play / Pause / -10s / +10s)
+    var transportIndicator by remember { mutableStateOf<Pair<OwnTVIcon, String>?>(null) }
+    var transportTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(transportTick) {
+        if (transportTick > 0) {
+            delay(1_800L)
+            transportIndicator = null
+        }
+    }
     val forceShow = error != null || dialog != HudDialog.NONE
     BackHandler(enabled = (showRecentStrip || showEpisodesStrip) && controlsVisible && !forceShow) {
         showRecentStrip = false
@@ -444,7 +452,7 @@ fun PlayerHud(
     LaunchedEffect(controlsVisible, error, dialog, inert, showNextCard, skipPillTakesFocus) {
         if (dialog != HudDialog.NONE || inert) return@LaunchedEffect
         if (showNextCard) { runCatching { nextFocus.requestFocus() }; return@LaunchedEffect }
-        if (controlsVisible) {
+        if (controlsVisible && !isRadioActive) {
             val toSeek = focusSeekOnShow
             focusSeekOnShow = false
             when {
@@ -557,7 +565,10 @@ fun PlayerHud(
             if (isPlayerOkKey(e.key) && e.type != KeyEventType.Unknown) {
                 if (!controlsVisible && !isLive && !showNextCard && !showSkipPill && !inert && dialog == HudDialog.NONE && !digitsActive && onToastOk == null) {
                     if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
+                        val nextPlay = !isPlaying
                         player.togglePlayPause()
+                        transportIndicator = (if (nextPlay) OwnTVIcon.PLAY else OwnTVIcon.PAUSE) to (if (nextPlay) "Play" else "Pausa")
+                        transportTick++
                         controlsVisible = true
                         wakeTick++
                     }
@@ -618,18 +629,12 @@ fun PlayerHud(
                     controlsVisible = true
                     true
                 }
-                !controlsVisible && isRadioActive && error == null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight) -> {
-                    if (onOpenChannelList != null) {
-                        onOpenChannelList()
-                    } else if (radioStations.size > 1 && onSelectRadioStation != null) {
-                        controlsVisible = true
-                        showRecentStrip = true
-                    }
+                isRadioActive && error == null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight) -> {
+                    if (onOpenChannelList != null) onOpenChannelList()
                     true
                 }
-                !controlsVisible && isRadioActive && error == null && e.key == Key.DirectionDown && radioStations.size > 1 && onSelectRadioStation != null -> {
-                    controlsVisible = true
-                    showRecentStrip = true
+                isRadioActive && error == null && (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter || e.key == Key.MediaPlayPause) -> {
+                    player.togglePlayPause()
                     true
                 }
                 !controlsVisible && !isRadioActive && error == null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight) &&
@@ -641,7 +646,10 @@ fun PlayerHud(
                         controlsVisible = true
                     } else {
                         val step = player.seekStepMs.value
+                        val sec = (step / 1000L).coerceAtLeast(1L)
                         player.seekBy(if (back) -step else step)
+                        transportIndicator = (if (back) OwnTVIcon.REWIND else OwnTVIcon.FORWARD) to (if (back) "-${sec}s" else "+${sec}s")
+                        transportTick++
                         controlsVisible = true
                         wakeTick++
                     }
@@ -655,7 +663,10 @@ fun PlayerHud(
                         else -> isPlaying
                     }
                     if ((e.key == Key.MediaPlayPause) || (willPause && isPlaying) || (!willPause && !isPlaying)) {
+                        val nextPlay = !isPlaying
                         player.togglePlayPause()
+                        transportIndicator = (if (nextPlay) OwnTVIcon.PLAY else OwnTVIcon.PAUSE) to (if (nextPlay) "Play" else "Pausa")
+                        transportTick++
                     }
                     controlsVisible = true
                     wakeTick++
@@ -782,10 +793,9 @@ fun PlayerHud(
                     ) {
                         RadioEqualizerBars(active = isPlaying && !buffering)
                         Text(
-                            text = if (hasMultiStations && curStationIdx >= 0) {
-                                "RADIO EN VIVO  ·  ${curStationIdx + 1} / ${radioStations.size}"
-                            } else {
-                                "RADIO EN VIVO"
+                            text = buildString {
+                                append(if (isPlaying) "RADIO EN VIVO" else "EN PAUSA")
+                                if (hasMultiStations && curStationIdx >= 0) append("  ·  ${curStationIdx + 1} / ${radioStations.size}")
                             },
                             style = tv.own.owntv.ui.theme.stageText(15, 800),
                             color = Color.White.copy(alpha = 0.92f),
@@ -849,11 +859,7 @@ fun PlayerHud(
 
                     if (!controlsVisible) {
                         Text(
-                            text = if (hasMultiStations) {
-                                "◀ ▶ Emisoras  ·  OK Controles  ·  Back Salir"
-                            } else {
-                                "OK Controles  ·  Back Salir"
-                            },
+                            text = "◀ ▶ Emisoras  ·  OK Pausar / Reanudar  ·  Back Salir",
                             style = tv.own.owntv.ui.theme.stageText(15, 600),
                             color = Color.White.copy(alpha = 0.62f),
                             modifier = Modifier.padding(top = 4.dp),
@@ -975,6 +981,7 @@ fun PlayerHud(
                     onToggleEpisodesStrip = { showEpisodesStrip = !showEpisodesStrip; wakeTick++ },
                     episodesStripFocus = episodesStripFocus,
                     vodSourcesCount = if (!isLive) vodSources.size else 0,
+                    transportIndicator = transportIndicator,
                     isRadioMedia = isRadioActive,
                     radioStations = radioStations,
                     radioFavoriteIds = radioFavoriteIds,

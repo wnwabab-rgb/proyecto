@@ -226,12 +226,16 @@ internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modif
  * leaves the poster row.
  */
 @Composable
-internal fun VodHero(info: VodTitleInfo, modifier: Modifier = Modifier) {
-    Column(modifier.clipToBounds()) {
+internal fun VodHero(
+    info: VodTitleInfo,
+    modifier: Modifier = Modifier,
+    onClickPlot: (() -> Unit)? = null,
+) {
+    Column(modifier) {
         var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
         val hasLogo = !info.logoUrl.isNullOrBlank() && !logoFailed
         if (hasLogo) {
-            Box(Modifier.fillMaxWidth().height(104.mpx), contentAlignment = Alignment.BottomStart) {
+            Box(Modifier.fillMaxWidth().height(100.mpx), contentAlignment = Alignment.BottomStart) {
                 StageTitleArt(
                     url = info.logoUrl,
                     contentDescription = null,
@@ -240,27 +244,57 @@ internal fun VodHero(info: VodTitleInfo, modifier: Modifier = Modifier) {
                 )
             }
         } else {
-            VodHeroTitle(info.title, Modifier.heightIn(max = 96.mpx))
+            VodHeroTitle(info.title, Modifier.padding(bottom = 4.mpx))
         }
         VodMeta(
             parts = listOfNotNull(info.year?.toString(), info.genres.takeIf { it.isNotEmpty() }?.joinToString(", "), info.runtimeSecs?.let { vodRuntime(it) }),
-            rating = info.rating, tags = info.tags, size = 20,
-            modifier = Modifier.padding(top = 10.mpx, bottom = 10.mpx),
+            rating = info.rating, tags = info.tags, size = 19,
+            modifier = Modifier.padding(top = 4.mpx, bottom = 8.mpx),
         )
         info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
             val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
-            Text(
-                cleanPlot,
-                style = stageText(21f, 500).copy(lineHeight = 29.mpxSp),
-                color = Color.White.copy(alpha = 0.94f),
-                maxLines = 5,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .widthIn(max = 1120.mpx)
-                    .clip(RoundedCornerShape(12.mpx))
-                    .background(Color(0x7A070A12))
-                    .padding(horizontal = 12.mpx, vertical = 8.mpx),
-            )
+            var plotOverflows by remember(cleanPlot) { mutableStateOf(false) }
+            if (onClickPlot != null) {
+                tv.own.owntv.ui.stage.StageSurface(
+                    onClick = onClickPlot,
+                    radius = 12.mpx,
+                    focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
+                    idle = Modifier.background(Color(0x88070A12), RoundedCornerShape(12.mpx)),
+                    modifier = Modifier.widthIn(max = 1120.mpx),
+                ) { focused ->
+                    Column(Modifier.padding(horizontal = 12.mpx, vertical = 7.mpx)) {
+                        Text(
+                            cleanPlot,
+                            style = stageText(20f, 500).copy(lineHeight = 27.mpxSp),
+                            color = if (focused) StageColors.FxText else Color.White.copy(alpha = 0.94f),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { res -> plotOverflows = res.hasVisualOverflow },
+                        )
+                        if (plotOverflows || focused) {
+                            Text(
+                                "OK para leer sinopsis completa",
+                                style = stageText(13.5f, 700),
+                                color = if (focused) StageColors.FxText else stageAccent.accent,
+                                modifier = Modifier.padding(top = 2.mpx),
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    cleanPlot,
+                    style = stageText(20f, 500).copy(lineHeight = 27.mpxSp),
+                    color = Color.White.copy(alpha = 0.94f),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(max = 1120.mpx)
+                        .clip(RoundedCornerShape(12.mpx))
+                        .background(Color(0x88070A12))
+                        .padding(horizontal = 12.mpx, vertical = 7.mpx),
+                )
+            }
         }
         if (info.cast.isNotEmpty()) VodCast(info.cast, 6, Modifier.padding(top = 16.mpx))
     }
@@ -276,7 +310,7 @@ internal fun VodHeroTitle(title: String, modifier: Modifier = Modifier) {
     BasicText(
         HeadlineTitle.of(title),
         modifier,
-        style = stageText(92, 800, (-2.5f / 92f).em).copy(lineHeight = 1.02.em, color = StageColors.Text),
+        style = stageText(92, 800, (-2.5f / 92f).em).copy(lineHeight = 1.22.em, color = StageColors.Text),
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         autoSize = TextAutoSize.StepBased(minFontSize = 48.mpxSp, maxFontSize = 92.mpxSp, stepSize = 4.mpxSp),

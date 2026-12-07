@@ -407,11 +407,15 @@ fun MoviesScreen(
 
     // The title the cursor was on: after a long-press it carries contextFocus instead of selFocus
     // (gridFocusTarget prefers it), so both are tried before the first title (fix playbook 6).
-    fun focusCurrentTitle(): Boolean =
-        runCatching { selFocus.requestFocus() }.getOrDefault(false) ||
-            runCatching { contextFocus.requestFocus() }.getOrDefault(false) ||
-            runCatching { firstItemFocus.requestFocus() }.getOrDefault(false) ||
-            runCatching { listSearchFocus.requestFocus() }.getOrDefault(false)
+    fun focusCurrentTitle(): Boolean {
+        if (runCatching { selFocus.requestFocus() }.getOrDefault(false)) return true
+        if (runCatching { contextFocus.requestFocus() }.getOrDefault(false)) return true
+        if (runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) return true
+        if (runCatching { listSearchFocus.requestFocus() }.getOrDefault(false)) return true
+        if (runCatching { sortFocus.requestFocus() }.getOrDefault(false)) return true
+        focusTitles()
+        return true
+    }
     // From the categories to the titles: the remembered movie, else the first; a locked one's Enter PIN button; else the search field.
     fun focusTitles() {
         val targetId = if (rememberMovies) perCategoryMovieIds[selectedKey] ?: selectedMovie?.id else selectedMovie?.id
@@ -603,8 +607,28 @@ fun MoviesScreen(
             val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 286.mpx
             val toolTop = 26.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
+                var showBrowsePlotPopup by remember(titleInfo?.title) { mutableStateOf(false) }
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = false, Modifier.align(Alignment.TopEnd))
-                titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 16.mpx).width(fx(1140)).height(heroH)) }
+                titleInfo?.let { info ->
+                    VodHero(
+                        info = info,
+                        modifier = Modifier.padding(start = fx(84), top = 12.mpx).width(fx(1140)).height(heroH),
+                        onClickPlot = if (!info.plot.isNullOrBlank()) { { showBrowsePlotPopup = true } } else null,
+                    )
+                }
+                if (showBrowsePlotPopup && !titleInfo?.plot.isNullOrBlank()) {
+                    tv.own.owntv.ui.stage.StagePopup(
+                        onDismiss = { showBrowsePlotPopup = false },
+                        title = titleInfo?.title.orEmpty(),
+                        width = 860.mpx,
+                    ) {
+                        Text(
+                            text = titleInfo?.plot.orEmpty().replace(Regex("""\s+"""), " ").trim(),
+                            style = stageText(22f, 400).copy(lineHeight = 32.mpxSp),
+                            color = StageColors.Text,
+                        )
+                    }
+                }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
                     Row(
                         Modifier
@@ -1637,43 +1661,31 @@ private fun MovieDetailOverlay(
                 }
             }
 
-            if (genreList.isNotEmpty() || directorList.isNotEmpty() || castList.isNotEmpty()) {
-                item(key = "movie_detail_clickable_tags") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.mpx)) {
-                        Text(
-                            "Explorar catálogo por género, dirección o elenco",
-                            style = stageText(16, 700),
-                            color = StageColors.Muted,
-                        )
-                        androidx.compose.foundation.lazy.LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.mpx),
-                            contentPadding = PaddingValues(end = 32.mpx, top = 4.mpx, bottom = 4.mpx),
-                            modifier = Modifier.focusGroup(),
-                        ) {
-                            items(genreList, key = { "g_$it" }) { g ->
-                                MovieOutlinedChip(
-                                    text = g,
-                                    icon = OwnTVIcon.LAYERS,
-                                    active = false,
-                                    onClick = { onFilterGenre(g) },
-                                )
-                            }
-                            items(directorList, key = { "d_$it" }) { d ->
-                                MovieOutlinedChip(
-                                    text = "Dir. $d",
-                                    icon = OwnTVIcon.VIDEO,
-                                    active = false,
-                                    onClick = { onFilterPerson(d) },
-                                )
-                            }
-                            items(castList, key = { "c_$it" }) { actor ->
-                                MovieOutlinedChip(
-                                    text = actor,
-                                    icon = OwnTVIcon.PERSON,
-                                    active = false,
-                                    onClick = { onFilterPerson(actor) },
-                                )
-                            }
+            if (directorList.isNotEmpty() || castList.isNotEmpty()) {
+                item(key = "movie_detail_credits_text") {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.mpx),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.mpx))
+                            .background(Color(0x660B0F1A))
+                            .padding(horizontal = 16.mpx, vertical = 12.mpx),
+                    ) {
+                        if (directorList.isNotEmpty()) {
+                            Text(
+                                text = "Dirección: ${directorList.joinToString(", ")}",
+                                style = stageText(18, 600),
+                                color = StageColors.Text,
+                            )
+                        }
+                        if (castList.isNotEmpty()) {
+                            Text(
+                                text = "Reparto: ${castList.joinToString(", ")}",
+                                style = stageText(17.5f, 400),
+                                color = StageColors.Body,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
