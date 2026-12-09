@@ -154,7 +154,7 @@ fun StageRail(
         val pillIcon = if (compactBar) 18.mpx else 22.mpx
         val pillPadH = if (compactBar) 9.mpx else 14.mpx
         val iconOnlyPadH = if (compactBar) 9.mpx else 12.mpx
-        val useSpatialDown = extraTab == null && (selected == MainSection.MOVIES || selected == MainSection.SERIES)
+        val useSpatialDown = extraTab == null && (selected == MainSection.MOVIES || selected == MainSection.SERIES || selected == MainSection.EPG)
         Row(
             modifier = Modifier
                 .align(Alignment.CenterStart)

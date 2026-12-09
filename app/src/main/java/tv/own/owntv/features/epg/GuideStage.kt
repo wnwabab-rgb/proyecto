@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -254,7 +255,7 @@ internal fun GuideProgrammeBlock(
     panoramic: Boolean = false,
 ) {
     val a = stageAccent
-    Column(modifier) {
+    Column(modifier.clipToBounds()) {
         if (eyebrow != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically) {
                 OwnTVIcon(OwnTVIcon.CLOCK, a.accent, Modifier.size(if (compact || panoramic) 15.mpx else 18.mpx))
@@ -272,12 +273,12 @@ internal fun GuideProgrammeBlock(
                 title,
                 style = stageText(
                     when {
-                        panoramic -> 30
-                        compact -> 38
-                        else -> 50
+                        panoramic -> 26
+                        compact -> 30
+                        else -> 36
                     },
                     800,
-                    (if (compact || panoramic) -0.7f else -1.2f).mpxSp,
+                    (if (compact || panoramic) -0.6f else -0.9f).mpxSp,
                 ),
                 color = StageColors.Text,
                 maxLines = 1,
@@ -347,7 +348,7 @@ internal fun GuideRuler(
         .filter { kotlin.math.abs(it - now) > 10 * 60_000L }.toList()
     val nowIn = now in windowStart..windowEnd
     Layout(
-        modifier = modifier,
+        modifier = modifier.clipToBounds(),
         content = {
             times.forEach { t ->
                 Text(formatTime(t), style = stageText(17, 700).copy(fontFeatureSettings = Tabular), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -368,9 +369,14 @@ internal fun GuideRuler(
             placeables.forEachIndexed { i, pl ->
                 val isChip = nowIn && i == placeables.lastIndex
                 val t = if (isChip) now else times[i]
-                val x = ((t - windowStart) / 60_000f * ppm - scrollPx - if (isChip) chipShift else 0f).toInt()
-                if (x + pl.width < 0 || x > constraints.maxWidth) return@forEachIndexed
-                pl.place(IntOffset(x, if (isChip) 0 else 4.mpx.roundToPx()))
+                val rawX = ((t - windowStart) / 60_000f * ppm - scrollPx - if (isChip) chipShift else 0f).toInt()
+                val x = if (isChip) {
+                    rawX.coerceIn(0, (constraints.maxWidth - pl.width).coerceAtLeast(0))
+                } else {
+                    rawX
+                }
+                if (x + pl.width <= 0 || x >= constraints.maxWidth) return@forEachIndexed
+                pl.place(IntOffset(x, if (isChip) 2.mpx.roundToPx() else 5.mpx.roundToPx()))
             }
         }
     }

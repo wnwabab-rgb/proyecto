@@ -97,7 +97,7 @@ internal fun ProgrammeStripCanvas(
 
     Canvas(Modifier.fillMaxSize()) {
         val scrollPx = scrollPx()
-        clipRect(left = 0f, top = -size.height, right = size.width + 40 * px, bottom = size.height * 2) {
+        clipRect(left = 0f, top = -4 * px, right = size.width, bottom = size.height + 4 * px) {
             fun focusRing(x0: Float, w: Float, h: Float, r: CornerRadius) {
                 if (palette.isLight) {
                     for ((colour, out) in listOf(palette.page to 1.25f * px, a.accent to 3.75f * px)) {
@@ -121,9 +121,16 @@ internal fun ProgrammeStripCanvas(
                 val gx0 = (((gapStart - windowStart) / 60_000f) * pxPerMin - scrollPx + 2.5f * px).coerceAtLeast(0f)
                 val gx1 = (((gapEnd - windowStart) / 60_000f) * pxPerMin - scrollPx - 2.5f * px).coerceAtMost(viewW)
                 if (gx1 > gx0) {
-                    drawRoundRect(a.accent, Offset(gx0, 0f), Size(gx1 - gx0, h), r)
+                    drawRoundRect(a.accent.copy(alpha = 0.22f), Offset(gx0, 0f), Size(gx1 - gx0, h), r)
                     focusRing(gx0, gx1 - gx0, h, r)
-                    val label = measurer.measure(emptyText, timeStyle.copy(color = a.onAccent), maxLines = 1, softWrap = false)
+                    val label = measurer.measure(
+                        emptyText,
+                        timeStyle.copy(color = textColor),
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 1,
+                        softWrap = false,
+                        constraints = Constraints(maxWidth = (gx1 - gx0 - 24 * px).toInt().coerceAtLeast(8)),
+                    )
                     drawText(label, topLeft = Offset(gx0 + 12 * px, (h - label.size.height) / 2f))
                     drawnAny = true
                 }
@@ -209,7 +216,7 @@ internal fun ProgrammeStripCanvas(
             // Pass 2: Draw the focused cell on top — automatically expands to a readable minimum width
             // if the focused programme is very short (e.g. 5–15 min continuous blocks)
             focusedCell?.let { fc ->
-                val minFocusedW = 240 * px
+                val minFocusedW = 180 * px
                 val drawW = maxOf(fc.w, minFocusedW).coerceAtMost(viewW)
                 val drawX = fc.x.coerceIn(0f, (viewW - drawW).coerceAtLeast(0f))
                 drawRoundRect(a.accent, Offset(drawX, 0f), Size(drawW, h), r)

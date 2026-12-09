@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -197,6 +199,7 @@ fun EpgScreen(
     val headerStyle by PlayerStylePrefs.epgHeaderStyle.collectAsStateWithLifecycle()
     val headerPos by tv.own.owntv.player.PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
     val epgViewMode by tv.own.owntv.player.PlaybackUiPrefs.epgViewMode.collectAsStateWithLifecycle()
+    val advancedMode by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
     val programmeHits by vm.programmeSearchHits.collectAsStateWithLifecycle()
     val programmeSearching by vm.programmeSearching.collectAsStateWithLifecycle()
 
@@ -445,13 +448,6 @@ fun EpgScreen(
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .focusProperties {
-                onEnter = {
-                    if (state.channels.isNotEmpty() && !(searchOpen && !searchHadFocus)) {
-                        runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() }
-                    }
-                }
-            }
             .focusGroup(),
     ) {
         val screenW = maxWidth
@@ -481,9 +477,9 @@ fun EpgScreen(
                 EpgHeaderStyle.UNIFIED -> {
                     Row(
                         modifier = Modifier
-                            .padding(start = fx(64), end = fx(64), top = 12.mpx, bottom = 6.mpx)
+                            .padding(start = fx(64), end = fx(64), top = 8.mpx, bottom = 4.mpx)
                             .fillMaxWidth()
-                            .height(186.mpx)
+                            .height(164.mpx)
                             .clip(RoundedCornerShape(22.mpx))
                             .background(Color(0xDD10131A))
                             .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.mpx))
@@ -516,7 +512,7 @@ fun EpgScreen(
                                     synopsis = shown?.description,
                                     progress = programmeProgress,
                                     compact = true,
-                                    modifier = Modifier.padding(end = 104.mpx, top = 2.mpx).fillMaxWidth(),
+                                    modifier = Modifier.padding(end = 12.mpx, top = 2.mpx).fillMaxWidth(),
                                 )
                             }
                                                     }
@@ -526,9 +522,9 @@ fun EpgScreen(
                 EpgHeaderStyle.SEPARATED -> {
                     Row(
                         modifier = Modifier
-                            .padding(start = fx(64), end = fx(64), top = 14.mpx, bottom = 6.mpx)
+                            .padding(start = fx(64), end = fx(64), top = 10.mpx, bottom = 4.mpx)
                             .fillMaxWidth()
-                            .height(238.mpx),
+                            .height(204.mpx),
                         horizontalArrangement = Arrangement.spacedBy(20.mpx),
                     ) {
                         GuideVideo(
@@ -558,7 +554,7 @@ fun EpgScreen(
                                     synopsis = shown?.description,
                                     progress = programmeProgress,
                                     compact = false,
-                                    modifier = Modifier.fillMaxWidth().padding(end = 104.mpx, bottom = 12.mpx),
+                                    modifier = Modifier.fillMaxWidth().padding(end = 12.mpx, bottom = 8.mpx),
                                 )
                             }
                                                     }
@@ -621,62 +617,76 @@ fun EpgScreen(
                 epgHeaderBlock()
             }
 
-            // Control line
+            // Control line — scrollable left tools + pinned right search so nothing clips on 1080p TVs.
             val viewDay by remember { derivedStateOf { localMidnight(cursorTime) } }
+            val controlsScroll = rememberScrollState()
             Row(
-                Modifier.padding(start = fx(64), end = fx(64), top = 10.mpx).fillMaxWidth().height(46.mpx),
+                Modifier
+                    .padding(start = fx(64), end = fx(64), top = 8.mpx)
+                    .fillMaxWidth()
+                    .height(46.mpx)
+                    .focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.mpx),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    stringResource(if (liveMode) R.string.common_nav_live_tv else R.string.content_epg_title),
-                    style = stageText(26, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 6.mpx, end = 10.mpx),
-                )
-                StageTool(
-                    text = null, icon = OwnTVIcon.CALENDAR, value = guideDayLabel(viewDay), trailingIcon = OwnTVIcon.CHEVRON_DOWN,
-                    onClick = { returnTo = { runCatching { dayTool.requestFocus() } }; dayOpen = true },
-                    modifier = Modifier.focusRequester(dayTool),
-                )
-                StageTool(text = "Ahora", icon = OwnTVIcon.NOW, onClick = { val t = System.currentTimeMillis(); cursorTime = t; showTime(t) })
-                StageTool(
-                    text = null, icon = OwnTVIcon.LIST, value = categoryLabel, valueAccent = true, trailingIcon = OwnTVIcon.CHEVRON_DOWN,
-                    onClick = { sheetOpen = true },
-                    modifier = Modifier.focusRequester(categoryTool).widthIn(max = 320.mpx),
-                )
-                StageTool(
-                    text = null, icon = OwnTVIcon.SORT, value = guideSortLabel(sortGuide), trailingIcon = OwnTVIcon.CHEVRON_DOWN,
-                    onClick = { returnTo = { runCatching { orderTool.requestFocus() } }; orderOpen = true },
-                    modifier = Modifier.focusRequester(orderTool),
-                )
-                StageTool(
-                    text = null,
-                    icon = OwnTVIcon.LIST_GRID,
-                    value = headerStyle.shortLabel,
-                    trailingIcon = OwnTVIcon.CHEVRON_DOWN,
-                    onClick = { returnTo = { runCatching { headerStyleTool.requestFocus() } }; headerStyleOpen = true },
-                    modifier = Modifier.focusRequester(headerStyleTool),
-                )
-                StageTool(
-                    text = null,
-                    icon = if (epgViewMode == tv.own.owntv.player.EpgViewMode.AGENDA) OwnTVIcon.GRID else OwnTVIcon.LIST,
-                    value = epgViewMode.displayName,
-                    valueAccent = true,
-                    onClick = { tv.own.owntv.player.PlaybackUiPrefs.setEpgViewMode(context, epgViewMode.next()) },
-                )
-                StageTool(
-                    text = null,
-                    icon = OwnTVIcon.MOVE,
-                    value = headerPos.displayName,
-                    onClick = { tv.own.owntv.player.PlaybackUiPrefs.setLiveBarPosition(context, headerPos.next()) },
-                )
-                if (liveMode) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
-                Spacer(Modifier.weight(1f))
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .horizontalScroll(controlsScroll),
+                    horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(if (liveMode) R.string.common_nav_live_tv else R.string.content_epg_title),
+                        style = stageText(24, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 4.mpx, end = 6.mpx),
+                    )
+                    StageTool(
+                        text = null, icon = OwnTVIcon.CALENDAR, value = guideDayLabel(viewDay), trailingIcon = OwnTVIcon.CHEVRON_DOWN,
+                        onClick = { returnTo = { runCatching { dayTool.requestFocus() } }; dayOpen = true },
+                        modifier = Modifier.focusRequester(dayTool),
+                    )
+                    StageTool(text = "Ahora", icon = OwnTVIcon.NOW, onClick = { val t = System.currentTimeMillis(); cursorTime = t; showTime(t) })
+                    StageTool(
+                        text = null, icon = OwnTVIcon.LIST, value = categoryLabel, valueAccent = true, trailingIcon = OwnTVIcon.CHEVRON_DOWN,
+                        onClick = { sheetOpen = true },
+                        modifier = Modifier.focusRequester(categoryTool).widthIn(max = 220.mpx),
+                    )
+                    StageTool(
+                        text = null, icon = OwnTVIcon.SORT, value = guideSortLabel(sortGuide), trailingIcon = OwnTVIcon.CHEVRON_DOWN,
+                        onClick = { returnTo = { runCatching { orderTool.requestFocus() } }; orderOpen = true },
+                        modifier = Modifier.focusRequester(orderTool),
+                    )
+                    StageTool(
+                        text = null,
+                        icon = if (epgViewMode == tv.own.owntv.player.EpgViewMode.AGENDA) OwnTVIcon.GRID else OwnTVIcon.LIST,
+                        value = epgViewMode.displayName,
+                        valueAccent = true,
+                        onClick = { tv.own.owntv.player.PlaybackUiPrefs.setEpgViewMode(context, epgViewMode.next()) },
+                    )
+                    if (advancedMode) {
+                        StageTool(
+                            text = null,
+                            icon = OwnTVIcon.LIST_GRID,
+                            value = headerStyle.shortLabel,
+                            trailingIcon = OwnTVIcon.CHEVRON_DOWN,
+                            onClick = { returnTo = { runCatching { headerStyleTool.requestFocus() } }; headerStyleOpen = true },
+                            modifier = Modifier.focusRequester(headerStyleTool),
+                        )
+                        StageTool(
+                            text = null,
+                            icon = OwnTVIcon.MOVE,
+                            value = headerPos.displayName,
+                            onClick = { tv.own.owntv.player.PlaybackUiPrefs.setLiveBarPosition(context, headerPos.next()) },
+                        )
+                    }
+                    if (liveMode) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
+                }
                 if (searchOpen || query.isNotEmpty()) {
                     StageSearchField(
                         query = query, onQueryChange = vm::setQuery,
                         placeholder = "Buscar canal o programa",
-                        modifier = Modifier.width(300.mpx).focusRequester(searchFocus)
+                        modifier = Modifier.width(280.mpx).focusRequester(searchFocus)
                             .onFocusChanged {
                                 if (it.hasFocus) searchHadFocus = true
                                 else if (searchHadFocus && query.isEmpty()) { searchHadFocus = false; searchOpen = false }
