@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.drawText
@@ -213,20 +214,36 @@ internal fun ProgrammeStripCanvas(
                 }
             }
 
-            // Pass 2: Draw the focused cell on top — automatically expands to a readable minimum width
-            // if the focused programme is very short (e.g. 5–15 min continuous blocks)
+            // Pass 2: Draw the focused cell on top.
+            // - Long programmes that started off-screen left clip strictly to their real visible end
+            //   (never stretching past their stop time).
+            // - Short programmes expand cleanly to fit the full title (up to 480 px) without ellipsis.
             focusedCell?.let { fc ->
-                val minFocusedW = 180 * px
-                val drawW = maxOf(fc.w, minFocusedW).coerceAtMost(viewW)
-                val drawX = fc.x.coerceIn(0f, (viewW - drawW).coerceAtLeast(0f))
+                val padX = 13 * px
+                val focusedInk = if (a.accent.luminance() > 0.42f) Color(0xFF061014) else Color.White
+                val focusedSubInk = focusedInk.copy(alpha = 0.78f)
+
+                val visX = fc.x.coerceAtLeast(0f)
+                val visEnd = (fc.x + fc.w).coerceAtMost(viewW)
+                val visW = (visEnd - visX).coerceAtLeast(0f)
+
+                val fullTitleW = measurer.measure(
+                    fc.programme.title,
+                    titleStyle.copy(color = focusedInk),
+                    maxLines = 1,
+                    softWrap = false,
+                ).size.width.toFloat()
+                val desiredW = (fullTitleW + padX * 2f + 8 * px).coerceIn(180 * px, 480 * px)
+                val drawW = maxOf(visW, desiredW).coerceAtMost(viewW)
+                val drawX = visX.coerceIn(0f, (viewW - drawW).coerceAtLeast(0f))
+
                 drawRoundRect(a.accent, Offset(drawX, 0f), Size(drawW, h), r)
                 focusRing(drawX, drawW, h, r)
 
-                val padX = 13 * px
                 val textW = (drawW - padX * 2f).toInt().coerceAtLeast(8)
                 val title = measurer.measure(
                     fc.programme.title,
-                    titleStyle.copy(color = a.onAccent),
+                    titleStyle.copy(color = focusedInk),
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 1,
                     softWrap = false,
@@ -241,14 +258,14 @@ internal fun ProgrammeStripCanvas(
                     drawStageGlyph(g, c, Offset(cx, lineTop + 2 * px), icon, filled)
                     cx += icon + 7 * px
                 }
-                if (fc.programme.startMs in recordingStarts) glyph(OwnTVIcon.REC, a.onAccent, filled = true)
-                if (fc.programme.startMs in reminderStarts) glyph(OwnTVIcon.BELL, a.onAccent)
-                if (fc.programme.id in catchupIds) glyph(OwnTVIcon.REWIND, a.onAccent)
+                if (fc.programme.startMs in recordingStarts) glyph(OwnTVIcon.REC, focusedInk, filled = true)
+                if (fc.programme.startMs in reminderStarts) glyph(OwnTVIcon.BELL, focusedInk)
+                if (fc.programme.id in catchupIds) glyph(OwnTVIcon.REWIND, focusedInk)
                 val timeW = (drawX + drawW - padX - cx).toInt()
                 if (timeW > 8) {
                     val time = measurer.measure(
                         labels[fc.index],
-                        timeStyle.copy(color = Color.Black.copy(alpha = 0.68f)),
+                        timeStyle.copy(color = focusedSubInk),
                         overflow = TextOverflow.Ellipsis,
                         maxLines = 1,
                         softWrap = false,

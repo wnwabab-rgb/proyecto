@@ -1250,7 +1250,7 @@ class MovieViewModel(
                 val recentCount = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val res = runCatching {
                         movieDao.pagingAllDateAdded(ids).load(
-                            androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 200, placeholdersEnabled = false),
+                            androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 60, placeholdersEnabled = false),
                         )
                     }.getOrNull()
                     val data = (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()

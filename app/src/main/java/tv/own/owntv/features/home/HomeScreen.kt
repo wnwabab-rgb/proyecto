@@ -350,12 +350,18 @@ fun HomeScreen(
         return
     }
     if (showEmptyState) {
+        val syncBusy by org.koin.compose.koinInject<tv.own.owntv.core.sync.SyncActivityTracker>().active.collectAsStateWithLifecycle()
+        val epgBusy by org.koin.compose.koinInject<tv.own.owntv.core.sync.EpgActivityTracker>().active.collectAsStateWithLifecycle()
         var gracePeriodOver by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-            kotlinx.coroutines.delay(4_500)
-            gracePeriodOver = true
+        LaunchedEffect(syncBusy.isNotEmpty(), epgBusy.isNotEmpty()) {
+            if (syncBusy.isEmpty() && epgBusy.isEmpty()) {
+                kotlinx.coroutines.delay(4_500)
+                gracePeriodOver = true
+            } else {
+                gracePeriodOver = false
+            }
         }
-        if (libraryLoadingTitles > 0 || !gracePeriodOver) {
+        if (libraryLoadingTitles > 0 || syncBusy.isNotEmpty() || epgBusy.isNotEmpty() || !gracePeriodOver) {
             Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 tv.own.owntv.ui.components.OwnTVSpinner(sizeDp = 44)
             }

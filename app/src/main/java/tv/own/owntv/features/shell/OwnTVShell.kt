@@ -2427,16 +2427,28 @@ fun OwnTVShell(
                 shellVm.startupOverlayDismissed = true
                 startupOverlayOpen = false
             }
+            val homeHasContent = homeUiState.heroItems.isNotEmpty() ||
+                homeUiState.recentLive.isNotEmpty() ||
+                homeUiState.favoriteLive.isNotEmpty() ||
+                homeUiState.recentlyAddedMovies.isNotEmpty() ||
+                homeUiState.recentlyAddedSeries.isNotEmpty() ||
+                homeUiState.recentFeatured.isNotEmpty()
             val skipFocus = remember { FocusRequester() }
             LaunchedEffect(Unit) {
                 runCatching { skipFocus.requestFocus() }
                 // Hard safety timeout so slow/offline networks never hold the user on startup.
-                kotlinx.coroutines.delay(4_500)
+                kotlinx.coroutines.delay(7_500)
+                if (!homeHasContent) homeVm.refresh(activeProfileId)
                 dismissStartupOverlay()
             }
-            LaunchedEffect(homeUiState.isLoading, activeSyncs.isEmpty(), activeEpgs.isEmpty()) {
-                if (!homeUiState.isLoading && activeSyncs.isEmpty() && activeEpgs.isEmpty()) {
-                    kotlinx.coroutines.delay(350)
+            LaunchedEffect(activeSyncs.isEmpty(), activeEpgs.isEmpty()) {
+                if (activeSyncs.isEmpty() && activeEpgs.isEmpty()) {
+                    homeVm.refresh(activeProfileId)
+                }
+            }
+            LaunchedEffect(homeUiState.isLoading, homeHasContent, activeSyncs.isEmpty(), activeEpgs.isEmpty()) {
+                if (!homeUiState.isLoading && homeHasContent && activeSyncs.isEmpty() && activeEpgs.isEmpty()) {
+                    kotlinx.coroutines.delay(300)
                     dismissStartupOverlay()
                 }
             }

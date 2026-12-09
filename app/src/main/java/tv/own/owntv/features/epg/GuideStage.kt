@@ -48,6 +48,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.pluralStringResource
@@ -354,8 +355,9 @@ internal fun GuideRuler(
                 Text(formatTime(t), style = stageText(17, 700).copy(fontFeatureSettings = Tabular), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (nowIn) {
+                val chipInk = if (a.accent.luminance() > 0.42f) Color(0xFF061014) else Color.White
                 Text(
-                    formatTime(now), style = stageText(15, 800).copy(fontFeatureSettings = Tabular), color = a.onAccent, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    formatTime(now), style = stageText(15, 800).copy(fontFeatureSettings = Tabular), color = chipInk, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.background(a.accent, RoundedCornerShape(8.mpx)).padding(horizontal = 9.mpx, vertical = 3.mpx),
                 )
             }

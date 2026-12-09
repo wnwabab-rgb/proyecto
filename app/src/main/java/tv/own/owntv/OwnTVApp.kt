@@ -147,11 +147,16 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
             scope = appScope,
             settings = GlobalContext.get().get(),
         )
-        // The Stage UI's own defaults, once per install: Docked · Compact rail, glass
-        // on at 50%, the Stage background; Movies & Series keep an update's layout.
+        // The Stage UI's own defaults, once per install, plus one-time UI zoom bump to 100%.
         appScope.launch {
             runCatching {
-                GlobalContext.get().get<tv.own.owntv.core.settings.SettingsRepository>().applyStageDefaults()
+                val repo = GlobalContext.get().get<tv.own.owntv.core.settings.SettingsRepository>()
+                repo.applyStageDefaults()
+                val prefs = getSharedPreferences("owntv_custom_migrations_v1", MODE_PRIVATE)
+                if (!prefs.getBoolean("ui_zoom_100_v1", false)) {
+                    repo.setUiZoomPercent(100)
+                    prefs.edit().putBoolean("ui_zoom_100_v1", true).apply()
+                }
             }
         }
         // Keep startup light in Standard mode on 2 GB TV boxes: only start background Sports & Local Sync in Advanced mode.
@@ -252,8 +257,8 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
     }
 }
 
-/** Lightweight 10% of heap capped at 20 MB; low-RAM devices keep 8% capped at 16 MB. */
+/** Balanced 12% of heap capped at 32 MB (avoids poster eviction lag); low-RAM keeps 10% capped at 20 MB. */
 internal fun imageMemoryCacheBytes(heapBytes: Long, lowRam: Boolean): Long {
-    if (lowRam) return minOf((heapBytes * 0.08).toLong(), 16L * 1024 * 1024)
-    return minOf((heapBytes * 0.10).toLong(), 20L * 1024 * 1024)
+    if (lowRam) return minOf((heapBytes * 0.10).toLong(), 20L * 1024 * 1024)
+    return minOf((heapBytes * 0.12).toLong(), 32L * 1024 * 1024)
 }

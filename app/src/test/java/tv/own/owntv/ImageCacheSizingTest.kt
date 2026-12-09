@@ -8,17 +8,17 @@ class ImageCacheSizingTest {
     private val mb = 1024L * 1024
 
     @Test
-    fun `128 MB heap is 10 percent`() {
-        assertEquals((128L * mb * 0.10).toLong(), imageMemoryCacheBytes(128L * mb, lowRam = false))
+    fun `128 MB heap is 12 percent`() {
+        assertEquals((128L * mb * 0.12).toLong(), imageMemoryCacheBytes(128L * mb, lowRam = false))
     }
 
     @Test
-    fun `1 GB heap hits the 20 MB cap`() {
-        assertEquals(20L * mb, imageMemoryCacheBytes(1024L * mb, lowRam = false))
+    fun `1 GB heap hits the 32 MB cap`() {
+        assertEquals(32L * mb, imageMemoryCacheBytes(1024L * mb, lowRam = false))
     }
 
     @Test
-    fun `low-RAM keeps 8 percent capped at 16 MB`() {
-        assertEquals((128L * mb * 0.08).toLong(), imageMemoryCacheBytes(128L * mb, lowRam = true))
+    fun `low-RAM keeps 10 percent capped at 20 MB`() {
+        assertEquals((128L * mb * 0.10).toLong(), imageMemoryCacheBytes(128L * mb, lowRam = true))
     }
 }

@@ -1704,8 +1704,8 @@ private fun MovieDetailOverlay(
                         )
                         val relatedDensity = LocalDensity.current
                         val relatedBringSpec = remember(relatedDensity) {
-                            val beforePx = with(relatedDensity) { 28.mpx.toPx() }
-                            val afterPx = with(relatedDensity) { 128.mpx.toPx() }
+                            val beforePx = with(relatedDensity) { 8.mpx.toPx() }
+                            val afterPx = with(relatedDensity) { 28.mpx.toPx() }
                             object : BringIntoViewSpec {
                                 override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                                     val leading = offset - beforePx
@@ -1721,8 +1721,8 @@ private fun MovieDetailOverlay(
                         CompositionLocalProvider(LocalBringIntoViewSpec provides relatedBringSpec) {
                         androidx.compose.foundation.lazy.LazyRow(
                             state = relatedRowState,
-                            horizontalArrangement = Arrangement.spacedBy(22.mpx),
-                            contentPadding = PaddingValues(start = 18.mpx, end = 128.mpx, top = 20.mpx, bottom = 28.mpx),
+                            horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                            contentPadding = PaddingValues(start = 4.mpx, end = 24.mpx, top = 16.mpx, bottom = 24.mpx),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusGroup(),
@@ -1735,12 +1735,7 @@ private fun MovieDetailOverlay(
                                     height = 279.mpx,
                                     onClick = { onOpenRelated(rel) },
                                 ) {
-                                    AsyncImage(
-                                        model = rel.posterUrl,
-                                        contentDescription = rel.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
+                                    VodPosterArt(rel.posterUrl, OwnTVIcon.MOVIES)
                                 }
                             }
                         }
