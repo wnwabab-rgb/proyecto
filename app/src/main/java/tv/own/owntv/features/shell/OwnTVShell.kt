@@ -421,7 +421,6 @@ fun OwnTVShell(
         ?: if (peekChannels == zapChannels) zapOverlayTitle else builtInListTitle(peekKey)
     val browserRailCounts by liveVm.railCounts.collectAsStateWithLifecycle()
     val previewChannel by liveVm.previewChannel.collectAsStateWithLifecycle()
-    val radioChannels by liveVm.radioChannels.collectAsStateWithLifecycle()
     val hasRadioStations = radioChannels.isNotEmpty()
     LaunchedEffect(hasRadioStations, extraTab) {
         if (!hasRadioStations && extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO) {
