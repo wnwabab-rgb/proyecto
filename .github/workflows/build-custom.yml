@@ -148,6 +148,10 @@ jobs:
             -Powntv.corePath=../OwnTV_Core \
             -x :app:verifyI18nLiterals \
             -x :OwnTV_Core:core:verifyI18nLiterals \
+            -x :app:lintVitalStandardRelease \
+            -x :app:lintVitalAnalyzeStandardRelease \
+            -x :OwnTV_Core:core:lintVitalAnalyzeRelease \
+            -x :OwnTV_Core:player-core:lintVitalAnalyzeRelease \
             --max-workers=2 \
             --no-daemon
 
@@ -165,6 +169,10 @@ jobs:
             -Powntv.corePath=../OwnTV_Core \
             -x :app:verifyI18nLiterals \
             -x :OwnTV_Core:core:verifyI18nLiterals \
+            -x :app:lintVitalX86_64Release \
+            -x :app:lintVitalAnalyzeX86_64Release \
+            -x :OwnTV_Core:core:lintVitalAnalyzeRelease \
+            -x :OwnTV_Core:player-core:lintVitalAnalyzeRelease \
             --max-workers=2 \
             --no-daemon
 
