@@ -18,6 +18,11 @@ on:
         required: false
         default: true
         type: boolean
+      release_repo:
+        description: "Repo público vacío solo para Releases OTA (mantiene privados proyecto y core)"
+        required: false
+        default: "wnwabab-rgb/owntv-releases"
+        type: string
       release_notes:
         description: "Notas de esta versión (aparecen en el cartel de actualización)"
         required: false
@@ -137,6 +142,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          OWNTV_RELEASE_REPO: ${{ inputs.release_repo }}
         run: |
           ./gradlew :app:assembleStandardRelease \
             -Powntv.corePath=../OwnTV_Core \
@@ -153,6 +159,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          OWNTV_RELEASE_REPO: ${{ inputs.release_repo }}
         run: |
           ./gradlew :app:assembleX86_64Release \
             -Powntv.corePath=../OwnTV_Core \
@@ -188,10 +195,12 @@ jobs:
           name: OwnTV-v${{ steps.version.outputs.name }}
           path: release-apks/*.apk
 
-      - name: Publicar Release OTA en GitHub
+      - name: Publicar Release OTA en GitHub (repo público de releases)
         if: ${{ inputs.publish_release }}
         uses: softprops/action-gh-release@v2
         with:
+          repository: ${{ inputs.release_repo }}
+          token: ${{ secrets.RELEASES_REPO_TOKEN || secrets.CORE_REPO_TOKEN }}
           tag_name: ${{ steps.version.outputs.tag }}
           name: "OwnTV ${{ steps.version.outputs.tag }}"
           body: ${{ inputs.release_notes }}
