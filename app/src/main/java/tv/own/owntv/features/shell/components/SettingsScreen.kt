@@ -2993,17 +2993,38 @@ private fun TvSafeAreaSettingsRow() {
     remember(context) { tv.own.owntv.player.PlaybackUiPrefs.init(context) }
     val safePct by tv.own.owntv.player.PlaybackUiPrefs.tvSafeAreaPct.collectAsStateWithLifecycle()
     val showPosterTitles by tv.own.owntv.player.PlaybackUiPrefs.showPosterTitles.collectAsStateWithLifecycle()
+    val epLayout by tv.own.owntv.player.PlaybackUiPrefs.episodeLayoutMode.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Pósters y encuadre", 2, first = false)
+    StageSettingsHeading("Pósters y encuadre", 3, first = false)
     StageSettingRow(
         icon = OwnTVIcon.GRID,
         title = "Títulos debajo de los pósters",
-        desc = "Mostrar u ocultar el nombre centrado debajo de cada póster en Películas y Series.",
+        desc = "Desactivado muestra el título solo sobre el póster enfocado para ver más filas; activado lo muestra siempre debajo.",
         value = SettingValue.Switch(showPosterTitles),
         onClick = {
             val next = !showPosterTitles
             tv.own.owntv.player.PlaybackUiPrefs.setShowPosterTitles(context, next)
             tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "POSTER_TITLES=$next")
+        },
+    )
+    StageSettingRow(
+        icon = OwnTVIcon.LIST_GRID,
+        title = "Vista de episodios en Series",
+        desc = "Elige cómo se muestran los capítulos en todas las series: Lista, Grilla o Carrusel.",
+        value = SettingValue.Segmented(
+            listOf("Lista", "Grilla", "Carrusel"),
+            epLayout.ordinal,
+        ),
+        onClick = {
+            val next = epLayout.next()
+            tv.own.owntv.player.PlaybackUiPrefs.setEpisodeLayoutMode(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "EPISODE_LAYOUT=${next.key}")
+        },
+        onStep = { d ->
+            val vals = tv.own.owntv.player.EpisodeLayoutMode.entries
+            val next = vals[(epLayout.ordinal + d).mod(vals.size)]
+            tv.own.owntv.player.PlaybackUiPrefs.setEpisodeLayoutMode(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "EPISODE_LAYOUT=${next.key}")
         },
     )
     StageSettingRow(

@@ -101,6 +101,19 @@ fun MpvVideoSurface(
         // for a frame: zapped by deep link or autoplay with no key pressed, the screen sat idle and the
         // waiting load never started until the next remote press. Ask for layout until the surface comes.
         val hostView = androidx.compose.ui.platform.LocalView.current
+        val surfaceViewRef = androidx.compose.runtime.remember { arrayOfNulls<MpvSurfaceView>(1) }
+        // On Amlogic Android 14, a SurfaceView that changes aspect ratio (e.g. 16:9 -> 4:3 Batman TAS)
+        // keeps its initial full-screen hardware overlay plane until the window performs a layout pass
+        // (such as pressing OK to draw the HUD). Nudge layout immediately when aspect/size/zoom arrives.
+        LaunchedEffect(aspect, zoom, videoSize) {
+            if (aspect == null) return@LaunchedEffect
+            surfaceViewRef[0]?.requestLayout()
+            hostView.requestLayout()
+            hostView.invalidate()
+            kotlinx.coroutines.delay(40L)
+            surfaceViewRef[0]?.requestLayout()
+            hostView.requestLayout()
+        }
         LaunchedEffect(surfaceResetToken) {
             if (surfaceResetToken == 0) return@LaunchedEffect
             repeat(SURFACE_LAYOUT_NUDGES) {
@@ -113,11 +126,15 @@ fun MpvVideoSurface(
         androidx.compose.runtime.key(surfaceResetToken) {
             AndroidView(
                 modifier = viewModifier,
-                factory = { ctx -> MpvSurfaceView(ctx, player) },
+                factory = { ctx -> MpvSurfaceView(ctx, player).also { surfaceViewRef[0] = it } },
                 // The surface-level hint is part of AFR too. Previously this stayed active when the
                 // setting was Off, so Android 11+ TVs could still perform the exact HDMI handshake the
                 // user had disabled AFR to avoid.
-                update = { it.applyVideoFrameRate(if (autoFrameRate) fps ?: 0f else 0f) },
+                update = { view ->
+                    surfaceViewRef[0] = view
+                    view.applyVideoFrameRate(if (autoFrameRate) fps ?: 0f else 0f)
+                    view.requestLayout()
+                },
             )
         }
         // Image-subtitle (PGS/VOBSUB/DVB) overlay for the ExoPlayer handoff. Mounted ONLY while ExoPlayer
@@ -192,6 +209,12 @@ fun ExoPreviewSurface(
         // 4K codec per Surface — see LivePreviewEngine.recreateSurface.
         val surfaceGeneration by engine.surfaceGeneration.collectAsStateWithLifecycle()
         val viewModifier = Modifier.videoZoom(zoom, aspect, videoSize, maxWidth, maxHeight)
+        val liveHostView = androidx.compose.ui.platform.LocalView.current
+        LaunchedEffect(aspect, zoom, videoSize) {
+            if (aspect == null) return@LaunchedEffect
+            liveHostView.requestLayout()
+            liveHostView.invalidate()
+        }
         key(surfaceGeneration) {
             if (useTextureView) {
                 AndroidView(

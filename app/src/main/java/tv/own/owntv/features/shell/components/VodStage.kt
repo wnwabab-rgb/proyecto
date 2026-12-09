@@ -261,17 +261,20 @@ internal fun VodHero(
         )
         info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
             val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
+            val shadow = androidx.compose.ui.graphics.Shadow(
+                color = Color.Black.copy(alpha = 0.75f),
+                offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
+                blurRadius = 6f,
+            )
             Text(
                 cleanPlot,
-                style = stageText(18f, 500).copy(lineHeight = 24.mpxSp),
+                style = stageText(18.5f, 500).copy(lineHeight = 25.mpxSp, shadow = shadow),
                 color = Color.White.copy(alpha = 0.94f),
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .widthIn(max = 1120.mpx)
-                    .clip(RoundedCornerShape(12.mpx))
-                    .background(Color(0x7A070A12))
-                    .padding(horizontal = 12.mpx, vertical = 6.mpx),
+                    .widthIn(max = 1080.mpx)
+                    .padding(top = 2.mpx),
             )
         }
     }

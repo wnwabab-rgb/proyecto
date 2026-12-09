@@ -655,8 +655,8 @@ private fun SeriesGrid(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 286.mpx
-            val toolTop = 26.mpx + heroH
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 258.mpx
+            val toolTop = 10.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 var showSeriesBrowsePlot by remember(titleInfo?.title) { mutableStateOf(false) }
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = true, Modifier.align(Alignment.TopEnd))
@@ -681,72 +681,51 @@ private fun SeriesGrid(
                     }
                 }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
-                    val toolbarScroll = rememberScrollState()
-                    Row(
-                        Modifier
-                            .padding(start = fx(68), end = fx(64))
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.mpx))
-                            .background(Color(0xCC111520))
-                            .border(1.mpx, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.mpx))
-                            .padding(horizontal = 12.mpx, vertical = 7.mpx)
-                            .horizontalScroll(toolbarScroll)
-                            .focusGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.mpx),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        StageSearchField(
-                            query = searchQuery, onQueryChange = vm::setSearchQuery,
-                            placeholder = stringResource(R.string.content_search_in, headerLabel),
-                            modifier = Modifier.width(240.mpx).focusRequester(listSearchFocus).then(searchLeft),
-                            onEditingChange = { searchEditing = it },
-                        )
-                        VodSortTool(sortMode, selectedKey.hasFixedOrder, Modifier.focusRequester(sortFocus)) { sortOpen = true }
-                        tv.own.owntv.features.movies.MovieOutlinedChip(
-                            text = headerLabel,
-                            icon = OwnTVIcon.LIST,
-                            active = true,
-                            onClick = { categoriesOpen = true },
-                        )
-                        tv.own.owntv.features.movies.MovieOutlinedChip(
-                            text = catalogFilter.genre ?: "Género",
-                            icon = OwnTVIcon.LAYERS,
-                            active = !catalogFilter.genre.isNullOrBlank(),
-                            onClick = { genreFilterOpen = true },
-                        )
-                        tv.own.owntv.features.movies.MovieOutlinedChip(
-                            text = catalogFilter.year?.toString() ?: "Año",
-                            icon = OwnTVIcon.CALENDAR,
-                            active = catalogFilter.year != null,
-                            onClick = { yearFilterOpen = true },
-                        )
-                        if (!catalogFilter.isEmpty) {
-                            val chipText = listOfNotNull(catalogFilter.person, catalogFilter.genre, catalogFilter.year?.toString()).joinToString(" · ")
-                            tv.own.owntv.features.movies.MovieOutlinedChip(
-                                text = "$chipText ✕",
-                                icon = OwnTVIcon.CLOSE,
-                                active = true,
-                                onClick = { vm.clearCatalogFilter() },
-                            )
+                    // Clean Series view (same as Live TV & Movies): no redundant top bar; ◀ opens Categories.
+                    if (searchQuery.isNotBlank() || !catalogFilter.isEmpty) {
+                        Row(
+                            Modifier
+                                .padding(start = fx(72), end = fx(64), bottom = 6.mpx)
+                                .focusGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (searchQuery.isNotBlank()) {
+                                tv.own.owntv.features.movies.MovieOutlinedChip(
+                                    text = "Búsqueda: ${searchQuery.trim()} ✕",
+                                    icon = OwnTVIcon.CLOSE,
+                                    active = true,
+                                    onClick = { vm.setSearchQuery("") },
+                                )
+                            }
+                            if (!catalogFilter.isEmpty) {
+                                val chipText = listOfNotNull(catalogFilter.person, catalogFilter.genre, catalogFilter.year?.toString()).joinToString(" · ")
+                                tv.own.owntv.features.movies.MovieOutlinedChip(
+                                    text = "$chipText ✕",
+                                    icon = OwnTVIcon.CLOSE,
+                                    active = true,
+                                    onClick = { vm.clearCatalogFilter() },
+                                )
+                            }
                         }
-                        Spacer(Modifier.width(8.mpx))
-                        StageKeyHints(listOf(stringResource(R.string.common_ok) to "Detalles", optionsHint))
                     }
                     if (series.itemCount == 0) {
                         tv.own.owntv.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
                     } else {
-                        // The 196 × 294 posters, 26 apart, as many across as fit; the grid grows downwards
-                        // (a grid, not a single row). Glow room on every side.
-                        val rowW = screenW - fx(72) - fx(72)
-                        val columns = ((rowW + 10.mpx) / 206.mpx).toInt().coerceAtLeast(1)
-                        Spacer(Modifier.height(8.mpx))
+                        // Exact cell-filling poster sizing so horizontal gap is genuinely 12.mpx (matching Home & Movies).
+                        val sidePad = fx(64)
+                        val gapH = 12.mpx
+                        val rowW = screenW - sidePad * 2
+                        val columns = ((rowW + gapH) / 212.mpx).toInt().coerceAtLeast(1)
+                        val posterW = (rowW - gapH * (columns - 1)) / columns
+                        val posterH = posterW * 1.5f
                         CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
                             LazyVerticalGrid(
                                 state = effectiveGridState,
                                 columns = GridCells.Fixed(columns),
-                                horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                                verticalArrangement = Arrangement.spacedBy(14.mpx),
-                                contentPadding = PaddingValues(start = fx(72), end = fx(72), top = 14.mpx, bottom = 36.mpx),
+                                horizontalArrangement = Arrangement.spacedBy(gapH),
+                                verticalArrangement = Arrangement.spacedBy(16.mpx),
+                                contentPadding = PaddingValues(start = sidePad, end = sidePad, top = 16.mpx, bottom = 44.mpx),
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                             ) {
                                 items(count = series.itemCount, key = series.itemKey { it.id }, contentType = series.itemContentType { "series" }) { index ->
@@ -754,7 +733,7 @@ private fun SeriesGrid(
                                     StagePoster(
                                         title = show.name,
                                         rating = show.rating?.takeIf { it > 0 }?.let(::vodRating),
-                                        width = 196.mpx, height = 294.mpx,
+                                        width = posterW, height = posterH,
                                         progress = seriesProgress[show.id],
                                         onClick = { onOpenAt(index); vm.openSeries(show) },
                                         onLongClick = { openMenu(show, index) },
@@ -1376,10 +1355,18 @@ private fun EpisodeView(
     val hideWatched by vm.hideWatched.collectAsStateWithLifecycle()
     val seriesOrder by vm.seriesOrder.collectAsStateWithLifecycle()
     val nextUpId by vm.nextUpEpisodeId.collectAsStateWithLifecycle()
-    val episodeViewMode by vm.episodeViewMode.collectAsStateWithLifecycle()
-    var episodeHorizontalCarousel by remember { mutableStateOf(false) }
-    val isEpisodeGrid = !episodeHorizontalCarousel && episodeViewMode == SettingsRepository.VodViewMode.GRID
+    val globalEpisodeLayout by tv.own.owntv.player.PlaybackUiPrefs.episodeLayoutMode.collectAsStateWithLifecycle()
+    val episodeHorizontalCarousel = globalEpisodeLayout == tv.own.owntv.player.EpisodeLayoutMode.CAROUSEL
+    val isEpisodeGrid = globalEpisodeLayout == tv.own.owntv.player.EpisodeLayoutMode.GRID
     val epCarouselState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var showRelatedTab by remember(series.id) { mutableStateOf(false) }
+    var relatedShows by remember(series.id) { mutableStateOf<List<SeriesEntity>>(emptyList()) }
+    LaunchedEffect(series.id) {
+        relatedShows = runCatching { vm.relatedSeries(series) }.getOrDefault(emptyList())
+    }
+    val relatedRowState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val firstRelatedFocus = remember { FocusRequester() }
+    val relatedTabFocus = remember { FocusRequester() }
     val epListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val epGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val seasonMeta by vm.seasonEpisodeMeta.collectAsStateWithLifecycle()
@@ -1671,9 +1658,7 @@ private fun EpisodeView(
                         onClick = { showFullSeriesPlot = true },
                         radius = 14.mpx,
                         focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
-                        idle = Modifier
-                            .background(Color(0x96080B14), RoundedCornerShape(14.mpx))
-                            .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.mpx)),
+                        idle = Modifier,
                         modifier = Modifier.widthIn(max = 1080.mpx),
                     ) { focused ->
                         Column(Modifier.padding(horizontal = 14.mpx, vertical = 9.mpx)) {
@@ -1752,7 +1737,7 @@ private fun EpisodeView(
                 }
             }
 
-            // Season tabs + single cycling view-mode button — stable Up/Down focus!
+            // Season tabs + "Más como esto" tab (episode layout mode is now controlled globally from Settings).
             val activeSeasonFocus = remember { FocusRequester() }
             Row(
                 Modifier
@@ -1760,13 +1745,22 @@ private fun EpisodeView(
                     .fillMaxWidth()
                     .height(52.mpx)
                     .onPreviewKeyEvent { e ->
-                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && visibleEpisodes.isNotEmpty()) {
-                            scope.launch {
-                                runCatching { scrollEpisodes(0) }
-                                withFrameNanos { }
-                                runCatching { firstEpFocus.requestFocus() }
-                            }
-                            true
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
+                            if (showRelatedTab && relatedShows.isNotEmpty()) {
+                                scope.launch {
+                                    runCatching { relatedRowState.scrollToItem(0) }
+                                    withFrameNanos { }
+                                    runCatching { firstRelatedFocus.requestFocus() }
+                                }
+                                true
+                            } else if (!showRelatedTab && visibleEpisodes.isNotEmpty()) {
+                                scope.launch {
+                                    runCatching { scrollEpisodes(0) }
+                                    withFrameNanos { }
+                                    runCatching { firstEpFocus.requestFocus() }
+                                }
+                                true
+                            } else false
                         } else if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
                             runCatching { heroPlayFocus.requestFocus() }
                             true
@@ -1776,12 +1770,13 @@ private fun EpisodeView(
                         onEnter = {
                             if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
                                 cancelFocusChange()
-                                if (!runCatching { activeSeasonFocus.requestFocus() }.getOrDefault(false)) {
-                                    val idx = seasons.indexOf(activeSeason).coerceAtLeast(0)
+                                val targetReq = if (showRelatedTab && relatedShows.isNotEmpty()) relatedTabFocus else activeSeasonFocus
+                                if (!runCatching { targetReq.requestFocus() }.getOrDefault(false)) {
+                                    val idx = if (showRelatedTab) seasons.size else seasons.indexOf(activeSeason).coerceAtLeast(0)
                                     scope.launch {
                                         runCatching { seasonRowState.scrollToItem(idx) }
                                         withFrameNanos { }
-                                        runCatching { activeSeasonFocus.requestFocus() }
+                                        runCatching { targetReq.requestFocus() }
                                     }
                                 }
                             }
@@ -1793,64 +1788,50 @@ private fun EpisodeView(
                 androidx.compose.foundation.lazy.LazyRow(
                     state = seasonRowState,
                     horizontalArrangement = Arrangement.spacedBy(20.mpx),
-                    contentPadding = PaddingValues(start = fx(84) - 12.mpx),
-                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(start = fx(84) - 12.mpx, end = fx(64)),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     items(seasons, key = { it }) { season ->
                         tv.own.owntv.ui.stage.StageTab(
                             label = if (season == 0) stringResource(R.string.content_season_specials) else stringResource(R.string.content_season, season),
                             count = localizedInteger(episodes.count { it.seasonNumber == season }, grouping = false),
-                            selected = season == activeSeason,
+                            selected = !showRelatedTab && season == activeSeason,
                             modifier = Modifier
                                 .then(if (season == activeSeason) Modifier.focusRequester(activeSeasonFocus) else Modifier)
                                 .onFocusChanged { st ->
-                                    // Instant season switching when moving left/right across season tabs (no OK required!)
-                                    if (st.isFocused && activeSeason != season) {
-                                        vm.selectSeason(season)
-                                        scope.launch {
-                                            runCatching { epCarouselState.scrollToItem(0) }
-                                            runCatching { epGridState.scrollToItem(0) }
-                                            runCatching { epListState.scrollToItem(0) }
+                                    if (st.isFocused) {
+                                        if (showRelatedTab) showRelatedTab = false
+                                        if (activeSeason != season) {
+                                            vm.selectSeason(season)
+                                            scope.launch {
+                                                runCatching { epCarouselState.scrollToItem(0) }
+                                                runCatching { epGridState.scrollToItem(0) }
+                                                runCatching { epListState.scrollToItem(0) }
+                                            }
                                         }
                                     }
                                 },
                             onClick = {
+                                showRelatedTab = false
                                 if (activeSeason != season) vm.selectSeason(season)
                             },
                         )
                     }
-                }
-                Row(
-                    Modifier.padding(start = 24.mpx, end = fx(64), bottom = 4.mpx),
-                    horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val (modeLabel, modeIcon) = when {
-                        episodeHorizontalCarousel -> "Vista: Carrusel" to OwnTVIcon.LIST_GRID
-                        isEpisodeGrid -> "Vista: ${stringResource(R.string.settings_view_grid)}" to OwnTVIcon.GRID
-                        else -> "Vista: ${stringResource(R.string.settings_view_list)}" to OwnTVIcon.LIST
+                    if (relatedShows.isNotEmpty()) {
+                        item(key = "__related_series_tab__") {
+                            tv.own.owntv.ui.stage.StageTab(
+                                label = "Más como esto",
+                                count = localizedInteger(relatedShows.size, grouping = false),
+                                selected = showRelatedTab,
+                                modifier = Modifier
+                                    .focusRequester(relatedTabFocus)
+                                    .onFocusChanged { st ->
+                                        if (st.isFocused) showRelatedTab = true
+                                    },
+                                onClick = { showRelatedTab = true },
+                            )
+                        }
                     }
-                    // High-contrast outlined button: focusing it does NOTHING; cycles view mode ONLY on OK!
-                    tv.own.owntv.features.movies.MovieOutlinedChip(
-                        text = modeLabel,
-                        icon = modeIcon,
-                        active = true,
-                        onClick = {
-                            when {
-                                episodeHorizontalCarousel -> {
-                                    episodeHorizontalCarousel = false
-                                    vm.setEpisodeViewMode(SettingsRepository.VodViewMode.GRID)
-                                }
-                                isEpisodeGrid -> {
-                                    episodeHorizontalCarousel = false
-                                    vm.setEpisodeViewMode(SettingsRepository.VodViewMode.LIST)
-                                }
-                                else -> {
-                                    episodeHorizontalCarousel = true
-                                }
-                            }
-                        },
-                    )
                 }
             }
 
@@ -1910,6 +1891,53 @@ private fun EpisodeView(
             )
         val openMenu: (EpisodeEntity) -> Unit = { ep -> contextEpisode = ep; contextEpisodeId = ep.id }
         when {
+            showRelatedTab && relatedShows.isNotEmpty() -> {
+                val relDensity = LocalDensity.current
+                val relBringSpec = remember(relDensity, screenW) {
+                    val beforePx = with(relDensity) { fx(84).toPx() }
+                    val afterPx = with(relDensity) { 48.mpx.toPx() }
+                    object : BringIntoViewSpec {
+                        override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                            val leading = offset - beforePx
+                            val trailing = offset + size - (containerSize - afterPx)
+                            return when {
+                                leading >= 0f && trailing <= 0f -> 0f
+                                leading < 0f || size > containerSize - beforePx - afterPx -> leading
+                                else -> trailing
+                            }
+                        }
+                    }
+                }
+                CompositionLocalProvider(LocalBringIntoViewSpec provides relBringSpec) {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        state = relatedRowState,
+                        horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                        contentPadding = PaddingValues(start = fx(84), end = fx(64), top = 24.mpx, bottom = 36.mpx),
+                        modifier = epArea.onPreviewKeyEvent { e ->
+                            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
+                                runCatching { relatedTabFocus.requestFocus() }
+                                true
+                            } else false
+                        },
+                    ) {
+                        itemsIndexed(relatedShows, key = { _, s -> s.id }) { idx, rel ->
+                            StagePoster(
+                                title = rel.name,
+                                rating = rel.rating?.takeIf { it > 0.0 }?.let(::vodRating),
+                                width = 186.mpx,
+                                height = 279.mpx,
+                                onClick = {
+                                    showRelatedTab = false
+                                    vm.openSeries(rel)
+                                },
+                                modifier = if (idx == 0) Modifier.focusRequester(firstRelatedFocus) else Modifier,
+                            ) {
+                                VodPosterArt(rel.posterUrl, OwnTVIcon.SERIES)
+                            }
+                        }
+                    }
+                }
+            }
             loading && episodes.isEmpty() -> Box(epArea, contentAlignment = Alignment.Center) { OwnTVSpinner(sizeDp = 48) }
             episodes.isEmpty() -> Box(epArea, contentAlignment = Alignment.Center) {
                 val failure = episodesFailure

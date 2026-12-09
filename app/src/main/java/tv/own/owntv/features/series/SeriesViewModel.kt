@@ -303,6 +303,46 @@ class SeriesViewModel(
         select(RECENT_14_DAYS_LIVE_KEY)
     }
 
+    /** Recommends related series from the local catalog ("Más como esto") using OTV genres/director/title + category. */
+    suspend fun relatedSeries(series: SeriesEntity, limit: Int = 14): List<SeriesEntity> {
+        val ids = ctx.value.sourceIds
+        if (ids.isEmpty()) return emptyList()
+        val pool = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val byCat = series.categoryId?.let { cid ->
+                runCatching {
+                    val res = seriesDao.pagingByCategoryDateAdded(cid).load(
+                        androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 50, placeholdersEnabled = false),
+                    )
+                    (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+                }.getOrDefault(emptyList())
+            }.orEmpty()
+            val recent = runCatching {
+                val res = seriesDao.pagingAllDateAdded(ids).load(
+                    androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 90, placeholdersEnabled = false),
+                )
+                (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+            }.getOrDefault(emptyList())
+            (byCat + recent).distinctBy { it.id }
+        }
+        val seedMeta = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", series.name)
+        val seedGenres = seedMeta?.genre.orEmpty().map { it.lowercase() }.toSet()
+        val seedDirectors = seedMeta?.director.orEmpty().map { it.lowercase() }.toSet()
+        val seedWords = series.name.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).filter { it.length >= 4 }.toSet()
+        return pool.filter { it.id != series.id }.map { cand ->
+            val cm = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", cand.name)
+            var score = 0
+            if (series.categoryId != null && cand.categoryId == series.categoryId) score += 2
+            if (seedGenres.isNotEmpty() && cm != null) score += cm.genre.count { it.lowercase() in seedGenres } * 4
+            if (seedDirectors.isNotEmpty() && cm != null) score += cm.director.count { it.lowercase() in seedDirectors } * 5
+            if (seedWords.isNotEmpty()) score += cand.name.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).count { it in seedWords } * 3
+            cand to score
+        }.filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<SeriesEntity, Int>> { it.second }.thenByDescending { it.first.rating ?: 0.0 })
+            .map { it.first }
+            .take(limit)
+            .ifEmpty { pool.filter { it.id != series.id }.take(limit) }
+    }
+
     val viewMode: StateFlow<SettingsRepository.VodViewMode> = settings.vodViewMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, SettingsRepository.VodViewMode.GRID)
 

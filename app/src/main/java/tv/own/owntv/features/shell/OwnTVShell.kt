@@ -1259,13 +1259,13 @@ fun OwnTVShell(
           Row(
               modifier = Modifier
                   .fillMaxWidth()
-                  .padding(horizontal = 16.mpx, vertical = 6.mpx)
-                  .clip(RoundedCornerShape(26.mpx))
+                  .padding(horizontal = 10.mpx, vertical = 5.mpx)
+                  .clip(RoundedCornerShape(24.mpx))
                   .background(Color(0xEE10131C))
-                  .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.mpx))
-                  .padding(horizontal = 16.mpx, vertical = 8.mpx),
+                  .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.mpx))
+                  .padding(horizontal = 12.mpx, vertical = 6.mpx),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(14.mpx),
+              horizontalArrangement = Arrangement.spacedBy(10.mpx),
           ) {
             tv.own.owntv.features.shell.components.StageRail(
                 state = railState,

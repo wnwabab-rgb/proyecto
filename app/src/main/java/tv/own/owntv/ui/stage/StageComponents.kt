@@ -811,7 +811,8 @@ fun StagePoster(
     val accent = stageAccent
     val r = StageRadii.Poster
     val badge = Color(8, 12, 14)
-    val posterScale by animateFloatAsState(if (focused) 1.03f else 1.0f, ownTvTween(160), label = "posterScale")
+    val posterScale by animateFloatAsState(if (focused) 1.02f else 1.0f, ownTvTween(160), label = "posterScale")
+    val showPosterTitles by tv.own.owntv.player.PlaybackUiPrefs.showPosterTitles.collectAsStateWithLifecycle()
     Column(
         modifier
             .width(width)
@@ -842,7 +843,39 @@ fun StagePoster(
                         .background(badge.copy(alpha = 0.9f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) { StageIcon(OwnTVIcon.CHECK, accent.accent, if (compact) 16.mpx else 18.mpx) }
-            } else if (progress != null && progress > 0f) {
+            }
+            if (focused && !showPosterTitles && line == null) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.35f to Color.Black.copy(alpha = 0.72f),
+                                1f to Color.Black.copy(alpha = 0.92f),
+                            ),
+                        )
+                        .padding(
+                            start = 8.mpx,
+                            end = 8.mpx,
+                            top = 18.mpx,
+                            bottom = if (progress != null && progress > 0f && !watched) 12.mpx else 8.mpx,
+                        ),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Text(
+                        title,
+                        style = stageText(if (compact) 14.5f else 16f, 700),
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            if (!watched && progress != null && progress > 0f) {
                 Box(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth().height(6.mpx)
                         .background(Color.Black.copy(alpha = 0.55f)),
@@ -851,7 +884,6 @@ fun StagePoster(
                 }
             }
         }
-        val showPosterTitles = remember { tv.own.owntv.player.PlaybackUiPrefs.showPosterTitles.value }
         if (showPosterTitles || line != null) {
             Spacer(Modifier.height(10.mpx))
             Text(

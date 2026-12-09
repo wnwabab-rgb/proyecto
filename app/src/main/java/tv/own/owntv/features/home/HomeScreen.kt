@@ -376,14 +376,16 @@ fun HomeScreen(
     // channels leaves Keep watching and the folded title where they are). The TV default instead pins
     // the focused item a third of the way down, which slid the whole page up on every ▼. The hero
     // itself never scrolls.
-    val homeBringIntoViewSpec = remember {
+    val density = LocalDensity.current
+    val homeBottomGuardPx = with(density) { 40.mpx.toPx() }
+    val homeBringIntoViewSpec = remember(homeBottomGuardPx) {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 if (heroFocused.value) return 0f
-                val trailing = offset + size - containerSize
+                val trailing = offset + size - (containerSize - homeBottomGuardPx)
                 return when {
                     offset >= 0f && trailing <= 0f -> 0f
-                    offset < 0f || size > containerSize -> offset
+                    offset < 0f || size > containerSize - homeBottomGuardPx -> offset
                     else -> trailing
                 }
             }
@@ -392,7 +394,6 @@ fun HomeScreen(
     // The rows inside read the spec above too, and flush to the row's own edge the last card (scaled up,
     // with its ring) ran off the screen. Across a row, keep the card inside the row's padding instead:
     // [contentStart] before it, the 64 every row ends with after it.
-    val density = LocalDensity.current
     val rowBringIntoViewSpec = remember(contentStart, density) {
         val before = with(density) { contentStart.toPx() }
         val after = with(density) { 128.mpx.toPx() }
@@ -447,7 +448,7 @@ fun HomeScreen(
                     // of the list remembers its focused child.
                     .focusGroup(),
                 state = listState,
-                contentPadding = PaddingValues(top = if (fullBleed || posterItem != null || showRecentHero) 0.dp else NoHeroTop, bottom = 48.mpx),
+                contentPadding = PaddingValues(top = if (fullBleed || posterItem != null || showRecentHero) 0.dp else NoHeroTop, bottom = 92.mpx),
                 verticalArrangement = Arrangement.spacedBy(RowGap),
             ) {
                 if (showRecentHero && activeFeatured != null) {
@@ -1700,7 +1701,7 @@ private fun ContinuePosterRow(
         Spacer(Modifier.height(10.mpx))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
-            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 16.mpx, bottom = 20.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 24.mpx, bottom = 28.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.stableKey }) { index, item ->
@@ -1742,7 +1743,7 @@ private fun <T> FavoritePosterRow(
         Spacer(Modifier.height(10.mpx))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
-            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 16.mpx, bottom = 20.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 24.mpx, bottom = 28.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
@@ -1786,7 +1787,7 @@ private fun TrendingPosterRow(
         Spacer(Modifier.height(headerGap))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
-            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 16.mpx, bottom = 20.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 24.mpx, bottom = 28.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.stableKey }) { index, item ->
@@ -2217,7 +2218,7 @@ private fun <T> CatalogRecommendationRow(
         Spacer(Modifier.height(10.mpx))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
-            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 16.mpx, bottom = 20.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 24.mpx, bottom = 28.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> key(item) }) { _, item ->

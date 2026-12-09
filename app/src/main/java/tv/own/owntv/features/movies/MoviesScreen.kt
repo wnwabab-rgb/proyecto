@@ -607,8 +607,8 @@ fun MoviesScreen(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 286.mpx
-            val toolTop = 26.mpx + heroH
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 258.mpx
+            val toolTop = 10.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 var showBrowsePlotPopup by remember(titleInfo?.title) { mutableStateOf(false) }
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = false, Modifier.align(Alignment.TopEnd))
@@ -633,72 +633,52 @@ fun MoviesScreen(
                     }
                 }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
-                    val toolbarScroll = rememberScrollState()
-                    Row(
-                        Modifier
-                            .padding(start = fx(68), end = fx(64))
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.mpx))
-                            .background(Color(0xCC111520))
-                            .border(1.mpx, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.mpx))
-                            .padding(horizontal = 12.mpx, vertical = 7.mpx)
-                            .horizontalScroll(toolbarScroll)
-                            .focusGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.mpx),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        StageSearchField(
-                            query = searchQuery, onQueryChange = vm::setSearchQuery,
-                            placeholder = stringResource(R.string.content_search_in, headerLabel),
-                            modifier = Modifier.width(240.mpx).focusRequester(listSearchFocus).then(searchLeft),
-                            onEditingChange = { searchEditing = it },
-                        )
-                        VodSortTool(sortMode, selectedKey.hasFixedOrder, Modifier.focusRequester(sortFocus)) { sortOpen = true }
-                        MovieOutlinedChip(
-                            text = headerLabel,
-                            icon = OwnTVIcon.LIST,
-                            active = true,
-                            onClick = { categoriesOpen = true },
-                        )
-                        MovieOutlinedChip(
-                            text = catalogFilter.genre ?: "Género",
-                            icon = OwnTVIcon.LAYERS,
-                            active = !catalogFilter.genre.isNullOrBlank(),
-                            onClick = { genreFilterOpen = true },
-                        )
-                        MovieOutlinedChip(
-                            text = catalogFilter.year?.toString() ?: "Año",
-                            icon = OwnTVIcon.CALENDAR,
-                            active = catalogFilter.year != null,
-                            onClick = { yearFilterOpen = true },
-                        )
-                        if (!catalogFilter.isEmpty) {
-                            val chipText = listOfNotNull(catalogFilter.person, catalogFilter.genre, catalogFilter.year?.toString()).joinToString(" · ")
-                            MovieOutlinedChip(
-                                text = "$chipText ✕",
-                                icon = OwnTVIcon.CLOSE,
-                                active = true,
-                                onClick = { vm.clearCatalogFilter() },
-                            )
+                    // Clean Movies view (same as Live TV): no redundant top filter bar; ◀ opens Categories.
+                    // Only show a compact clear chip if an active search or filter is narrowing the list.
+                    if (searchQuery.isNotBlank() || !catalogFilter.isEmpty) {
+                        Row(
+                            Modifier
+                                .padding(start = fx(72), end = fx(64), bottom = 6.mpx)
+                                .focusGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (searchQuery.isNotBlank()) {
+                                MovieOutlinedChip(
+                                    text = "Búsqueda: ${searchQuery.trim()} ✕",
+                                    icon = OwnTVIcon.CLOSE,
+                                    active = true,
+                                    onClick = { vm.setSearchQuery("") },
+                                )
+                            }
+                            if (!catalogFilter.isEmpty) {
+                                val chipText = listOfNotNull(catalogFilter.person, catalogFilter.genre, catalogFilter.year?.toString()).joinToString(" · ")
+                                MovieOutlinedChip(
+                                    text = "$chipText ✕",
+                                    icon = OwnTVIcon.CLOSE,
+                                    active = true,
+                                    onClick = { vm.clearCatalogFilter() },
+                                )
+                            }
                         }
-                        Spacer(Modifier.width(8.mpx))
-                        StageKeyHints(listOf(stringResource(R.string.common_ok) to "Detalles", optionsHint))
                     }
                     if (movies.itemCount == 0) {
                         tv.own.owntv.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
                     } else {
-                        // The 196 × 294 posters, 26 apart, as many across as fit; the grid grows downwards
-                        // (a grid, not a single row). Glow room on every side.
-                        val rowW = screenW - fx(72) - fx(72)
-                        val columns = ((rowW + 10.mpx) / 206.mpx).toInt().coerceAtLeast(1)
-                        Spacer(Modifier.height(8.mpx))
+                        // Exact cell-filling poster sizing so horizontal gap is genuinely 12.mpx (matching Home & Related).
+                        val sidePad = fx(64)
+                        val gapH = 12.mpx
+                        val rowW = screenW - sidePad * 2
+                        val columns = ((rowW + gapH) / 212.mpx).toInt().coerceAtLeast(1)
+                        val posterW = (rowW - gapH * (columns - 1)) / columns
+                        val posterH = posterW * 1.5f
                         CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
                             LazyVerticalGrid(
                                 state = effectiveGridState,
                                 columns = GridCells.Fixed(columns),
-                                horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                                verticalArrangement = Arrangement.spacedBy(14.mpx),
-                                contentPadding = PaddingValues(start = fx(72), end = fx(72), top = 14.mpx, bottom = 36.mpx),
+                                horizontalArrangement = Arrangement.spacedBy(gapH),
+                                verticalArrangement = Arrangement.spacedBy(16.mpx),
+                                contentPadding = PaddingValues(start = sidePad, end = sidePad, top = 16.mpx, bottom = 44.mpx),
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                             ) {
                                 items(count = movies.itemCount, key = movies.itemKey { it.id }, contentType = movies.itemContentType { "movie" }) { index ->
@@ -708,7 +688,7 @@ fun MoviesScreen(
                                     StagePoster(
                                         title = movie.name,
                                         rating = movie.rating?.takeIf { it > 0 }?.let(::vodRating),
-                                        width = 196.mpx, height = 294.mpx,
+                                        width = posterW, height = posterH,
                                         progress = prog?.takeIf { it.durationMs > 0 }?.let { it.positionMs.toFloat() / it.durationMs },
                                         watched = done,
                                         onClick = { vm.openMovie(movie) },
@@ -1581,9 +1561,7 @@ private fun MovieDetailOverlay(
                                 onClick = { showFullPlotDialog = true },
                                 radius = 14.mpx,
                                 focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
-                                idle = Modifier
-                                    .background(Color(0x88080B14), RoundedCornerShape(14.mpx))
-                                    .border(1.mpx, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.mpx)),
+                                idle = Modifier,
                                 modifier = Modifier.widthIn(max = 1060.mpx),
                             ) { focused ->
                                 Column(Modifier.padding(horizontal = 14.mpx, vertical = 10.mpx)) {
@@ -1704,7 +1682,7 @@ private fun MovieDetailOverlay(
                         )
                         val relatedDensity = LocalDensity.current
                         val relatedBringSpec = remember(relatedDensity) {
-                            val beforePx = with(relatedDensity) { 8.mpx.toPx() }
+                            val beforePx = with(relatedDensity) { 14.mpx.toPx() }
                             val afterPx = with(relatedDensity) { 28.mpx.toPx() }
                             object : BringIntoViewSpec {
                                 override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
@@ -1722,7 +1700,7 @@ private fun MovieDetailOverlay(
                         androidx.compose.foundation.lazy.LazyRow(
                             state = relatedRowState,
                             horizontalArrangement = Arrangement.spacedBy(12.mpx),
-                            contentPadding = PaddingValues(start = 4.mpx, end = 24.mpx, top = 16.mpx, bottom = 24.mpx),
+                            contentPadding = PaddingValues(start = 14.mpx, end = 28.mpx, top = 24.mpx, bottom = 28.mpx),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusGroup(),
