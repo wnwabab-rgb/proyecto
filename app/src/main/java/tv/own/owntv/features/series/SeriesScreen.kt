@@ -663,8 +663,10 @@ private fun SeriesGrid(
                 titleInfo?.let { info ->
                     VodHero(
                         info = info,
-                        modifier = Modifier.padding(start = fx(84), top = 12.mpx).width(fx(1140)).height(heroH),
+                        modifier = Modifier.padding(start = fx(84), top = 10.mpx).width(fx(1140)).height(heroH),
                         onClickPlot = null,
+                        sectionLabel = stringResource(R.string.common_nav_series),
+                        categoryLabel = headerLabel,
                     )
                 }
                 if (showSeriesBrowsePlot && !titleInfo?.plot.isNullOrBlank()) {
@@ -712,11 +714,11 @@ private fun SeriesGrid(
                     if (series.itemCount == 0) {
                         tv.own.owntv.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
                     } else {
-                        // Exact cell-filling poster sizing so horizontal gap is genuinely 12.mpx (matching Home & Movies).
+                        // Unified 186x279 poster sizing (8 across on 1080p) matching Home, Movies & "Más como esto".
                         val sidePad = fx(64)
                         val gapH = 12.mpx
                         val rowW = screenW - sidePad * 2
-                        val columns = ((rowW + gapH) / 212.mpx).toInt().coerceAtLeast(1)
+                        val columns = ((rowW + gapH) / (186.mpx + gapH)).toInt().coerceAtLeast(1)
                         val posterW = (rowW - gapH * (columns - 1)) / columns
                         val posterH = posterW * 1.5f
                         CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
@@ -1630,20 +1632,32 @@ private fun EpisodeView(
                             .padding(bottom = 8.mpx)
                             .widthIn(max = 1280.mpx),
                     ) {
+                        val labelStyle = androidx.compose.ui.text.SpanStyle(
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = StageColors.Muted,
+                        )
+                        val valueStyle = androidx.compose.ui.text.SpanStyle(
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.90f),
+                        )
                         if (seriesDirectors.isNotEmpty()) {
                             Text(
-                                text = "Dirección: ${seriesDirectors.joinToString(", ")}",
-                                style = stageText(17.5f, 600),
-                                color = Color.White.copy(alpha = 0.92f),
+                                text = androidx.compose.ui.text.buildAnnotatedString {
+                                    pushStyle(labelStyle); append("Dirección: "); pop()
+                                    pushStyle(valueStyle); append(seriesDirectors.joinToString(", ")); pop()
+                                },
+                                style = stageText(17.5f, 500),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (seriesCast.isNotEmpty()) {
                             Text(
-                                text = "Reparto: ${seriesCast.joinToString(", ")}",
-                                style = stageText(17f, 400),
-                                color = Color.White.copy(alpha = 0.82f),
+                                text = androidx.compose.ui.text.buildAnnotatedString {
+                                    pushStyle(labelStyle); append("Reparto: "); pop()
+                                    pushStyle(valueStyle); append(seriesCast.joinToString(", ")); pop()
+                                },
+                                style = stageText(17.5f, 500),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1928,7 +1942,7 @@ private fun EpisodeView(
                                 height = 279.mpx,
                                 onClick = {
                                     showRelatedTab = false
-                                    vm.openSeries(rel)
+                                    vm.openSeries(rel, pushToBackStack = true)
                                 },
                                 modifier = if (idx == 0) Modifier.focusRequester(firstRelatedFocus) else Modifier,
                             ) {

@@ -46,6 +46,11 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -829,6 +834,13 @@ internal fun BottomBar(
                                     alwaysShowLabel = true,
                                 ) { onToggleEpisodesStrip() }
                             }
+                            if (nav.hasNext) {
+                                CtrlButton(
+                                    OwnTVIcon.SKIP_NEXT,
+                                    label = "Siguiente",
+                                    alwaysShowLabel = true,
+                                ) { player.next() }
+                            }
                             if (vodSourcesCount > 1) {
                                 CtrlButton(
                                     OwnTVIcon.LAYERS,
@@ -1057,6 +1069,7 @@ private fun EpisodesBottomStrip(
     val visibleEpisodes = remember(episodes, selectedSeason) {
         episodes.filter { it.seasonNumber == selectedSeason }.sortedBy { it.episodeNumber }
     }
+    val activeSeasonTabFocus = remember { FocusRequester() }
 
     Dock(modifier = Modifier.fillMaxWidth(), style = style) {
         Row(
@@ -1076,11 +1089,13 @@ private fun EpisodesBottomStrip(
                 ) {
                     itemsIndexed(seasons, key = { _, s -> s }) { _, s ->
                         val active = s == selectedSeason
-                        val label = if (s == 0) PlayerStyleCopy.specialsSeasonShort else "${PlayerStyleCopy.seasonShortPrefix}$s"
+                        val label = if (s == 0) "Especiales" else "Temporada $s"
                         StageSurface(
                             onClick = { selectedSeason = s },
                             radius = 999.dp,
-                            modifier = Modifier.height(34.dp),
+                            modifier = Modifier
+                                .height(36.dp)
+                                .then(if (active) Modifier.focusRequester(activeSeasonTabFocus) else Modifier),
                             focusStyle = StageFocus.FX,
                             idle = Modifier.background(
                                 if (active) hudAccent.copy(alpha = 0.24f) else hudInk.copy(alpha = 0.08f),
@@ -1091,9 +1106,9 @@ private fun EpisodesBottomStrip(
                         ) {
                             Text(
                                 label,
-                                style = tv.own.owntv.ui.theme.stageText(15, 800),
+                                style = tv.own.owntv.ui.theme.stageText(16, 800),
                                 color = if (active) hudAccent else hudInk.copy(alpha = 0.85f),
-                                modifier = Modifier.padding(horizontal = 14.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
                     }
@@ -1101,7 +1116,15 @@ private fun EpisodesBottomStrip(
             }
         }
         LazyRow(
-            modifier = Modifier.fillMaxWidth().focusGroup(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onPreviewKeyEvent { e ->
+                    if (seasons.size > 1 && e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp
+                    ) {
+                        runCatching { activeSeasonTabFocus.requestFocus() }.getOrDefault(false)
+                    } else false
+                }
+                .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(end = 12.dp),
         ) {

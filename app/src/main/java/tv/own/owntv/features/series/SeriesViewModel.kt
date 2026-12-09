@@ -430,6 +430,7 @@ class SeriesViewModel(
 
     private val _openedSeries = MutableStateFlow<SeriesEntity?>(null)
     val openedSeries: StateFlow<SeriesEntity?> = _openedSeries.asStateFlow()
+    private val seriesBackStack = ArrayDeque<SeriesEntity>()
 
     // The series whose episode queue is currently playing — drives the player HUD's favorite toggle
     // (distinct from _openedSeries, which tracks the browse/detail selection).
@@ -1018,7 +1019,14 @@ class SeriesViewModel(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    fun openSeries(s: SeriesEntity) {
+    fun openSeries(s: SeriesEntity, pushToBackStack: Boolean = false, clearStack: Boolean = !pushToBackStack) {
+        val current = _openedSeries.value
+        if (pushToBackStack && current != null && current.id != s.id) {
+            if (seriesBackStack.size >= 12) seriesBackStack.removeFirst()
+            seriesBackStack.addLast(current)
+        } else if (clearStack) {
+            seriesBackStack.clear()
+        }
         _openedSeries.value = s
         _selectedSeason.value = 1 // reset season when opening a different show
         _lastPlayedEpisodeId.value = null
@@ -1062,7 +1070,12 @@ class SeriesViewModel(
     }
 
     fun closeSeries() {
-        _openedSeries.value = null
+        val prev = seriesBackStack.removeLastOrNull()
+        if (prev != null) {
+            openSeries(prev, pushToBackStack = false, clearStack = false)
+        } else {
+            _openedSeries.value = null
+        }
     }
 
     /** The user's resume preference (Always / Ask / Never) — the screen drives the prompt. */

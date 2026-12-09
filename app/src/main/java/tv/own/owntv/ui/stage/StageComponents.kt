@@ -956,20 +956,52 @@ fun StageStill(
                 .clip(RoundedCornerShape(r)),
         ) {
             artwork()
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.32f to Color.Black.copy(alpha = 0.68f),
+                            1f to Color.Black.copy(alpha = 0.92f),
+                        ),
+                    )
+                    .padding(
+                        start = 14.mpx,
+                        end = 14.mpx,
+                        top = 26.mpx,
+                        bottom = if (progress != null && progress > 0f) 14.mpx else 10.mpx,
+                    ),
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        title,
+                        style = stageText(titleSize, 700),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (line != null) {
+                        Spacer(Modifier.height(2.mpx))
+                        Text(
+                            line,
+                            style = stageText(lineSize, 500),
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
             if (progress != null && progress > 0f) {
                 Box(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth().height(6.mpx)
-                        .background(Color.Black.copy(alpha = 0.5f)),
+                        .background(Color.Black.copy(alpha = 0.55f)),
                 ) {
                     Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.mpx).background(accent.accent))
                 }
             }
-        }
-        Spacer(Modifier.height(12.mpx))
-        Text(title, style = stageText(titleSize, 700), color = stageTone(Color(0xFFE6EEEA), StageColors.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (line != null) {
-            Spacer(Modifier.height((if (lineSize >= 16) 4 else 3).mpx))
-            Text(line, style = stageText(lineSize, 400), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

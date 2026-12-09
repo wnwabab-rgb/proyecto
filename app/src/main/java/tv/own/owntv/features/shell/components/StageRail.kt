@@ -147,20 +147,19 @@ fun StageRail(
 
     val railScroll = rememberScrollState()
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        // At 100% UI zoom on 1080p TVs, keep pills compact enough so clock & weather never clip on the right
-        // and focused pills have clean vertical room inside the top bar.
-        val compactBar = maxWidth < 1480.mpx
-        val pillH = if (compactBar) 44.mpx else 48.mpx
-        val pillFont = if (compactBar) 16 else 17
-        val pillIcon = if (compactBar) 18.mpx else 20.mpx
-        val pillPadH = if (compactBar) 10.mpx else 12.mpx
-        val iconOnlyPadH = if (compactBar) 9.mpx else 11.mpx
+        // Generous, legible top navigation pills using the ample center room on 1080p TVs without clipping the clock.
+        val compactBar = maxWidth < 1180.mpx
+        val pillH = if (compactBar) 46.mpx else 54.mpx
+        val pillFont = if (compactBar) 16 else 19
+        val pillIcon = if (compactBar) 19.mpx else 22.mpx
+        val pillPadH = if (compactBar) 11.mpx else 15.mpx
+        val iconOnlyPadH = if (compactBar) 10.mpx else 13.mpx
         val useSpatialDown = extraTab == null && (selected == MainSection.MOVIES || selected == MainSection.SERIES || selected == MainSection.EPG)
         Row(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxWidth()
-                .height(if (compactBar) 54.mpx else 58.mpx)
+                .height(if (compactBar) 56.mpx else 66.mpx)
                 .padding(horizontal = 4.mpx, vertical = 4.mpx)
                 .onFocusChanged {
                     hasFocus = it.hasFocus

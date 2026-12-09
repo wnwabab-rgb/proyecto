@@ -355,7 +355,11 @@ fun HomeScreen(
         var gracePeriodOver by remember { mutableStateOf(false) }
         LaunchedEffect(syncBusy.isNotEmpty(), epgBusy.isNotEmpty()) {
             if (syncBusy.isEmpty() && epgBusy.isEmpty()) {
-                kotlinx.coroutines.delay(4_500)
+                // Re-query Home immediately once sync/EPG settle so Home never stays stuck on the spinner.
+                vm.refresh()
+                kotlinx.coroutines.delay(1_500)
+                vm.refresh()
+                kotlinx.coroutines.delay(2_500)
                 gracePeriodOver = true
             } else {
                 gracePeriodOver = false
@@ -1709,8 +1713,8 @@ private fun ContinuePosterRow(
                     title = item.title,
                     onClick = { onItemClick(item) },
                     onLongClick = { onLongClick(item) },
-                    width = 196.mpx,
-                    height = 294.mpx,
+                    width = 186.mpx,
+                    height = 279.mpx,
                     modifier = Modifier
                         .then(if (index == 0 && firstItemFocusRequester != null) Modifier.focusRequester(firstItemFocusRequester) else Modifier)
                         .tracked(track = track)
@@ -1750,8 +1754,8 @@ private fun <T> FavoritePosterRow(
                 StagePoster(
                     title = name(item),
                     onClick = { onItemClick(item) },
-                    width = 196.mpx,
-                    height = 294.mpx,
+                    width = 186.mpx,
+                    height = 279.mpx,
                     modifier = Modifier
                         .then(if (index == 0 && firstItemFocusRequester != null) Modifier.focusRequester(firstItemFocusRequester) else Modifier)
                         .tracked(track = track)
@@ -1798,8 +1802,8 @@ private fun TrendingPosterRow(
                     },
                     onClick = { onItemClick(item) },
                     onLongClick = { onLongClick(item) },
-                    width = 196.mpx,
-                    height = 294.mpx,
+                    width = 186.mpx,
+                    height = 279.mpx,
                     rating = item.snapshot.rating?.let(::ratingText),
                     modifier = Modifier
                         .then(if (index == 0 && firstItemFocusRequester != null) Modifier.focusRequester(firstItemFocusRequester) else Modifier)
@@ -2226,8 +2230,8 @@ private fun <T> CatalogRecommendationRow(
                     title = name(item),
                     rating = rating(item)?.takeIf { it > 0.0 }?.let(::ratingText),
                     onClick = { onItemClick(item) },
-                    width = 196.mpx,
-                    height = 294.mpx,
+                    width = 186.mpx,
+                    height = 279.mpx,
                     modifier = Modifier
                         .tracked(track = track)
                         .onFocusChanged { if (it.hasFocus) onFocus() },

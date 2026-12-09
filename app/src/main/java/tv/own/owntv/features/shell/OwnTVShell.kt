@@ -1024,8 +1024,9 @@ fun OwnTVShell(
     // too (but never while fullscreen/mini plays).
     // The preview runs on the ExoPlayer live engine, not mpv: stopping only mpv here (as when the preview
     // was mpv) left it decoding and holding a provider connection after a shortcut or deep link out.
-    LaunchedEffect(selectedSection, playerMode) {
-        if (selectedSection != MainSection.LIVE_TV && selectedSection != MainSection.EPG && playerMode == PlayerMode.NONE) liveVm.stopPreview()
+    LaunchedEffect(selectedSection, extraTab, playerMode) {
+        val inRadio = extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO
+        if (selectedSection != MainSection.LIVE_TV && selectedSection != MainSection.EPG && !inRadio && playerMode == PlayerMode.NONE) liveVm.stopPreview()
         if (selectedSection != MainSection.HOME || playerMode != PlayerMode.NONE) homeVm.stopPreview()
     }
 
@@ -1259,13 +1260,13 @@ fun OwnTVShell(
           Row(
               modifier = Modifier
                   .fillMaxWidth()
-                  .padding(horizontal = 10.mpx, vertical = 5.mpx)
-                  .clip(RoundedCornerShape(24.mpx))
+                  .padding(horizontal = 12.mpx, vertical = 6.mpx)
+                  .clip(RoundedCornerShape(28.mpx))
                   .background(Color(0xEE10131C))
-                  .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.mpx))
-                  .padding(horizontal = 12.mpx, vertical = 6.mpx),
+                  .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.mpx))
+                  .padding(horizontal = 14.mpx, vertical = 7.mpx),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.mpx),
+              horizontalArrangement = Arrangement.spacedBy(12.mpx),
           ) {
             tv.own.owntv.features.shell.components.StageRail(
                 state = railState,
@@ -1409,9 +1410,8 @@ fun OwnTVShell(
 
                         extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO -> tv.own.owntv.features.live.RadioScreen(
                             vm = liveVm,
-                            onPlayStation = { station, list ->
-                                liveVm.watchFullscreen(station, list)
-                                if (!liveVm.externalPlayerOn.value) openFullscreen(MainSection.LIVE_TV)
+                            onPlayStation = { station, _ ->
+                                liveVm.playRadioInPlace(station)
                             },
                             onChildFocused = { focusedLayer = ShellLayer.CONTENT },
                             onEntryHook = { radioEntry = it },

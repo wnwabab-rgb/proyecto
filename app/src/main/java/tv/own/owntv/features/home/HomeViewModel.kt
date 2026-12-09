@@ -345,7 +345,7 @@ class HomeViewModel(
     private val _previewEnabled = MutableStateFlow(true)
     private val _lastHeroInteractionMs = MutableStateFlow(0L)
     private val resolvingHeroKeys = mutableSetOf<String>()
-    private var emptyRetryIssued = false
+    private var emptyRetryCount = 0
 
     val lastHeroInteractionMs: StateFlow<Long> = _lastHeroInteractionMs.asStateFlow()
 
@@ -580,12 +580,16 @@ class HomeViewModel(
             isLoading = false,
         )
         tv.own.owntv.core.util.Perf.stamp("home-data")
-        if (data.heroItems.isEmpty() && rec.recentMovies.isEmpty() && rec.recentSeries.isEmpty() && data.recentLive.isEmpty() && rec.fallbackLive.isEmpty() && !emptyRetryIssued) {
-            emptyRetryIssued = true
+        val emptyNow = data.heroItems.isEmpty() && rec.recentMovies.isEmpty() && rec.recentSeries.isEmpty() && data.recentLive.isEmpty() && rec.fallbackLive.isEmpty()
+        if (emptyNow && emptyRetryCount < 5) {
+            emptyRetryCount++
+            val backoffMs = 1_000L * emptyRetryCount
             viewModelScope.launch {
-                delay(1_800)
+                delay(backoffMs)
                 reloadRequests.emit(profileId)
             }
+        } else if (!emptyNow) {
+            emptyRetryCount = 0
         }
         _uiState.value.trendingItems.getOrNull(_uiState.value.activeTrendingIndex)?.let(::resolveTrendingExtras)
         // Keep watching shows every card as a still, so each needs its artwork up front, not on focus.

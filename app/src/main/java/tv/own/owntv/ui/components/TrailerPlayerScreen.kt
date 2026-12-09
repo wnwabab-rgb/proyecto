@@ -289,11 +289,14 @@ fun TrailerPlayerScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 44.mpx, vertical = 26.mpx)
-                        .clip(RoundedCornerShape(22.mpx))
-                        .background(Color(0xE80A0C12))
-                        .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.mpx))
-                        .padding(horizontal = 28.mpx, vertical = 20.mpx),
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.35f to Color(0xBB090C14),
+                                1f to Color(0xF007090F),
+                            ),
+                        )
+                        .padding(start = 48.mpx, end = 48.mpx, top = 56.mpx, bottom = 30.mpx),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.mpx)) {
                         Row(

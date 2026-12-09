@@ -869,7 +869,7 @@ fun PlayerHud(
             }
         }
 
-        if (controlsVisible) {
+        if (controlsVisible && dialog == HudDialog.NONE) {
             val topScrimHeight = when {
                 isLiveTopBar -> if (showRecentStrip) 410.dp else 330.dp
                 isLive -> 96.dp

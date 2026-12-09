@@ -1266,6 +1266,14 @@ class LiveViewModel(
         live.preview(channel, muted = !livePreviewAudio.value)
     }
 
+    /** Dedicated audio-only playback inside RadioScreen without mounting a fullscreen video player. */
+    fun playRadioInPlace(station: ChannelEntity) {
+        _previewChannel.value = station
+        _paneChannel.value = station
+        live.preview(station, muted = false)
+        recordLiveHistory(station, immediate = true)
+    }
+
     // --- Multiview: channels kept from the browse screen ------------------------------------------
     // The plan's second entry point: pick two to four channels from the Live list, then press play and
     // the grid opens already filled. Held here rather than in the shell because the context menu that
@@ -1569,14 +1577,24 @@ class LiveViewModel(
             return
         }
         val key = _selected.value
+        val title = railItems.value.firstOrNull { it.key == key }?.title
+        // Seed immediately from the visible snapshot so CH+/CH- responds without delay, then upgrade
+        // in the background to the full category / All list (up to ZAP_LIST_LIMIT = 2000) so zapping
+        // never wraps back to channel 1 at the initial Paging3 page boundary (120 channels).
         zapList.armFromBrowse(
             channels = list,
-            title = railItems.value.firstOrNull { it.key == key }?.title,
-            // Built-in rails (Favorites / History / All) carry no title — their labels are UI strings.
-            // Hand the key out so the overlay can name them properly instead of "All channels".
+            title = title,
             key = key,
             categoryId = (key as? LiveKey.Folder)?.id,
         )
+        if (_search.value.isBlank()) {
+            when (key) {
+                is LiveKey.Folder -> zapList.armForCategory(key.id) {}
+                is LiveKey.Custom -> zapList.armForKey(key, title.orEmpty(), { channelsInCustom(key) }) {}
+                LiveKey.Favorites, LiveKey.History, LiveKey.Catchup, LiveKey.All ->
+                    zapList.armForKey(key, null, { channelsInRail(key) }) {}
+            }
+        }
         ensurePlaying(channel)
     }
 

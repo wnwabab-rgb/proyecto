@@ -236,10 +236,46 @@ internal fun VodHero(
     info: VodTitleInfo,
     modifier: Modifier = Modifier,
     onClickPlot: (() -> Unit)? = null,
+    sectionLabel: String? = null,
+    categoryLabel: String? = null,
 ) {
-    // Display-only hero bounded cleanly above the toolbar: never traps D-pad focus between
-    // the top navigation bar and the filter toolbar (full plot & cast live in the detail overlay).
+    // Display-only hero bounded cleanly above the grid: shows section · category breadcrumb + ◀ Categorías hint.
     Column(modifier.clipToBounds()) {
+        if (!sectionLabel.isNullOrBlank() || !categoryLabel.isNullOrBlank()) {
+            val accentColor = stageAccent.accent
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                modifier = Modifier.padding(bottom = 4.mpx),
+            ) {
+                if (!sectionLabel.isNullOrBlank()) {
+                    Text(
+                        sectionLabel,
+                        style = stageText(17, 700),
+                        color = StageColors.Muted,
+                        maxLines = 1,
+                    )
+                }
+                if (!sectionLabel.isNullOrBlank() && !categoryLabel.isNullOrBlank()) {
+                    Text("·", style = stageText(17, 700), color = StageColors.Dim)
+                }
+                if (!categoryLabel.isNullOrBlank()) {
+                    Text(
+                        categoryLabel,
+                        style = stageText(17, 800),
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    "  ·  ◀ Categorías",
+                    style = stageText(15, 600),
+                    color = StageColors.Muted.copy(alpha = 0.78f),
+                    maxLines = 1,
+                )
+            }
+        }
         var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
         val hasLogo = !info.logoUrl.isNullOrBlank() && !logoFailed
         if (hasLogo) {

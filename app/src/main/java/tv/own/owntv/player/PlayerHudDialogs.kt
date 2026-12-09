@@ -48,6 +48,7 @@ import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.StageColors
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.components.displayLabel
+import tv.own.owntv.ui.components.disambiguatedTrackLabels
 import tv.own.owntv.ui.format.localizedDecimal
 
 private val SPEEDS = listOf(0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
@@ -85,6 +86,8 @@ internal fun AudioSubtitleDialog(
     val subListState = rememberLazyListState()
     BackHandler { onDismiss() }
 
+    val audioLabels = disambiguatedTrackLabels(audioTracks)
+    val subLabels = disambiguatedTrackLabels(subTracks)
     val selectedAudioIdx = audioTracks.indexOfFirst { it.selected }
     val selectedSubIdx = subTracks.indexOfFirst { it.selected }
 
@@ -138,7 +141,7 @@ internal fun AudioSubtitleDialog(
                         val track = audioTracks[index]
                         val isTarget = index == selectedAudioIdx || (selectedAudioIdx < 0 && index == 0)
                         OptionRow(
-                            label = track.displayLabel(),
+                            label = audioLabels[index],
                             selected = track.selected,
                             modifier = if (isTarget) Modifier.focusRequester(audioFocus) else Modifier,
                             onClick = { onSelectAudio(track) },
@@ -203,7 +206,7 @@ internal fun AudioSubtitleDialog(
                     items(subTracks.size) { index ->
                         val track = subTracks[index]
                         OptionRow(
-                            label = track.displayLabel(),
+                            label = subLabels[index],
                             selected = track.selected,
                             modifier = if (index == selectedSubIdx) Modifier.focusRequester(subFocus) else Modifier,
                             onClick = { onSelectSub(track) },

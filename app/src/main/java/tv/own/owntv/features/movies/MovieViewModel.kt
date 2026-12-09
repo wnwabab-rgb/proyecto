@@ -302,6 +302,7 @@ class MovieViewModel(
     /** Movie currently opened in the dedicated Movie Detail screen (null = browsing catalog). */
     private val _openedMovie = MutableStateFlow<MovieEntity?>(null)
     val openedMovie: StateFlow<MovieEntity?> = _openedMovie.asStateFlow()
+    private val movieBackStack = ArrayDeque<MovieEntity>()
 
     data class CatalogFilter(
         val year: Int? = null,
@@ -333,7 +334,14 @@ class MovieViewModel(
         _catalogFilter.value = CatalogFilter()
     }
 
-    fun openMovie(movie: MovieEntity) {
+    fun openMovie(movie: MovieEntity, pushToBackStack: Boolean = false) {
+        val current = _openedMovie.value
+        if (pushToBackStack && current != null && current.id != movie.id) {
+            if (movieBackStack.size >= 12) movieBackStack.removeFirst()
+            movieBackStack.addLast(current)
+        } else if (!pushToBackStack) {
+            movieBackStack.clear()
+        }
         _selectedMovie.value = movie
         _openedMovie.value = movie
     }
@@ -353,7 +361,13 @@ class MovieViewModel(
     }
 
     fun closeMovie() {
-        _openedMovie.value = null
+        val prev = movieBackStack.removeLastOrNull()
+        if (prev != null) {
+            _selectedMovie.value = prev
+            _openedMovie.value = prev
+        } else {
+            _openedMovie.value = null
+        }
     }
 
     fun selectRecentlyAdded() {
