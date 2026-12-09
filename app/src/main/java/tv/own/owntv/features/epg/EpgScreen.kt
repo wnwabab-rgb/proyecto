@@ -522,10 +522,10 @@ fun EpgScreen(
                 EpgHeaderStyle.SEPARATED -> {
                     Row(
                         modifier = Modifier
-                            .padding(start = fx(64), end = fx(64), top = 10.mpx, bottom = 4.mpx)
+                            .padding(start = fx(64), end = fx(64), top = 6.mpx, bottom = 10.mpx)
                             .fillMaxWidth()
-                            .height(204.mpx),
-                        horizontalArrangement = Arrangement.spacedBy(20.mpx),
+                            .height(188.mpx),
+                        horizontalArrangement = Arrangement.spacedBy(18.mpx),
                     ) {
                         GuideVideo(
                             channel = videoChannel,
@@ -534,7 +534,7 @@ fun EpgScreen(
                             previewEngine = liveVm.previewEngine,
                             showVideo = effectivePreview && previewArmed,
                             unified = false,
-                            modifier = Modifier.width(476.mpx).fillMaxHeight(),
+                            modifier = Modifier.fillMaxHeight(),
                         )
                         Box(
                             Modifier

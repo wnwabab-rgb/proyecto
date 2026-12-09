@@ -133,17 +133,17 @@ fun StageClock(weatherInfo: WeatherInfo?, fahrenheit: Boolean, colors: ClockColo
     ) {
         Text(
             time,
-            style = stageText(30, 700, (-0.4).mpxSp).copy(fontFeatureSettings = "tnum", shadow = shadow, lineHeight = 30.mpxSp),
+            style = stageText(26, 700, (-0.3).mpxSp).copy(fontFeatureSettings = "tnum", shadow = shadow, lineHeight = 26.mpxSp),
             color = timeColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Row(
-            Modifier.padding(top = 3.mpx),
-            horizontalArrangement = Arrangement.spacedBy(8.mpx),
+            Modifier.padding(top = 2.mpx),
+            horizontalArrangement = Arrangement.spacedBy(6.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val sub: TextStyle = stageText(15, 500).copy(shadow = shadow)
+            val sub: TextStyle = stageText(13.5f, 500).copy(shadow = shadow)
             Text(date, style = sub, color = dateColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (weatherInfo != null) {
                 Text("·", style = sub, color = StageColors.Muted.copy(alpha = 0.5f), maxLines = 1, overflow = TextOverflow.Ellipsis)

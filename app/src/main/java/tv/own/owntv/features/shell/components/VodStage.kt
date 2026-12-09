@@ -57,6 +57,8 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.withFrameNanos
@@ -200,9 +202,13 @@ internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modif
     // object-position 30% 40% (Movies) / 100% 40% (Series), as drawn.
     val focus = BiasAlignment(if (series) 1f else -0.4f, -0.2f)
     Box(modifier.fillMaxWidth(1400f / 1920f).aspectRatio(1400f / 720f).dissolveEdges(start = 0.34f, bottom = 0.38f)) {
+        val platformCtx = LocalPlatformContext.current
         Crossfade(targetState = settled, animationSpec = ownTvTween(200), label = "vodBackdrop") { u ->
             if (!u.isNullOrBlank()) {
-                AsyncImage(model = u, contentDescription = null, contentScale = ContentScale.Crop, alignment = focus, modifier = Modifier.fillMaxSize())
+                val req = remember(u, platformCtx) {
+                    ImageRequest.Builder(platformCtx).data(u).size(960, 540).build()
+                }
+                AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, alignment = focus, modifier = Modifier.fillMaxSize())
             }
         }
         Box(
@@ -257,15 +263,15 @@ internal fun VodHero(
             val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
             Text(
                 cleanPlot,
-                style = stageText(19f, 500).copy(lineHeight = 26.mpxSp),
-                color = Color.White.copy(alpha = 0.92f),
-                maxLines = 2,
+                style = stageText(18f, 500).copy(lineHeight = 24.mpxSp),
+                color = Color.White.copy(alpha = 0.94f),
+                maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .widthIn(max = 1040.mpx)
+                    .widthIn(max = 1120.mpx)
                     .clip(RoundedCornerShape(12.mpx))
                     .background(Color(0x7A070A12))
-                    .padding(horizontal = 12.mpx, vertical = 7.mpx),
+                    .padding(horizontal = 12.mpx, vertical = 6.mpx),
             )
         }
     }
@@ -465,9 +471,13 @@ internal fun VodListRow(
 /** Poster art for a grid / row card: the artwork, or the section's glyph on a quiet plate. */
 @Composable
 internal fun VodPosterArt(url: String?, placeholder: OwnTVIcon) {
+    val platformCtx = LocalPlatformContext.current
     Box(Modifier.fillMaxSize().background(StageColors.Ink.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
         if (!url.isNullOrBlank()) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            val req = remember(url, platformCtx) {
+                ImageRequest.Builder(platformCtx).data(url).size(260, 390).build()
+            }
+            AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
             OwnTVIcon(placeholder, StageColors.Dim, Modifier.size(48.mpx))
         }

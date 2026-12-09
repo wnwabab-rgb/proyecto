@@ -147,19 +147,19 @@ fun StageRail(
 
     val railScroll = rememberScrollState()
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        // Fit Inicio..Avatar + Clock on a single line even at 100% UI zoom with zero horizontal clipping
-        val compactBar = maxWidth < 1640.mpx
-        val pillH = if (compactBar) 44.mpx else 54.mpx
-        val pillFont = if (compactBar) 15 else 19
-        val pillIcon = if (compactBar) 18.mpx else 22.mpx
-        val pillPadH = if (compactBar) 9.mpx else 14.mpx
-        val iconOnlyPadH = if (compactBar) 9.mpx else 12.mpx
+        // On 1080p TVs StageRail gets ~1500-1600 mpx next to the clock; keep pills comfortable and legible.
+        val compactBar = maxWidth < 1260.mpx
+        val pillH = if (compactBar) 44.mpx else 50.mpx
+        val pillFont = if (compactBar) 15 else 17
+        val pillIcon = if (compactBar) 18.mpx else 20.mpx
+        val pillPadH = if (compactBar) 9.mpx else 12.mpx
+        val iconOnlyPadH = if (compactBar) 9.mpx else 11.mpx
         val useSpatialDown = extraTab == null && (selected == MainSection.MOVIES || selected == MainSection.SERIES || selected == MainSection.EPG)
         Row(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxWidth()
-                .height(if (compactBar) 54.mpx else 64.mpx)
+                .height(if (compactBar) 54.mpx else 60.mpx)
                 .padding(horizontal = 6.mpx, vertical = 4.mpx)
                 .onFocusChanged {
                     hasFocus = it.hasFocus

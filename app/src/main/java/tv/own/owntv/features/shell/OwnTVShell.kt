@@ -2414,6 +2414,74 @@ fun OwnTVShell(
             )
     }
 
+        // Clean initial loading screen while local DB, EPG and playlists finish warming up (max 4.5s, skippable).
+        var startupOverlayOpen by remember { mutableStateOf(!shellVm.startupOverlayDismissed && playerMode == PlayerMode.NONE) }
+        if (startupOverlayOpen && playerMode == PlayerMode.NONE) {
+            val homeUiState by homeVm.uiState.collectAsStateWithLifecycle()
+            val syncTracker = koinInject<tv.own.owntv.core.sync.SyncActivityTracker>()
+            val epgTracker = koinInject<tv.own.owntv.core.sync.EpgActivityTracker>()
+            val activeSyncs by syncTracker.active.collectAsStateWithLifecycle()
+            val activeEpgs by epgTracker.active.collectAsStateWithLifecycle()
+            val dismissStartupOverlay: () -> Unit = {
+                shellVm.startupOverlayDismissed = true
+                startupOverlayOpen = false
+            }
+            val skipFocus = remember { FocusRequester() }
+            LaunchedEffect(Unit) {
+                runCatching { skipFocus.requestFocus() }
+                // Hard safety timeout so slow/offline networks never hold the user on startup.
+                kotlinx.coroutines.delay(4_500)
+                dismissStartupOverlay()
+            }
+            LaunchedEffect(homeUiState.isLoading, activeSyncs.isEmpty(), activeEpgs.isEmpty()) {
+                if (!homeUiState.isLoading && activeSyncs.isEmpty() && activeEpgs.isEmpty()) {
+                    kotlinx.coroutines.delay(350)
+                    dismissStartupOverlay()
+                }
+            }
+            val statusMessage = when {
+                activeSyncs.isNotEmpty() -> "Sincronizando listas, películas y series…"
+                activeEpgs.isNotEmpty() -> "Cargando guía de programación (EPG)…"
+                else -> "Preparando canales, EPG y catálogo…"
+            }
+            androidx.activity.compose.BackHandler { dismissStartupOverlay() }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xF2080B12)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.mpx),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(24.mpx))
+                        .background(Color(0xFF101521))
+                        .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.mpx))
+                        .padding(horizontal = 48.mpx, vertical = 34.mpx),
+                ) {
+                    tv.own.owntv.ui.components.OwnTVSpinner(sizeDp = 42)
+                    Text(
+                        text = "Iniciando OwnTV",
+                        style = tv.own.owntv.ui.theme.stageText(28, 800),
+                        color = tv.own.owntv.ui.theme.StageColors.Text,
+                    )
+                    Text(
+                        text = statusMessage,
+                        style = tv.own.owntv.ui.theme.stageText(18, 500),
+                        color = tv.own.owntv.ui.theme.StageColors.Muted,
+                    )
+                    tv.own.owntv.ui.stage.StageButton(
+                        text = "Omitir",
+                        onClick = dismissStartupOverlay,
+                        height = 46.mpx,
+                        textSize = 17,
+                        modifier = Modifier.padding(top = 6.mpx).focusRequester(skipFocus),
+                    )
+                }
+            }
+        }
+
         val updateManager = koinInject<UpdateManager>()
         val updateState by updateManager.state.collectAsStateWithLifecycle()
         var showStartupToast by remember { mutableStateOf(false) }

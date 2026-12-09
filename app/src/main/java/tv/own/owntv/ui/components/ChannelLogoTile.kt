@@ -72,19 +72,17 @@ fun ChannelLogoTile(
         pending = null
     }
 
-    val surfaceLuminance = tv.own.owntv.ui.theme.StageColors.GlassOff.luminance()
-    val needsPlate = ink != LOGO_INK_NONE && contrastRatio(Color(ink).luminance(), surfaceLuminance) < MIN_CONTRAST
-    val background = when {
-        !showLogo -> fill
-        needsPlate -> if (surfaceLuminance < 0.5f) LightPlate else DarkPlate
-        else -> Color.Transparent
-    }
+    // Never force a glaring white plate behind dark logos on TV cards — keep transparent
+    // background and decode downsampled hardware bitmaps for smooth scrolling.
+    val background = if (!showLogo) fill else Color.Transparent
 
-    // Hardware bitmaps cannot be read back pixel by pixel. Logo tiles are tiny, so giving up the
-    // hardware config costs nothing and is what makes the ink measurement possible at all.
     val platformContext = LocalPlatformContext.current
     val request = remember(logoUrl, platformContext) {
-        ImageRequest.Builder(platformContext).data(logoUrl).allowHardware(false).build()
+        ImageRequest.Builder(platformContext)
+            .data(logoUrl)
+            .size(180, 110)
+            .allowHardware(true)
+            .build()
     }
 
     Box(modifier.background(background), contentAlignment = Alignment.Center) {

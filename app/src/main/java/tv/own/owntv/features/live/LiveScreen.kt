@@ -693,16 +693,10 @@ fun LiveScreen(
                 .fillMaxSize()
                 .then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.4f } else Modifier),
         ) {
-            LiveHeader(
-                category = headerLabel,
-                count = count.takeUnless { selectedItem?.sealed == true },
-                showChevron = !separate && lockedKey == null,
-                modifier = Modifier.padding(start = listX + 6.mpx, top = 10.mpx).width(listWidth),
-            )
-            // Header tools + channel list: one focus group.
+            // Clean Live TV list: omit redundant title/toolbar since ◀ opens categories & search and Guía is in top bar.
             Column(
                 modifier = Modifier
-                    .padding(start = listX, top = 86.mpx)
+                    .padding(start = listX, top = 12.mpx)
                     .width(listWidth)
                     .fillMaxHeight()
                     .onFocusChanged { channelPaneFocused = it.hasFocus }
@@ -763,55 +757,32 @@ fun LiveScreen(
                     }
                     .focusGroup(),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.mpx),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.mpx))
-                        .background(Color(0xCC111520))
-                        .border(1.mpx, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.mpx))
-                        .padding(horizontal = 12.mpx, vertical = 7.mpx)
-                        .onPreviewKeyEvent { e -> e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && focusCurrentRow() }
-                        .focusGroup(),
-                ) {
-                    if (lockedKey == null) {
-                        tv.own.owntv.features.movies.MovieOutlinedChip(
-                            text = headerLabel,
-                            icon = OwnTVIcon.LIST,
-                            active = true,
-                            onClick = { openCategories() },
+                if (lockedKey != null || searchQuery.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.mpx))
+                            .background(Color(0xCC111520))
+                            .border(1.mpx, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.mpx))
+                            .padding(horizontal = 12.mpx, vertical = 7.mpx)
+                            .onPreviewKeyEvent { e -> e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && focusCurrentRow() }
+                            .focusGroup(),
+                    ) {
+                        tv.own.owntv.ui.stage.StageSearchField(
+                            query = searchQuery,
+                            onQueryChange = vm::setSearchQuery,
+                            onEditingChange = { searchEditing = it },
+                            placeholder = stringResource(R.string.content_search_in, headerLabel),
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(listSearchFocus)
+                                .onDpadLeft({ !searchEditing && lockedKey == null }) { openCategories() },
                         )
                     }
-                    tv.own.owntv.ui.stage.StageSearchField(
-                        query = searchQuery,
-                        onQueryChange = vm::setSearchQuery,
-                        onEditingChange = { searchEditing = it },
-                        placeholder = stringResource(R.string.content_search_in, headerLabel),
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(listSearchFocus)
-                            .onDpadLeft({ !searchEditing && lockedKey == null }) { openCategories() },
-                    )
-                    val fixedOrder = selectedKey.hasFixedOrder
-                    tv.own.owntv.ui.stage.StageTool(
-                        text = null,
-                        icon = OwnTVIcon.SORT,
-                        value = when {
-                            fixedOrder -> stringResource(R.string.content_newest_first)
-                            sortMode == tv.own.owntv.core.settings.SettingsRepository.SortMode.ALPHA -> stringResource(R.string.settings_sort_alpha)
-                            else -> stringResource(R.string.content_epg_sort_provider)
-                        },
-                        onClick = vm::toggleSort,
-                        enabled = !fixedOrder,
-                    )
-                    tv.own.owntv.ui.stage.StageTool(
-                        text = stringResource(R.string.content_live_guide_view),
-                        icon = OwnTVIcon.GRID,
-                        onClick = onOpenGuide,
-                    )
+                    Spacer(Modifier.height(10.mpx))
                 }
-                Spacer(Modifier.height(20.mpx))
                 if (channels.itemCount == 0) {
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         tv.own.owntv.features.categorylock.CategoryEmptyState(
@@ -955,7 +926,7 @@ fun LiveScreen(
                 singleSessionBlocked = previewBlockedSingleSession,
                 showNumber = showChannelNumbers,
                 modifier = Modifier
-                    .padding(start = screenW - margin - stageW, top = 86.mpx)
+                    .padding(start = screenW - margin - stageW, top = 12.mpx)
                     .width(stageW),
             )
         }

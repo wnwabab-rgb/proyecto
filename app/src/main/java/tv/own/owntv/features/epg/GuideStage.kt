@@ -179,7 +179,7 @@ internal fun GuideVideo(
     val r = if (unified) 16.mpx else 22.mpx
     Box(
         modifier
-            .aspectRatio(16f / 9f)
+            .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
             .clip(RoundedCornerShape(r))
             .background(Color.Black),
         contentAlignment = Alignment.Center,
@@ -375,7 +375,9 @@ internal fun GuideRuler(
                 } else {
                     rawX
                 }
-                if (x + pl.width <= 0 || x >= constraints.maxWidth) return@forEachIndexed
+                // Never clip the leading digit of a time label (e.g. "12:30" becoming "2:30").
+                if (!isChip && (x < 0 || x + pl.width > constraints.maxWidth)) return@forEachIndexed
+                if (isChip && (x + pl.width <= 0 || x >= constraints.maxWidth)) return@forEachIndexed
                 pl.place(IntOffset(x, if (isChip) 2.mpx.roundToPx() else 5.mpx.roundToPx()))
             }
         }

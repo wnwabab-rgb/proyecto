@@ -607,6 +607,7 @@ fun HomeScreen(
                                     big = fullBleed && !inRows,
                                     start = contentStart,
                                     metadata = state.heroMetadata,
+                                    recentGuide = state.recentGuide,
                                     previewIndex = previewIndex,
                                     engine = heroPreviewEngine,
                                     engineState = engineState,
@@ -1497,6 +1498,7 @@ private fun KeepWatchingRow(
     big: Boolean,
     start: Dp,
     metadata: Map<String, HomeHeroMetadata>,
+    recentGuide: tv.own.owntv.core.home.GuideSliceState,
     previewIndex: Int,
     engine: HeroPreviewEngine,
     engineState: HeroPreviewEngine.State,
@@ -1532,10 +1534,25 @@ private fun KeepWatchingRow(
         ) {
             itemsIndexed(items, key = { _, item -> item.heroKey() }) { index, item ->
                 val meta = metadata[item.heroKey()]
+                val liveNowMs = System.currentTimeMillis()
+                val liveProg = if (item is HeroItem.LiveHero) {
+                    recentGuide.programmes[item.channel.id].orEmpty()
+                        .firstOrNull { liveNowMs in it.startMs until it.stopMs }
+                } else null
                 val still = when (item) {
                     is HeroItem.MovieHero -> homeStill(meta?.backdropUrl, item.movie.backdropUrl, item.movie.posterUrl, null)
                     is HeroItem.SeriesHero -> homeStill(meta?.backdropUrl, item.series.backdropUrl, item.series.posterUrl, null)
                     is HeroItem.LiveHero -> homeStill(null, null, null, item.channel.logoUrl)
+                }
+                val liveProgress = liveProg?.let { p ->
+                    val span = (p.stopMs - p.startMs).coerceAtLeast(1L)
+                    ((liveNowMs - p.startMs).toFloat() / span).coerceIn(0f, 1f)
+                }
+                val cardLine = if (item is HeroItem.LiveHero && liveProg != null) {
+                    val left = timeLeftText(((liveProg.stopMs - liveNowMs).coerceAtLeast(0L) + 59_999L) / 60_000L)
+                    "${liveProg.title} · $left"
+                } else {
+                    keepWatchingLine(item)
                 }
                 StageStill(
                     title = when (item) {
@@ -1543,13 +1560,13 @@ private fun KeepWatchingRow(
                         is HeroItem.SeriesHero -> item.series.name
                         is HeroItem.LiveHero -> item.channel.name
                     },
-                    line = keepWatchingLine(item),
+                    line = cardLine,
                     onClick = { onPlay(item) },
                     width = w.mpx,
                     height = h.mpx,
                     titleSize = if (big) 20 else 19,
                     lineSize = if (big) 16 else 15,
-                    progress = item.durationMs.takeIf { it > 0 }?.let { item.positionMs.toFloat() / it },
+                    progress = liveProgress ?: item.durationMs.takeIf { it > 0 }?.let { item.positionMs.toFloat() / it },
                     modifier = Modifier
                         .then(if (index == 0) Modifier.focusRequester(firstFocusRequester) else Modifier)
                         .tracked(track = track)
@@ -1676,8 +1693,8 @@ private fun ContinuePosterRow(
         HomeRowHeader(title, small = items.size.toString(), start = start)
         Spacer(Modifier.height(10.mpx))
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(20.mpx),
-            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 22.mpx, bottom = 26.mpx),
+            horizontalArrangement = Arrangement.spacedBy(12.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 16.mpx, bottom = 20.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.stableKey }) { index, item ->
@@ -1718,8 +1735,8 @@ private fun <T> FavoritePosterRow(
         HomeRowHeader(title, small = items.size.toString(), start = start)
         Spacer(Modifier.height(10.mpx))
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(20.mpx),
-            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 22.mpx, bottom = 26.mpx),
+            horizontalArrangement = Arrangement.spacedBy(12.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 16.mpx, bottom = 20.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
@@ -1762,8 +1779,8 @@ private fun TrendingPosterRow(
         HomeRowHeader(title, small = null, start = start)
         Spacer(Modifier.height(headerGap))
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(20.mpx),
-            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 22.mpx, bottom = 26.mpx),
+            horizontalArrangement = Arrangement.spacedBy(12.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 16.mpx, bottom = 20.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.stableKey }) { index, item ->
@@ -2193,8 +2210,8 @@ private fun <T> CatalogRecommendationRow(
         HomeRowHeader(title, small = items.size.toString(), start = start)
         Spacer(Modifier.height(10.mpx))
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(20.mpx),
-            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 22.mpx, bottom = 26.mpx),
+            horizontalArrangement = Arrangement.spacedBy(12.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 16.mpx, bottom = 20.mpx),
             modifier = Modifier.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> key(item) }) { _, item ->

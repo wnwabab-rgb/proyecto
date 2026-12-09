@@ -61,6 +61,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import tv.own.owntv.ui.theme.stageAccent
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -631,6 +633,7 @@ fun MoviesScreen(
                     }
                 }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
+                    val toolbarScroll = rememberScrollState()
                     Row(
                         Modifier
                             .padding(start = fx(68), end = fx(64))
@@ -638,15 +641,16 @@ fun MoviesScreen(
                             .clip(RoundedCornerShape(18.mpx))
                             .background(Color(0xCC111520))
                             .border(1.mpx, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.mpx))
-                            .padding(horizontal = 14.mpx, vertical = 8.mpx)
+                            .padding(horizontal = 12.mpx, vertical = 7.mpx)
+                            .horizontalScroll(toolbarScroll)
                             .focusGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                        horizontalArrangement = Arrangement.spacedBy(8.mpx),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         StageSearchField(
                             query = searchQuery, onQueryChange = vm::setSearchQuery,
                             placeholder = stringResource(R.string.content_search_in, headerLabel),
-                            modifier = Modifier.width(360.mpx).focusRequester(listSearchFocus).then(searchLeft),
+                            modifier = Modifier.width(240.mpx).focusRequester(listSearchFocus).then(searchLeft),
                             onEditingChange = { searchEditing = it },
                         )
                         VodSortTool(sortMode, selectedKey.hasFixedOrder, Modifier.focusRequester(sortFocus)) { sortOpen = true }
@@ -677,7 +681,7 @@ fun MoviesScreen(
                                 onClick = { vm.clearCatalogFilter() },
                             )
                         }
-                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.width(8.mpx))
                         StageKeyHints(listOf(stringResource(R.string.common_ok) to "Detalles", optionsHint))
                     }
                     if (movies.itemCount == 0) {
@@ -686,14 +690,14 @@ fun MoviesScreen(
                         // The 196 × 294 posters, 26 apart, as many across as fit; the grid grows downwards
                         // (a grid, not a single row). Glow room on every side.
                         val rowW = screenW - fx(72) - fx(72)
-                        val columns = ((rowW + 16.mpx) / 212.mpx).toInt().coerceAtLeast(1)
-                        Spacer(Modifier.height(10.mpx))
+                        val columns = ((rowW + 10.mpx) / 206.mpx).toInt().coerceAtLeast(1)
+                        Spacer(Modifier.height(8.mpx))
                         CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
                             LazyVerticalGrid(
                                 state = effectiveGridState,
                                 columns = GridCells.Fixed(columns),
-                                horizontalArrangement = Arrangement.spacedBy(16.mpx),
-                                verticalArrangement = Arrangement.spacedBy(22.mpx),
+                                horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                                verticalArrangement = Arrangement.spacedBy(14.mpx),
                                 contentPadding = PaddingValues(start = fx(72), end = fx(72), top = 14.mpx, bottom = 36.mpx),
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                             ) {
@@ -1644,7 +1648,8 @@ private fun MovieDetailOverlay(
                                 height = 50.mpx,
                                 textSize = 18,
                             )
-                            if (downloadsAllowed && !isDownloaded) {
+                            val advDownloads by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
+                            if (advDownloads && downloadsAllowed && !isDownloaded) {
                                 tv.own.owntv.ui.stage.StageButton(
                                     text = "Descargar",
                                     onClick = onDownload,
@@ -1805,10 +1810,10 @@ internal fun MovieOutlinedChip(
         radius = 14.mpx,
         focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
         idle = Modifier
-            .background(if (active) accent.copy(alpha = 0.20f) else Color(0xCC161B26), shape)
+            .background(if (active) Color(0xE0111622) else Color(0xD6161B26), shape)
             .border(
-                1.2.mpx,
-                if (active) accent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.26f),
+                1.4.mpx,
+                if (active) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f),
                 shape,
             ),
         modifier = modifier.height(44.mpx).widthIn(max = 260.mpx),

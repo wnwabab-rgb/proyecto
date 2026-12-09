@@ -1533,7 +1533,34 @@ class SeriesViewModel(
     }
 
     private fun countFlow(key: LiveKey, c: Ctx, hiddenCats: Set<Long>, sealedCats: Set<Long>): Flow<Int> =
-        seriesCountFlow(if (key == RECENT_14_DAYS_LIVE_KEY) LiveKey.All else key, c.profileId, c.sourceIds, hiddenCats, seriesDao, customCategoryDao, sealedCats)
+        if (key == RECENT_14_DAYS_LIVE_KEY) {
+            flow {
+                val ids = c.sourceIds
+                if (ids.isEmpty()) {
+                    emit(0)
+                    return@flow
+                }
+                val recentCount = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val res = runCatching {
+                        seriesDao.pagingAllDateAdded(ids).load(
+                            androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 200, placeholdersEnabled = false),
+                        )
+                    }.getOrNull()
+                    val data = (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+                    val cutoffSec = System.currentTimeMillis() / 1000L - 14L * 86_400L
+                    val within14d = data.count { s ->
+                        val ts = s.addedAt ?: return@count false
+                        if (ts <= 0L) return@count false
+                        val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
+                        sec >= cutoffSec
+                    }
+                    if (within14d > 0) within14d else data.size.coerceAtMost(30)
+                }
+                emit(recentCount)
+            }
+        } else {
+            seriesCountFlow(key, c.profileId, c.sourceIds, hiddenCats, seriesDao, customCategoryDao, sealedCats)
+        }
 
     // "Remember last category — Series" (Settings → Browsing & lists, on by default), each profile its own.
     // Only a category the user picks is saved; the restore runs at start and again after each profile or

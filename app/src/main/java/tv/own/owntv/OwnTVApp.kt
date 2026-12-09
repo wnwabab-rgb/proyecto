@@ -32,11 +32,11 @@ import tv.own.owntv.ui.theme.subtitleFontResource
 class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Configuration.Provider {
 
     companion object {
-        /** Upper bound for the image disk cache — the value it was once fixed at. */
-        private const val MAX_IMAGE_CACHE_BYTES = 250L * 1024 * 1024
+        /** Lightweight OTT-style upper bound for image disk cache (24 MB). */
+        private const val MAX_IMAGE_CACHE_BYTES = 24L * 1024 * 1024
 
-        /** Lower bound: below this the cache thrashes and stops saving any downloads. */
-        private const val MIN_IMAGE_CACHE_BYTES = 32L * 1024 * 1024
+        /** Lower bound (16 MB) so icons & posters stay cached without bloating storage. */
+        private const val MIN_IMAGE_CACHE_BYTES = 16L * 1024 * 1024
 
         /** Sports' Auto rebuild waits this long after launch, so it never competes with the first screen. */
         private const val SPORTS_START_DELAY_MS = 15_000L
@@ -252,8 +252,8 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
     }
 }
 
-/** 15% of the heap, capped at 64 MB; low-RAM devices keep 10%. */
+/** Lightweight 10% of heap capped at 20 MB; low-RAM devices keep 8% capped at 16 MB. */
 internal fun imageMemoryCacheBytes(heapBytes: Long, lowRam: Boolean): Long {
-    if (lowRam) return (heapBytes * 0.10).toLong()
-    return minOf((heapBytes * 0.15).toLong(), 64L * 1024 * 1024)
+    if (lowRam) return minOf((heapBytes * 0.08).toLong(), 16L * 1024 * 1024)
+    return minOf((heapBytes * 0.10).toLong(), 20L * 1024 * 1024)
 }

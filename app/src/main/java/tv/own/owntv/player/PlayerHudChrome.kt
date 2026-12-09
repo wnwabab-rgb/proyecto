@@ -264,11 +264,20 @@ private fun CleanBadgeStrip(
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (ultraHdBadge) UltraHdBadge("4K")
-        val durMin = (duration / 60000)
+        val durMin = (duration / 60000).toInt()
+        val durFormatted = when {
+            durMin <= 0 -> null
+            durMin >= 60 -> {
+                val h = durMin / 60
+                val m = durMin % 60
+                if (m > 0) "${h} h ${m} min" else "${h} h"
+            }
+            else -> stringResource(R.string.player_duration_minutes, durMin)
+        }
         val parts = buildList {
             year?.takeIf { it.isNotBlank() }?.let { add(it) }
             rating?.takeIf { it.isNotBlank() }?.let { add(it) }
-            if (!isLive && durMin > 0) add(stringResource(R.string.player_duration_minutes, durMin))
+            if (!isLive && durFormatted != null) add(durFormatted)
             addAll(if (ultraHdBadge) cleanChips.filterNot { it == "4K" || it == "UHD" } else cleanChips)
         }
         parts.forEach { label ->

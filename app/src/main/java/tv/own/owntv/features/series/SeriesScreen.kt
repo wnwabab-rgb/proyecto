@@ -71,6 +71,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -679,6 +681,7 @@ private fun SeriesGrid(
                     }
                 }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
+                    val toolbarScroll = rememberScrollState()
                     Row(
                         Modifier
                             .padding(start = fx(68), end = fx(64))
@@ -686,15 +689,16 @@ private fun SeriesGrid(
                             .clip(RoundedCornerShape(18.mpx))
                             .background(Color(0xCC111520))
                             .border(1.mpx, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.mpx))
-                            .padding(horizontal = 14.mpx, vertical = 8.mpx)
+                            .padding(horizontal = 12.mpx, vertical = 7.mpx)
+                            .horizontalScroll(toolbarScroll)
                             .focusGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                        horizontalArrangement = Arrangement.spacedBy(8.mpx),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         StageSearchField(
                             query = searchQuery, onQueryChange = vm::setSearchQuery,
                             placeholder = stringResource(R.string.content_search_in, headerLabel),
-                            modifier = Modifier.width(360.mpx).focusRequester(listSearchFocus).then(searchLeft),
+                            modifier = Modifier.width(240.mpx).focusRequester(listSearchFocus).then(searchLeft),
                             onEditingChange = { searchEditing = it },
                         )
                         VodSortTool(sortMode, selectedKey.hasFixedOrder, Modifier.focusRequester(sortFocus)) { sortOpen = true }
@@ -725,7 +729,7 @@ private fun SeriesGrid(
                                 onClick = { vm.clearCatalogFilter() },
                             )
                         }
-                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.width(8.mpx))
                         StageKeyHints(listOf(stringResource(R.string.common_ok) to "Detalles", optionsHint))
                     }
                     if (series.itemCount == 0) {
@@ -734,14 +738,14 @@ private fun SeriesGrid(
                         // The 196 × 294 posters, 26 apart, as many across as fit; the grid grows downwards
                         // (a grid, not a single row). Glow room on every side.
                         val rowW = screenW - fx(72) - fx(72)
-                        val columns = ((rowW + 16.mpx) / 212.mpx).toInt().coerceAtLeast(1)
-                        Spacer(Modifier.height(10.mpx))
+                        val columns = ((rowW + 10.mpx) / 206.mpx).toInt().coerceAtLeast(1)
+                        Spacer(Modifier.height(8.mpx))
                         CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
                             LazyVerticalGrid(
                                 state = effectiveGridState,
                                 columns = GridCells.Fixed(columns),
-                                horizontalArrangement = Arrangement.spacedBy(16.mpx),
-                                verticalArrangement = Arrangement.spacedBy(22.mpx),
+                                horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                                verticalArrangement = Arrangement.spacedBy(14.mpx),
                                 contentPadding = PaddingValues(start = fx(72), end = fx(72), top = 14.mpx, bottom = 36.mpx),
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                             ) {
@@ -1633,20 +1637,31 @@ private fun EpisodeView(
                 val seriesDirectors = seriesTagsOtv?.director.orEmpty().filter { it.isNotBlank() }.take(3)
                 val seriesCast = seriesTagsOtv?.cast.orEmpty().filter { it.isNotBlank() }.take(7)
                 if (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty()) {
-                    val creditsLine = buildList {
-                        if (seriesDirectors.isNotEmpty()) add("Dirección: ${seriesDirectors.joinToString(", ")}")
-                        if (seriesCast.isNotEmpty()) add("Reparto: ${seriesCast.joinToString(", ")}")
-                    }.joinToString("   ·   ")
-                    Text(
-                        text = creditsLine,
-                        style = stageText(17.5f, 500),
-                        color = Color.White.copy(alpha = 0.88f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(3.mpx),
                         modifier = Modifier
                             .padding(bottom = 8.mpx)
                             .widthIn(max = 1280.mpx),
-                    )
+                    ) {
+                        if (seriesDirectors.isNotEmpty()) {
+                            Text(
+                                text = "Dirección: ${seriesDirectors.joinToString(", ")}",
+                                style = stageText(17.5f, 600),
+                                color = Color.White.copy(alpha = 0.92f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (seriesCast.isNotEmpty()) {
+                            Text(
+                                text = "Reparto: ${seriesCast.joinToString(", ")}",
+                                style = stageText(17f, 400),
+                                color = Color.White.copy(alpha = 0.82f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
                 var showFullSeriesPlot by remember(series.id) { mutableStateOf(false) }
                 val seriesPlotClean = info.plot?.takeIf { it.isNotBlank() }?.replace(Regex("""\s+"""), " ")?.trim()
@@ -1726,7 +1741,8 @@ private fun EpisodeView(
                         onClick = { vm.toggleFavorite(series) },
                         icon = OwnTVIcon.FAVORITE, iconFilled = favourite, height = 54.mpx, textSize = 19,
                     )
-                    if (downloadsAllowed && (visibleEpisodes.isNotEmpty() || seasonEpisodes.isNotEmpty())) {
+                    val advDownloads by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
+                    if (advDownloads && downloadsAllowed && (visibleEpisodes.isNotEmpty() || seasonEpisodes.isNotEmpty())) {
                         StageButton(
                             text = stringResource(R.string.content_download_season),
                             onClick = { vm.askBulkDownload(series, activeSeason) },
