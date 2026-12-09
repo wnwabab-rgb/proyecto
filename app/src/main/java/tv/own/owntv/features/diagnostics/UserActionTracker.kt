@@ -230,14 +230,27 @@ object UserActionTracker {
         sb.appendLine()
 
         sb.appendLine("[DIAGNÓSTICO INTERNO DEL REPRODUCTOR]")
-        val diagFile = listOf("live_diagnostics.log", "diagnostics.log", "owntv_diagnostics.log")
-            .map { File(app.filesDir, it) }
-            .firstOrNull { it.exists() && it.length() > 0L }
-        if (diagFile != null) {
-            val lines = runCatching { diagFile.readLines(Charsets.UTF_8).takeLast(120) }.getOrDefault(emptyList())
-            lines.forEach { sb.appendLine("  ${sanitize(it)}") }
+        val inMemoryDiag = runCatching {
+            tv.own.owntv.player.LiveDiagnosticsLog.snapshot()
+                .lineSequence()
+                .filter { it.isNotBlank() }
+                .toList()
+                .takeLast(120)
+        }.getOrDefault(emptyList())
+        if (inMemoryDiag.isNotEmpty()) {
+            inMemoryDiag.forEach { sb.appendLine("  ${sanitize(it)}") }
         } else {
-            sb.appendLine("  (sin trazas adicionales en disco)")
+            val diagFile = listOf(
+                File(File(app.filesDir, "diagnostics"), "live_diagnostics.log"),
+                File(app.filesDir, "live_diagnostics.log"),
+                File(app.filesDir, "diagnostics.log"),
+            ).firstOrNull { it.exists() && it.length() > 0L }
+            if (diagFile != null) {
+                val lines = runCatching { diagFile.readLines(Charsets.UTF_8).takeLast(120) }.getOrDefault(emptyList())
+                lines.forEach { sb.appendLine("  ${sanitize(it)}") }
+            } else {
+                sb.appendLine("  (sin trazas registradas todavía)")
+            }
         }
         sb.appendLine("========================================================")
         return sb.toString()

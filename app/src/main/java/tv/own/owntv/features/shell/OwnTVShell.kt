@@ -421,6 +421,13 @@ fun OwnTVShell(
         ?: if (peekChannels == zapChannels) zapOverlayTitle else builtInListTitle(peekKey)
     val browserRailCounts by liveVm.railCounts.collectAsStateWithLifecycle()
     val previewChannel by liveVm.previewChannel.collectAsStateWithLifecycle()
+    val radioChannels by liveVm.radioChannels.collectAsStateWithLifecycle()
+    val hasRadioStations = radioChannels.isNotEmpty()
+    LaunchedEffect(hasRadioStations, extraTab) {
+        if (!hasRadioStations && extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO) {
+            extraTab = null
+        }
+    }
     val playerRecording by liveVm.playerRecording.collectAsStateWithLifecycle()
     val overlayProgrammes by liveVm.nowProgrammes.collectAsStateWithLifecycle()
     val overlayFavoriteIds by liveVm.favoriteIds.collectAsStateWithLifecycle()
@@ -1295,7 +1302,7 @@ fun OwnTVShell(
                 nowPlaying = nowPlayingRail,
                 onNowPlaying = enterNowPlaying,
                 extraTab = extraTab,
-                hasRadio = true,
+                hasRadio = hasRadioStations,
                 onSelectExtraTab = { tab -> extraTab = tab },
                 modifier = Modifier.weight(1f),
                 onOpenSettingsDirect = {

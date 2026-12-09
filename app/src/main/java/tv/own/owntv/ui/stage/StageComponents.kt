@@ -852,7 +852,7 @@ fun StagePoster(
                 }
             }
         }
-        val showPosterTitles by tv.own.owntv.player.PlaybackUiPrefs.showPosterTitles.collectAsStateWithLifecycle()
+        val showPosterTitles = remember { tv.own.owntv.player.PlaybackUiPrefs.showPosterTitles.value }
         if (showPosterTitles || line != null) {
             Spacer(Modifier.height(10.mpx))
             Text(

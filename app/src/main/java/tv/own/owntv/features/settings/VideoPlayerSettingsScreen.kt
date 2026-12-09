@@ -744,6 +744,7 @@ internal fun VideoPlayerGroupRows(
     }
 
     val zoomMode = runCatching { ZoomMode.valueOf(zoom) }.getOrDefault(ZoomMode.FIT)
+    val advancedMode by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
 
     val counts = videoSectionCounts(vm)
     androidx.compose.runtime.CompositionLocalProvider(
@@ -755,10 +756,14 @@ internal fun VideoPlayerGroupRows(
         ),
     ) {
         group.parts.forEachIndexed { partIndex, (headingRes, sections) ->
+            if (!advancedMode && sections.all { it == SECTION_STREAMING || it == SECTION_LIVE_TUNING }) {
+                return@forEachIndexed
+            }
             StageSettingsHeading(stringResource(headingRes), sections.sumOf { counts[it] }, first = firstHeading && partIndex == 0)
             sections.forEach { section ->
                 when (section) {
                     SECTION_PLAYER -> {
+        if (advancedMode) {
         KeyedSettingRow(
             quickKey = "vp_live_engine",
             choices = EnginePreference.entries.map { engineLabel(it) },
@@ -836,6 +841,7 @@ internal fun VideoPlayerGroupRows(
             // to reset.
             onClick = { savedScroll = scrollState.value; dialog = Dialog.RESET_PINS },
         )
+        }
         KeyedSettingRow(
             quickKey = "vp_external",
             icon = OwnTVIcon.PLAY,
@@ -884,7 +890,7 @@ internal fun VideoPlayerGroupRows(
             onClick = { savedScroll = scrollState.value; dialog = Dialog.MAX_QUALITY },
         )
         // Only where a decoder can tunnel; after a failure it says why it is off.
-        if (vm.tunnelingSupported) {
+        if (advancedMode && vm.tunnelingSupported) {
             KeyedSettingRow(
                 quickKey = "vp_tunneled",
                 icon = OwnTVIcon.VIDEO,
@@ -1282,16 +1288,7 @@ internal fun VideoPlayerGroupRows(
             value = SettingValue.Switch(audioPassthrough),
             onClick = { vm.setAudioPassthrough(!audioPassthrough) },
         )
-        // Shows what this process runs with; a change is saved only together with the restart it needs.
-        KeyedSettingRow(
-            quickKey = "vp_ffmpeg_audio",
-            icon = OwnTVIcon.AUDIO,
-            title = stringResource(R.string.settings_ffmpeg_audio),
-            desc = stringResource(R.string.settings_ffmpeg_audio_description),
-            value = SettingValue.Switch(tv.own.owntv.core.player.FfmpegAudioSetting.active),
-            onClick = { savedScroll = scrollState.value; dialog = Dialog.FFMPEG_AUDIO },
-            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.FFMPEG_AUDIO)),
-        )
+        // Replaced by instant AudioDecoderMode selector in Reproductor y códecs (no restart required).
         KeyedSettingRow(
             quickKey = "vp_night_mode",
             icon = OwnTVIcon.VOLUME_HIGH,
@@ -1391,7 +1388,7 @@ internal fun VideoPlayerGroupRows(
         )
                     }
                     else -> {
-        KeyedSettingRow(
+        if (advancedMode) KeyedSettingRow(
             quickKey = "vp_measured_stats",
             icon = OwnTVIcon.VIDEO,
             title = stringResource(R.string.settings_measured_stats),

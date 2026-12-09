@@ -2820,63 +2820,21 @@ private fun serviceRowExtras(vm: SettingsViewModel): Map<String, RowExtra> {
 @Composable
 private fun CustomPlaybackPreferencesRows() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val settingsVm: SettingsViewModel = koinViewModel()
     remember(context) { tv.own.owntv.player.PlaybackUiPrefs.init(context) }
-    val liveEngine by settingsVm.liveEnginePreference.collectAsStateWithLifecycle()
-    val vodEngine by settingsVm.vodEnginePreference.collectAsStateWithLifecycle()
     val audioDecoder by tv.own.owntv.player.PlaybackUiPrefs.audioDecoderMode.collectAsStateWithLifecycle()
+    val amlogicFix by tv.own.owntv.player.PlaybackUiPrefs.amlogicResolutionFix.collectAsStateWithLifecycle()
     val smartLatam by tv.own.owntv.player.PlaybackUiPrefs.smartLatamAudioSubs.collectAsStateWithLifecycle()
     val barPos by tv.own.owntv.player.PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
     val liveZoom by tv.own.owntv.player.PlaybackUiPrefs.liveZoomMode.collectAsStateWithLifecycle()
     val vodZoom by tv.own.owntv.player.PlaybackUiPrefs.vodZoomMode.collectAsStateWithLifecycle()
 
-    val engines = tv.own.owntv.core.player.EnginePreference.entries
-    val engineLabels = engines.map {
-        when (it) {
-            tv.own.owntv.core.player.EnginePreference.EXO_FIRST -> "Auto (Exo → mpv)"
-            tv.own.owntv.core.player.EnginePreference.MPV_FIRST -> "mpv Hardware"
-            tv.own.owntv.core.player.EnginePreference.EXO_ONLY -> "Solo Exo"
-            tv.own.owntv.core.player.EnginePreference.MPV_ONLY -> "Solo mpv"
-        }
-    }
-
-    StageSettingsHeading("Motores, códecs y preferencias rápidas", 7, first = true)
-
-    StageSettingRow(
-        icon = OwnTVIcon.LIVE_TV,
-        title = "Motor / Códec para TV en vivo",
-        desc = "Para listas Cesbo Astra o MPEG-TS elegí 'Solo mpv' o 'mpv Hardware' para abrir directo sin esperas ni cambios de motor.",
-        value = SettingValue.Segmented(engineLabels, engines.indexOf(liveEngine).coerceAtLeast(0)),
-        onClick = {
-            val next = engines[(engines.indexOf(liveEngine) + 1) % engines.size]
-            settingsVm.setLiveEnginePreference(next)
-        },
-        onStep = { d ->
-            val next = engines[(engines.indexOf(liveEngine) + d + engines.size) % engines.size]
-            settingsVm.setLiveEnginePreference(next)
-        },
-    )
-
-    StageSettingRow(
-        icon = OwnTVIcon.PLAY_CIRCLE,
-        title = "Motor / Códec para Películas y Series",
-        desc = "Elegí el motor principal para VOD ('mpv Hardware' recomendado para TV Box Amlogic con pistas y subtítulos completos).",
-        value = SettingValue.Segmented(engineLabels, engines.indexOf(vodEngine).coerceAtLeast(0)),
-        onClick = {
-            val next = engines[(engines.indexOf(vodEngine) + 1) % engines.size]
-            settingsVm.setVodEnginePreference(next)
-        },
-        onStep = { d ->
-            val next = engines[(engines.indexOf(vodEngine) + d + engines.size) % engines.size]
-            settingsVm.setVodEnginePreference(next)
-        },
-    )
+    StageSettingsHeading("Reproductor y códecs", 6, first = true)
 
     val decoderModes = tv.own.owntv.player.AudioDecoderMode.entries
     StageSettingRow(
         icon = OwnTVIcon.HEADPHONES,
         title = "Decodificador de audio",
-        desc = "Automático usa el dispositivo con respaldo FFmpeg; FFmpeg decodifica Dolby AC3/EAC3/DTS por software; Nativo usa solo MediaCodec.",
+        desc = "Automático usa el dispositivo con respaldo FFmpeg; FFmpeg decodifica AC3/EAC3/DTS/MP2 por software; Nativo usa solo MediaCodec.",
         value = SettingValue.Segmented(
             decoderModes.map { it.displayName },
             decoderModes.indexOf(audioDecoder).coerceAtLeast(0),
@@ -2886,6 +2844,14 @@ private fun CustomPlaybackPreferencesRows() {
             val nextIdx = (decoderModes.indexOf(audioDecoder) + d + decoderModes.size) % decoderModes.size
             tv.own.owntv.player.PlaybackUiPrefs.setAudioDecoderMode(context, decoderModes[nextIdx])
         },
+    )
+
+    StageSettingRow(
+        icon = OwnTVIcon.VIDEO,
+        title = "Corrección de resolución (AmLogic)",
+        desc = "Reinicia el decodificador y la superficie al cambiar de canal. Dejalo apagado para zapping instantáneo; activalo solo si notás tirones al cambiar de resolución.",
+        value = SettingValue.Switch(amlogicFix),
+        onClick = { tv.own.owntv.player.PlaybackUiPrefs.setAmlogicResolutionFix(context, !amlogicFix) },
     )
 
     StageSettingRow(

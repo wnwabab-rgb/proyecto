@@ -614,7 +614,7 @@ fun MoviesScreen(
                     VodHero(
                         info = info,
                         modifier = Modifier.padding(start = fx(84), top = 12.mpx).width(fx(1140)).height(heroH),
-                        onClickPlot = if (!info.plot.isNullOrBlank()) { { showBrowsePlotPopup = true } } else null,
+                        onClickPlot = null,
                     )
                 }
                 if (showBrowsePlotPopup && !titleInfo?.plot.isNullOrBlank()) {
@@ -639,7 +639,6 @@ fun MoviesScreen(
                             .background(Color(0xCC111520))
                             .border(1.mpx, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.mpx))
                             .padding(horizontal = 14.mpx, vertical = 8.mpx)
-                            .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) focusCurrentTitle() || run { focusTitles(); true } else false }
                             .focusGroup(),
                         horizontalArrangement = Arrangement.spacedBy(10.mpx),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1812,7 +1811,7 @@ internal fun MovieOutlinedChip(
                 if (active) accent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.26f),
                 shape,
             ),
-        modifier = modifier.height(44.mpx),
+        modifier = modifier.height(44.mpx).widthIn(max = 260.mpx),
         contentAlignment = Alignment.Center,
     ) { focused ->
         val fg = when {

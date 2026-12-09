@@ -89,6 +89,10 @@ android {
             ?: localSigningProps.getProperty("owntv.edgeKey")
             ?: ""
         buildConfigField("String", "TMDB_EDGE_KEY", "\"${edgeKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+        val releaseRepo = (System.getenv("OWNTV_RELEASE_REPO")
+            ?: providers.gradleProperty("owntv.releaseRepo").orNull
+            ?: "wnwabab-rgb/owntv-releases").trim()
+        buildConfigField("String", "RELEASE_REPO", "\"${releaseRepo.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

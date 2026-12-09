@@ -662,7 +662,7 @@ private fun SeriesGrid(
                     VodHero(
                         info = info,
                         modifier = Modifier.padding(start = fx(84), top = 12.mpx).width(fx(1140)).height(heroH),
-                        onClickPlot = if (!info.plot.isNullOrBlank()) { { showSeriesBrowsePlot = true } } else null,
+                        onClickPlot = null,
                     )
                 }
                 if (showSeriesBrowsePlot && !titleInfo?.plot.isNullOrBlank()) {
@@ -687,8 +687,6 @@ private fun SeriesGrid(
                             .background(Color(0xCC111520))
                             .border(1.mpx, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.mpx))
                             .padding(horizontal = 14.mpx, vertical = 8.mpx)
-                            // ▼ from the toolbar returns to the title the hero shows, not the poster below the tool.
-                            .onPreviewKeyEvent { e -> e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && focusCurrentTitle() }
                             .focusGroup(),
                         horizontalArrangement = Arrangement.spacedBy(10.mpx),
                         verticalAlignment = Alignment.CenterVertically,
@@ -728,7 +726,7 @@ private fun SeriesGrid(
                             )
                         }
                         Spacer(Modifier.weight(1f))
-                        StageKeyHints(listOf(playHint, optionsHint, "◀" to stringResource(R.string.content_category_browser_title)))
+                        StageKeyHints(listOf(stringResource(R.string.common_ok) to "Detalles", optionsHint))
                     }
                     if (series.itemCount == 0) {
                         tv.own.owntv.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })

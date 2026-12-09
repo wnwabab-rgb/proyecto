@@ -113,7 +113,9 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
         // this value, so the line changes nothing today — it is here so the television names its own
         // repository instead of relying on core to guess it, the same as the phone app does. A
         // default that happens to be right for one app is a trap for every other one.
-        tv.own.owntv.core.CoreBuildInfo.releaseRepo = "ahXN00/OwnTV"
+        tv.own.owntv.core.CoreBuildInfo.releaseRepo = BuildConfig.RELEASE_REPO
+        // Load custom UI/audio/AmLogic preferences before any player or screen initializes.
+        tv.own.owntv.player.PlaybackUiPrefs.init(this)
         // Fixed for this process before any player exists: the setting applies only after a restart.
         tv.own.owntv.core.player.FfmpegAudioSetting.load(this)
         // First thing after the context exists: a crash from here on leaves a trace on disk that the
@@ -152,15 +154,14 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
                 GlobalContext.get().get<tv.own.owntv.core.settings.SettingsRepository>().applyStageDefaults()
             }
         }
-        // Sports: core decides from Auto rebuild whether the stored board is due ("on every app start",
-        // or older than the chosen hours). It reads one small file and touches no database.
-        appScope.launch {
-            kotlinx.coroutines.delay(SPORTS_START_DELAY_MS)
-            runCatching { GlobalContext.get().get<tv.own.owntv.core.sports.SportsRepository>().appStarted() }
+        // Keep startup light in Standard mode on 2 GB TV boxes: only start background Sports & Local Sync in Advanced mode.
+        if (tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.value) {
+            appScope.launch {
+                kotlinx.coroutines.delay(SPORTS_START_DELAY_MS)
+                runCatching { GlobalContext.get().get<tv.own.owntv.core.sports.SportsRepository>().appStarted() }
+            }
+            runCatching { GlobalContext.get().get<tv.own.owntv.core.sync.work.LocalAutoSyncStarter>().start(periodic = false) }
         }
-        // Local auto-sync: the paired-only listener and the moments a pass is tried (OwnTV to the
-        // front or the back, the network back). Core owns what that means; no hourly check on a TV.
-        runCatching { GlobalContext.get().get<tv.own.owntv.core.sync.work.LocalAutoSyncStarter>().start(periodic = false) }
         // NOTE: cold start does ZERO heavy DB work. Index + ANALYZE maintenance is piggy-backed onto the
         // operation that actually changes the data — ImportFinalizer.finalize() for normal re-syncs, the
         // deferred content-index worker after a fresh import, the EpgRepository refresh after every EPG

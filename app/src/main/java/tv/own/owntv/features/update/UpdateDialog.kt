@@ -61,7 +61,7 @@ fun UpdateDialog(onDismiss: () -> Unit, checkOnOpen: Boolean = false) {
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
-        if (checkOnOpen) manager.check()
+        if (checkOnOpen) manager.check(manual = true)
     }
     LaunchedEffect(state) {
         if (state is UpdateManager.State.Available || state is UpdateManager.State.UpToDate || state is UpdateManager.State.Failed) {

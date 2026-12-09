@@ -200,7 +200,7 @@ internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modif
     // object-position 30% 40% (Movies) / 100% 40% (Series), as drawn.
     val focus = BiasAlignment(if (series) 1f else -0.4f, -0.2f)
     Box(modifier.fillMaxWidth(1400f / 1920f).aspectRatio(1400f / 720f).dissolveEdges(start = 0.34f, bottom = 0.38f)) {
-        Crossfade(targetState = settled, animationSpec = ownTvTween(420), label = "vodBackdrop") { u ->
+        Crossfade(targetState = settled, animationSpec = ownTvTween(200), label = "vodBackdrop") { u ->
             if (!u.isNullOrBlank()) {
                 AsyncImage(model = u, contentDescription = null, contentScale = ContentScale.Crop, alignment = focus, modifier = Modifier.fillMaxSize())
             }
@@ -231,11 +231,13 @@ internal fun VodHero(
     modifier: Modifier = Modifier,
     onClickPlot: (() -> Unit)? = null,
 ) {
-    Column(modifier) {
+    // Display-only hero bounded cleanly above the toolbar: never traps D-pad focus between
+    // the top navigation bar and the filter toolbar (full plot & cast live in the detail overlay).
+    Column(modifier.clipToBounds()) {
         var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
         val hasLogo = !info.logoUrl.isNullOrBlank() && !logoFailed
         if (hasLogo) {
-            Box(Modifier.fillMaxWidth().height(100.mpx), contentAlignment = Alignment.BottomStart) {
+            Box(Modifier.fillMaxWidth().height(92.mpx), contentAlignment = Alignment.BottomStart) {
                 StageTitleArt(
                     url = info.logoUrl,
                     contentDescription = null,
@@ -253,50 +255,19 @@ internal fun VodHero(
         )
         info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
             val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
-            var plotOverflows by remember(cleanPlot) { mutableStateOf(false) }
-            if (onClickPlot != null) {
-                tv.own.owntv.ui.stage.StageSurface(
-                    onClick = onClickPlot,
-                    radius = 12.mpx,
-                    focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
-                    idle = Modifier.background(Color(0x88070A12), RoundedCornerShape(12.mpx)),
-                    modifier = Modifier.widthIn(max = 1120.mpx),
-                ) { focused ->
-                    Column(Modifier.padding(horizontal = 12.mpx, vertical = 7.mpx)) {
-                        Text(
-                            cleanPlot,
-                            style = stageText(20f, 500).copy(lineHeight = 27.mpxSp),
-                            color = if (focused) StageColors.FxText else Color.White.copy(alpha = 0.94f),
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            onTextLayout = { res -> plotOverflows = res.hasVisualOverflow },
-                        )
-                        if (plotOverflows || focused) {
-                            Text(
-                                "OK para leer sinopsis completa",
-                                style = stageText(13.5f, 700),
-                                color = if (focused) StageColors.FxText else stageAccent.accent,
-                                modifier = Modifier.padding(top = 2.mpx),
-                            )
-                        }
-                    }
-                }
-            } else {
-                Text(
-                    cleanPlot,
-                    style = stageText(20f, 500).copy(lineHeight = 27.mpxSp),
-                    color = Color.White.copy(alpha = 0.94f),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .widthIn(max = 1120.mpx)
-                        .clip(RoundedCornerShape(12.mpx))
-                        .background(Color(0x88070A12))
-                        .padding(horizontal = 12.mpx, vertical = 7.mpx),
-                )
-            }
+            Text(
+                cleanPlot,
+                style = stageText(19f, 500).copy(lineHeight = 26.mpxSp),
+                color = Color.White.copy(alpha = 0.92f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .widthIn(max = 1040.mpx)
+                    .clip(RoundedCornerShape(12.mpx))
+                    .background(Color(0x7A070A12))
+                    .padding(horizontal = 12.mpx, vertical = 7.mpx),
+            )
         }
-        if (info.cast.isNotEmpty()) VodCast(info.cast, 6, Modifier.padding(top = 16.mpx))
     }
 }
 

@@ -66,8 +66,8 @@ fun StageStatusCluster(
     onPlaylistPillBounds: (Rect) -> Unit = {},
 ) {
     Row(
-        modifier.padding(end = 36.mpx, top = 18.mpx),
-        horizontalArrangement = Arrangement.spacedBy(16.mpx),
+        modifier.padding(end = 10.mpx),
+        horizontalArrangement = Arrangement.spacedBy(12.mpx),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (audioBar != null) {

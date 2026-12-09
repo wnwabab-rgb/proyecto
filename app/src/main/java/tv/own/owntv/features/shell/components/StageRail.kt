@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +46,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 import tv.own.owntv.core.nav.MainSection
@@ -133,8 +135,9 @@ fun StageRail(
     val scope = rememberCoroutineScope()
     var hasFocus by remember { mutableStateOf(false) }
     var showProfileMenu by remember { mutableStateOf(false) }
+    val advancedMode by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
     val primaryItems = TopNavPrimary.filter { it in visibleSections }
-    val secondaryItems = TopNavSecondary.filter { it in visibleSections }
+    val secondaryItems = if (advancedMode) TopNavSecondary.filter { it in visibleSections } else emptyList()
     val focusSection = when {
         extraTab != null -> null
         selected == MainSection.SETTINGS || selected == MainSection.MORE -> MainSection.SETTINGS
@@ -152,21 +155,19 @@ fun StageRail(
         val pillIcon = if (compactBar) 18.mpx else 22.mpx
         val pillPadH = if (compactBar) 9.mpx else 14.mpx
         val iconOnlyPadH = if (compactBar) 9.mpx else 12.mpx
+        val useSpatialDown = extraTab == null && (selected == MainSection.MOVIES || selected == MainSection.SERIES)
         Row(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxWidth()
                 .height(if (compactBar) 54.mpx else 64.mpx)
-                .horizontalScroll(railScroll)
                 .padding(horizontal = 6.mpx, vertical = 4.mpx)
                 .onFocusChanged {
-                    val entered = it.hasFocus && !hasFocus
                     hasFocus = it.hasFocus
                     if (it.hasFocus) onFocused()
-                    if (entered) scope.launch { runCatching { selectedItemFocusRequester.requestFocus() } }
                 }
                 .onPreviewKeyEvent { e ->
-                    if (e.key == Key.DirectionDown && e.type == KeyEventType.KeyDown) {
+                    if (!useSpatialDown && e.key == Key.DirectionDown && e.type == KeyEventType.KeyDown) {
                         scope.launch {
                             withFrameNanos { }
                             val entered = runCatching { enterContent?.invoke() == true }.getOrDefault(false)
@@ -179,9 +180,13 @@ fun StageRail(
                 }
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compactBar) 4.mpx else 7.mpx),
+            horizontalArrangement = Arrangement.spacedBy(if (compactBar) 6.mpx else 10.mpx),
         ) {
-
+          Row(
+              modifier = Modifier.weight(1f).horizontalScroll(railScroll),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(if (compactBar) 4.mpx else 7.mpx),
+          ) {
             primaryItems.forEach { section ->
                 val active = extraTab == null && section == selected
                 val compactLabel = when (section) {
@@ -245,6 +250,12 @@ fun StageRail(
                 )
             }
 
+          }
+
+          Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(if (compactBar) 4.mpx else 7.mpx),
+          ) {
             // Compact Search icon
             TopNavPill(
                 icon = OwnTVIcon.SEARCH,
@@ -284,6 +295,10 @@ fun StageRail(
                     label = null,
                     active = true,
                     onClick = onNowPlaying,
+                    pillHeight = pillH,
+                    fontSize = pillFont,
+                    iconSize = pillIcon,
+                    padH = iconOnlyPadH,
                 )
             }
 
@@ -306,6 +321,7 @@ fun StageRail(
             ) {
                 RailAvatar(initial, size = if (compactBar) 38 else 46, textSize = if (compactBar) 17 else 20, avatarId = avatarId, imagePath = avatarPath)
             }
+          }
         }
     }
 
