@@ -295,6 +295,11 @@ fun TrailerPlayerScreen(
                     WebView(ctx).apply {
                         setBackgroundColor(AndroidColor.BLACK)
                         keepScreenOn = true
+                        runCatching {
+                            val cm = android.webkit.CookieManager.getInstance()
+                            cm.setAcceptCookie(true)
+                            cm.setAcceptThirdPartyCookies(this, true)
+                        }
                         isFocusable = false
                         isFocusableInTouchMode = false
                         settings.apply {
@@ -318,7 +323,7 @@ fun TrailerPlayerScreen(
                                 return !(host.contains("youtube.com") || host.contains("youtube-nocookie.com") || host.contains("googlevideo.com") || host.contains("ytimg.com"))
                             }
                         }
-                        loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
+                        loadDataWithBaseURL("https://tv.own.owntv", html, "text/html", "UTF-8", null)
                         webViewRef = this
                     }
                 },
@@ -542,6 +547,18 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
     } catch(_) {}
   }
   function onYouTubeIframeAPIReady() {
+    try {
+      var wrap = document.getElementById('wrap');
+      if (wrap && window.MutationObserver) {
+        new MutationObserver(function(muts) {
+          muts.forEach(function(m) {
+            m.addedNodes.forEach(function(n) {
+              if (n.tagName === 'IFRAME') n.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+            });
+          });
+        }).observe(wrap, { childList: true, subtree: true });
+      }
+    } catch(_) {}
     player = new YT.Player('player', {
       host: 'https://www.youtube.com',
       videoId: '$videoId',
@@ -556,7 +573,8 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
         cc_load_policy: 0,
         iv_load_policy: 3,
         modestbranding: 1,
-        origin: 'https://www.youtube.com',
+        origin: 'https://tv.own.owntv',
+        widget_referrer: 'https://tv.own.owntv',
         playsinline: 1,
         rel: 0,
         showinfo: 0
@@ -564,6 +582,8 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
       events: {
         onReady: function(e) {
           try {
+            var ifr = e.target.getIframe && e.target.getIframe();
+            if (ifr) ifr.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
             e.target.unMute();
             e.target.setVolume(100);
             e.target.playVideo();

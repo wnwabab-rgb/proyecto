@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,21 +110,38 @@ internal fun GuideFramelessLogo(
     height: Dp,
     maxWidth: Dp,
     modifier: Modifier = Modifier,
+    fallbackLogoUrl: String? = null,
 ) {
     val a = stageAccent
+    val primaryUrl = logoUrl?.trim()?.takeIf { it.isNotEmpty() }
+    val secondaryUrl = fallbackLogoUrl?.trim()?.takeIf { it.isNotEmpty() && it != primaryUrl }
+    // 0 = primary clean logo, 1 = primary raw without transform, 2 = secondary fallback URL, 3 = monogram text
+    var attempt by remember(primaryUrl, secondaryUrl) { mutableIntStateOf(if (primaryUrl != null) 0 else if (secondaryUrl != null) 2 else 3) }
+    val activeUrl = when (attempt) {
+        0, 1 -> primaryUrl
+        2 -> secondaryUrl
+        else -> null
+    }
+    val cleanModel = if (attempt == 0) tv.own.owntv.ui.components.rememberCleanLogoModel(activeUrl) else activeUrl
     Box(
         modifier = modifier
-            .height(height)
-            .widthIn(min = height, max = maxWidth),
+            .width(maxWidth)
+            .height(height),
         contentAlignment = Alignment.Center,
     ) {
-        val cleanModel = tv.own.owntv.ui.components.rememberCleanLogoModel(logoUrl)
-        if (cleanModel != null) {
+        if (cleanModel != null && attempt < 3) {
             AsyncImage(
                 model = cleanModel,
                 contentDescription = title,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxHeight().widthIn(max = maxWidth),
+                onError = {
+                    attempt = when {
+                        attempt == 0 -> 1
+                        attempt == 1 && secondaryUrl != null -> 2
+                        else -> 3
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             Text(
@@ -409,6 +427,7 @@ internal fun GuideChannelLabel(channel: ChannelEntity, name: String, dot: Color?
         )
         GuideFramelessLogo(
             logoUrl = channel.displayLogoUrl,
+            fallbackLogoUrl = channel.logoUrl,
             title = name,
             height = if (selected) 48.mpx else 44.mpx,
             maxWidth = 86.mpx,

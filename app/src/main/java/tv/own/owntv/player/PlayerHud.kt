@@ -478,7 +478,7 @@ fun PlayerHud(
             else -> remoteShortcuts.dispatch(action)
         }
     }
-    val openGuideAction: (() -> Unit)? = null
+    val openGuideAction: (() -> Unit)? = onOpenGuide
 
     Box(
         modifier = modifier.fillMaxSize()

@@ -461,12 +461,14 @@ fun HomeScreen(
                             is HomeFeaturedItem.Movie -> activeFeatured.movie.id in favoriteMovies
                             is HomeFeaturedItem.Series -> activeFeatured.series.id in favoriteSeries
                         }
+                        val firstRowIsKeepWatching = renderRows.firstOrNull() == HomeRow.HERO && state.heroItems.any { it !is HeroItem.LiveHero }
                         RecentlyAddedHeroCarousel(
                             item = activeFeatured,
                             items = state.recentFeatured,
                             activeIndex = activeFeaturedIndex.coerceIn(0, (state.recentFeatured.size - 1).coerceAtLeast(0)),
                             favourite = isFav,
                             folded = false,
+                            heroHeight = if (firstRowIsKeepWatching) 520.mpx else 412.mpx,
                             start = contentStart,
                             primaryFocusRequester = featuredHeroFocus,
                             onNavigate = { activeFeaturedIndex = it },
@@ -2027,6 +2029,7 @@ private fun RecentlyAddedHeroCarousel(
     activeIndex: Int,
     favourite: Boolean,
     folded: Boolean,
+    heroHeight: Dp = 470.mpx,
     start: Dp,
     primaryFocusRequester: FocusRequester,
     onNavigate: (Int) -> Unit,
@@ -2096,7 +2099,7 @@ private fun RecentlyAddedHeroCarousel(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(526.mpx)
+            .height(heroHeight)
             .onFocusChanged {
                 heroHasFocus = it.hasFocus
                 onFocusChanged(it.hasFocus)

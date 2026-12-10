@@ -20,10 +20,10 @@ import coil3.transform.Transformation
 object WhiteBgStripTransformation : Transformation() {
     override val cacheKey: String = "owntv_white_bg_strip_v2"
 
-    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap = runCatching {
         val w = input.width
         val h = input.height
-        if (w < 6 || h < 6 || w * h > 360_000) return input
+        if (w < 6 || h < 6 || w * h > 360_000) return@runCatching input
 
         // Fast-path: check the 4 corners directly before copying or allocating IntArray
         val c0 = input.getPixel(0, 0)
@@ -35,12 +35,12 @@ object WhiteBgStripTransformation : Transformation() {
         if (isNearWhite(c1, 232)) whiteCorners++
         if (isNearWhite(c2, 232)) whiteCorners++
         if (isNearWhite(c3, 232)) whiteCorners++
-        if (whiteCorners < 3) return input
+        if (whiteCorners < 3) return@runCatching input
 
         val src = if (input.config == Bitmap.Config.ARGB_8888 && input.isMutable) {
             input
         } else {
-            runCatching { input.copy(Bitmap.Config.ARGB_8888, true) }.getOrNull() ?: return input
+            runCatching { input.copy(Bitmap.Config.ARGB_8888, true) }.getOrNull() ?: return@runCatching input
         }
 
         val pixels = IntArray(w * h)
@@ -99,8 +99,8 @@ object WhiteBgStripTransformation : Transformation() {
         }
 
         src.setPixels(pixels, 0, w, 0, 0, w, h)
-        return src
-    }
+        src
+    }.getOrDefault(input)
 
     private fun isNearWhite(color: Int, threshold: Int): Boolean {
         val a = Color.alpha(color)
@@ -120,7 +120,6 @@ fun rememberCleanLogoModel(logoUrl: String?): Any? {
             .data(clean)
             .size(220, 140)
             .memoryCacheKey("logo_clean_$clean")
-            .diskCacheKey("logo_clean_$clean")
             .allowHardware(false)
             .transformations(WhiteBgStripTransformation)
             .build()
