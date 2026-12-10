@@ -245,34 +245,31 @@ internal fun VodHero(
             val accentColor = stageAccent.accent
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.mpx),
-                modifier = Modifier.padding(bottom = 4.mpx),
+                horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                modifier = Modifier.padding(bottom = 6.mpx),
             ) {
+                OwnTVIcon(OwnTVIcon.CHEVRON_LEFT, StageColors.Muted, Modifier.size(21.mpx))
                 if (!sectionLabel.isNullOrBlank()) {
                     Text(
-                        sectionLabel,
-                        style = stageText(17, 700),
+                        sectionLabel + if (!categoryLabel.isNullOrBlank()) " ·" else "",
+                        style = stageText(21, 500),
                         color = StageColors.Muted,
                         maxLines = 1,
                     )
                 }
-                if (!sectionLabel.isNullOrBlank() && !categoryLabel.isNullOrBlank()) {
-                    Text("·", style = stageText(17, 700), color = StageColors.Dim)
-                }
                 if (!categoryLabel.isNullOrBlank()) {
                     Text(
                         categoryLabel,
-                        style = stageText(17, 800),
+                        style = stageText(21, 700),
                         color = accentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    "  ·  ◀ Categorías",
-                    style = stageText(15, 600),
-                    color = StageColors.Muted.copy(alpha = 0.78f),
-                    maxLines = 1,
+                Spacer(Modifier.width(8.mpx))
+                tv.own.owntv.ui.stage.StageKeyHints(
+                    listOf("◀" to "Categorías"),
+                    textSize = 15,
                 )
             }
         }

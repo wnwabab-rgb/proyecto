@@ -114,8 +114,9 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
         // repository instead of relying on core to guess it, the same as the phone app does. A
         // default that happens to be right for one app is a trap for every other one.
         tv.own.owntv.core.CoreBuildInfo.releaseRepo = BuildConfig.RELEASE_REPO
-        // Load custom UI/audio/AmLogic preferences before any player or screen initializes.
+        // Load custom UI/audio/AmLogic preferences and OTV/radio sidecar index before any screen initializes.
         tv.own.owntv.player.PlaybackUiPrefs.init(this)
+        tv.own.owntv.core.parser.OtvMetadataStore.init(this)
         // Fixed for this process before any player exists: the setting applies only after a restart.
         tv.own.owntv.core.player.FfmpegAudioSetting.load(this)
         // First thing after the context exists: a crash from here on leaves a trace on disk that the

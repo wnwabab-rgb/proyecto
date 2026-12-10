@@ -2415,16 +2415,23 @@ fun OwnTVShell(
             )
     }
 
-        // Clean initial loading screen while local DB, EPG and playlists finish warming up (max 4.5s, skippable).
-        var startupOverlayOpen by remember { mutableStateOf(!shellVm.startupOverlayDismissed && playerMode == PlayerMode.NONE) }
+        // One-time initial loading screen: shown ONLY on the first playlist load (persisted once finished
+        // so subsequent cold launches open straight into Home without repeating a startup splash).
+        val startupCtx = LocalContext.current
+        val initialLoadDone by tv.own.owntv.player.PlaybackUiPrefs.initialLoadDone.collectAsStateWithLifecycle()
+        val syncTracker = koinInject<tv.own.owntv.core.sync.SyncActivityTracker>()
+        val activeSyncsAtLaunch by syncTracker.active.collectAsStateWithLifecycle()
+        var startupOverlayOpen by remember {
+            mutableStateOf(!initialLoadDone && !shellVm.startupOverlayDismissed && playerMode == PlayerMode.NONE)
+        }
         if (startupOverlayOpen && playerMode == PlayerMode.NONE) {
             val homeUiState by homeVm.uiState.collectAsStateWithLifecycle()
-            val syncTracker = koinInject<tv.own.owntv.core.sync.SyncActivityTracker>()
             val epgTracker = koinInject<tv.own.owntv.core.sync.EpgActivityTracker>()
-            val activeSyncs by syncTracker.active.collectAsStateWithLifecycle()
+            val activeSyncs = activeSyncsAtLaunch
             val activeEpgs by epgTracker.active.collectAsStateWithLifecycle()
             val dismissStartupOverlay: () -> Unit = {
                 shellVm.startupOverlayDismissed = true
+                tv.own.owntv.player.PlaybackUiPrefs.setInitialLoadDone(startupCtx, true)
                 startupOverlayOpen = false
             }
             val homeHasContent = homeUiState.heroItems.isNotEmpty() ||
@@ -2436,7 +2443,7 @@ fun OwnTVShell(
             val skipFocus = remember { FocusRequester() }
             LaunchedEffect(Unit) {
                 runCatching { skipFocus.requestFocus() }
-                // Hard safety timeout so slow/offline networks never hold the user on startup.
+                // Hard safety timeout so slow/offline networks never hold the user on first startup.
                 kotlinx.coroutines.delay(7_500)
                 if (!homeHasContent) homeVm.refresh(activeProfileId)
                 dismissStartupOverlay()
@@ -2448,7 +2455,7 @@ fun OwnTVShell(
             }
             LaunchedEffect(homeUiState.isLoading, homeHasContent, activeSyncs.isEmpty(), activeEpgs.isEmpty()) {
                 if (!homeUiState.isLoading && homeHasContent && activeSyncs.isEmpty() && activeEpgs.isEmpty()) {
-                    kotlinx.coroutines.delay(300)
+                    kotlinx.coroutines.delay(250)
                     dismissStartupOverlay()
                 }
             }

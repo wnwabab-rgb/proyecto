@@ -417,8 +417,8 @@ fun MoviesScreen(
         return runCatching { sortFocus.requestFocus() }.getOrDefault(false)
     }
     // From the categories to the titles: the remembered movie, else the first; a locked one's Enter PIN button; else the search field.
-    fun focusTitles() {
-        val targetId = if (rememberMovies) perCategoryMovieIds[selectedKey] ?: selectedMovie?.id else selectedMovie?.id
+    fun focusTitles(resetToFirst: Boolean = false) {
+        val targetId = if (resetToFirst) null else if (rememberMovies) perCategoryMovieIds[selectedKey] else null
         scope.launch {
             if (movies.itemCount > 0) {
                 val targetIdx = targetId?.let { id -> movies.itemSnapshotList.items.indexOfFirst { it.id == id }.takeIf { it >= 0 } } ?: 0
@@ -503,9 +503,10 @@ fun MoviesScreen(
         )
     val onCategorySelect: (Int) -> Unit = { idx ->
         val item = railItems.getOrNull(idx)
+        val hasSavedInCat = item != null && rememberMovies && perCategoryMovieIds.containsKey(item.key)
         item?.let { vm.select(it.key) }
         if (item?.sealed == true) lockVm.open(tv.own.owntv.core.model.MediaType.MOVIE, item.key)
-        else if (categoriesOpen) { categoriesOpen = false; focusTitles() }
+        else if (categoriesOpen) { categoriesOpen = false; focusTitles(resetToFirst = !hasSavedInCat) }
     }
     val onCategoryLongSelect: (Int) -> Unit = { idx ->
         railItems.getOrNull(idx)?.let { item ->
@@ -515,7 +516,7 @@ fun MoviesScreen(
             }
         }
     }
-    val targetMovieId = if (rememberMovies) perCategoryMovieIds[selectedKey] ?: selectedMovie?.id else selectedMovie?.id
+    val targetMovieId = if (rememberMovies) perCategoryMovieIds[selectedKey] else null
     val openMenu: (MovieEntity, Int) -> Unit = { movie, index -> contextMovie = movie; contextMovieId = movie.id; contextMovieIndex = index }
     val onMovieFocus: (MovieEntity) -> Unit = { movie ->
         vm.onMovieFocused(movie)
@@ -1555,6 +1556,45 @@ private fun MovieDetailOverlay(
                                 )
                             }
                         }
+                        if (directorList.isNotEmpty() || castList.isNotEmpty()) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(3.mpx),
+                                modifier = Modifier
+                                    .padding(top = 8.mpx)
+                                    .widthIn(max = 1060.mpx),
+                            ) {
+                                val labelStyle = androidx.compose.ui.text.SpanStyle(
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                    color = StageColors.Muted,
+                                )
+                                val valueStyle = androidx.compose.ui.text.SpanStyle(
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                                    color = Color.White.copy(alpha = 0.90f),
+                                )
+                                if (directorList.isNotEmpty()) {
+                                    Text(
+                                        text = androidx.compose.ui.text.buildAnnotatedString {
+                                            pushStyle(labelStyle); append("Dirección: "); pop()
+                                            pushStyle(valueStyle); append(directorList.joinToString(", ")); pop()
+                                        },
+                                        style = stageText(17.5f, 500),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (castList.isNotEmpty()) {
+                                    Text(
+                                        text = androidx.compose.ui.text.buildAnnotatedString {
+                                            pushStyle(labelStyle); append("Reparto: "); pop()
+                                            pushStyle(valueStyle); append(castList.joinToString(", ")); pop()
+                                        },
+                                        style = stageText(17.5f, 500),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
                         plot?.let { rawPlot ->
                             val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
                             var plotOverflows by remember(cleanPlot) { mutableStateOf(false) }
@@ -1643,49 +1683,7 @@ private fun MovieDetailOverlay(
                 }
             }
 
-            if (directorList.isNotEmpty() || castList.isNotEmpty()) {
-                item(key = "movie_detail_credits_text") {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(6.mpx),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.mpx))
-                            .background(Color(0x660B0F1A))
-                            .padding(horizontal = 16.mpx, vertical = 12.mpx),
-                    ) {
-                        val labelStyle = androidx.compose.ui.text.SpanStyle(
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                            color = StageColors.Muted,
-                        )
-                        val valueStyle = androidx.compose.ui.text.SpanStyle(
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.90f),
-                        )
-                        if (directorList.isNotEmpty()) {
-                            Text(
-                                text = androidx.compose.ui.text.buildAnnotatedString {
-                                    pushStyle(labelStyle); append("Dirección: "); pop()
-                                    pushStyle(valueStyle); append(directorList.joinToString(", ")); pop()
-                                },
-                                style = stageText(17.5f, 500),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (castList.isNotEmpty()) {
-                            Text(
-                                text = androidx.compose.ui.text.buildAnnotatedString {
-                                    pushStyle(labelStyle); append("Reparto: "); pop()
-                                    pushStyle(valueStyle); append(castList.joinToString(", ")); pop()
-                                },
-                                style = stageText(17.5f, 500),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
+            // Dirección & Reparto moved above the synopsis (frameless, matching Series detail).
 
             if (related.isNotEmpty()) {
                 item(key = "movie_detail_related") {

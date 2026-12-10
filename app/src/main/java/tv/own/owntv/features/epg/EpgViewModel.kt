@@ -635,7 +635,10 @@ class EpgViewModel(
                 val shiftGlobal = epgOffset.value
                 val hits = withContext(Dispatchers.IO) {
                     val baseChannels = channelDao.channelsWithGuide(ids, "", MAX_PROGRAMME_SEARCH_CHANNELS)
-                        .filter { CustomizeKeys.channel(it) !in cust.hiddenItems && it.categoryId !in cust.sealedCategoryIds }
+                        .filter {
+                            !tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(it.sourceId, it.remoteId, it.name, it.streamUrl) &&
+                                CustomizeKeys.channel(it) !in cust.hiddenItems && it.categoryId !in cust.sealedCategoryIds
+                        }
                         .map { ch -> cust.itemNames[CustomizeKeys.channel(ch)]?.let { ch.copy(name = it) } ?: ch }
                     val resolved = applyEpgMatches(baseChannels, cust, playlistIds, "")
                     val out = ArrayList<ProgrammeSearchHit>(32)
@@ -1136,7 +1139,10 @@ class EpgViewModel(
         // the main thread (#3/#5) so a 50k-channel playlist never freezes the UI building the guide list.
         val channels = withContext(Dispatchers.Default) {
             val auto = rawChannels
-                .filter { CustomizeKeys.channel(it) !in cust.hiddenItems && it.categoryId !in cust.sealedCategoryIds }
+                .filter {
+                    !tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(it.sourceId, it.remoteId, it.name, it.streamUrl) &&
+                        CustomizeKeys.channel(it) !in cust.hiddenItems && it.categoryId !in cust.sealedCategoryIds
+                }
                 .filter {
                     memberIds != null || it.categoryId == null || it.categoryId !in hiddenCatIds
                 }

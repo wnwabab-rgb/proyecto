@@ -602,6 +602,11 @@ fun PlayerHud(
                             wakeTick++
                             true
                         }
+                        !isLive && !showEpisodesStrip && vodEpisodes.size > 1 && onSelectEpisode != null -> {
+                            showEpisodesStrip = true
+                            wakeTick++
+                            true
+                        }
                         !isLive && !showEpisodesStrip -> {
                             wakeTick++
                             false
@@ -1364,13 +1369,13 @@ private fun RadioEqualizerBars(active: Boolean) {
 }
 
 
-private fun parseRadioIcyMetadata(raw: String?): Pair<String?, String>? {
+internal fun parseRadioIcyMetadata(raw: String?): Pair<String?, String>? {
     val clean = raw?.trim()?.takeIf { it.length >= 3 } ?: return null
     val parts = clean.split(" - ", " – ", " — ", limit = 2).map { it.trim() }.filter { it.isNotEmpty() }
     return if (parts.size == 2) parts[0] to parts[1] else null to clean
 }
 
-private object RadioSongArtworkResolver {
+internal object RadioSongArtworkResolver {
     private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     suspend fun resolve(rawTitle: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

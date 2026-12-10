@@ -3,6 +3,7 @@ package tv.own.owntv.features.shell.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,7 +67,9 @@ import tv.own.owntv.ui.components.chNavPaging
 import tv.own.owntv.ui.components.jumpLazyListTo
 import tv.own.owntv.ui.format.rememberSystemTimeFormatter
 import tv.own.owntv.ui.stage.PlaylistMark
+import tv.own.owntv.ui.stage.StageFocus
 import tv.own.owntv.ui.stage.StageKeyHints
+import tv.own.owntv.ui.stage.StageSurface
 import tv.own.owntv.ui.stage.stageGlass
 import tv.own.owntv.ui.stage.stageSelectedBar
 import tv.own.owntv.ui.theme.StageColors
@@ -115,6 +118,14 @@ fun ChannelListOverlay(
                 else arrayOf(0f to shade.copy(alpha = 0.78f), 0.58f to shade.copy(alpha = 0.48f), 0.85f to Color.Transparent)),
             ),
     ) {
+        val channelPanelFocus = remember { FocusRequester() }
+        val scheduleFirstFocus = remember { FocusRequester() }
+        var scheduleHasFocus by remember { mutableStateOf(false) }
+        val showSideSchedule = !alignEnd && !history && focusedChannel != null
+        BackHandler(enabled = scheduleHasFocus) {
+            scheduleHasFocus = false
+            runCatching { channelPanelFocus.requestFocus() }
+        }
         Row(
             modifier = Modifier
                 .align(if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart)
@@ -134,6 +145,7 @@ fun ChannelListOverlay(
                 title = title,
                 showNumbers = showNumbers,
                 watchedAt = watchedAt,
+                focusTarget = channelPanelFocus,
                 onFocusChannel = { focusedChannel = it },
                 onMinute = onMinute,
                 outward = if (alignEnd) HorizontalDirection.END else HorizontalDirection.START,
@@ -143,14 +155,23 @@ fun ChannelListOverlay(
                     alignEnd -> "▶" to stringResource(R.string.content_close)
                     else -> null
                 },
+                onNavigateToSchedule = if (showSideSchedule) {
+                    { runCatching { scheduleFirstFocus.requestFocus() }.getOrDefault(false) }
+                } else null,
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(if (history) 780.mpx else 700.mpx),
             )
-            // Integrated live EPG schedule beside the focused channel (never minimizes video!)
-            if (!alignEnd && !history && focusedChannel != null) {
+            // Integrated live EPG schedule beside the focused channel: press ▶ Right to browse with ▲/▼, ◀ Left to return!
+            if (showSideSchedule) {
                 ChannelSideEpgPanel(
                     channel = focusedChannel!!,
+                    firstItemFocus = scheduleFirstFocus,
+                    onFocusChanged = { scheduleHasFocus = it },
+                    onReturnToChannels = {
+                        scheduleHasFocus = false
+                        runCatching { channelPanelFocus.requestFocus() }
+                    },
                     modifier = Modifier
                         .fillMaxHeight()
                         .width(520.mpx),
@@ -168,6 +189,9 @@ fun ChannelListOverlay(
 internal fun ChannelSideEpgPanel(
     channel: ChannelEntity,
     modifier: Modifier = Modifier,
+    firstItemFocus: FocusRequester = remember { FocusRequester() },
+    onFocusChanged: (Boolean) -> Unit = {},
+    onReturnToChannels: () -> Unit = {},
     epgVm: EpgViewModel = koinViewModel(),
 ) {
     val formatTime = rememberSystemTimeFormatter()
@@ -228,82 +252,106 @@ internal fun ChannelSideEpgPanel(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .onFocusChanged { onFocusChanged(it.hasFocus) }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) {
+                            onReturnToChannels()
+                            true
+                        } else false
+                    }
+                    .focusGroup(),
                 verticalArrangement = Arrangement.spacedBy(10.mpx),
                 contentPadding = PaddingValues(bottom = 12.mpx),
             ) {
-                items(upcoming, key = { "${it.id}_${it.startMs}" }) { prog ->
+                itemsIndexed(upcoming, key = { _, it -> "${it.id}_${it.startMs}" }) { idx, prog ->
                     val airingNow = nowMs in prog.startMs until prog.stopMs
                     val span = (prog.stopMs - prog.startMs).coerceAtLeast(1L)
                     val progress = ((nowMs - prog.startMs).toFloat() / span.toFloat()).coerceIn(0f, 1f)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.mpx))
-                            .background(if (airingNow) accent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f))
+                    StageSurface(
+                        onClick = {},
+                        radius = 14.mpx,
+                        focusStyle = StageFocus.FX,
+                        idle = Modifier
+                            .background(
+                                if (airingNow) accent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f),
+                                RoundedCornerShape(14.mpx),
+                            )
                             .border(
                                 1.mpx,
                                 if (airingNow) accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f),
                                 RoundedCornerShape(14.mpx),
-                            )
-                            .padding(horizontal = 14.mpx, vertical = 11.mpx),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                            ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (idx == 0) Modifier.focusRequester(firstItemFocus) else Modifier),
+                    ) { focused ->
+                        val titleColor = if (focused) StageColors.FxText else StageColors.Text
+                        val subColor = if (focused) StageColors.FxText.copy(alpha = 0.85f) else StageColors.Muted
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.mpx, vertical = 11.mpx),
                         ) {
-                            if (airingNow) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                            ) {
+                                if (airingNow) {
+                                    Text(
+                                        "AHORA",
+                                        style = stageText(12, 800),
+                                        color = if (focused) StageColors.FxText else accent,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.mpx))
+                                            .background(if (focused) Color.Black.copy(alpha = 0.22f) else accent.copy(alpha = 0.18f))
+                                            .padding(horizontal = 6.mpx, vertical = 2.mpx),
+                                    )
+                                }
                                 Text(
-                                    "AHORA",
-                                    style = stageText(12, 800),
-                                    color = accent,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.mpx))
-                                        .background(accent.copy(alpha = 0.18f))
-                                        .padding(horizontal = 6.mpx, vertical = 2.mpx),
+                                    "${formatTime(prog.startMs)} – ${formatTime(prog.stopMs)}",
+                                    style = stageText(14, 600),
+                                    color = if (airingNow) titleColor else subColor,
+                                    maxLines = 1,
                                 )
                             }
-                            Text(
-                                "${formatTime(prog.startMs)} – ${formatTime(prog.stopMs)}",
-                                style = stageText(14, 600),
-                                color = if (airingNow) StageColors.Text else StageColors.Muted,
-                                maxLines = 1,
-                            )
-                        }
-                        Spacer(Modifier.height(4.mpx))
-                        Text(
-                            prog.title,
-                            style = stageText(18, if (airingNow) 800 else 600),
-                            color = StageColors.Text,
-                            fontWeight = if (airingNow) FontWeight.Bold else FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        prog.description?.takeIf { it.isNotBlank() && airingNow }?.let { desc ->
                             Spacer(Modifier.height(4.mpx))
                             Text(
-                                desc,
-                                style = stageText(14, 400),
-                                color = StageColors.Muted,
+                                prog.title,
+                                style = stageText(18, if (airingNow) 800 else 600),
+                                color = titleColor,
+                                fontWeight = if (airingNow) FontWeight.Bold else FontWeight.SemiBold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                        if (airingNow) {
-                            Spacer(Modifier.height(8.mpx))
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(3.mpx)
-                                    .clip(RoundedCornerShape(2.mpx))
-                                    .background(Color.White.copy(alpha = 0.16f)),
-                            ) {
+                            prog.description?.takeIf { it.isNotBlank() && (airingNow || focused) }?.let { desc ->
+                                Spacer(Modifier.height(4.mpx))
+                                Text(
+                                    desc,
+                                    style = stageText(14, 400),
+                                    color = subColor,
+                                    maxLines = if (focused) 4 else 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (airingNow) {
+                                Spacer(Modifier.height(8.mpx))
                                 Box(
                                     Modifier
-                                        .fillMaxWidth(progress)
-                                        .fillMaxHeight()
-                                        .background(accent),
-                                )
+                                        .fillMaxWidth()
+                                        .height(3.mpx)
+                                        .clip(RoundedCornerShape(2.mpx))
+                                        .background(Color.White.copy(alpha = 0.16f)),
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth(progress)
+                                            .fillMaxHeight()
+                                            .background(if (focused) StageColors.FxText else accent),
+                                    )
+                                }
                             }
                         }
                     }
@@ -334,6 +382,7 @@ internal fun ChannelListPanel(
     autoFocus: Boolean = true,
     onFocusChannel: (ChannelEntity) -> Unit = {},
     onMinute: (List<ChannelEntity>) -> Unit = {},
+    onNavigateToSchedule: (() -> Boolean)? = null,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val history = watchedAt != null
@@ -365,10 +414,18 @@ internal fun ChannelListPanel(
             .stageGlass(StageRadii.Sheet, overContent = true)
             .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(StageRadii.Sheet))
             .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key.horizontalDirection(layoutDirection) == outward) {
-                    onOutward()
-                    true
-                } else false
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when {
+                    e.key.horizontalDirection(layoutDirection) == outward -> {
+                        onOutward()
+                        true
+                    }
+                    onNavigateToSchedule != null && e.key == Key.DirectionRight -> {
+                        targetIndex = focusedIndex
+                        onNavigateToSchedule()
+                    }
+                    else -> false
+                }
             }
             .padding(horizontal = 16.mpx, vertical = 26.mpx),
     ) {
@@ -467,6 +524,7 @@ internal fun ChannelListPanel(
             listOfNotNull(
                 stringResource(R.string.common_ok) to stringResource(R.string.content_key_watch),
                 outwardHint,
+                if (onNavigateToSchedule != null) "▶" to "Programación" else null,
                 "CH±" to stringResource(R.string.content_key_page),
                 stringResource(R.string.common_back) to stringResource(R.string.content_close),
             ),

@@ -614,7 +614,7 @@ fun HomeScreen(
                             HomeRow.HERO -> if (state.heroItems.isNotEmpty()) {
                                 KeepWatchingRow(
                                     title = row.displayTitle(),
-                                    items = state.heroItems,
+                                    items = state.heroItems.filterNot { it is HeroItem.LiveHero },
                                     big = fullBleed && !inRows,
                                     start = contentStart,
                                     metadata = state.heroMetadata,
@@ -1134,7 +1134,7 @@ fun HomeScreen(
 private fun rowHasData(row: HomeRow, state: HomeUiState, sportsCards: Int): Boolean = when (row) {
     HomeRow.TRENDING -> state.trendingItems.size >= TrendingDao.MIN_ELIGIBLE_ITEMS
     HomeRow.LIVE_SPORTS -> sportsCards > 0
-    HomeRow.HERO -> state.heroItems.isNotEmpty()
+    HomeRow.HERO -> state.heroItems.any { it !is HeroItem.LiveHero }
     HomeRow.RECENT_CHANNELS -> when (state.config.recentLiveMode) {
         HomeLiveRowMode.CARDS -> state.recentLive.isNotEmpty()
         HomeLiveRowMode.ON_NOW -> state.recentGuide.hasContent
@@ -1145,13 +1145,14 @@ private fun rowHasData(row: HomeRow, state: HomeUiState, sportsCards: Int): Bool
     }
     HomeRow.FAVORITE_MOVIES -> state.favoriteMovies.isNotEmpty()
     HomeRow.FAVORITE_SERIES -> state.favoriteSeries.isNotEmpty()
-    HomeRow.CONTINUE_MOVIES -> state.continueMovies.isNotEmpty()
-    HomeRow.CONTINUE_SERIES -> state.continueSeries.isNotEmpty()
+    // Discarded below: Movies & Series continuation now live exclusively in the top "Seguir viendo" row.
+    HomeRow.CONTINUE_MOVIES -> false
+    HomeRow.CONTINUE_SERIES -> false
 }
 
 private fun rowCanRender(row: HomeRow, state: HomeUiState, showHeroFallback: Boolean, sportsCards: Int): Boolean =
     when (row) {
-        HomeRow.HERO -> state.heroItems.isNotEmpty() || showHeroFallback
+        HomeRow.HERO -> state.heroItems.any { it !is HeroItem.LiveHero } || showHeroFallback
         else -> rowHasData(row, state, sportsCards)
     }
 

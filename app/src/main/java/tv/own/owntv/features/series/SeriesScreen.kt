@@ -473,8 +473,8 @@ private fun SeriesGrid(
             runCatching { firstItemFocus.requestFocus() }.getOrDefault(false) ||
             runCatching { listSearchFocus.requestFocus() }.getOrDefault(false)
     // From the categories to the shows: the remembered one, else the first; a locked one's Enter PIN button; else the search field.
-    fun focusTitles() {
-        val targetId = if (rememberSeries) perCategorySeriesIds[selectedKey] ?: selectedSeries?.id else selectedSeries?.id
+    fun focusTitles(resetToFirst: Boolean = false) {
+        val targetId = if (resetToFirst) null else if (rememberSeries) perCategorySeriesIds[selectedKey] else null
         scope.launch {
             if (series.itemCount > 0) {
                 val targetIdx = targetId?.let { id -> series.itemSnapshotList.items.indexOfFirst { it.id == id }.takeIf { it >= 0 } } ?: 0
@@ -551,9 +551,10 @@ private fun SeriesGrid(
         )
     val onCategorySelect: (Int) -> Unit = { idx ->
         val item = railItems.getOrNull(idx)
+        val hasSavedInCat = item != null && rememberSeries && perCategorySeriesIds.containsKey(item.key)
         item?.let { vm.select(it.key) }
         if (item?.sealed == true) lockVm.open(tv.own.owntv.core.model.MediaType.SERIES, item.key)
-        else if (categoriesOpen) { categoriesOpen = false; focusTitles() }
+        else if (categoriesOpen) { categoriesOpen = false; focusTitles(resetToFirst = !hasSavedInCat) }
     }
     val onCategoryLongSelect: (Int) -> Unit = { idx ->
         railItems.getOrNull(idx)?.let { item ->
@@ -563,7 +564,7 @@ private fun SeriesGrid(
             }
         }
     }
-    val targetSeriesId = if (rememberSeries) perCategorySeriesIds[selectedKey] ?: selectedSeries?.id else selectedSeries?.id
+    val targetSeriesId = if (rememberSeries) perCategorySeriesIds[selectedKey] else null
     val openMenu: (tv.own.owntv.core.database.entity.SeriesEntity, Int) -> Unit = { show, index -> contextSeries = show; contextSeriesId = show.id; contextSeriesIndex = index }
     val onShowFocus: (tv.own.owntv.core.database.entity.SeriesEntity) -> Unit = { show ->
         vm.onSeriesFocused(show)

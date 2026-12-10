@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -677,28 +679,6 @@ internal fun BottomBar(
                 }
                 !isLive && duration > 0 -> {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        val badgeIcon = transportIndicator?.first ?: if (isPlaying) OwnTVIcon.PLAY else OwnTVIcon.PAUSE
-                        val badgeLabel = transportIndicator?.second
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(hudAccent.copy(alpha = 0.22f))
-                                .border(1.dp, hudAccent.copy(alpha = 0.50f), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                        ) {
-                            OwnTVIcon(badgeIcon, tint = hudAccent, filled = true, modifier = Modifier.size(16.dp))
-                            if (!badgeLabel.isNullOrBlank()) {
-                                Text(
-                                    badgeLabel,
-                                    style = tv.own.owntv.ui.theme.stageText(15, 800),
-                                    color = hudInk,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(10.dp))
                         Box(Modifier.weight(1f)) {
                             VodTimeline(player, position, duration, seekFocus, seekUpFocus)
                         }
@@ -716,11 +696,13 @@ internal fun BottomBar(
             }
 
             // Clean, focused tool bar
-            val rowFocusMod = if (downTarget != null) {
-                Modifier.fillMaxWidth().focusProperties { down = downTarget }.focusGroup()
-            } else {
-                Modifier.fillMaxWidth().focusGroup()
-            }
+            val rowFocusMod = Modifier
+                .fillMaxWidth()
+                .focusProperties {
+                    if (downTarget != null) down = downTarget
+                    if (!isLive && duration > 0 && seekFocus != null) up = seekFocus
+                }
+                .focusGroup()
 
             if (isRadioMedia) {
                 // Dedicated Radio control bar: Play/Pause, Prev/Next station, Emisoras, Favorito, Temporizador, Volumen
@@ -817,13 +799,45 @@ internal fun BottomBar(
                                 CtrlButton(OwnTVIcon.LIST_GRID, label = stringResource(R.string.sports_other_channels_count, otherChannelsCount)) { onOtherChannels() }
                             }
                         } else {
-                            // Consistent clean VOD tool row across Movies & Series (Play/Pause/Seek shown inline beside timeline)
+                            // Complete VOD transport controls (Movies & Series):
+                            // Smart ⏮ (restart to 00:00, or previous episode in Series if within first 10s),
+                            // ⏪ Rewind, ▶/⏸ Play/Pause (initial focus), ⏩ Forward, ⏭ Next (Series), Audio/Subs & Episodes.
+                            CircleButton(
+                                icon = OwnTVIcon.SKIP_PREVIOUS,
+                                size = 44,
+                            ) {
+                                if (hasEpisodes && nav.hasPrev && posNow <= 10_000L) {
+                                    player.previous()
+                                } else {
+                                    player.seekTo(0L)
+                                }
+                            }
+                            CircleButton(
+                                icon = OwnTVIcon.SEEK_BACK,
+                                size = 44,
+                            ) { player.seekBy(-seekStep) }
+                            CircleButton(
+                                icon = if (isPlaying) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
+                                size = 50,
+                                primary = true,
+                                modifier = Modifier.focusRequester(primaryFocus),
+                            ) { player.togglePlayPause() }
+                            CircleButton(
+                                icon = OwnTVIcon.SEEK_FORWARD,
+                                size = 44,
+                            ) { player.seekBy(seekStep) }
+                            if (nav.hasNext) {
+                                CircleButton(
+                                    icon = OwnTVIcon.SKIP_NEXT,
+                                    size = 44,
+                                ) { player.next() }
+                            }
+                            Spacer(Modifier.width(6.dp))
                             CtrlButton(
                                 OwnTVIcon.AUDIO,
                                 badge = totalTracksBadge.takeIf { it > 0 },
                                 label = PlayerStyleCopy.audioSubsToolLabel,
                                 alwaysShowLabel = true,
-                                modifier = Modifier.focusRequester(primaryFocus),
                             ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
 
                             if (hasEpisodes && onToggleEpisodesStrip != null) {
@@ -833,13 +847,6 @@ internal fun BottomBar(
                                     label = PlayerStyleCopy.episodesToolLabel,
                                     alwaysShowLabel = true,
                                 ) { onToggleEpisodesStrip() }
-                            }
-                            if (nav.hasNext) {
-                                CtrlButton(
-                                    OwnTVIcon.SKIP_NEXT,
-                                    label = "Siguiente",
-                                    alwaysShowLabel = true,
-                                ) { player.next() }
                             }
                             if (vodSourcesCount > 1) {
                                 CtrlButton(
@@ -1066,10 +1073,22 @@ private fun EpisodesBottomStrip(
         episodes.firstOrNull { it.id == currentEpisodeId }?.seasonNumber ?: seasons.firstOrNull() ?: 1
     }
     var selectedSeason by remember(currentEpSeason, seasons) { mutableStateOf(currentEpSeason) }
+    var seasonSwitchedByUser by remember(currentEpSeason, seasons) { mutableStateOf(false) }
     val visibleEpisodes = remember(episodes, selectedSeason) {
         episodes.filter { it.seasonNumber == selectedSeason }.sortedBy { it.episodeNumber }
     }
     val activeSeasonTabFocus = remember { FocusRequester() }
+    val epRowState = rememberLazyListState()
+
+    // Always jump back to episode 1 (index 0) whenever the user switches to a different season.
+    LaunchedEffect(selectedSeason, seasonSwitchedByUser) {
+        if (seasonSwitchedByUser) {
+            runCatching { epRowState.scrollToItem(0) }
+        } else {
+            val curIdx = visibleEpisodes.indexOfFirst { it.id == currentEpisodeId }.coerceAtLeast(0)
+            runCatching { epRowState.scrollToItem(curIdx) }
+        }
+    }
 
     Dock(modifier = Modifier.fillMaxWidth(), style = style) {
         Row(
@@ -1091,11 +1110,22 @@ private fun EpisodesBottomStrip(
                         val active = s == selectedSeason
                         val label = if (s == 0) "Especiales" else "Temporada $s"
                         StageSurface(
-                            onClick = { selectedSeason = s },
+                            onClick = {
+                                if (selectedSeason != s) {
+                                    seasonSwitchedByUser = true
+                                    selectedSeason = s
+                                }
+                            },
                             radius = 999.dp,
                             modifier = Modifier
                                 .height(36.dp)
-                                .then(if (active) Modifier.focusRequester(activeSeasonTabFocus) else Modifier),
+                                .then(if (active) Modifier.focusRequester(activeSeasonTabFocus) else Modifier)
+                                .onFocusChanged { st ->
+                                    if (st.isFocused && selectedSeason != s) {
+                                        seasonSwitchedByUser = true
+                                        selectedSeason = s
+                                    }
+                                },
                             focusStyle = StageFocus.FX,
                             idle = Modifier.background(
                                 if (active) hudAccent.copy(alpha = 0.24f) else hudInk.copy(alpha = 0.08f),
@@ -1116,11 +1146,11 @@ private fun EpisodesBottomStrip(
             }
         }
         LazyRow(
+            state = epRowState,
             modifier = Modifier
                 .fillMaxWidth()
                 .onPreviewKeyEvent { e ->
-                    if (seasons.size > 1 && e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp
-                    ) {
+                    if (seasons.size > 1 && e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
                         runCatching { activeSeasonTabFocus.requestFocus() }.getOrDefault(false)
                     } else false
                 }
@@ -1130,8 +1160,8 @@ private fun EpisodesBottomStrip(
         ) {
             itemsIndexed(visibleEpisodes, key = { _, ep -> ep.id }) { idx, ep ->
                 val isCurrent = ep.id == currentEpisodeId
-                val focusThis = (selectedSeason == currentEpSeason && currentEpisodeId != null && isCurrent) ||
-                    ((selectedSeason != currentEpSeason || currentEpisodeId == null) && idx == 0)
+                val focusThis = (!seasonSwitchedByUser && selectedSeason == currentEpSeason && currentEpisodeId != null && isCurrent) ||
+                    ((seasonSwitchedByUser || selectedSeason != currentEpSeason || currentEpisodeId == null) && idx == 0)
                 StageSurface(
                     onClick = { onSelect(ep) },
                     radius = 14.dp,

@@ -3,6 +3,7 @@ package tv.own.owntv.features.live
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +41,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -52,23 +55,29 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
 import tv.own.owntv.core.database.entity.ChannelEntity
 import tv.own.owntv.core.epg.displayLogoUrl
 import tv.own.owntv.core.live.ProviderTags
 import tv.own.owntv.features.epg.GuideFramelessLogo
+import tv.own.owntv.player.RadioSongArtworkResolver
+import tv.own.owntv.player.parseRadioIcyMetadata
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.components.OwnTVSpinner
 import tv.own.owntv.ui.stage.StageButton
 import tv.own.owntv.ui.stage.StageFocus
+import tv.own.owntv.ui.stage.StageKeyHints
 import tv.own.owntv.ui.stage.StageSearchField
 import tv.own.owntv.ui.stage.StageSurface
 import tv.own.owntv.ui.theme.StageColors
@@ -85,6 +94,7 @@ fun RadioScreen(
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
 ) {
     val stations by vm.radioChannels.collectAsStateWithLifecycle()
+    val recentStations by vm.recentRadioChannels.collectAsStateWithLifecycle()
     val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
     val previewChannel by vm.previewChannel.collectAsStateWithLifecycle()
     val isPlaying by vm.previewEngine.isPlaying.collectAsStateWithLifecycle()
@@ -106,12 +116,18 @@ fun RadioScreen(
         base.sortedByDescending { it.id in favoriteIds }
     }
 
+    // Resolve album/track artwork from ICY metadata (same resolver the old radio overlay used)
+    val songArtworkUrl by produceState<String?>(initialValue = null, nowIcy, activeStation?.id) {
+        value = if (nowIcy.isNullOrBlank() || activeStation == null) null else RadioSongArtworkResolver.resolve(nowIcy)
+    }
+    val parsedIcy = remember(nowIcy) { parseRadioIcyMetadata(nowIcy) }
+
     val drawerListState = rememberLazyListState()
     val drawerFirstFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
     val accent = stageAccent.accent
 
-    // Ambient animated background glow
+    // Ambient animated background glow + pulsing sound wave rings around the cover
     val pulseTransition = rememberInfiniteTransition(label = "radioAmbient")
     val glowShift by pulseTransition.animateFloat(
         initialValue = 0.25f,
@@ -130,6 +146,33 @@ fun RadioScreen(
             repeatMode = RepeatMode.Reverse,
         ),
         label = "glowAlpha",
+    )
+    val wave1 by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wave1",
+    )
+    val wave2 by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, delayMillis = 800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wave2",
+    )
+    val wave3 by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, delayMillis = 1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wave3",
     )
 
     fun tuneStation(station: ChannelEntity) {
@@ -201,12 +244,6 @@ fun RadioScreen(
                     radius = size.maxDimension * 0.44f,
                     center = Offset(size.width * (0.82f - glowShift * 0.25f), size.height * 0.72f),
                 )
-            }
-            .onPreviewKeyEvent { e ->
-                if (!drawerOpen && e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) {
-                    drawerOpen = true
-                    true
-                } else false
             },
     ) {
         if (stations.isEmpty()) {
@@ -221,96 +258,131 @@ fun RadioScreen(
                 }
             }
         } else {
-            // Centered ambient Now Playing stage (audio-only, zero fullscreen video player)
-            Box(
+            val shown = activeStation ?: filtered.firstOrNull()
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = if (drawerOpen) 480.mpx else 64.mpx, end = 64.mpx, top = 24.mpx, bottom = 32.mpx),
-                contentAlignment = Alignment.Center,
+                    .padding(start = if (drawerOpen) 476.mpx else 64.mpx, end = 64.mpx, top = 16.mpx, bottom = 22.mpx),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                val shown = activeStation ?: filtered.firstOrNull()
                 if (shown != null) {
                     val cleanName = remember(shown.name) { ProviderTags.parse(shown.name).name.ifBlank { shown.name } }
                     val isFav = shown.id in favoriteIds
                     val isThisActive = activeStation?.id == shown.id
+                    val waveActive = isThisActive && isPlaying && !isBuffering
+
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(18.mpx),
+                        verticalArrangement = Arrangement.spacedBy(12.mpx),
                         modifier = Modifier
-                            .widthIn(max = 820.mpx)
+                            .weight(1f)
+                            .widthIn(max = 860.mpx)
                             .focusGroup(),
                     ) {
-                        // Station emblem with subtle glowing halo
+                        Spacer(Modifier.weight(1f))
+
+                        // Circular artwork surrounded by animated expanding sound-wave rings
                         Box(
                             modifier = Modifier
-                                .size(190.mpx)
-                                .clip(CircleShape)
-                                .background(Color(0xCC111725))
-                                .border(
-                                    width = 2.mpx,
-                                    color = if (isThisActive && isPlaying) accent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
-                                    shape = CircleShape,
-                                ),
+                                .size(256.mpx)
+                                .drawBehind {
+                                    val baseRadius = size.minDimension * 0.37f
+                                    val maxExtra = size.minDimension * 0.15f
+                                    if (waveActive) {
+                                        listOf(wave1, wave2, wave3).forEach { progress ->
+                                            val r = baseRadius + maxExtra * progress
+                                            val a = (1f - progress) * 0.58f
+                                            drawCircle(
+                                                color = accent.copy(alpha = a),
+                                                radius = r,
+                                                style = Stroke(width = (3.5f - 2f * progress) * density),
+                                            )
+                                        }
+                                    } else {
+                                        drawCircle(
+                                            color = Color.White.copy(alpha = 0.14f),
+                                            radius = baseRadius + 4f * density,
+                                            style = Stroke(width = 1.5f * density),
+                                        )
+                                    }
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
-                            GuideFramelessLogo(
-                                logoUrl = shown.displayLogoUrl,
-                                title = cleanName,
-                                height = 104.mpx,
-                                maxWidth = 148.mpx,
-                            )
-                        }
-
-                        // Status pill + live metadata
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.mpx),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.mpx))
-                                .background(accent.copy(alpha = 0.18f))
-                                .border(1.mpx, accent.copy(alpha = 0.45f), RoundedCornerShape(999.mpx))
-                                .padding(horizontal = 16.mpx, vertical = 6.mpx),
-                        ) {
-                            if (isThisActive && isBuffering) {
-                                OwnTVSpinner(sizeDp = 16)
-                                Text("Conectando emisora…", style = stageText(15, 700), color = Color.White)
-                            } else if (isThisActive && isPlaying) {
-                                RadioEqualizerBars(accent)
-                                Text("EN VIVO · RADIO", style = stageText(14, 800), color = accent)
-                            } else {
-                                OwnTVIcon(OwnTVIcon.HEADPHONES, accent, Modifier.size(16.mpx))
-                                Text("RADIO", style = stageText(14, 800), color = accent)
+                            Box(
+                                modifier = Modifier
+                                    .size(188.mpx)
+                                    .clip(CircleShape)
+                                    .background(Color(0xD9101624))
+                                    .border(
+                                        width = 2.mpx,
+                                        color = if (waveActive) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.16f),
+                                        shape = CircleShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when {
+                                    isThisActive && !songArtworkUrl.isNullOrBlank() -> {
+                                        AsyncImage(
+                                            model = songArtworkUrl,
+                                            contentDescription = nowIcy ?: cleanName,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                    else -> {
+                                        GuideFramelessLogo(
+                                            logoUrl = shown.displayLogoUrl,
+                                            title = cleanName,
+                                            height = 104.mpx,
+                                            maxWidth = 148.mpx,
+                                        )
+                                    }
+                                }
+                                if (isThisActive && isBuffering) {
+                                    Box(
+                                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        OwnTVSpinner(sizeDp = 34)
+                                    }
+                                }
                             }
                         }
 
                         Text(
                             text = cleanName,
-                            style = stageText(44, 800),
+                            style = stageText(38, 800),
                             color = Color.White,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                         )
 
-                        val metaLine = if (isThisActive && !nowIcy.isNullOrBlank()) {
-                            nowIcy
+                        val trackTitle = if (isThisActive && parsedIcy != null) {
+                            parsedIcy.second
+                        } else if (isThisActive && isBuffering) {
+                            "Conectando emisora…"
                         } else if (isThisActive && isPlaying) {
-                            "Reproduciendo audio en directo"
+                            "Reproduciendo en directo"
                         } else {
-                            "Presioná OK para escuchar · ◀ Emisoras"
+                            "Presioná Escuchar para reproducir"
                         }
+                        val trackArtist = if (isThisActive) parsedIcy?.first else null
+
                         Text(
-                            text = metaLine,
-                            style = stageText(22, 500),
-                            color = if (isThisActive && !nowIcy.isNullOrBlank()) Color.White.copy(alpha = 0.92f) else StageColors.Muted,
+                            text = if (trackArtist != null) "$trackArtist  ·  $trackTitle" else trackTitle,
+                            style = stageText(21, 500),
+                            color = if (isThisActive && parsedIcy != null) Color.White.copy(alpha = 0.92f) else StageColors.Muted,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.widthIn(max = 740.mpx),
+                            modifier = Modifier.widthIn(max = 760.mpx),
                         )
 
-                        Spacer(Modifier.height(6.mpx))
+                        Spacer(Modifier.height(4.mpx))
 
+                        // Control row — NO global ◀ Left hijack, so every button (Emisoras, ⏮, Pausar, ⏭, Favorito) works cleanly!
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(12.mpx),
                             verticalAlignment = Alignment.CenterVertically,
@@ -320,14 +392,14 @@ fun RadioScreen(
                                 text = "Emisoras",
                                 icon = OwnTVIcon.LIST,
                                 onClick = { drawerOpen = !drawerOpen },
-                                height = 52.mpx,
+                                height = 50.mpx,
                                 textSize = 17,
                             )
                             StageButton(
                                 text = null,
                                 icon = OwnTVIcon.SKIP_PREVIOUS,
                                 onClick = { stepStation(-1) },
-                                height = 52.mpx,
+                                height = 50.mpx,
                             )
                             StageButton(
                                 text = if (isThisActive && isPlaying) "Pausar" else "Escuchar",
@@ -341,7 +413,7 @@ fun RadioScreen(
                                         tuneStation(shown)
                                     }
                                 },
-                                height = 52.mpx,
+                                height = 50.mpx,
                                 textSize = 18,
                                 modifier = Modifier.focusRequester(playPauseFocus),
                             )
@@ -349,29 +421,113 @@ fun RadioScreen(
                                 text = null,
                                 icon = OwnTVIcon.SKIP_NEXT,
                                 onClick = { stepStation(1) },
-                                height = 52.mpx,
+                                height = 50.mpx,
                             )
                             StageButton(
                                 text = if (isFav) "Favorita" else "Favorito",
                                 icon = OwnTVIcon.FAVORITE,
                                 iconFilled = isFav,
                                 onClick = { vm.toggleFavorite(shown) },
-                                height = 52.mpx,
+                                height = 50.mpx,
                                 textSize = 17,
                             )
                         }
 
-                        Text(
-                            text = "◀ Emisoras y búsqueda  ·  Audio en segundo plano limpio sin reproductor de video",
-                            style = stageText(14.5f, 500),
-                            color = StageColors.Muted.copy(alpha = 0.72f),
-                            modifier = Modifier.padding(top = 8.mpx),
-                        )
+                        Spacer(Modifier.weight(1f))
                     }
                 }
+
+                // Compact recent stations carousel directly below the controls
+                val quickStations = remember(recentStations, stations) {
+                    (recentStations.ifEmpty { stations }).take(10)
+                }
+                if (quickStations.size > 1) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.mpx),
+                        verticalArrangement = Arrangement.spacedBy(6.mpx),
+                    ) {
+                        Text(
+                            text = "Emisoras recientes",
+                            style = stageText(15, 700),
+                            color = StageColors.Muted,
+                            modifier = Modifier.padding(start = 4.mpx),
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                            contentPadding = PaddingValues(vertical = 4.mpx),
+                            modifier = Modifier.fillMaxWidth().focusGroup(),
+                        ) {
+                            itemsIndexed(quickStations, key = { _, st -> "qradio_${st.id}" }) { _, st ->
+                                val stName = remember(st.name) { ProviderTags.parse(st.name).name.ifBlank { st.name } }
+                                val stActive = st.id == activeStation?.id
+                                StageSurface(
+                                    onClick = { tuneStation(st) },
+                                    onLongClick = { vm.toggleFavorite(st) },
+                                    radius = 16.mpx,
+                                    focusStyle = StageFocus.FX,
+                                    idle = Modifier
+                                        .background(
+                                            if (stActive) accent.copy(alpha = 0.22f) else Color(0xC0121725),
+                                            RoundedCornerShape(16.mpx),
+                                        )
+                                        .border(
+                                            1.mpx,
+                                            if (stActive) accent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.10f),
+                                            RoundedCornerShape(16.mpx),
+                                        ),
+                                    modifier = Modifier.width(248.mpx).height(70.mpx),
+                                ) { focused ->
+                                    Row(
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.mpx),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                                    ) {
+                                        GuideFramelessLogo(
+                                            logoUrl = st.displayLogoUrl,
+                                            title = stName,
+                                            height = 38.mpx,
+                                            maxWidth = 60.mpx,
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                stName,
+                                                style = stageText(16, 700),
+                                                color = if (focused) StageColors.FxText else Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (stActive && isPlaying) {
+                                                Text(
+                                                    nowIcy ?: "Sonando ahora",
+                                                    style = stageText(13, 500),
+                                                    color = if (focused) StageColors.FxText.copy(alpha = 0.85f) else accent,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        if (stActive && isPlaying) {
+                                            RadioEqualizerBars(if (focused) StageColors.FxText else accent)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Unified StageKeyHints matching Live TV & Movies/Series
+                StageKeyHints(
+                    listOf(
+                        "OK" to "Escuchar / Pausar",
+                        "Emisoras" to "Lista y búsqueda",
+                        "Mantén OK" to "Favorito",
+                    ),
+                    textSize = 15,
+                )
             }
 
-            // Sleek left side drawer for station switching & search (summoned with ◀ Left)
+            // Sleek left side drawer opened ONLY via the "Emisoras" button
             AnimatedVisibility(
                 visible = drawerOpen,
                 enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),

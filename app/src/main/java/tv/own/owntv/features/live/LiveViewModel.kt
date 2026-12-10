@@ -698,7 +698,9 @@ class LiveViewModel(
                 // The categories follow the sort chip too (A–Z by shown name, custom categories
                 // included); a category the user moved keeps its place in either sort. Custom categories
                 // ride the SAME customization keys, so renames/hides/reorders apply to them too.
-                val folders = cats.railCategories(
+                val radioCatRx = Regex("""\b(?:radios?|emisoras?)\b""", RegexOption.IGNORE_CASE)
+                val tvCats = cats.filterNot { radioCatRx.containsMatchIn(it.name) }
+                val folders = tvCats.railCategories(
                     cust,
                     kids = profile?.isKids == true,
                     alphabetical = sort == SettingsRepository.SortMode.ALPHA,
@@ -743,11 +745,9 @@ class LiveViewModel(
                 val cust = cs.cust
                 val hiddenCats = cs.hiddenCats
                 val movedFrom = cust.movedFromOrigin
-                val filterRadios = tv.own.owntv.core.parser.OtvMetadataStore.hasAnyRadio()
-                if (!filterRadios && cust.hiddenItems.isEmpty() && cust.itemNames.isEmpty() && hiddenCats.isEmpty() && movedFrom.isEmpty() && cust.sealedCategories.isEmpty()) paging
-                else paging
+                paging
                     .filter { ch ->
-                        (!filterRadios || !tv.own.owntv.core.parser.OtvMetadataStore.isRadio(ch.sourceId, ch.remoteId, ch.streamUrl)) &&
+                        !tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(ch.sourceId, ch.remoteId, ch.name, ch.streamUrl) &&
                             isChannelVisible(ch, cust, hiddenCats, key) &&
                             // Moved-out items leave ONLY their origin folder (they stay in All/search).
                             (movedFrom[CustomizeKeys.channel(ch)]?.let { origin ->
@@ -940,7 +940,8 @@ class LiveViewModel(
         .flatMapLatest { channelDao.recentlyWatched(it.profileId, 20) }
         .combine(custResolved.filterNotNull()) { list, cs ->
             list.filter {
-                CustomizeKeys.channel(it) !in cs.cust.hiddenItems && !cs.cust.sealsItemIn(it.categoryId) &&
+                !tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(it.sourceId, it.remoteId, it.name, it.streamUrl) &&
+                    CustomizeKeys.channel(it) !in cs.cust.hiddenItems && !cs.cust.sealsItemIn(it.categoryId) &&
                     (it.categoryId == null || it.categoryId !in cs.hiddenCats)
             }
                 .map { ch -> cs.cust.itemNames[CustomizeKeys.channel(ch)]?.let { ch.copy(name = it) } ?: ch }
@@ -957,20 +958,27 @@ class LiveViewModel(
             if (c.profileId < 0 || c.sourceIds.isEmpty()) flowOf(emptyList())
             else categoryDao.observe(c.sourceIds, MediaType.LIVE).map { cats ->
                 val all = withContext(Dispatchers.IO) { channelDao.snapshotAll(c.sourceIds, 5_000) }
-                val radioCatRx = Regex("""\b(?:radios?|emisoras?|fm|am)\b""", RegexOption.IGNORE_CASE)
-                val radioNameRx = Regex("""\b(?:radio|fm|am\s*\d{3,4})\b""", RegexOption.IGNORE_CASE)
-                val radioCatIds = cats.filter { radioCatRx.containsMatchIn(it.name) }.map { it.id }.toSet()
+                val catNames = cats.associate { it.id to it.name }
                 all.filter { ch ->
-                    val urlLow = ch.streamUrl.lowercase()
-                    val isAudioUrl = urlLow.endsWith(".mp3") || urlLow.endsWith(".aac") || urlLow.endsWith(".ogg") ||
-                        urlLow.contains("icecast") || urlLow.contains("shoutcast") || urlLow.contains("zeno.fm") ||
-                        urlLow.contains("radiostream") || urlLow.contains("/radio")
-                    tv.own.owntv.core.parser.OtvMetadataStore.isRadio(ch.sourceId, ch.remoteId, ch.streamUrl) ||
-                        (ch.categoryId != null && ch.categoryId in radioCatIds) ||
-                        radioNameRx.containsMatchIn(ch.name) ||
-                        isAudioUrl
+                    tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(
+                        sourceId = ch.sourceId,
+                        remoteId = ch.remoteId,
+                        name = ch.name,
+                        streamUrl = ch.streamUrl,
+                        categoryName = ch.categoryId?.let { catNames[it] },
+                    )
                 }
             }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Recently listened radio stations for the compact carousel inside RadioScreen. */
+    val recentRadioChannels: StateFlow<List<ChannelEntity>> = ctx
+        .flatMapLatest { channelDao.recentlyWatched(it.profileId, 30) }
+        .combine(radioChannels) { recent, allRadios ->
+            val radioIds = allRadios.mapTo(HashSet()) { it.id }
+            val recentRadios = recent.filter { it.id in radioIds }
+            (recentRadios + allRadios).distinctBy { it.id }.take(12)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -1430,7 +1438,10 @@ class LiveViewModel(
         val cust = custom.value
         val hiddenCats = hiddenCategoryIds.value
         return raw
-            .filter { CustomizeKeys.channel(it) !in cust.hiddenItems && (it.categoryId == null || it.categoryId !in hiddenCats) }
+            .filter {
+                !tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(it.sourceId, it.remoteId, it.name, it.streamUrl) &&
+                    CustomizeKeys.channel(it) !in cust.hiddenItems && (it.categoryId == null || it.categoryId !in hiddenCats)
+            }
             .map { ch -> cust.itemNames[CustomizeKeys.channel(ch)]?.let { ch.copy(name = it) } ?: ch }
     }
 
@@ -1451,6 +1462,7 @@ class LiveViewModel(
         val pid = currentProfileId()?.takeIf { !customize.sealsCategory(it, categoryId) } ?: return emptyList()
         val ctxKey = folderContextKeys.value[categoryId] ?: ""
         return channelDao.snapshotByCategoryManual(categoryId, pid, ctxKey, sortMode.value == SettingsRepository.SortMode.ALPHA, ZAP_LIST_LIMIT)
+            .filterNot { tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(it.sourceId, it.remoteId, it.name, it.streamUrl) }
     }
 
     /** [channel]'s own provider category, with the same hide/rename treatment the browsing lists get,
@@ -1469,7 +1481,10 @@ class LiveViewModel(
         val cust = custom.value
         val hiddenCats = hiddenCategoryIds.value
         return raw
-            .filter { CustomizeKeys.channel(it) !in cust.hiddenItems && (it.categoryId == null || it.categoryId !in hiddenCats) }
+            .filter {
+                !tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(it.sourceId, it.remoteId, it.name, it.streamUrl) &&
+                    CustomizeKeys.channel(it) !in cust.hiddenItems && (it.categoryId == null || it.categoryId !in hiddenCats)
+            }
             .map { ch -> cust.itemNames[CustomizeKeys.channel(ch)]?.let { ch.copy(name = it) } ?: ch }
     }
 

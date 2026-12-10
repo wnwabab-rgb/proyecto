@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -167,6 +168,11 @@ fun LiveScreen(
     // used to re-query every loaded channel on every append and again every 60 seconds, which deep
     // in a large category was a dozen chunked queries a minute to learn nothing new.
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
+    val recentLiveChannels by vm.recentlyWatched.collectAsStateWithLifecycle()
+    val recentStripFocus = remember { FocusRequester() }
+    LaunchedEffect(recentLiveChannels) {
+        if (recentLiveChannels.isNotEmpty()) vm.ensureNowPlaying(recentLiveChannels)
+    }
     val loadedChannels = channels.itemSnapshotList.items.filterNotNull()
     LaunchedEffect(loadedChannels.size, loadedChannels.firstOrNull()?.id, loadedChannels.lastOrNull()?.id) {
         vm.ensureNowPlaying(loadedChannels)
@@ -687,16 +693,38 @@ fun LiveScreen(
         }
         val targetChannelId by targetChannelIdState
 
+        val showRecentStrip = lockedKey == null && recentLiveChannels.isNotEmpty()
+        val mainTopOffset = if (showRecentStrip) 114.mpx else 12.mpx
+
         // The list side, dimmed to 40% while the sheet is over it.
         Box(
             Modifier
                 .fillMaxSize()
                 .then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.4f } else Modifier),
         ) {
+            if (showRecentStrip) {
+                LiveRecentChannelsCarousel(
+                    channels = recentLiveChannels.take(12),
+                    nowProgrammes = nowProgrammes,
+                    nowPlaying = nowPlaying,
+                    nowMs = rowClockMs,
+                    firstItemFocus = recentStripFocus,
+                    onFocusChannel = { ch -> vm.onChannelFocused(ch) },
+                    onWatchChannel = { ch ->
+                        vm.watchFullscreen(ch, channels.itemSnapshotList.items.filterNotNull())
+                        if (!externalPlayerOn) onFullscreen()
+                    },
+                    onMoveDown = { focusCurrentRow() },
+                    modifier = Modifier
+                        .padding(start = listX, end = margin, top = 6.mpx)
+                        .fillMaxWidth()
+                        .height(98.mpx),
+                )
+            }
             // Clean Live TV list: omit redundant title/toolbar since ◀ opens categories & search and Guía is in top bar.
             Column(
                 modifier = Modifier
-                    .padding(start = listX, top = 12.mpx)
+                    .padding(start = listX, top = mainTopOffset)
                     .width(listWidth)
                     .fillMaxHeight()
                     .onFocusChanged { channelPaneFocused = it.hasFocus }
@@ -862,7 +890,17 @@ fun LiveScreen(
                                             // ▲/▼ step by row number, not by focus search: a held key outran the
                                             // lazy list at the edge or a page boundary and stopped.
                                             androidx.compose.ui.input.key.Key.DirectionDown -> (stepTarget ?: index).let { from -> from + 1 < channels.itemCount && run { stepTo(from + 1); true } }
-                                            androidx.compose.ui.input.key.Key.DirectionUp -> (stepTarget ?: index).let { from -> from > 0 && run { stepTo(from - 1); true } }
+                                            androidx.compose.ui.input.key.Key.DirectionUp -> {
+                                                val from = stepTarget ?: index
+                                                if (from > 0) {
+                                                    stepTo(from - 1)
+                                                    true
+                                                } else if (showRecentStrip) {
+                                                    runCatching { recentStripFocus.requestFocus() }.getOrDefault(false)
+                                                } else {
+                                                    false
+                                                }
+                                            }
                                             else -> false
                                         }
                                     },
@@ -926,7 +964,7 @@ fun LiveScreen(
                 singleSessionBlocked = previewBlockedSingleSession,
                 showNumber = showChannelNumbers,
                 modifier = Modifier
-                    .padding(start = screenW - margin - stageW, top = 12.mpx)
+                    .padding(start = screenW - margin - stageW, top = mainTopOffset)
                     .width(stageW),
             )
         }
@@ -1621,5 +1659,103 @@ internal fun liveEpgShiftLabel(minutes: Int): String {
             number.format(hours),
             number.format(remainder),
         )
+    }
+}
+
+/** Compact horizontal "Recientes" carousel shown in Live TV above the channel list and preview pane. */
+@Composable
+private fun LiveRecentChannelsCarousel(
+    channels: List<ChannelEntity>,
+    nowProgrammes: Map<Long, tv.own.owntv.core.parser.XtEpgEntry>,
+    nowPlaying: Map<Long, String>,
+    nowMs: Long,
+    firstItemFocus: FocusRequester,
+    onFocusChannel: (ChannelEntity) -> Unit,
+    onWatchChannel: (ChannelEntity) -> Unit,
+    onMoveDown: () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val accent = tv.own.owntv.ui.theme.stageAccent.accent
+    LazyRow(
+        modifier = modifier
+            .onPreviewKeyEvent { e ->
+                e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && onMoveDown()
+            }
+            .focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(10.mpx),
+        contentPadding = PaddingValues(vertical = 4.mpx),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        itemsIndexed(channels, key = { _, ch -> "recent_${ch.id}" }) { idx, ch ->
+            val cleanName = remember(ch.name) { ProviderTags.parse(ch.name).name.ifBlank { ch.name } }
+            val prog = nowProgrammes[ch.id]
+            val progTitle = prog?.title ?: nowPlaying[ch.id]
+            val progress = prog?.let { p ->
+                val span = (p.stopMs - p.startMs).coerceAtLeast(1L)
+                ((nowMs - p.startMs).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+            }
+            tv.own.owntv.ui.stage.StageSurface(
+                onClick = { onWatchChannel(ch) },
+                radius = 16.mpx,
+                focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
+                idle = Modifier
+                    .background(Color(0xC8111622), RoundedCornerShape(16.mpx))
+                    .border(1.mpx, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.mpx)),
+                modifier = Modifier
+                    .width(268.mpx)
+                    .height(82.mpx)
+                    .then(if (idx == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
+                    .onFocusChanged { if (it.isFocused) onFocusChannel(ch) },
+            ) { focused ->
+                Box(Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 12.mpx, end = 12.mpx, top = 8.mpx, bottom = if (progress != null) 12.mpx else 8.mpx),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                    ) {
+                        tv.own.owntv.features.epg.GuideFramelessLogo(
+                            logoUrl = ch.displayLogoUrl,
+                            title = cleanName,
+                            height = 42.mpx,
+                            maxWidth = 68.mpx,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = cleanName,
+                                style = tv.own.owntv.ui.theme.stageText(16.5f, 800),
+                                color = if (focused) tv.own.owntv.ui.theme.StageColors.FxText else Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = progTitle ?: "En vivo",
+                                style = tv.own.owntv.ui.theme.stageText(13.5f, 500),
+                                color = if (focused) tv.own.owntv.ui.theme.StageColors.FxText.copy(alpha = 0.85f) else tv.own.owntv.ui.theme.StageColors.Muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (progress != null) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .height(4.mpx)
+                                .background(Color.Black.copy(alpha = 0.45f)),
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(progress)
+                                    .fillMaxHeight()
+                                    .background(if (focused) tv.own.owntv.ui.theme.StageColors.FxText else accent),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
