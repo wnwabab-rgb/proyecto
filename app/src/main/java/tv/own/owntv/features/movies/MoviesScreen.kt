@@ -1424,13 +1424,16 @@ private fun MovieDetailOverlay(
     val related by androidx.compose.runtime.produceState<List<MovieEntity>>(initialValue = emptyList(), movie.id) {
         value = vm.relatedMovies(movie)
     }
-    val detailListState = rememberLazyListState()
-    val relatedRowState = rememberLazyListState()
+    val detailListState = remember(movie.id) { androidx.compose.foundation.lazy.LazyListState() }
+    val relatedRowState = remember(movie.id) { androidx.compose.foundation.lazy.LazyListState() }
     LaunchedEffect(movie.id) {
-        runCatching { detailListState.scrollToItem(0) }
-        runCatching { relatedRowState.scrollToItem(0) }
+        runCatching { detailListState.scrollToItem(0, 0) }
+        runCatching { relatedRowState.scrollToItem(0, 0) }
         delay(80)
         runCatching { playFocus.requestFocus() }
+    }
+    LaunchedEffect(movie.id, related) {
+        runCatching { relatedRowState.scrollToItem(0, 0) }
     }
     BackHandler {
         if (showVariantsPopup) showVariantsPopup = false else onBack()

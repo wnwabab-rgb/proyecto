@@ -344,13 +344,7 @@ internal fun LiveStagePane(
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.58f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
             Box(Modifier.fillMaxSize().drawBehind { drawInnerRing(Color.White.copy(alpha = 0.08f), 1.mpx.toPx(), videoR.toPx()) })
             if (channel != null) {
-                if (playing && streamChips.isNotEmpty()) {
-                    Row(Modifier.align(Alignment.TopEnd).padding(end = 22.mpx, top = 22.mpx), horizontalArrangement = Arrangement.spacedBy(6.mpx)) {
-                        // Three facts — quality, frame rate, sound: the
-                        // engine's aspect ratio ("16:9") and declared bitrate ("4.2 Mbps") are left out.
-                        streamChips.filterNot { it.contains(':') || it.endsWith("Mbps") }.forEach { StageSpecChip(it) }
-                    }
-                }
+                // Clean Live preview: omit resolution & FPS spec badges over the video frame.
                 Row(
                     Modifier.align(Alignment.BottomStart).padding(start = 26.mpx, bottom = 22.mpx),
                     horizontalArrangement = Arrangement.spacedBy(14.mpx),

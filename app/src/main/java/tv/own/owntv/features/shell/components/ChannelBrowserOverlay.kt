@@ -72,6 +72,7 @@ fun ChannelBrowserOverlay(
     onFocusChannel: (ChannelEntity) -> Unit,
     onWatch: (ChannelEntity) -> Unit,
     onDismiss: () -> Unit,
+    onBackToList: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     nowProgrammes: Map<Long, XtEpgEntry> = emptyMap(),
     nowPlaying: Map<Long, String> = emptyMap(),
@@ -123,7 +124,9 @@ fun ChannelBrowserOverlay(
                 listState = categoryListState,
                 onSelect = { onPickCategory(entries[it].item.key) },
                 onLongSelect = {},
-                onNavigateRight = { runCatching { channelFocus.requestFocus() } },
+                onNavigateRight = {
+                    if (onBackToList != null) onBackToList() else runCatching { channelFocus.requestFocus() }
+                },
                 focusRequester = categoryFocus,
                 focusRowIndex = focusRow,
                 onRowFocused = { focusRow = null },
@@ -138,7 +141,10 @@ fun ChannelBrowserOverlay(
                         when (e.key.horizontalDirection(layoutDirection)) {
                             // Nothing lies beyond the categories: Back is the way out.
                             HorizontalDirection.START -> true
-                            HorizontalDirection.END -> { runCatching { channelFocus.requestFocus() }; true }
+                            HorizontalDirection.END -> {
+                                if (onBackToList != null) onBackToList() else runCatching { channelFocus.requestFocus() }
+                                true
+                            }
                             else -> false
                         }
                     }
@@ -180,15 +186,7 @@ fun ChannelBrowserOverlay(
                         e.type == KeyEventType.KeyDown && e.key.horizontalDirection(layoutDirection) == HorizontalDirection.END
                     },
             )
-            focusedChannel?.let { ch ->
-                Spacer(Modifier.width(16.mpx))
-                ChannelSideEpgPanel(
-                    channel = ch,
-                    modifier = Modifier
-                        .width(440.mpx)
-                        .fillMaxHeight(),
-                )
-            }
+            // Keep the video unobstructed while browsing categories; schedule opens on ▶ from the channel list.
         }
     }
 }

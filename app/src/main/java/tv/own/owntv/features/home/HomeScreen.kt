@@ -1541,7 +1541,7 @@ private fun KeepWatchingRow(
         LazyRow(
             state = listState,
             horizontalArrangement = Arrangement.spacedBy((if (big) 24 else 20).mpx),
-            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 22.mpx, bottom = 26.mpx),
+            contentPadding = PaddingValues(start = start, end = 128.mpx, top = 22.mpx, bottom = 46.mpx),
             modifier = Modifier.onFocusChanged { rowHasFocus = it.hasFocus }.focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.heroKey() }) { index, item ->
@@ -2096,7 +2096,7 @@ private fun RecentlyAddedHeroCarousel(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(470.mpx)
+            .height(526.mpx)
             .onFocusChanged {
                 heroHasFocus = it.hasFocus
                 onFocusChanged(it.hasFocus)

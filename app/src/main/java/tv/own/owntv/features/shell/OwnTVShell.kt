@@ -358,6 +358,7 @@ fun OwnTVShell(
     }.collectAsStateWithLifecycle(emptyList())
     // In-player channel-list overlay (Left while controls hidden, live only).
     var showChannelList by remember { mutableStateOf(false) }
+    var showTransparentGuide by remember { mutableStateOf(false) }
     // In-player watch-history list (Right while controls hidden, live only).
     var showHistoryList by remember { mutableStateOf(false) }
     // Multiview: the grid, while it is up, and which tile is waiting for a channel to be picked.
@@ -657,6 +658,7 @@ fun OwnTVShell(
         resumeVideo() // restore mpv `vid=auto` before stop so the next played item isn't left video-less
         playerMode = PlayerMode.NONE
         showChannelList = false
+        showTransparentGuide = false
         showHistoryList = false
         liveVm.hideCategoryBrowser()
         liveVm.onFullscreenExited() // no longer full-screen on ExoPlayer → let the preview re-take the engine
@@ -1932,10 +1934,10 @@ fun OwnTVShell(
                     onAudioMode = toAudioMode,
                     // The channel-list overlay draws ABOVE the HUD; while it's open the HUD goes inert so
                     // its hide/error focus grabs can't yank D-pad focus off the overlay.
-                    inert = showChannelList || showHistoryList || showCategoryBrowser || showSubtitleSearch || showLocalSubPicker || showFolderSubs || showSubFolderPicker || showOtherChannels || archiveFor != null,
+                    inert = showChannelList || showTransparentGuide || showHistoryList || showCategoryBrowser || showSubtitleSearch || showLocalSubPicker || showFolderSubs || showSubFolderPicker || showOtherChannels || archiveFor != null,
                     onChannelUp = zap?.let { z -> { z(-1) } },
                     onChannelDown = zap?.let { z -> { z(1) } },
-                    onOpenChannelList = if (isTunedLive && liveCanZap) { { showChannelList = true } } else null,
+                    onOpenChannelList = if (isTunedLive && liveCanZap) { { showTransparentGuide = false; showChannelList = true } } else null,
                     // Live channels only, and only once Multiview is switched on: the channel on screen
                     // becomes tile 1 and the grid takes over. Everything it needs is already tuned.
                     onMultiview = if (multiviewEnabled && isTunedLive && previewChannel != null) {
@@ -2065,7 +2067,7 @@ fun OwnTVShell(
                     sources = previewChannel?.takeIf { isTunedLive }?.let { ch ->
                         tv.own.owntv.player.HudSources(load = { channelVersions.of(ch) }, playingId = ch.id, onPick = liveVm::ensurePlaying)
                     },
-                    onOpenGuide = if (isTunedLive) { { openShortcutSection(MainSection.EPG) } } else null,
+                    onOpenGuide = if (isTunedLive) { { showChannelList = false; showTransparentGuide = true } } else null,
                     recentChannels = if (isTunedLive) historyChannels else emptyList(),
                     recentNowPlaying = historyNowPlaying,
                     onSelectRecentChannel = if (isTunedLive) { { ch -> liveVm.ensurePlaying(ch) } } else null,
@@ -2236,6 +2238,7 @@ fun OwnTVShell(
                             onFocusChannel = { liveVm.rememberPeekFocus(it.id) },
                             onWatch = { liveVm.watchFromPeek(it); showChannelList = false },
                             onDismiss = { liveVm.hideCategoryBrowser(); showChannelList = false },
+                            onBackToList = { liveVm.hideCategoryBrowser() },
                             nowPlaying = overlayNowPlaying,
                             nowProgrammes = overlayProgrammes,
                             onMinute = liveVm::refreshNowPlaying,
@@ -2263,6 +2266,24 @@ fun OwnTVShell(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
+                }
+                // Right — sleek transparent EPG guide overlaid right on top of the playing live channel!
+                if (showTransparentGuide && isLiveChannel) {
+                    EpgScreen(
+                        onPlayChannel = { ch, chList, key ->
+                            liveVm.watchFromGuide(ch, chList, key)
+                            showTransparentGuide = false
+                        },
+                        onPlayCatchup = { ch, prog ->
+                            liveVm.playCatchupProgramme(ch, prog)
+                            showTransparentGuide = false
+                        },
+                        previewEnabled = false,
+                        liveMode = true,
+                        transparentOverlay = true,
+                        onDismissOverlay = { showTransparentGuide = false },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 // Right — recently watched, to hop straight back to the previous channel.
                 if (showHistoryList && isLiveChannel && historyChannels.isNotEmpty()) {
@@ -2416,13 +2437,13 @@ fun OwnTVShell(
             )
     }
 
-        // One-time initial loading screen: shown ONLY on the first playlist load (persisted once finished
-        // so subsequent cold launches open straight into Home without repeating a startup splash).
+        // Detailed one-time initial loading screen: shows live counts (Canales, Guía EPG, Películas, Series)
+        // and warms up Home carousel & poster images before revealing Home (never leaves a spinning circle).
         val startupCtx = LocalContext.current
         val initialLoadDone by tv.own.owntv.player.PlaybackUiPrefs.initialLoadDone.collectAsStateWithLifecycle()
         val syncTracker = koinInject<tv.own.owntv.core.sync.SyncActivityTracker>()
         val activeSyncsAtLaunch by syncTracker.active.collectAsStateWithLifecycle()
-        var startupOverlayOpen by remember {
+        var startupOverlayOpen by remember(initialLoadDone) {
             mutableStateOf(!initialLoadDone && !shellVm.startupOverlayDismissed && playerMode == PlayerMode.NONE)
         }
         if (startupOverlayOpen && playerMode == PlayerMode.NONE) {
@@ -2430,6 +2451,7 @@ fun OwnTVShell(
             val epgTracker = koinInject<tv.own.owntv.core.sync.EpgActivityTracker>()
             val activeSyncs = activeSyncsAtLaunch
             val activeEpgs by epgTracker.active.collectAsStateWithLifecycle()
+            var imagesWarmed by remember { mutableStateOf(false) }
             val dismissStartupOverlay: () -> Unit = {
                 shellVm.startupOverlayDismissed = true
                 tv.own.owntv.player.PlaybackUiPrefs.setInitialLoadDone(startupCtx, true)
@@ -2441,11 +2463,17 @@ fun OwnTVShell(
                 homeUiState.recentlyAddedMovies.isNotEmpty() ||
                 homeUiState.recentlyAddedSeries.isNotEmpty() ||
                 homeUiState.recentFeatured.isNotEmpty()
+            val syncStage = activeSyncs.values.firstOrNull()?.stage
+            val liveCount = maxOf(syncStage?.liveProcessed ?: 0, railCounts[MainSection.LIVE_TV] ?: 0)
+            val moviesCount = maxOf(syncStage?.moviesProcessed ?: 0, railCounts[MainSection.MOVIES] ?: 0)
+            val seriesCount = maxOf(syncStage?.seriesProcessed ?: 0, railCounts[MainSection.SERIES] ?: 0)
+            val epgChannelsCount = activeEpgs.values.sumOf { it.channels }
+            val epgProgsCount = activeEpgs.values.sumOf { it.programmes }
             val skipFocus = remember { FocusRequester() }
             LaunchedEffect(Unit) {
                 runCatching { skipFocus.requestFocus() }
-                // Hard safety timeout so slow/offline networks never hold the user on first startup.
-                kotlinx.coroutines.delay(7_500)
+                // Hard safety ceiling so slow/offline networks never trap the user.
+                kotlinx.coroutines.delay(18_000)
                 if (!homeHasContent) homeVm.refresh(activeProfileId)
                 dismissStartupOverlay()
             }
@@ -2454,44 +2482,102 @@ fun OwnTVShell(
                     homeVm.refresh(activeProfileId)
                 }
             }
+            // Once sync & EPG settle and Home has data, preload the visible carousel & hero images before revealing Home.
             LaunchedEffect(homeUiState.isLoading, homeHasContent, activeSyncs.isEmpty(), activeEpgs.isEmpty()) {
-                if (!homeUiState.isLoading && homeHasContent && activeSyncs.isEmpty() && activeEpgs.isEmpty()) {
-                    kotlinx.coroutines.delay(250)
+                if (!homeUiState.isLoading && homeHasContent && activeSyncs.isEmpty() && activeEpgs.isEmpty() && !imagesWarmed) {
+                    val urls = buildList {
+                        homeUiState.recentFeatured.take(3).forEach { f ->
+                            f.backdropUrl?.takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                        homeUiState.recentlyAddedMovies.take(6).forEach { m ->
+                            m.posterUrl?.takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                        homeUiState.recentlyAddedSeries.take(4).forEach { s ->
+                            s.posterUrl?.takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    }.distinct().take(10)
+                    kotlinx.coroutines.withTimeoutOrNull(3_500L) {
+                        val loader = coil3.SingletonImageLoader.get(startupCtx)
+                        urls.forEach { u ->
+                            runCatching {
+                                loader.execute(
+                                    coil3.request.ImageRequest.Builder(startupCtx)
+                                        .data(u)
+                                        .size(640, 360)
+                                        .build(),
+                                )
+                            }
+                        }
+                    }
+                    imagesWarmed = true
                     dismissStartupOverlay()
                 }
             }
-            val statusMessage = when {
-                activeSyncs.isNotEmpty() -> "Sincronizando listas, películas y series…"
+            val stageHeadline = when {
+                activeSyncs.isNotEmpty() -> "Importando catálogo…"
                 activeEpgs.isNotEmpty() -> "Cargando guía de programación (EPG)…"
-                else -> "Preparando canales, EPG y catálogo…"
+                homeHasContent -> "Preparando Inicio e imágenes…"
+                else -> "Preparando tu contenido…"
             }
+            val accent = tv.own.owntv.ui.theme.stageAccent.accent
             androidx.activity.compose.BackHandler { dismissStartupOverlay() }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xF2080B12)),
+                    .background(Color(0xF5070A12)),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(18.mpx),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(24.mpx))
-                        .background(Color(0xFF101521))
-                        .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.mpx))
-                        .padding(horizontal = 48.mpx, vertical = 34.mpx),
+                        .clip(RoundedCornerShape(26.mpx))
+                        .background(Color(0xFF101522))
+                        .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.mpx))
+                        .padding(horizontal = 52.mpx, vertical = 36.mpx),
                 ) {
-                    tv.own.owntv.ui.components.OwnTVSpinner(sizeDp = 42)
+                    tv.own.owntv.ui.components.OwnTVSpinner(sizeDp = 44)
                     Text(
-                        text = "Iniciando OwnTV",
-                        style = tv.own.owntv.ui.theme.stageText(28, 800),
+                        text = stageHeadline,
+                        style = tv.own.owntv.ui.theme.stageText(26, 800),
                         color = tv.own.owntv.ui.theme.StageColors.Text,
                     )
-                    Text(
-                        text = statusMessage,
-                        style = tv.own.owntv.ui.theme.stageText(18, 500),
-                        color = tv.own.owntv.ui.theme.StageColors.Muted,
-                    )
+                    // Detailed live counts row: Canales · Guía EPG · Películas · Series
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf(
+                            "Canales" to if (liveCount > 0) "$liveCount" else "…",
+                            "Guía EPG" to when {
+                                epgProgsCount > 0 -> "$epgChannelsCount ch"
+                                activeEpgs.isNotEmpty() -> "Cargando…"
+                                else -> "Activa"
+                            },
+                            "Películas" to if (moviesCount > 0) "$moviesCount" else "…",
+                            "Series" to if (seriesCount > 0) "$seriesCount" else "…",
+                        ).forEach { (k, v) ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.mpx))
+                                    .background(Color.White.copy(alpha = 0.05f))
+                                    .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(14.mpx))
+                                    .padding(horizontal = 18.mpx, vertical = 10.mpx),
+                            ) {
+                                Text(
+                                    text = v,
+                                    style = tv.own.owntv.ui.theme.stageText(22, 800),
+                                    color = accent,
+                                )
+                                Text(
+                                    text = k,
+                                    style = tv.own.owntv.ui.theme.stageText(14, 600),
+                                    color = tv.own.owntv.ui.theme.StageColors.Muted,
+                                )
+                            }
+                        }
+                    }
                     tv.own.owntv.ui.stage.StageButton(
                         text = "Omitir",
                         onClick = dismissStartupOverlay,

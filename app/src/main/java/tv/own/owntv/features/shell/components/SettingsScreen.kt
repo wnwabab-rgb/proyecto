@@ -2994,8 +2994,9 @@ private fun TvSafeAreaSettingsRow() {
     val safePct by tv.own.owntv.player.PlaybackUiPrefs.tvSafeAreaPct.collectAsStateWithLifecycle()
     val showPosterTitles by tv.own.owntv.player.PlaybackUiPrefs.showPosterTitles.collectAsStateWithLifecycle()
     val epLayout by tv.own.owntv.player.PlaybackUiPrefs.episodeLayoutMode.collectAsStateWithLifecycle()
+    val showLiveRecent by tv.own.owntv.player.PlaybackUiPrefs.showLiveRecentCarousel.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Pósters y encuadre", 3, first = false)
+    StageSettingsHeading("Pósters y encuadre", 4, first = false)
     StageSettingRow(
         icon = OwnTVIcon.GRID,
         title = "Títulos debajo de los pósters",
@@ -3025,6 +3026,17 @@ private fun TvSafeAreaSettingsRow() {
             val next = vals[(epLayout.ordinal + d).mod(vals.size)]
             tv.own.owntv.player.PlaybackUiPrefs.setEpisodeLayoutMode(context, next)
             tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "EPISODE_LAYOUT=${next.key}")
+        },
+    )
+    StageSettingRow(
+        icon = OwnTVIcon.LIVE_TV,
+        title = "Mostrar "Seguir viendo" en TV",
+        desc = "Muestra u oculta el carrusel horizontal de canales vistos recientemente arriba de la lista en TV en vivo.",
+        value = SettingValue.Switch(showLiveRecent),
+        onClick = {
+            val next = !showLiveRecent
+            tv.own.owntv.player.PlaybackUiPrefs.setShowLiveRecentCarousel(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "LIVE_RECENT_STRIP=$next")
         },
     )
     StageSettingRow(

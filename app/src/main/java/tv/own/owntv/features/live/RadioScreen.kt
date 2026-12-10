@@ -47,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -67,6 +69,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import androidx.compose.ui.unit.dp
 import tv.own.owntv.core.database.entity.ChannelEntity
 import tv.own.owntv.core.epg.displayLogoUrl
 import tv.own.owntv.core.live.ProviderTags
@@ -246,6 +251,34 @@ fun RadioScreen(
                 )
             },
     ) {
+        // Subtle blurred reflection of the active song cover / station artwork across the ambient background
+        val ambientBgArt = songArtworkUrl ?: activeStation?.displayLogoUrl
+        if (!ambientBgArt.isNullOrBlank()) {
+            val platformCtx = LocalPlatformContext.current
+            val bgReq = remember(ambientBgArt, platformCtx) {
+                ImageRequest.Builder(platformCtx).data(ambientBgArt).size(240, 240).build()
+            }
+            AsyncImage(
+                model = bgReq,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(28.dp)
+                    .alpha(0.24f),
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color(0x88070A12),
+                            0.5f to Color(0x66070A12),
+                            1f to Color(0xCC05070C),
+                        ),
+                    ),
+            )
+        }
         if (stations.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.mpx)) {
@@ -282,13 +315,13 @@ fun RadioScreen(
                     ) {
                         Spacer(Modifier.weight(1f))
 
-                        // Circular artwork surrounded by animated expanding sound-wave rings
+                        // Larger circular artwork (224 mpx) surrounded by animated expanding sound-wave rings
                         Box(
                             modifier = Modifier
-                                .size(256.mpx)
+                                .size(304.mpx)
                                 .drawBehind {
                                     val baseRadius = size.minDimension * 0.37f
-                                    val maxExtra = size.minDimension * 0.15f
+                                    val maxExtra = size.minDimension * 0.14f
                                     if (waveActive) {
                                         listOf(wave1, wave2, wave3).forEach { progress ->
                                             val r = baseRadius + maxExtra * progress
@@ -311,7 +344,7 @@ fun RadioScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(188.mpx)
+                                    .size(224.mpx)
                                     .clip(CircleShape)
                                     .background(Color(0xD9101624))
                                     .border(
@@ -334,8 +367,8 @@ fun RadioScreen(
                                         GuideFramelessLogo(
                                             logoUrl = shown.displayLogoUrl,
                                             title = cleanName,
-                                            height = 104.mpx,
-                                            maxWidth = 148.mpx,
+                                            height = 128.mpx,
+                                            maxWidth = 178.mpx,
                                         )
                                     }
                                 }

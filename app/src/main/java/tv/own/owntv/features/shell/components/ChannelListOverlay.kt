@@ -121,9 +121,17 @@ fun ChannelListOverlay(
     ) {
         val channelPanelFocus = remember { FocusRequester() }
         val scheduleFirstFocus = remember { FocusRequester() }
+        var showSchedule by remember { mutableStateOf(false) }
         var scheduleHasFocus by remember { mutableStateOf(false) }
-        val showSideSchedule = !alignEnd && !history && focusedChannel != null
-        BackHandler(enabled = scheduleHasFocus) {
+        val canOpenSchedule = !alignEnd && !history && focusedChannel != null
+        LaunchedEffect(showSchedule, focusedChannel?.id) {
+            if (showSchedule) {
+                kotlinx.coroutines.delay(90)
+                runCatching { scheduleFirstFocus.requestFocus() }
+            }
+        }
+        BackHandler(enabled = showSchedule || scheduleHasFocus) {
+            showSchedule = false
             scheduleHasFocus = false
             runCatching { channelPanelFocus.requestFocus() }
         }
@@ -156,20 +164,24 @@ fun ChannelListOverlay(
                     alignEnd -> "▶" to stringResource(R.string.content_close)
                     else -> null
                 },
-                onNavigateToSchedule = if (showSideSchedule) {
-                    { runCatching { scheduleFirstFocus.requestFocus() }.getOrDefault(false) }
+                onNavigateToSchedule = if (canOpenSchedule) {
+                    {
+                        showSchedule = true
+                        runCatching { scheduleFirstFocus.requestFocus() }.getOrDefault(true)
+                    }
                 } else null,
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(if (history) 780.mpx else 700.mpx),
             )
-            // Integrated live EPG schedule beside the focused channel: press ▶ Right to browse with ▲/▼, ◀ Left to return!
-            if (showSideSchedule) {
+            // On-demand EPG schedule panel: stays hidden until the user presses ▶ Right from a channel row!
+            if (canOpenSchedule && showSchedule) {
                 ChannelSideEpgPanel(
                     channel = focusedChannel!!,
                     firstItemFocus = scheduleFirstFocus,
                     onFocusChanged = { scheduleHasFocus = it },
                     onReturnToChannels = {
+                        showSchedule = false
                         scheduleHasFocus = false
                         runCatching { channelPanelFocus.requestFocus() }
                     },

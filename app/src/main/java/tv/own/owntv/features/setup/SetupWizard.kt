@@ -82,7 +82,8 @@ fun Onboarding(firstRun: Boolean, onDone: (Long?) -> Unit, onCancel: () -> Unit,
     val defaultIptvName = stringResource(R.string.setup_default_iptv)
     val defaultPlaylistName = stringResource(R.string.setup_name_default_playlist)
     val defaultPortalName = stringResource(R.string.setup_default_portal)
-    var step by rememberSaveable(firstRun) { mutableStateOf(if (firstRun) Step.ADD_CONTENT else Step.CREATE_PROFILE) }
+    // On first run, open directly on the phone QR / local server screen (manual entry remains in Settings).
+    var step by rememberSaveable(firstRun) { mutableStateOf(if (firstRun) Step.ADD_SOURCE_REMOTE else Step.CREATE_PROFILE) }
     val importState by vm.state.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
     var existing by remember { mutableStateOf<List<SourceEntity>>(emptyList()) }
@@ -198,13 +199,13 @@ fun Onboarding(firstRun: Boolean, onDone: (Long?) -> Unit, onCancel: () -> Unit,
                     if (started) {
                         vm.consumeRemotePayload()
                         vm.stopRemoteListener()
-                        importOrigin = Step.ADD_SOURCE
+                        importOrigin = if (firstRun) Step.ADD_SOURCE_REMOTE else Step.ADD_SOURCE
                         step = Step.IMPORTING
                     } else {
                         step = Step.ADD_SOURCE
                     }
                 },
-                onBack = { vm.stopRemoteListener(); step = Step.ADD_CONTENT },
+                onBack = { vm.stopRemoteListener(); if (firstRun) vm.finish(onDone) else step = Step.ADD_CONTENT },
             )
             Step.ADD_SOURCE -> AddSourceScreen(
                 onStartXtream = { name, server, user, pass, ua, ref, epg, refresh, live, movies, series, _, preferHls, catchupPreferHls ->
@@ -235,17 +236,29 @@ fun Onboarding(firstRun: Boolean, onDone: (Long?) -> Unit, onCancel: () -> Unit,
                 onBack = { step = Step.ADD_CONTENT },
                 showDefaultToggle = false, // first playlist in setup: nothing to be "default" over yet
             )
-            Step.IMPORTING -> ImportProgressStep(
-                state = importState,
-                progress = progress,
-                name = importName,
-                onContinue = { vm.finish(onDone) }, // playlist + its EPG synced (auto)
-                // "Add a TV guide": finish setup, then the shell opens Settings › EPG sources › Add.
-                onAddGuide = { PendingShellRequest.addEpg = true; vm.finish(onDone) },
-                onRetry = { vm.reset(); step = importOrigin },
-                onCancel = { vm.cancelImport(); step = importOrigin },
-                onBackground = { vm.continueInBackground(onDone) }, // enter the app; sync keeps running
-            )
+            Step.IMPORTING -> {
+                val setupCtx = androidx.compose.ui.platform.LocalContext.current
+                ImportProgressStep(
+                    state = importState,
+                    progress = progress,
+                    name = importName,
+                    onContinue = {
+                        tv.own.owntv.player.PlaybackUiPrefs.setInitialLoadDone(setupCtx, false)
+                        vm.finish(onDone)
+                    },
+                    onAddGuide = {
+                        tv.own.owntv.player.PlaybackUiPrefs.setInitialLoadDone(setupCtx, false)
+                        PendingShellRequest.addEpg = true
+                        vm.finish(onDone)
+                    },
+                    onRetry = { vm.reset(); step = importOrigin },
+                    onCancel = { vm.cancelImport(); step = importOrigin },
+                    onBackground = {
+                        tv.own.owntv.player.PlaybackUiPrefs.setInitialLoadDone(setupCtx, false)
+                        vm.continueInBackground(onDone)
+                    },
+                )
+            }
             Step.EXISTING -> ExistingSourcesStep(
                 sources = existing,
                 onAdd = { ids -> importName = null; vm.linkExisting(ids); importOrigin = Step.EXISTING; step = Step.IMPORTING },
@@ -699,16 +712,10 @@ private fun ImportProgressStep(
     onCancel: () -> Unit,
     onBackground: () -> Unit,
 ) {
+    // Wait for real completion (showing live channel/movie/series counts) instead of kicking to an empty Home after 900ms!
     LaunchedEffect(state) {
-        when (state) {
-            SourceImporter.ImportState.Running -> {
-                kotlinx.coroutines.delay(900)
-                onBackground()
-            }
-            is SourceImporter.ImportState.Success -> {
-                onContinue()
-            }
-            else -> Unit
+        if (state is SourceImporter.ImportState.Success) {
+            onContinue()
         }
     }
     when (state) {
@@ -724,10 +731,18 @@ private fun ImportProgressStep(
                 // appears as it lands — no need to sit through a big movies/series sync.
                 next = WizardAction(stringResource(R.string.setup_run_in_background), onBackground, rememberFirstFocus()),
             ) {
+                val liveN = progress?.liveProcessed ?: 0
+                val moviesN = progress?.moviesProcessed ?: 0
+                val seriesN = progress?.seriesProcessed ?: 0
+                val detailedLine = if (liveN > 0 || moviesN > 0 || seriesN > 0) {
+                    "$liveN canales  ·  $moviesN películas  ·  $seriesN series"
+                } else {
+                    display?.detailText() ?: "Conectando con el servidor y leyendo listas…"
+                }
                 StageSettingRow(
                     icon = OwnTVIcon.DOWNLOADS,
-                    title = display?.primaryText() ?: stringResource(R.string.setup_preparing_catalog),
-                    desc = display?.detailText(),
+                    title = display?.primaryText() ?: "Descargando catálogo…",
+                    desc = detailedLine,
                     value = null,
                     onClick = {},
                 )

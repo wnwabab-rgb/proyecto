@@ -191,13 +191,16 @@ fun EpgScreen(
     liveMode: Boolean = false,
     onListView: () -> Unit = {},
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
+    transparentOverlay: Boolean = false,
+    onDismissOverlay: (() -> Unit)? = null,
 ) {
     val vm: EpgViewModel = koinViewModel()
     val liveVm: LiveViewModel = koinViewModel()
     val context = LocalContext.current
     remember(context) { PlayerStylePrefs.init(context); tv.own.owntv.player.PlaybackUiPrefs.init(context) }
     val headerStyle by PlayerStylePrefs.epgHeaderStyle.collectAsStateWithLifecycle()
-    val headerPos by tv.own.owntv.player.PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
+    // Guide preview is always pinned to TOP (decoupled from the player HUD bar position so it never drops down).
+    val headerPos = tv.own.owntv.player.LiveBarPosition.TOP
     val epgViewMode by tv.own.owntv.player.PlaybackUiPrefs.epgViewMode.collectAsStateWithLifecycle()
     val advancedMode by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
     val programmeHits by vm.programmeSearchHits.collectAsStateWithLifecycle()
@@ -241,7 +244,7 @@ fun EpgScreen(
 
     val previewOnOk by vm.guidePreviewOnOk.collectAsStateWithLifecycle()
     val paneChannel by liveVm.paneChannel.collectAsStateWithLifecycle()
-    val effectivePreview = previewEnabled && livePreviewSetting && guidePreview && headerStyle != EpgHeaderStyle.PANORAMIC
+    val effectivePreview = !transparentOverlay && previewEnabled && livePreviewSetting && guidePreview && headerStyle != EpgHeaderStyle.PANORAMIC
     val okPreviews: (ChannelEntity) -> Boolean = { ch ->
         okAction(previewOnOk, effectivePreview, paneChannel?.id?.takeIf { previewArmed }, ch.id) == OkAction.PREVIEW
     }
@@ -439,6 +442,7 @@ fun EpgScreen(
         onDispose { onEntryHook?.invoke(null) }
     }
 
+    BackHandler(enabled = transparentOverlay && !sheetOpen && !searchOpen && onDismissOverlay != null) { onDismissOverlay?.invoke() }
     BackHandler(enabled = sheetOpen) { sheetOpen = false; runCatching { categoryTool.requestFocus() } }
     LaunchedEffect(sheetOpen) {
         if (sheetOpen) { withFrameNanos { }; runCatching { sheetFocus.requestFocus() } } else sheetHadFocus = false
@@ -448,6 +452,7 @@ fun EpgScreen(
     BoxWithConstraints(
         modifier
             .fillMaxSize()
+            .then(if (transparentOverlay) Modifier.background(Color(0xB8070B14)) else Modifier)
             .focusGroup(),
     ) {
         val screenW = maxWidth
@@ -613,7 +618,7 @@ fun EpgScreen(
         val agendaFormatTime = tv.own.owntv.ui.format.rememberSystemTimeFormatter()
 
         Column(Modifier.fillMaxSize()) {
-            if (headerPos == tv.own.owntv.player.LiveBarPosition.TOP) {
+            if (!transparentOverlay && headerPos == tv.own.owntv.player.LiveBarPosition.TOP) {
                 epgHeaderBlock()
             }
 
@@ -673,12 +678,7 @@ fun EpgScreen(
                             onClick = { returnTo = { runCatching { headerStyleTool.requestFocus() } }; headerStyleOpen = true },
                             modifier = Modifier.focusRequester(headerStyleTool),
                         )
-                        StageTool(
-                            text = null,
-                            icon = OwnTVIcon.MOVE,
-                            value = headerPos.displayName,
-                            onClick = { tv.own.owntv.player.PlaybackUiPrefs.setLiveBarPosition(context, headerPos.next()) },
-                        )
+                        // Preview stays pinned at top in Guide.
                     }
                     if (liveMode) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
                 }
@@ -1152,9 +1152,7 @@ fun EpgScreen(
                 }
             }
 
-            if (headerPos == tv.own.owntv.player.LiveBarPosition.BOTTOM) {
-                epgHeaderBlock()
-            }
+            // Guide preview is always pinned to top.
         }
         if (sheetOpen) {
             val railCounts by liveVm.railCounts.collectAsStateWithLifecycle()

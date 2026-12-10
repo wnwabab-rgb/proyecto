@@ -637,7 +637,7 @@ fun LiveScreen(
         val liveHints = listOf(
             stringResource(R.string.common_ok) to stringResource(R.string.content_key_watch),
             "◀" to stringResource(R.string.content_category_browser_title),
-            "▶" to stringResource(R.string.content_programme_details),
+            "▶" to "Detalles",
             stringResource(R.string.content_key_hold_ok) to stringResource(R.string.content_key_options),
         )
         val gapCat = fx(22)
@@ -695,8 +695,9 @@ fun LiveScreen(
         }
         val targetChannelId by targetChannelIdState
 
-        val showRecentStrip = lockedKey == null && recentLiveChannels.isNotEmpty()
-        val mainTopOffset = if (showRecentStrip) 114.mpx else 12.mpx
+        val showLiveRecentPref by tv.own.owntv.player.PlaybackUiPrefs.showLiveRecentCarousel.collectAsStateWithLifecycle()
+        val showRecentStrip = lockedKey == null && showLiveRecentPref && recentLiveChannels.isNotEmpty()
+        val mainTopOffset = if (showRecentStrip) 128.mpx else 12.mpx
 
         // The list side, dimmed to 40% while the sheet is over it.
         Box(
@@ -705,23 +706,35 @@ fun LiveScreen(
                 .then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.4f } else Modifier),
         ) {
             if (showRecentStrip) {
-                LiveRecentChannelsCarousel(
-                    channels = recentLiveChannels.take(12),
-                    nowProgrammes = nowProgrammes,
-                    nowPlaying = nowPlaying,
-                    nowMs = rowClockMs,
-                    firstItemFocus = recentStripFocus,
-                    onFocusChannel = { ch -> vm.onChannelFocused(ch) },
-                    onWatchChannel = { ch ->
-                        vm.watchFullscreen(ch, channels.itemSnapshotList.items.filterNotNull())
-                        if (!externalPlayerOn) onFullscreen()
-                    },
-                    onMoveDown = { focusCurrentRow() },
+                Column(
                     modifier = Modifier
-                        .padding(start = listX, end = margin, top = 6.mpx)
-                        .fillMaxWidth()
-                        .height(98.mpx),
-                )
+                        .padding(start = listX, end = margin, top = 4.mpx)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.mpx),
+                ) {
+                    Text(
+                        text = "Seguir viendo",
+                        style = tv.own.owntv.ui.theme.stageText(15, 700),
+                        color = tv.own.owntv.ui.theme.StageColors.Muted,
+                        modifier = Modifier.padding(start = 4.mpx),
+                    )
+                    LiveRecentChannelsCarousel(
+                        channels = recentLiveChannels.take(12),
+                        nowProgrammes = nowProgrammes,
+                        nowPlaying = nowPlaying,
+                        nowMs = rowClockMs,
+                        firstItemFocus = recentStripFocus,
+                        onFocusChannel = { ch -> vm.onChannelFocused(ch) },
+                        onWatchChannel = { ch ->
+                            vm.watchFullscreen(ch, channels.itemSnapshotList.items.filterNotNull())
+                            if (!externalPlayerOn) onFullscreen()
+                        },
+                        onMoveDown = { focusCurrentRow() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(92.mpx),
+                    )
+                }
             }
             // Clean Live TV list: omit redundant title/toolbar since ◀ opens categories & search and Guía is in top bar.
             Column(
@@ -937,16 +950,16 @@ fun LiveScreen(
                 }
             }
 
-            // Under the preview, constrained inside the right stage column so it never touches the channel list.
+            // Under the preview, aligned cleanly on one single bottom line.
             if (lockedKey == null && previewShown) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = screenW - margin - stageW + 12.mpx, end = margin, bottom = 36.mpx)
-                        .width(stageW - 12.mpx),
+                        .padding(start = screenW - margin - stageW, end = margin, bottom = 18.mpx)
+                        .width(stageW),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
-                    tv.own.owntv.ui.stage.StageKeyHints(liveHints)
+                    tv.own.owntv.ui.stage.StageKeyHints(liveHints, textSize = 14)
                 }
             }
         }
@@ -1709,11 +1722,15 @@ private fun LiveRecentChannelsCarousel(
                     .then(if (idx == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
                     .onFocusChanged { if (it.isFocused) onFocusChannel(ch) },
             ) { focused ->
-                Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(16.mpx)),
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(start = 12.mpx, end = 12.mpx, top = 8.mpx, bottom = if (progress != null) 12.mpx else 8.mpx),
+                            .padding(horizontal = 12.mpx, vertical = 8.mpx),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.mpx),
                     ) {
@@ -1723,7 +1740,10 @@ private fun LiveRecentChannelsCarousel(
                             height = 42.mpx,
                             maxWidth = 68.mpx,
                         )
-                        Column(Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.mpx),
+                        ) {
                             Text(
                                 text = cleanName,
                                 style = tv.own.owntv.ui.theme.stageText(16.5f, 800),
@@ -1738,22 +1758,24 @@ private fun LiveRecentChannelsCarousel(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                    }
-                    if (progress != null) {
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .height(4.mpx)
-                                .background(Color.Black.copy(alpha = 0.45f)),
-                        ) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth(progress)
-                                    .fillMaxHeight()
-                                    .background(if (focused) tv.own.owntv.ui.theme.StageColors.FxText else accent),
-                            )
+                            if (progress != null) {
+                                Box(
+                                    Modifier
+                                        .padding(top = 3.mpx)
+                                        .fillMaxWidth()
+                                        .height(3.5.mpx)
+                                        .clip(RoundedCornerShape(999.mpx))
+                                        .background(if (focused) Color.Black.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.16f)),
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth(progress)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(999.mpx))
+                                            .background(if (focused) tv.own.owntv.ui.theme.StageColors.FxText else accent),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

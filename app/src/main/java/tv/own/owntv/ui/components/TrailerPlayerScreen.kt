@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,21 +46,21 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
-import tv.own.owntv.ui.theme.StageColors
+import org.json.JSONArray
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
 import java.util.Locale
 
+private data class TrailerCaptionTrack(val code: String, val label: String)
+
 /**
- * Modern true-fullscreen trailer player for Android TV (rendered inside OwnTVPopup above the top nav bar):
- * - Overrides WebChromeClient.getDefaultVideoPoster() so Android's gray/black play circle never appears.
- * - Uses official YouTube IFrame API with matching origin so autoplay works reliably on Android TV WebView.
- * - Hides YouTube controls, pause overlays and end-screen suggestions, auto-closing before related videos appear.
+ * Fullscreen trailer player for Android TV:
+ * - Matching youtube.com origin + modern Chrome TV UA + keepScreenOn + stall-recovery watchdog (fixes ~43s freeze).
+ * - Prioritizes Spanish audio/subtitles (`hl=es-419`, `cc_lang_pref=es-419`) and exposes YouTube captions via ▲ Up.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -81,6 +80,9 @@ fun TrailerPlayerScreen(
     var hudTick by remember { mutableIntStateOf(0) }
     var osdBadge by remember { mutableStateOf<Pair<OwnTVIcon, String>?>(null) }
     var osdTick by remember { mutableIntStateOf(0) }
+    var captionTracks by remember { mutableStateOf<List<TrailerCaptionTrack>>(emptyList()) }
+    var activeCaptionIdx by remember { mutableIntStateOf(-1) } // -1 = Off
+    var stallRecoveries by remember { mutableIntStateOf(0) }
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     var exited by remember { mutableStateOf(false) }
     val exitOnce: () -> Unit = {
@@ -104,9 +106,46 @@ fun TrailerPlayerScreen(
 
     LaunchedEffect(osdTick) {
         if (osdTick > 0) {
-            delay(1_000L)
+            delay(1_400L)
             osdBadge = null
         }
+    }
+
+    // Stall watchdog: if YouTube WebView freezes mid-trailer (e.g. ~43s chunk throttle), nudge playback cleanly.
+    LaunchedEffect(isPlaying, currentSec, isLoading) {
+        if (!isPlaying || stallRecoveries >= 3) return@LaunchedEffect
+        val frozenAt = currentSec
+        delay(4_500L)
+        if (isPlaying && kotlin.math.abs(currentSec - frozenAt) < 0.25f && (durationSec <= 0f || currentSec < durationSec - 2f)) {
+            stallRecoveries++
+            webViewRef?.evaluateJavascript("ytRecover();", null)
+        }
+    }
+
+    fun cycleCaptions() {
+        val list = captionTracks
+        if (list.isEmpty()) {
+            webViewRef?.evaluateJavascript("ytRefreshCaptions();", null)
+            osdBadge = OwnTVIcon.SUBTITLE to "Sin subtítulos disponibles"
+            osdTick++
+            hudVisible = true
+            hudTick++
+            return
+        }
+        val nextIdx = if (activeCaptionIdx + 1 >= list.size) -1 else activeCaptionIdx + 1
+        activeCaptionIdx = nextIdx
+        if (nextIdx < 0) {
+            webViewRef?.evaluateJavascript("ytSetCaption('');", null)
+            osdBadge = OwnTVIcon.SUBTITLE to "Subtítulos: Desactivados"
+        } else {
+            val track = list[nextIdx]
+            val escaped = track.code.replace("'", "")
+            webViewRef?.evaluateJavascript("ytSetCaption('$escaped');", null)
+            osdBadge = OwnTVIcon.SUBTITLE to "Subtítulos: ${track.label}"
+        }
+        osdTick++
+        hudVisible = true
+        hudTick++
     }
 
     val bridge = remember(onExit) {
@@ -120,9 +159,21 @@ fun TrailerPlayerScreen(
             fun onState(state: Int) {
                 mainHandler.post {
                     when (state) {
-                        1 -> { isLoading = false; isPlaying = true; osdBadge = OwnTVIcon.PLAY to "Reproduciendo"; osdTick++ }
-                        2 -> { isPlaying = false; hudVisible = true; hudTick++ }
-                        3 -> { isLoading = true }
+                        1 -> {
+                            isLoading = false
+                            isPlaying = true
+                            stallRecoveries = 0
+                            osdBadge = OwnTVIcon.PLAY to "Reproduciendo"
+                            osdTick++
+                        }
+                        2 -> {
+                            isPlaying = false
+                            hudVisible = true
+                            hudTick++
+                        }
+                        3 -> {
+                            isLoading = true
+                        }
                         0 -> exitOnce()
                     }
                 }
@@ -136,6 +187,24 @@ fun TrailerPlayerScreen(
                         durationSec = dur
                         if (cur >= dur - 1.2f && dur > 8f) exitOnce()
                     }
+                }
+            }
+
+            @JavascriptInterface
+            fun onCaptions(json: String) {
+                val parsed = runCatching {
+                    val arr = JSONArray(json)
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val code = obj.optString("code").trim()
+                            val label = obj.optString("name").trim().ifBlank { code.uppercase(Locale.ROOT) }
+                            if (code.isNotBlank()) add(TrailerCaptionTrack(code, label))
+                        }
+                    }.distinctBy { it.code }
+                }.getOrDefault(emptyList())
+                mainHandler.post {
+                    captionTracks = parsed
                 }
             }
         }
@@ -172,6 +241,10 @@ fun TrailerPlayerScreen(
                 .focusable()
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_CAPTIONS) {
+                        cycleCaptions()
+                        return@onPreviewKeyEvent true
+                    }
                     when (e.key) {
                         Key.Back, Key.Escape -> {
                             exitOnce()
@@ -203,7 +276,11 @@ fun TrailerPlayerScreen(
                             hudTick++
                             true
                         }
-                        Key.DirectionUp, Key.DirectionDown -> {
+                        Key.DirectionUp, Key.Menu -> {
+                            cycleCaptions()
+                            true
+                        }
+                        Key.DirectionDown -> {
                             hudVisible = !hudVisible
                             hudTick++
                             true
@@ -217,6 +294,7 @@ fun TrailerPlayerScreen(
                 factory = { ctx ->
                     WebView(ctx).apply {
                         setBackgroundColor(AndroidColor.BLACK)
+                        keepScreenOn = true
                         isFocusable = false
                         isFocusableInTouchMode = false
                         settings.apply {
@@ -227,7 +305,7 @@ fun TrailerPlayerScreen(
                             cacheMode = WebSettings.LOAD_DEFAULT
                             useWideViewPort = true
                             loadWithOverviewMode = true
-                            userAgentString = "Mozilla/5.0 (Linux; Android 14; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+                            userAgentString = "Mozilla/5.0 (Linux; Android 14; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
                         }
                         addJavascriptInterface(bridge, "OwnTvTrailer")
                         webChromeClient = object : WebChromeClient() {
@@ -240,7 +318,7 @@ fun TrailerPlayerScreen(
                                 return !(host.contains("youtube.com") || host.contains("youtube-nocookie.com") || host.contains("googlevideo.com") || host.contains("ytimg.com"))
                             }
                         }
-                        loadDataWithBaseURL("https://tv.own.owntv", html, "text/html", "UTF-8", null)
+                        loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
                         webViewRef = this
                     }
                 },
@@ -252,7 +330,6 @@ fun TrailerPlayerScreen(
                 }
             }
 
-            // Completely conceal YouTube's native center ▶ icon whenever paused
             if (!isPlaying && !isLoading) {
                 Box(
                     modifier = Modifier
@@ -285,12 +362,17 @@ fun TrailerPlayerScreen(
                 val progress = if (durationSec > 0f) (currentSec / durationSec).coerceIn(0f, 1f) else 0f
                 val barIcon = osdBadge?.first ?: if (isPlaying) OwnTVIcon.PLAY else OwnTVIcon.PAUSE
                 val barState = osdBadge?.second ?: if (isPlaying) "Play" else "Pausa"
+                val subPillLabel = if (activeCaptionIdx in captionTracks.indices) {
+                    "Sub: ${captionTracks[activeCaptionIdx].label}"
+                } else if (captionTracks.isNotEmpty()) {
+                    "▲ Subtítulos"
+                } else null
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                            Brush.verticalGradient(
                                 0f to Color.Transparent,
                                 0.35f to Color(0xBB090C14),
                                 1f to Color(0xF007090F),
@@ -321,8 +403,19 @@ fun TrailerPlayerScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
+                            if (subPillLabel != null) {
+                                Text(
+                                    text = subPillLabel,
+                                    style = stageText(14, 700),
+                                    color = if (activeCaptionIdx >= 0) accent else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.mpx))
+                                        .background(if (activeCaptionIdx >= 0) accent.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.12f))
+                                        .padding(horizontal = 12.mpx, vertical = 4.mpx),
+                                )
+                            }
                             Text(
-                                text = "OK ${if (isPlaying) "pausar" else "reanudar"}  ·  ◀ ▶ ±10s  ·  Back salir",
+                                text = "OK ${if (isPlaying) "pausar" else "reanudar"}  ·  ◀ ▶ ±10s  ·  ▲ Subs  ·  Back salir",
                                 style = stageText(15, 600),
                                 color = Color.White.copy(alpha = 0.78f),
                                 maxLines = 1,
@@ -419,6 +512,35 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
   var player = null;
+  function ytRefreshCaptions() {
+    try {
+      if (!player) return;
+      if (player.loadModule) player.loadModule('captions');
+      var tracks = (player.getOption && player.getOption('captions', 'tracklist')) || [];
+      var out = [];
+      for (var i = 0; i < tracks.length; i++) {
+        var t = tracks[i];
+        var code = t.languageCode || '';
+        var name = t.displayName || t.languageName || code;
+        if (code) out.push({ code: code, name: name });
+      }
+      if (window.OwnTvTrailer && window.OwnTvTrailer.onCaptions) {
+        window.OwnTvTrailer.onCaptions(JSON.stringify(out));
+      }
+    } catch(_) {}
+  }
+  function ytSetCaption(langCode) {
+    try {
+      if (!player) return;
+      if (!langCode) {
+        if (player.unloadModule) player.unloadModule('captions');
+        if (player.setOption) player.setOption('captions', 'track', {});
+      } else {
+        if (player.loadModule) player.loadModule('captions');
+        if (player.setOption) player.setOption('captions', 'track', { languageCode: langCode });
+      }
+    } catch(_) {}
+  }
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('player', {
       host: 'https://www.youtube.com',
@@ -429,10 +551,12 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
         disablekb: 1,
         enablejsapi: 1,
         fs: 0,
+        hl: 'es-419',
+        cc_lang_pref: 'es-419',
+        cc_load_policy: 0,
         iv_load_policy: 3,
         modestbranding: 1,
-        origin: 'https://tv.own.owntv',
-        widget_referrer: 'https://tv.own.owntv',
+        origin: 'https://www.youtube.com',
         playsinline: 1,
         rel: 0,
         showinfo: 0
@@ -445,6 +569,7 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
             e.target.playVideo();
           } catch(_) {}
           if (window.OwnTvTrailer) window.OwnTvTrailer.onReady();
+          setTimeout(ytRefreshCaptions, 1200);
           setInterval(function() {
             try {
               if (!player || !player.getCurrentTime) return;
@@ -455,6 +580,7 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
           }, 500);
         },
         onStateChange: function(e) {
+          if (e.data === 1) setTimeout(ytRefreshCaptions, 600);
           if (window.OwnTvTrailer) window.OwnTvTrailer.onState(e.data);
         },
         onError: function(e) {
@@ -472,6 +598,14 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
       var dur = player.getDuration() || 0;
       var next = Math.max(0, Math.min(dur > 2 ? dur - 2 : cur + delta, cur + delta));
       player.seekTo(next, true);
+    } catch(_) {}
+  }
+  function ytRecover() {
+    try {
+      if (!player || !player.getCurrentTime) return;
+      var cur = player.getCurrentTime() || 0;
+      player.seekTo(cur + 0.6, true);
+      player.playVideo();
     } catch(_) {}
   }
 </script>
