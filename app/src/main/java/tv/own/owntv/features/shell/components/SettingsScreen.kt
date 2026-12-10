@@ -3030,7 +3030,7 @@ private fun TvSafeAreaSettingsRow() {
     )
     StageSettingRow(
         icon = OwnTVIcon.LIVE_TV,
-        title = "Mostrar "Seguir viendo" en TV",
+        title = "Mostrar \"Seguir viendo\" en TV",
         desc = "Muestra u oculta el carrusel horizontal de canales vistos recientemente arriba de la lista en TV en vivo.",
         value = SettingValue.Switch(showLiveRecent),
         onClick = {
