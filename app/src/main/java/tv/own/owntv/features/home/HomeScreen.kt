@@ -444,6 +444,15 @@ fun HomeScreen(
         if (showRecentHero && activeFeatured != null) {
             FeaturedHeroBackdrop(activeFeatured.backdropUrl, folded = !carouselOnScreen, modifier = Modifier.align(Alignment.TopEnd))
         }
+        val combinedRecentlyAdded = remember(state.recentlyAddedMovies, state.recentlyAddedSeries) {
+            buildList<Any> {
+                val maxLen = maxOf(state.recentlyAddedMovies.size, state.recentlyAddedSeries.size)
+                for (i in 0 until maxLen) {
+                    state.recentlyAddedMovies.getOrNull(i)?.let(::add)
+                    state.recentlyAddedSeries.getOrNull(i)?.let(::add)
+                }
+            }.take(24)
+        }
         CompositionLocalProvider(LocalBringIntoViewSpec provides homeBringIntoViewSpec) {
             LazyColumn(
                 modifier = Modifier
@@ -797,15 +806,6 @@ fun HomeScreen(
                             )
                         }
                     }
-                }
-                val combinedRecentlyAdded = remember(state.recentlyAddedMovies, state.recentlyAddedSeries) {
-                    buildList<Any> {
-                        val maxLen = maxOf(state.recentlyAddedMovies.size, state.recentlyAddedSeries.size)
-                        for (i in 0 until maxLen) {
-                            state.recentlyAddedMovies.getOrNull(i)?.let(::add)
-                            state.recentlyAddedSeries.getOrNull(i)?.let(::add)
-                        }
-                    }.take(24)
                 }
                 if (combinedRecentlyAdded.isNotEmpty()) {
                     item(key = "catalog_recently_added_combined") {
