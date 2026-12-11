@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -183,7 +184,7 @@ internal fun LiveStageRow(
                     modifier = Modifier.width(54.mpx),
                 )
             }
-            LivePlate(channel.displayLogoUrl, 92.mpx, 60.mpx)
+            LivePlate(channel.displayLogoUrl, 92.mpx, 60.mpx, fallbackLogoUrl = channel.logoUrl)
             Column(Modifier.weight(1f)) {
                 Text(
                     name.name,
@@ -233,17 +234,36 @@ internal fun LivePlate(
     width: androidx.compose.ui.unit.Dp,
     height: androidx.compose.ui.unit.Dp,
     radius: androidx.compose.ui.unit.Dp = StageRadii.Plate,
+    fallbackLogoUrl: String? = null,
 ) {
-    val cleanModel = tv.own.owntv.ui.components.rememberCleanLogoModel(logoUrl)
+    val primaryUrl = logoUrl?.trim()?.takeIf { it.isNotEmpty() }
+    val secondaryUrl = fallbackLogoUrl?.trim()?.takeIf { it.isNotEmpty() && it != primaryUrl }
+    // 0 = primary clean logo, 1 = primary raw without transform, 2 = secondary playlist URL, 3 = TV icon fallback
+    var attempt by remember(primaryUrl, secondaryUrl) {
+        mutableIntStateOf(if (primaryUrl != null) 0 else if (secondaryUrl != null) 2 else 3)
+    }
+    val activeUrl = when (attempt) {
+        0, 1 -> primaryUrl
+        2 -> secondaryUrl
+        else -> null
+    }
+    val model = if (attempt == 0) tv.own.owntv.ui.components.rememberCleanLogoModel(activeUrl) else activeUrl
     Box(
         modifier = Modifier.size(width, height),
         contentAlignment = Alignment.Center,
     ) {
-        if (cleanModel != null) {
+        if (model != null && attempt < 3) {
             AsyncImage(
-                model = cleanModel,
+                model = model,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
+                onError = {
+                    attempt = when {
+                        attempt == 0 -> 1
+                        attempt == 1 && secondaryUrl != null -> 2
+                        else -> 3
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -350,7 +370,7 @@ internal fun LiveStagePane(
                     horizontalArrangement = Arrangement.spacedBy(14.mpx),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LivePlate(channel.displayLogoUrl, 76.mpx, 52.mpx)
+                    LivePlate(channel.displayLogoUrl, 76.mpx, 52.mpx, fallbackLogoUrl = channel.logoUrl)
                     Column {
                         if (showNumber) channel.number?.let { Text(it.toString(), style = stageText(15, 600), color = Color(0xFFCFD8D4), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         Text(channelName.orEmpty(), style = stageText(22, 700), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)

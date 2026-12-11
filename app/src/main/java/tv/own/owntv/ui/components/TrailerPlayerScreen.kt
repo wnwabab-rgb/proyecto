@@ -1,8 +1,11 @@
 package tv.own.owntv.ui.components
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import android.net.Uri
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -12,17 +15,21 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,11 +52,16 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import org.json.JSONArray
+import tv.own.owntv.ui.stage.StageFocus
+import tv.own.owntv.ui.stage.StageSurface
+import tv.own.owntv.ui.theme.StageAccent
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
@@ -58,9 +70,11 @@ import java.util.Locale
 private data class TrailerCaptionTrack(val code: String, val label: String)
 
 /**
- * Fullscreen trailer player for Android TV:
- * - Matching youtube.com origin + modern Chrome TV UA + keepScreenOn + stall-recovery watchdog (fixes ~43s freeze).
- * - Prioritizes Spanish audio/subtitles (`hl=es-419`, `cc_lang_pref=es-419`) and exposes YouTube captions via ▲ Up.
+ * Unified-design fullscreen trailer player matching OwnTV's Movies/Series HUD:
+ * - Floating rounded Dock card with focusable CircleButtons (⏮ Restart, ⏪ -10s, ▶/⏸ Play/Pause, ⏩ +10s)
+ *   + Subtítulos toggle + "YouTube" external fallback button.
+ * - Multi-stage stall recovery (loadVideoById fresh token -> full WebView reload at timestamp)
+ *   to recover from YouTube WebView's ~43s chunk throttling.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -69,8 +83,11 @@ fun TrailerPlayerScreen(
     title: String? = null,
     onExit: () -> Unit,
 ) {
+    val context = LocalContext.current
     val accent = stageAccent.accent
-    val focusRequester = remember { FocusRequester() }
+    val onAccent = stageAccent.onAccent
+    val playPauseFocus = remember { FocusRequester() }
+    val hiddenCatchFocus = remember { FocusRequester() }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var isPlaying by remember { mutableStateOf(true) }
     var isLoading by remember { mutableStateOf(true) }
@@ -81,7 +98,7 @@ fun TrailerPlayerScreen(
     var osdBadge by remember { mutableStateOf<Pair<OwnTVIcon, String>?>(null) }
     var osdTick by remember { mutableIntStateOf(0) }
     var captionTracks by remember { mutableStateOf<List<TrailerCaptionTrack>>(emptyList()) }
-    var activeCaptionIdx by remember { mutableIntStateOf(-1) } // -1 = Off
+    var activeCaptionIdx by remember { mutableIntStateOf(-1) }
     var stallRecoveries by remember { mutableIntStateOf(0) }
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     var exited by remember { mutableStateOf(false) }
@@ -92,34 +109,71 @@ fun TrailerPlayerScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        delay(80)
-        runCatching { focusRequester.requestFocus() }
+    val safeId = remember(videoKey) { videoKey.replace(Regex("""[^A-Za-z0-9_-]"""), "") }
+
+    LaunchedEffect(hudVisible) {
+        delay(60)
+        if (hudVisible) {
+            runCatching { playPauseFocus.requestFocus() }
+        } else {
+            runCatching { hiddenCatchFocus.requestFocus() }
+        }
     }
 
     LaunchedEffect(hudVisible, hudTick, isPlaying) {
         if (hudVisible && isPlaying) {
-            delay(3_500L)
+            delay(4_500L)
             hudVisible = false
         }
     }
 
     LaunchedEffect(osdTick) {
         if (osdTick > 0) {
-            delay(1_400L)
+            delay(1_500L)
             osdBadge = null
         }
     }
 
-    // Stall watchdog: if YouTube WebView freezes mid-trailer (e.g. ~43s chunk throttle), nudge playback cleanly.
-    LaunchedEffect(isPlaying, currentSec, isLoading) {
+    LaunchedEffect(isPlaying, currentSec.toInt(), isLoading) {
         if (!isPlaying || stallRecoveries >= 3) return@LaunchedEffect
         val frozenAt = currentSec
-        delay(4_500L)
+        delay(3_500L)
         if (isPlaying && kotlin.math.abs(currentSec - frozenAt) < 0.25f && (durationSec <= 0f || currentSec < durationSec - 2f)) {
             stallRecoveries++
-            webViewRef?.evaluateJavascript("ytRecover();", null)
+            val resumeAt = (frozenAt.toInt() + 1).coerceAtLeast(0)
+            if (stallRecoveries == 1) {
+                webViewRef?.evaluateJavascript("ytReloadAt($resumeAt);", null)
+            } else {
+                val freshHtml = buildCleanTrailerHtml(safeId, startSec = resumeAt)
+                webViewRef?.loadDataWithBaseURL("https://tv.own.owntv", freshHtml, "text/html", "UTF-8", null)
+            }
         }
+    }
+
+    fun togglePlay() {
+        val nextPlay = !isPlaying
+        isPlaying = nextPlay
+        webViewRef?.evaluateJavascript(if (nextPlay) "ytPlay();" else "ytPause();", null)
+        osdBadge = (if (nextPlay) OwnTVIcon.PLAY else OwnTVIcon.PAUSE) to (if (nextPlay) "Reproduciendo" else "En pausa")
+        osdTick++
+        hudVisible = true
+        hudTick++
+    }
+
+    fun seekBy(deltaSec: Int) {
+        webViewRef?.evaluateJavascript("ytSeekBy($deltaSec);", null)
+        osdBadge = (if (deltaSec < 0) OwnTVIcon.SEEK_BACK else OwnTVIcon.SEEK_FORWARD) to (if (deltaSec < 0) "${deltaSec}s" else "+${deltaSec}s")
+        osdTick++
+        hudVisible = true
+        hudTick++
+    }
+
+    fun restart() {
+        webViewRef?.evaluateJavascript("ytSeekTo(0);", null)
+        osdBadge = OwnTVIcon.SKIP_PREVIOUS to "Inicio"
+        osdTick++
+        hudVisible = true
+        hudTick++
     }
 
     fun cycleCaptions() {
@@ -148,6 +202,16 @@ fun TrailerPlayerScreen(
         hudTick++
     }
 
+    fun openExternalYouTube() {
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$safeId")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+        exitOnce()
+    }
+
     val bridge = remember(onExit) {
         object {
             @JavascriptInterface
@@ -163,8 +227,6 @@ fun TrailerPlayerScreen(
                             isLoading = false
                             isPlaying = true
                             stallRecoveries = 0
-                            osdBadge = OwnTVIcon.PLAY to "Reproduciendo"
-                            osdTick++
                         }
                         2 -> {
                             isPlaying = false
@@ -203,15 +265,12 @@ fun TrailerPlayerScreen(
                         }
                     }.distinctBy { it.code }
                 }.getOrDefault(emptyList())
-                mainHandler.post {
-                    captionTracks = parsed
-                }
+                mainHandler.post { captionTracks = parsed }
             }
         }
     }
 
-    val safeId = remember(videoKey) { videoKey.replace(Regex("""[^A-Za-z0-9_-]"""), "") }
-    val html = remember(safeId) { buildCleanTrailerHtml(safeId) }
+    val html = remember(safeId) { buildCleanTrailerHtml(safeId, startSec = 0) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -232,58 +291,41 @@ fun TrailerPlayerScreen(
             dismissOnClickOutside = false,
         ),
     ) {
-        BackHandler { exitOnce() }
+        BackHandler {
+            if (hudVisible && isPlaying) {
+                hudVisible = false
+            } else {
+                exitOnce()
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .focusRequester(focusRequester)
-                .focusable()
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     if (e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_CAPTIONS) {
                         cycleCaptions()
                         return@onPreviewKeyEvent true
                     }
-                    when (e.key) {
-                        Key.Back, Key.Escape -> {
-                            exitOnce()
+                    when {
+                        e.key == Key.MediaPlayPause || e.key == Key.Spacebar -> { togglePlay(); true }
+                        e.key == Key.MediaRewind -> { seekBy(-10); true }
+                        e.key == Key.MediaFastForward -> { seekBy(10); true }
+                        !hudVisible && (e.key == Key.DirectionLeft) -> { seekBy(-10); true }
+                        !hudVisible && (e.key == Key.DirectionRight) -> { seekBy(10); true }
+                        !hudVisible && (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) -> {
+                            togglePlay()
                             true
                         }
-                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.MediaPlayPause, Key.Spacebar -> {
-                            val nextPlay = !isPlaying
-                            isPlaying = nextPlay
-                            webViewRef?.evaluateJavascript(if (nextPlay) "ytPlay();" else "ytPause();", null)
-                            osdBadge = (if (nextPlay) OwnTVIcon.PLAY else OwnTVIcon.PAUSE) to (if (nextPlay) "Reproduciendo" else "En pausa")
-                            osdTick++
+                        !hudVisible && (e.key == Key.DirectionUp || e.key == Key.DirectionDown || e.key == Key.Menu) -> {
                             hudVisible = true
                             hudTick++
                             true
                         }
-                        Key.DirectionLeft, Key.MediaRewind -> {
-                            webViewRef?.evaluateJavascript("ytSeekBy(-10);", null)
-                            osdBadge = OwnTVIcon.REWIND to "-10s"
-                            osdTick++
-                            hudVisible = true
+                        hudVisible -> {
                             hudTick++
-                            true
-                        }
-                        Key.DirectionRight, Key.MediaFastForward -> {
-                            webViewRef?.evaluateJavascript("ytSeekBy(10);", null)
-                            osdBadge = OwnTVIcon.FORWARD to "+10s"
-                            osdTick++
-                            hudVisible = true
-                            hudTick++
-                            true
-                        }
-                        Key.DirectionUp, Key.Menu -> {
-                            cycleCaptions()
-                            true
-                        }
-                        Key.DirectionDown -> {
-                            hudVisible = !hudVisible
-                            hudTick++
-                            true
+                            false
                         }
                         else -> false
                     }
@@ -296,7 +338,7 @@ fun TrailerPlayerScreen(
                         setBackgroundColor(AndroidColor.BLACK)
                         keepScreenOn = true
                         runCatching {
-                            val cm = android.webkit.CookieManager.getInstance()
+                            val cm = CookieManager.getInstance()
                             cm.setAcceptCookie(true)
                             cm.setAcceptThirdPartyCookies(this, true)
                         }
@@ -329,6 +371,10 @@ fun TrailerPlayerScreen(
                 },
             )
 
+            if (!hudVisible) {
+                Box(Modifier.size(1.dp).focusRequester(hiddenCatchFocus).focusable())
+            }
+
             if (isLoading) {
                 Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
                     OwnTVSpinner(sizeDp = 48)
@@ -339,99 +385,47 @@ fun TrailerPlayerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0xFA06080E)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.mpx),
-                    ) {
-                        Text(
-                            text = title.orEmpty(),
-                            style = stageText(34, 800),
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 96.mpx),
-                        )
-                        Text(
-                            text = "En pausa  ·  Presioná OK para reanudar",
-                            style = stageText(19, 600),
-                            color = accent,
-                        )
-                    }
-                }
+                        .background(Color(0xD806080E)),
+                )
             }
 
-            if (hudVisible || osdBadge != null || !isPlaying) {
-                val progress = if (durationSec > 0f) (currentSec / durationSec).coerceIn(0f, 1f) else 0f
-                val barIcon = osdBadge?.first ?: if (isPlaying) OwnTVIcon.PLAY else OwnTVIcon.PAUSE
-                val barState = osdBadge?.second ?: if (isPlaying) "Play" else "Pausa"
-                val subPillLabel = if (activeCaptionIdx in captionTracks.indices) {
-                    "Sub: ${captionTracks[activeCaptionIdx].label}"
-                } else if (captionTracks.isNotEmpty()) {
-                    "▲ Subtítulos"
-                } else null
+            if (hudVisible || !isPlaying) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
+                        .align(Alignment.TopStart)
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.35f to Color(0xBB090C14),
-                                1f to Color(0xF007090F),
+                                0f to Color(0xDE070A12),
+                                0.65f to Color(0x70070A12),
+                                1f to Color.Transparent,
                             ),
                         )
-                        .padding(start = 48.mpx, end = 48.mpx, top = 56.mpx, bottom = 30.mpx),
+                        .padding(horizontal = 36.mpx, vertical = 26.mpx),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.mpx)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.mpx),
-                        ) {
-                            Text(
-                                text = "TRÁILER",
-                                style = stageText(13, 800),
-                                color = accent,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.mpx))
-                                    .background(accent.copy(alpha = 0.22f))
-                                    .padding(horizontal = 10.mpx, vertical = 3.mpx),
-                            )
-                            Text(
-                                text = title.orEmpty(),
-                                style = stageText(22, 800),
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (subPillLabel != null) {
-                                Text(
-                                    text = subPillLabel,
-                                    style = stageText(14, 700),
-                                    color = if (activeCaptionIdx >= 0) accent else Color.White.copy(alpha = 0.85f),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.mpx))
-                                        .background(if (activeCaptionIdx >= 0) accent.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.12f))
-                                        .padding(horizontal = 12.mpx, vertical = 4.mpx),
-                                )
-                            }
-                            Text(
-                                text = "OK ${if (isPlaying) "pausar" else "reanudar"}  ·  ◀ ▶ ±10s  ·  ▲ Subs  ·  Back salir",
-                                style = stageText(15, 600),
-                                color = Color.White.copy(alpha = 0.78f),
-                                maxLines = 1,
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.mpx),
-                        ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                    ) {
+                        Text(
+                            text = "TRÁILER",
+                            style = stageText(14, 800),
+                            color = accent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.mpx))
+                                .background(accent.copy(alpha = 0.22f))
+                                .border(1.mpx, accent.copy(alpha = 0.50f), RoundedCornerShape(8.mpx))
+                                .padding(horizontal = 12.mpx, vertical = 4.mpx),
+                        )
+                        Text(
+                            text = title.orEmpty(),
+                            style = stageText(28, 800),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        osdBadge?.let { (ic, msg) ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.mpx),
@@ -439,46 +433,194 @@ fun TrailerPlayerScreen(
                                     .clip(RoundedCornerShape(999.mpx))
                                     .background(accent.copy(alpha = 0.24f))
                                     .border(1.mpx, accent.copy(alpha = 0.55f), RoundedCornerShape(999.mpx))
-                                    .padding(horizontal = 12.mpx, vertical = 5.mpx),
+                                    .padding(horizontal = 14.mpx, vertical = 6.mpx),
                             ) {
-                                OwnTVIcon(barIcon, accent, Modifier.size(17.mpx))
-                                Text(
-                                    text = barState,
-                                    style = stageText(15, 800),
-                                    color = Color.White,
-                                )
-                            }
-                            Text(
-                                text = formatTrailerSec(currentSec),
-                                style = stageText(17, 700),
-                                color = Color.White.copy(alpha = 0.88f),
-                            )
-                            Box(
-                                Modifier
-                                    .weight(1f)
-                                    .height(7.mpx)
-                                    .clip(RoundedCornerShape(999.mpx))
-                                    .background(Color.White.copy(alpha = 0.22f)),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth(progress)
-                                        .fillMaxHeight()
-                                        .clip(RoundedCornerShape(999.mpx))
-                                        .background(accent),
-                                )
-                            }
-                            if (durationSec > 0f) {
-                                Text(
-                                    text = formatTrailerSec(durationSec),
-                                    style = stageText(17, 700),
-                                    color = Color.White.copy(alpha = 0.88f),
-                                )
+                                OwnTVIcon(ic, accent, Modifier.size(17.mpx))
+                                Text(msg, style = stageText(15, 700), color = Color.White)
                             }
                         }
                     }
                 }
             }
+
+            if (hudVisible || !isPlaying) {
+                val progress = if (durationSec > 0f) (currentSec / durationSec).coerceIn(0f, 1f) else 0f
+                val remaining = (durationSec - currentSec).coerceAtLeast(0f)
+                val hudFocusAccent = StageAccent(accent, onAccent, Color.White)
+                val subLabel = if (activeCaptionIdx in captionTracks.indices) {
+                    "Subs: ${captionTracks[activeCaptionIdx].label}"
+                } else {
+                    "Subtítulos"
+                }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 28.dp, vertical = 22.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xE80C101A))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 22.dp, vertical = 16.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = formatTrailerSec(currentSec),
+                                style = stageText(16, 700),
+                                color = Color.White.copy(alpha = 0.90f),
+                            )
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color.White.copy(alpha = 0.20f)),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(progress)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(accent),
+                                )
+                            }
+                            if (durationSec > 0f) {
+                                Text(
+                                    text = "-${formatTrailerSec(remaining)}",
+                                    style = stageText(16, 700),
+                                    color = Color.White.copy(alpha = 0.78f),
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().focusGroup(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TrailerCircleButton(
+                                icon = OwnTVIcon.SKIP_PREVIOUS,
+                                size = 44,
+                                focusAccent = hudFocusAccent,
+                                onClick = ::restart,
+                            )
+                            TrailerCircleButton(
+                                icon = OwnTVIcon.SEEK_BACK,
+                                size = 44,
+                                focusAccent = hudFocusAccent,
+                                onClick = { seekBy(-10) },
+                            )
+                            TrailerCircleButton(
+                                icon = if (isPlaying) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
+                                size = 50,
+                                primary = true,
+                                focusAccent = hudFocusAccent,
+                                modifier = Modifier.focusRequester(playPauseFocus),
+                                onClick = ::togglePlay,
+                            )
+                            TrailerCircleButton(
+                                icon = OwnTVIcon.SEEK_FORWARD,
+                                size = 44,
+                                focusAccent = hudFocusAccent,
+                                onClick = { seekBy(10) },
+                            )
+
+                            Spacer(Modifier.width(8.dp))
+
+                            TrailerToolPill(
+                                icon = OwnTVIcon.SUBTITLE,
+                                label = subLabel,
+                                active = activeCaptionIdx >= 0,
+                                accent = accent,
+                                focusAccent = hudFocusAccent,
+                                onClick = ::cycleCaptions,
+                            )
+
+                            Spacer(Modifier.weight(1f))
+
+                            TrailerToolPill(
+                                icon = OwnTVIcon.EXTERNAL,
+                                label = "YouTube",
+                                active = false,
+                                accent = accent,
+                                focusAccent = hudFocusAccent,
+                                onClick = ::openExternalYouTube,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrailerCircleButton(
+    icon: OwnTVIcon,
+    size: Int,
+    focusAccent: StageAccent,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    onClick: () -> Unit,
+) {
+    StageSurface(
+        onClick = onClick,
+        radius = (size / 2f).dp,
+        modifier = modifier.size(size.dp),
+        focusStyle = StageFocus.FILLED,
+        idle = Modifier.background(if (primary) Color.White.copy(alpha = 0.95f) else Color.White.copy(alpha = 0.12f), CircleShape),
+        accent = focusAccent,
+        contentAlignment = Alignment.Center,
+    ) { focused ->
+        OwnTVIcon(
+            icon,
+            tint = when {
+                focused -> focusAccent.onAccent
+                primary -> Color(0xFF0A0B0F)
+                else -> Color.White
+            },
+            filled = true,
+            modifier = Modifier.size((size * 0.44f).dp),
+        )
+    }
+}
+
+@Composable
+private fun TrailerToolPill(
+    icon: OwnTVIcon,
+    label: String,
+    active: Boolean,
+    accent: Color,
+    focusAccent: StageAccent,
+    onClick: () -> Unit,
+) {
+    StageSurface(
+        onClick = onClick,
+        radius = 14.dp,
+        modifier = Modifier.height(44.dp),
+        focusStyle = StageFocus.FX,
+        idle = Modifier.background(if (active) accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp)),
+        accent = focusAccent,
+        contentAlignment = Alignment.Center,
+    ) { focused ->
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OwnTVIcon(icon, tint = if (active && !focused) accent else Color.White, modifier = Modifier.size(18.dp))
+            Text(
+                text = label,
+                style = stageText(16, 700),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -490,7 +632,7 @@ private fun formatTrailerSec(sec: Float): String {
     return String.format(Locale.ROOT, "%d:%02d", m, s)
 }
 
-private fun buildCleanTrailerHtml(videoId: String): String = """
+private fun buildCleanTrailerHtml(videoId: String, startSec: Int = 0): String = """
 <!DOCTYPE html>
 <html>
 <head>
@@ -564,6 +706,7 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
       videoId: '$videoId',
       playerVars: {
         autoplay: 1,
+        start: $startSec,
         controls: 0,
         disablekb: 1,
         enablejsapi: 1,
@@ -611,6 +754,7 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
   }
   function ytPlay() { try { if (player) { player.unMute(); player.playVideo(); } } catch(_) {} }
   function ytPause() { try { if (player) player.pauseVideo(); } catch(_) {} }
+  function ytSeekTo(sec) { try { if (player) { player.seekTo(Math.max(0, sec), true); player.playVideo(); } } catch(_) {} }
   function ytSeekBy(delta) {
     try {
       if (!player || !player.getCurrentTime) return;
@@ -620,12 +764,11 @@ private fun buildCleanTrailerHtml(videoId: String): String = """
       player.seekTo(next, true);
     } catch(_) {}
   }
-  function ytRecover() {
+  function ytReloadAt(sec) {
     try {
-      if (!player || !player.getCurrentTime) return;
-      var cur = player.getCurrentTime() || 0;
-      player.seekTo(cur + 0.6, true);
-      player.playVideo();
+      if (player && player.loadVideoById) {
+        player.loadVideoById({ videoId: '$videoId', startSeconds: Math.max(0, sec) });
+      }
     } catch(_) {}
   }
 </script>

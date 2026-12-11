@@ -501,9 +501,26 @@ fun MoviesScreen(
             currentTargetIndex = { catFocusIndex ?: selectedIndex },
             onJumpToIndex = { idx -> catFocusIndex = idx; railFocusRow = idx },
         )
+    var pendingFirstForKey by remember { mutableStateOf<LiveKey?>(null) }
+    LaunchedEffect(selectedKey, pendingFirstForKey, movies.itemCount, movies.itemSnapshotList.items.firstOrNull()?.id) {
+        val targetKey = pendingFirstForKey ?: return@LaunchedEffect
+        if (selectedKey != targetKey || movies.itemCount == 0) return@LaunchedEffect
+        scrollToIndex(0)
+        withFrameNanos { }
+        if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
+            withFrameNanos { }
+            runCatching { firstItemFocus.requestFocus() }
+        }
+        movies.peek(0)?.let { vm.onMovieFocused(it) }
+        pendingFirstForKey = null
+    }
     val onCategorySelect: (Int) -> Unit = { idx ->
         val item = railItems.getOrNull(idx)
         val hasSavedInCat = item != null && rememberMovies && perCategoryMovieIds.containsKey(item.key)
+        if (item != null && !hasSavedInCat) {
+            perCategoryMovieIds.remove(item.key)
+            pendingFirstForKey = item.key
+        }
         item?.let { vm.select(it.key) }
         if (item?.sealed == true) lockVm.open(tv.own.owntv.core.model.MediaType.MOVIE, item.key)
         else if (categoriesOpen) { categoriesOpen = false; focusTitles(resetToFirst = !hasSavedInCat) }

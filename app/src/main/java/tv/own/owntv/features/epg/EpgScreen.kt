@@ -327,6 +327,17 @@ fun EpgScreen(
     }
 
     var categoryOpenedFor by remember { mutableStateOf<Long?>(null) }
+    // When mounted as a transparent overlay over a playing Live channel, take D-pad focus immediately onto the playing row!
+    var overlayFocusedOnce by remember(transparentOverlay) { mutableStateOf(false) }
+    LaunchedEffect(transparentOverlay, state.loading, state.channels.size) {
+        if (!transparentOverlay || overlayFocusedOnce || state.loading || state.channels.isEmpty()) return@LaunchedEffect
+        val playingIdx = previewChannel?.let { ch -> state.channels.indexOfFirst { it.id == ch.id } }?.takeIf { it >= 0 } ?: 0
+        focusedRow = playingIdx
+        overlayFocusedOnce = true
+        delay(60)
+        focusGrid(playingIdx)
+    }
+
     LaunchedEffect(restoreFocus, state.loading, state.channels) {
         if (!restoreFocus || state.loading) return@LaunchedEffect
         if (state.channels.isEmpty()) {
@@ -680,7 +691,7 @@ fun EpgScreen(
                         )
                         // Preview stays pinned at top in Guide.
                     }
-                    if (liveMode) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
+                    if (liveMode && !transparentOverlay) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
                 }
                 if (searchOpen || query.isNotEmpty()) {
                     StageSearchField(

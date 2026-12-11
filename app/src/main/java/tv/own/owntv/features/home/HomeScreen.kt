@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -468,7 +469,8 @@ fun HomeScreen(
                             activeIndex = activeFeaturedIndex.coerceIn(0, (state.recentFeatured.size - 1).coerceAtLeast(0)),
                             favourite = isFav,
                             folded = false,
-                            heroHeight = if (firstRowIsKeepWatching) 520.mpx else 412.mpx,
+                            heroHeight = if (firstRowIsKeepWatching) 510.mpx else 452.mpx,
+                            compactPlot = !firstRowIsKeepWatching,
                             start = contentStart,
                             primaryFocusRequester = featuredHeroFocus,
                             onNavigate = { activeFeaturedIndex = it },
@@ -796,39 +798,59 @@ fun HomeScreen(
                         }
                     }
                 }
-                if (state.recentlyAddedMovies.isNotEmpty()) {
-                    item(key = "catalog_recent_movies") {
+                val combinedRecentlyAdded = remember(state.recentlyAddedMovies, state.recentlyAddedSeries) {
+                    buildList<Any> {
+                        val maxLen = maxOf(state.recentlyAddedMovies.size, state.recentlyAddedSeries.size)
+                        for (i in 0 until maxLen) {
+                            state.recentlyAddedMovies.getOrNull(i)?.let(::add)
+                            state.recentlyAddedSeries.getOrNull(i)?.let(::add)
+                        }
+                    }.take(24)
+                }
+                if (combinedRecentlyAdded.isNotEmpty()) {
+                    item(key = "catalog_recently_added_combined") {
                         CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
                             CatalogRecommendationRow(
-                                title = "Películas recién agregadas",
-                                items = state.recentlyAddedMovies,
-                                key = { it.id },
-                                name = { it.name },
-                                poster = { it.posterUrl },
-                                rating = { it.rating },
+                                title = "Agregados recientemente",
+                                items = combinedRecentlyAdded,
+                                key = { item ->
+                                    when (item) {
+                                        is MovieEntity -> item.id * 2L
+                                        is SeriesEntity -> item.id * 2L + 1L
+                                        else -> item.hashCode().toLong()
+                                    }
+                                },
+                                name = { item ->
+                                    when (item) {
+                                        is MovieEntity -> item.name
+                                        is SeriesEntity -> item.name
+                                        else -> ""
+                                    }
+                                },
+                                poster = { item ->
+                                    when (item) {
+                                        is MovieEntity -> item.posterUrl
+                                        is SeriesEntity -> item.posterUrl
+                                        else -> null
+                                    }
+                                },
+                                rating = { item ->
+                                    when (item) {
+                                        is MovieEntity -> item.rating
+                                        is SeriesEntity -> item.rating
+                                        else -> null
+                                    }
+                                },
                                 start = contentStart,
-                                onItemClick = onOpenMovie,
+                                onItemClick = { item ->
+                                    when (item) {
+                                        is MovieEntity -> onOpenMovie(item)
+                                        is SeriesEntity -> onOpenSeries(item)
+                                    }
+                                },
                                 onFocus = onNonHeroFocused,
                                 track = track,
                                 modifier = if (showRecentHero && renderRows.isEmpty() && (state.becauseWatchedTitle.isNullOrBlank() || (state.becauseWatchedMovies.isEmpty() && state.becauseWatchedSeries.isEmpty()))) unfoldOnUp else Modifier,
-                            )
-                        }
-                    }
-                }
-                if (state.recentlyAddedSeries.isNotEmpty()) {
-                    item(key = "catalog_recent_series") {
-                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
-                            CatalogRecommendationRow(
-                                title = "Series recién agregadas",
-                                items = state.recentlyAddedSeries,
-                                key = { it.id },
-                                name = { it.name },
-                                poster = { it.posterUrl },
-                                rating = { it.rating },
-                                start = contentStart,
-                                onItemClick = onOpenSeries,
-                                onFocus = onNonHeroFocused,
-                                track = track,
                             )
                         }
                     }
@@ -2030,6 +2052,7 @@ private fun RecentlyAddedHeroCarousel(
     favourite: Boolean,
     folded: Boolean,
     heroHeight: Dp = 470.mpx,
+    compactPlot: Boolean = false,
     start: Dp,
     primaryFocusRequester: FocusRequester,
     onNavigate: (Int) -> Unit,
@@ -2099,7 +2122,7 @@ private fun RecentlyAddedHeroCarousel(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(heroHeight)
+            .heightIn(min = heroHeight)
             .onFocusChanged {
                 heroHasFocus = it.hasFocus
                 onFocusChanged(it.hasFocus)
@@ -2108,9 +2131,8 @@ private fun RecentlyAddedHeroCarousel(
     ) {
         Column(
             Modifier
-                .padding(start = start, top = 18.mpx)
-                .width(920.mpx)
-                .wrapContentHeight(Alignment.Top, unbounded = true),
+                .padding(start = start, top = 14.mpx, bottom = 10.mpx)
+                .width(920.mpx),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.mpx), verticalAlignment = Alignment.CenterVertically) {
                 OwnTVIcon(OwnTVIcon.SPARKLE, tint = accent, modifier = Modifier.size(18.mpx))
@@ -2152,9 +2174,9 @@ private fun RecentlyAddedHeroCarousel(
                 Spacer(Modifier.height(12.mpx))
                 Text(
                     plot.replace(Regex("""\s+"""), " ").trim(),
-                    style = stageText(18.5f, 400).copy(lineHeight = 26.mpxSp),
+                    style = stageText(18f, 400).copy(lineHeight = 24.mpxSp),
                     color = StageColors.Body,
-                    maxLines = 4,
+                    maxLines = if (compactPlot) 2 else 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 880.mpx),
                 )

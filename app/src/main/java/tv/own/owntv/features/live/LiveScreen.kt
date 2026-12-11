@@ -950,18 +950,7 @@ fun LiveScreen(
                 }
             }
 
-            // Under the preview, aligned cleanly on one single bottom line.
-            if (lockedKey == null && previewShown) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = screenW - margin - stageW, end = margin, bottom = 18.mpx)
-                        .width(stageW),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    tv.own.owntv.ui.stage.StageKeyHints(liveHints, textSize = 14)
-                }
-            }
+            // Control hints under the Live preview intentionally omitted so large font scales (e.g. 140%) never wrap or overlap.
         }
 
         // The preview sits outside the dimmed list side: a video surface under a translucent layer goes

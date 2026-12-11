@@ -549,9 +549,26 @@ private fun SeriesGrid(
             currentTargetIndex = { catFocusIndex ?: selectedIndex },
             onJumpToIndex = { idx -> catFocusIndex = idx; railFocusRow = idx },
         )
+    var pendingFirstForKey by remember { mutableStateOf<LiveKey?>(null) }
+    LaunchedEffect(selectedKey, pendingFirstForKey, series.itemCount, series.itemSnapshotList.items.firstOrNull()?.id) {
+        val targetKey = pendingFirstForKey ?: return@LaunchedEffect
+        if (selectedKey != targetKey || series.itemCount == 0) return@LaunchedEffect
+        scrollToIndex(0)
+        withFrameNanos { }
+        if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
+            withFrameNanos { }
+            runCatching { firstItemFocus.requestFocus() }
+        }
+        series.peek(0)?.let { vm.onSeriesFocused(it) }
+        pendingFirstForKey = null
+    }
     val onCategorySelect: (Int) -> Unit = { idx ->
         val item = railItems.getOrNull(idx)
         val hasSavedInCat = item != null && rememberSeries && perCategorySeriesIds.containsKey(item.key)
+        if (item != null && !hasSavedInCat) {
+            perCategorySeriesIds.remove(item.key)
+            pendingFirstForKey = item.key
+        }
         item?.let { vm.select(it.key) }
         if (item?.sealed == true) lockVm.open(tv.own.owntv.core.model.MediaType.SERIES, item.key)
         else if (categoriesOpen) { categoriesOpen = false; focusTitles(resetToFirst = !hasSavedInCat) }
