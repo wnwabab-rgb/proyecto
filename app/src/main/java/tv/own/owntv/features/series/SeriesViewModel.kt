@@ -522,6 +522,19 @@ class SeriesViewModel(
                     ep, q.profileId, tv.own.owntv.core.player.enginePinKey(q.show.sourceId, "EPISODE", ep.remoteId),
                 )
                 subtitleController.setEpisode(q.profileId, q.show, ep, q.parentTmdbId)
+                // Anchor the newly-entered episode in progress immediately so exiting early keeps the series in "Seguir viendo".
+                val estDur = ep.durationSecs?.takeIf { it > 0 }?.times(1000L) ?: 1_800_000L
+                runCatching {
+                    progressDao.save(
+                        PlaybackProgressEntity(
+                            profileId = q.profileId,
+                            mediaType = MediaType.EPISODE,
+                            itemId = ep.id,
+                            positionMs = 1_000L,
+                            durationMs = estDur,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -572,8 +585,10 @@ class SeriesViewModel(
         val ref = playingEpisodeRef ?: return
         val ep = ref.episode
         if (player.isLiveContent || !playerIsOn(ref)) return
-        val dur = player.duration.value
-        val pos = skip.savedPosition(player.position.value, dur)
+        val rawDur = player.duration.value
+        val dur = if (rawDur > 0L) rawDur else (ep.durationSecs?.takeIf { it > 0 }?.times(1000L) ?: 1_800_000L)
+        val rawPos = if (rawDur > 0L) skip.savedPosition(player.position.value, rawDur) else player.position.value
+        val pos = if (rawPos > 0L) rawPos else if (ep.episodeNumber > 1 || ep.seasonNumber > 1) 1_000L else 0L
         if (pos > 0 && dur > 0) {
             viewModelScope.launch {
                 // The position belongs to the profile that started playback. If the user switched

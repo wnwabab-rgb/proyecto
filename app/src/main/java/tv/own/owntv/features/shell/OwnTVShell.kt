@@ -607,7 +607,7 @@ fun OwnTVShell(
     // and is skipped if the user is already on EPG.)
     // Gentle delayed EPG warm-up after startup settles, plus auto-load when entering Live TV.
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(2_500)
+        kotlinx.coroutines.delay(8_000)
         if (selectedSection != MainSection.EPG) epgVm.load()
     }
     LaunchedEffect(selectedSection) {
@@ -1059,26 +1059,9 @@ fun OwnTVShell(
     LaunchedEffect(selectedSection) {
         if (selectedSection != MainSection.SEARCH && selectedSection != searchReturn) searchReturn = null
     }
-    var homeReturn by remember { mutableStateOf<MainSection?>(null) }
-    LaunchedEffect(selectedSection) {
-        if (selectedSection != homeReturn) homeReturn = null
-    }
-    val openedMovie by movieVm.openedMovie.collectAsStateWithLifecycle()
     val openedSeries by seriesVm.openedSeries.collectAsStateWithLifecycle()
-    LaunchedEffect(openedMovie == null) {
-        if (openedMovie == null && homeReturn == MainSection.MOVIES && selectedSection == MainSection.MOVIES) {
-            homeReturn = null
-            restoreFocus = true
-            onSelectSection(MainSection.HOME)
-        }
-    }
     LaunchedEffect(openedSeries == null) {
         if (openedSeries == null && searchReturn == MainSection.SERIES && selectedSection == MainSection.SERIES) returnToSearch()
-        else if (openedSeries == null && homeReturn == MainSection.SERIES && selectedSection == MainSection.SERIES) {
-            homeReturn = null
-            restoreFocus = true
-            onSelectSection(MainSection.HOME)
-        }
     }
 
     BackHandler {
@@ -1550,12 +1533,10 @@ fun OwnTVShell(
                             },
                             onOpenMovie = { movie ->
                                 restoreFocus = false
-                                homeReturn = MainSection.MOVIES
                                 movieVm.openMovie(movie)
                                 onSelectSection(MainSection.MOVIES)
                             },
                             onOpenSeries = { series ->
-                                homeReturn = MainSection.SERIES
                                 seriesVm.openSeries(series)
                                 restoreFocus = true
                                 onSelectSection(MainSection.SERIES)

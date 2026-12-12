@@ -577,6 +577,8 @@ internal fun BottomBar(
     onSelectRecentChannel: ((ChannelEntity) -> Unit)? = null,
     showRecentStrip: Boolean = false,
     onToggleRecentStrip: (() -> Unit)? = null,
+    onCloseRecentStrip: (() -> Unit)? = null,
+    recentButtonFocus: FocusRequester? = null,
     recentStripFocus: FocusRequester? = null,
     vodEpisodes: List<EpisodeEntity> = emptyList(),
     currentEpisodeId: Long? = null,
@@ -794,6 +796,7 @@ internal fun BottomBar(
                                     OwnTVIcon.LIVE_TV,
                                     active = showRecentStrip,
                                     label = PlayerStyleCopy.recentToolLabel,
+                                    modifier = if (recentButtonFocus != null) Modifier.focusRequester(recentButtonFocus) else Modifier,
                                 ) { onToggleRecentStrip() }
                             }
                             if (onOtherChannels != null) {
@@ -838,7 +841,7 @@ internal fun BottomBar(
                                 OwnTVIcon.AUDIO,
                                 badge = totalTracksBadge.takeIf { it > 0 },
                                 label = PlayerStyleCopy.audioSubsToolLabel,
-                                alwaysShowLabel = true,
+                                alwaysShowLabel = false,
                             ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
 
                             if (hasEpisodes && onToggleEpisodesStrip != null) {
@@ -915,6 +918,7 @@ internal fun BottomBar(
                 nowPlaying = recentNowPlaying,
                 nowProgrammes = recentProgrammes,
                 onSelect = onSelectRecentChannel,
+                onNavigateUp = onCloseRecentStrip,
                 firstFocus = recentStripFocus,
                 style = style,
             )
@@ -939,6 +943,7 @@ private fun RecentChannelsBottomStrip(
     nowPlaying: Map<Long, String>,
     nowProgrammes: Map<Long, tv.own.owntv.core.parser.XtEpgEntry>,
     onSelect: (ChannelEntity) -> Unit,
+    onNavigateUp: (() -> Unit)? = null,
     firstFocus: FocusRequester?,
     style: PlayerHudStyle,
 ) {
@@ -951,7 +956,15 @@ private fun RecentChannelsBottomStrip(
             modifier = Modifier.padding(bottom = 8.dp),
         )
         LazyRow(
-            modifier = Modifier.fillMaxWidth().focusGroup(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onPreviewKeyEvent { e ->
+                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp && onNavigateUp != null) {
+                        onNavigateUp()
+                        true
+                    } else false
+                }
+                .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(horizontal = 4.dp),
         ) {
@@ -1288,6 +1301,54 @@ private fun VodTimeline(player: PlaybackEngine, position: () -> Long, duration: 
 }
 
 @Composable
+private fun EndCardActionButton(
+    text: String,
+    icon: OwnTVIcon,
+    primary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    StageSurface(
+        onClick = onClick,
+        radius = 12.dp,
+        focusStyle = if (primary) StageFocus.FILLED else StageFocus.FX,
+        idle = Modifier
+            .background(
+                if (primary) hudAccent.copy(alpha = 0.24f) else hudInk.copy(alpha = 0.09f),
+                shape,
+            )
+            .border(
+                width = 1.dp,
+                color = if (primary) hudAccent.copy(alpha = 0.65f) else hudInk.copy(alpha = 0.20f),
+                shape = shape,
+            ),
+        accent = hudFocus(ring = hudAccent),
+        modifier = modifier.height(40.dp),
+        contentAlignment = Alignment.Center,
+    ) { focused ->
+        val fg = when {
+            focused && primary -> tv.own.owntv.ui.theme.hudOnAccent
+            else -> hudInk
+        }
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            OwnTVIcon(icon, tint = if (primary && !focused) hudAccent else fg, filled = primary, modifier = Modifier.size(16.dp))
+            Text(
+                text = text,
+                style = tv.own.owntv.ui.theme.stageText(15, 800),
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun NextEpisodeCard(
     seconds: () -> Int,
     totalSeconds: Int,
@@ -1301,23 +1362,23 @@ internal fun NextEpisodeCard(
 ) {
     val secsLeft = seconds().coerceAtLeast(0)
     val frac = if (totalSeconds > 0) (secsLeft.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f) else 0f
-    // Compact horizontal card matching EpisodesBottomStrip's sleek 16:9 thumbnail proportions
     Row(
         modifier = modifier
-            .width(436.dp)
+            .width(468.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xF00B0F1A))
-            .border(1.dp, hudInk.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .background(Color(0xF20B101C))
+            .border(1.dp, hudInk.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .width(142.dp)
-                .height(80.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF141B2D)),
+                .width(148.dp)
+                .height(84.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(Color(0xFF141B2D))
+                .border(1.dp, hudInk.copy(alpha = 0.12f), RoundedCornerShape(11.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (!backdropUrl.isNullOrBlank()) {
@@ -1330,14 +1391,25 @@ internal fun NextEpisodeCard(
             } else {
                 OwnTVIcon(OwnTVIcon.PLAY, hudInk.copy(alpha = 0.45f), Modifier.size(26.dp))
             }
+            Text(
+                text = "${secsLeft}s",
+                style = tv.own.owntv.ui.theme.stageText(13, 800),
+                color = hudAccent,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xCC060912))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            )
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Text(
-                text = "SIGUIENTE · ${secsLeft}s",
-                style = tv.own.owntv.ui.theme.stageText(13, 800),
+                text = "SIGUIENTE EPISODIO",
+                style = tv.own.owntv.ui.theme.stageText(12.5f, 800),
                 color = hudAccent,
                 maxLines = 1,
             )
@@ -1364,24 +1436,21 @@ internal fun NextEpisodeCard(
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
                 modifier = Modifier.padding(top = 2.dp).focusGroup(),
             ) {
-                tv.own.owntv.ui.stage.StageButton(
+                EndCardActionButton(
                     text = "Ver ahora",
+                    icon = OwnTVIcon.PLAY,
+                    primary = true,
                     onClick = onPlayNow,
                     modifier = Modifier.focusRequester(playFocus),
-                    icon = OwnTVIcon.PLAY,
-                    iconFilled = true,
-                    tinted = true,
-                    height = 38.dp,
-                    textSize = 14,
                 )
-                tv.own.owntv.ui.stage.StageButton(
+                EndCardActionButton(
                     text = stringResource(if (atCredits) R.string.player_watch_credits else R.string.common_cancel),
+                    icon = OwnTVIcon.CLOSE,
+                    primary = false,
                     onClick = onCancel,
-                    height = 38.dp,
-                    textSize = 14,
                 )
             }
         }
@@ -1404,9 +1473,9 @@ internal fun RecommendedMovieEndCard(
     val frac = if (totalSeconds > 0) (secsLeft.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f) else 0f
     Row(
         modifier = modifier
-            .width(440.dp)
+            .width(468.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xF00B0F1A))
+            .background(Color(0xF20B101C))
             .border(1.dp, hudInk.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
             .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1417,7 +1486,8 @@ internal fun RecommendedMovieEndCard(
                 .width(102.dp)
                 .height(153.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF141B2D)),
+                .background(Color(0xFF141B2D))
+                .border(1.dp, hudInk.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (!posterUrl.isNullOrBlank()) {
@@ -1437,12 +1507,12 @@ internal fun RecommendedMovieEndCard(
         ) {
             Text(
                 text = "RECOMENDADA · ${secsLeft}s",
-                style = tv.own.owntv.ui.theme.stageText(13, 800),
+                style = tv.own.owntv.ui.theme.stageText(12.5f, 800),
                 color = hudAccent,
             )
             Text(
                 text = title,
-                style = tv.own.owntv.ui.theme.stageText(20, 800),
+                style = tv.own.owntv.ui.theme.stageText(19, 800),
                 color = hudInk,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -1459,7 +1529,7 @@ internal fun RecommendedMovieEndCard(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
+                    .height(3.5.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(hudInk.copy(alpha = 0.16f)),
             ) {
@@ -1472,24 +1542,21 @@ internal fun RecommendedMovieEndCard(
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                modifier = Modifier.padding(top = 2.dp).focusGroup(),
             ) {
-                tv.own.owntv.ui.stage.StageButton(
+                EndCardActionButton(
                     text = "Ver ahora",
+                    icon = OwnTVIcon.PLAY,
+                    primary = true,
                     onClick = onPlayNow,
                     modifier = Modifier.focusRequester(playFocus),
-                    icon = OwnTVIcon.PLAY,
-                    iconFilled = true,
-                    tinted = true,
-                    height = 42.dp,
-                    textSize = 15,
                 )
-                tv.own.owntv.ui.stage.StageButton(
+                EndCardActionButton(
                     text = stringResource(R.string.common_cancel),
+                    icon = OwnTVIcon.CLOSE,
+                    primary = false,
                     onClick = onCancel,
-                    height = 42.dp,
-                    textSize = 15,
                 )
             }
         }

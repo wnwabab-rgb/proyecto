@@ -2,6 +2,7 @@ package tv.own.owntv.features.shell.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -42,6 +43,7 @@ import tv.own.owntv.features.live.LiveRailItem
 import tv.own.owntv.features.live.liveCategoryEntries
 import tv.own.owntv.features.settings.SettingsViewModel
 import tv.own.owntv.ui.components.chNavPaging
+import tv.own.owntv.ui.components.trapAllFocusExit
 import tv.own.owntv.ui.stage.PlaylistMark
 import tv.own.owntv.ui.theme.gradientWash
 import tv.own.owntv.ui.theme.mpx
@@ -113,6 +115,8 @@ fun ChannelBrowserOverlay(
     Box(
         modifier
             .fillMaxSize()
+            .trapAllFocusExit()
+            .focusGroup()
             .gradientWash(false, 0f to shade.copy(alpha = 0.78f), 0.55f to shade.copy(alpha = 0.5f), 0.8f to Color.Transparent),
     ) {
         Row(Modifier.align(Alignment.CenterStart).fillMaxHeight().padding(horizontal = 20.mpx, vertical = 22.mpx)) {

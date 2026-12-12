@@ -249,6 +249,7 @@ fun PlayerHud(
     val catchFocus = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }
     val seekFocus = remember { FocusRequester() }
+    val recentButtonFocus = remember { FocusRequester() }
     val recentStripFocus = remember { FocusRequester() }
     val episodesStripFocus = remember { FocusRequester() }
     var focusSeekOnShow by remember { mutableStateOf(false) }
@@ -527,10 +528,23 @@ fun PlayerHud(
         }
     }
     val skipPillTakesFocus = showSkipPill && !controlsVisible
+    LaunchedEffect(showNextCard) {
+        if (showNextCard) {
+            controlsVisible = false
+            showRecentStrip = false
+            showEpisodesStrip = false
+        }
+    }
     LaunchedEffect(controlsVisible, error, dialog, inert, showNextCard, skipPillTakesFocus) {
         if (dialog != HudDialog.NONE || inert) return@LaunchedEffect
         withFrameNanos { }
-        if (showNextCard) { runCatching { nextFocus.requestFocus() }; return@LaunchedEffect }
+        if (showNextCard) {
+            repeat(5) {
+                if (runCatching { nextFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+                delay(40)
+            }
+            return@LaunchedEffect
+        }
         if (controlsVisible && !isRadioActive) {
             val toSeek = focusSeekOnShow
             focusSeekOnShow = false
@@ -567,6 +581,7 @@ fun PlayerHud(
     Box(
         modifier = modifier.fillMaxSize()
             .onPreviewKeyEvent { e ->
+            if (inert) return@onPreviewKeyEvent false
             if (showNextNotice && !inert && dialog == HudDialog.NONE) {
                 if (e.type == KeyEventType.KeyDown) { autoNextDismissed = true; player.cancelAutoNext() }
                 return@onPreviewKeyEvent true
@@ -716,7 +731,7 @@ fun PlayerHud(
                         PlayerDpadUpDownAction.DISABLED -> true
                     }
                 }
-                !controlsVisible && !isLive && error == null && (e.key == Key.DirectionUp || e.key == Key.DirectionDown || e.key == Key.Menu) -> {
+                !controlsVisible && !showNextCard && !isLive && error == null && (e.key == Key.DirectionUp || e.key == Key.DirectionDown || e.key == Key.Menu) -> {
                     controlsVisible = true
                     true
                 }
@@ -728,7 +743,7 @@ fun PlayerHud(
                     player.togglePlayPause()
                     true
                 }
-                !controlsVisible && !isRadioActive && error == null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight) &&
+                !controlsVisible && !showNextCard && !isRadioActive && error == null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight) &&
                     (if (onScrubLive != null) liveLeftRightRewinds else !isLive && duration > 0L) -> {
                     val back = e.key == Key.DirectionLeft
                     if (onScrubLive != null) {
@@ -1029,8 +1044,20 @@ fun PlayerHud(
                     favorite = favorite,
                     onToggleFavorite = onToggleFavorite,
                     onPreviousChannel = onPreviousChannel,
-                    onOpenChannelList = onOpenChannelList,
-                    onOpenGuide = openGuideAction,
+                    onOpenChannelList = onOpenChannelList?.let { cb ->
+                        {
+                            showRecentStrip = false
+                            controlsVisible = false
+                            cb()
+                        }
+                    },
+                    onOpenGuide = openGuideAction?.let { cb ->
+                        {
+                            showRecentStrip = false
+                            controlsVisible = false
+                            cb()
+                        }
+                    },
                     onOtherChannels = onOtherChannels,
                     otherChannelsCount = otherChannelsCount,
                     onOpenDialog = { dialog = it },
@@ -1059,6 +1086,17 @@ fun PlayerHud(
                     },
                     showRecentStrip = showRecentStrip,
                     onToggleRecentStrip = { showRecentStrip = !showRecentStrip; wakeTick++ },
+                    onCloseRecentStrip = {
+                        showRecentStrip = false
+                        wakeTick++
+                        hudScope.launch {
+                            withFrameNanos { }
+                            if (!runCatching { recentButtonFocus.requestFocus() }.getOrDefault(false)) {
+                                runCatching { primaryFocus.requestFocus() }
+                            }
+                        }
+                    },
+                    recentButtonFocus = recentButtonFocus,
                     recentStripFocus = recentStripFocus,
                     vodEpisodes = vodEpisodes,
                     currentEpisodeId = currentEpisodeId,

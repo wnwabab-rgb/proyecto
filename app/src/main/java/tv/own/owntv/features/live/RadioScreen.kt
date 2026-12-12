@@ -355,13 +355,25 @@ fun RadioScreen(
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
+                                var circleArtFailed by remember(songArtworkUrl) { mutableStateOf(false) }
+                                val circleArtUrl = songArtworkUrl?.takeIf { !circleArtFailed && it.isNotBlank() }
                                 when {
-                                    isThisActive && !songArtworkUrl.isNullOrBlank() -> {
+                                    isThisActive && circleArtUrl != null -> {
+                                        val circleCtx = LocalPlatformContext.current
+                                        val circleReq = remember(circleArtUrl, circleCtx) {
+                                            ImageRequest.Builder(circleCtx)
+                                                .data(circleArtUrl)
+                                                .size(448, 448)
+                                                .build()
+                                        }
                                         AsyncImage(
-                                            model = songArtworkUrl,
+                                            model = circleReq,
                                             contentDescription = nowIcy ?: cleanName,
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(),
+                                            onError = { circleArtFailed = true },
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape),
                                         )
                                     }
                                     else -> {

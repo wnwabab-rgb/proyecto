@@ -76,6 +76,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.compose.LocalPlatformContext
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import tv.own.owntv.R
@@ -1202,7 +1204,9 @@ private fun TrendingBackdrop(item: TrendingHomeItem, folded: Boolean, modifier: 
                 .alpha(if (folded) 0.55f else 1f)
                 .dissolveEdges(start = 0.34f, bottom = 0.38f),
         ) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            val heroCtx = LocalPlatformContext.current
+            val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(960, 540).build() }
+            AsyncImage(model = heroReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (!folded) {
                 Box(Modifier.fillMaxSize().backdropLeftWash(0f to 0.70f, 0.30f to 0.35f, 0.60f to 0f, 1f to 0f))
             }
@@ -1774,7 +1778,10 @@ private fun <T> FavoritePosterRow(
                         .tracked(track = track)
                         .onFocusChanged { if (it.hasFocus) onFocus() },
                 ) {
-                    AsyncImage(model = poster(item), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    val pUrl = poster(item)
+                    val pCtx = LocalPlatformContext.current
+                    val pReq = remember(pUrl, pCtx) { pUrl?.let { ImageRequest.Builder(pCtx).data(it).size(260, 390).build() } }
+                    AsyncImage(model = pReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
             }
         }
@@ -2024,7 +2031,9 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
                 .alpha(if (folded) 0.45f else 1f)
                 .dissolveEdges(start = 0.34f, bottom = 0.38f),
         ) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            val heroCtx = LocalPlatformContext.current
+            val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(960, 540).build() }
+            AsyncImage(model = heroReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (!folded) {
                 Box(Modifier.fillMaxSize().backdropLeftWash(0f to 0.78f, 0.32f to 0.40f, 0.62f to 0f, 1f to 0f))
             }
@@ -2250,7 +2259,10 @@ private fun <T> CatalogRecommendationRow(
                         .tracked(track = track)
                         .onFocusChanged { if (it.hasFocus) onFocus() },
                 ) {
-                    AsyncImage(model = poster(item), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    val pUrl = poster(item)
+                    val pCtx = LocalPlatformContext.current
+                    val pReq = remember(pUrl, pCtx) { pUrl?.let { ImageRequest.Builder(pCtx).data(it).size(260, 390).build() } }
+                    AsyncImage(model = pReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
             }
         }

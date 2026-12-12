@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +67,7 @@ import tv.own.owntv.features.home.relativeLastWatchedLabel
 import tv.own.owntv.features.live.LiveStageRow
 import tv.own.owntv.features.settings.SettingsViewModel
 import tv.own.owntv.ui.components.chNavPaging
+import tv.own.owntv.ui.components.trapAllFocusExit
 import tv.own.owntv.ui.components.jumpLazyListTo
 import tv.own.owntv.ui.format.rememberSystemTimeFormatter
 import tv.own.owntv.ui.stage.PlaylistMark
@@ -114,6 +117,8 @@ fun ChannelListOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .trapAllFocusExit()
+            .focusGroup()
             .gradientWash(
                 vertical = false,
                 *(if (alignEnd) arrayOf(0.32f to Color.Transparent, 0.58f to shade.copy(alpha = 0.45f), 1f to shade.copy(alpha = 0.78f))
@@ -257,8 +262,29 @@ internal fun ChannelSideEpgPanel(
             }
         }
 
+        LaunchedEffect(channel.id, upcoming.isNotEmpty()) {
+            withFrameNanos { }
+            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
+                kotlinx.coroutines.delay(50)
+                runCatching { firstItemFocus.requestFocus() }
+            }
+        }
         if (upcoming.isEmpty()) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .focusRequester(firstItemFocus)
+                    .onFocusChanged { onFocusChanged(it.hasFocus) }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) {
+                            onReturnToChannels()
+                            true
+                        } else false
+                    }
+                    .focusable(),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     text = if (programmes == null) "Cargando guía…" else "Sin programación disponible",
                     style = stageText(18, 500),

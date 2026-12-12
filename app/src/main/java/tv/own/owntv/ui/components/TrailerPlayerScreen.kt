@@ -58,7 +58,11 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -151,6 +155,106 @@ private object NewPipeOkHttpDownloader : Downloader() {
             val bodyStr = resp.body?.string()
             val latestUrl = resp.request.url.toString()
             return NpResponse(resp.code, resp.message, resp.headers.toMultimap(), bodyStr, latestUrl)
+        }
+    }
+}
+
+/**
+ * Splits YouTube `googlevideo.com` adaptive stream requests into 2 MB HTTP Range chunks so
+ * YouTube's server delivers every chunk at full speed instead of throttling after the first ~2 MB.
+ */
+@UnstableApi
+private class ChunkedYouTubeDataSource(
+    private val upstream: OkHttpDataSource,
+    private val chunkSizeBytes: Long = 2L * 1024L * 1024L,
+) : DataSource {
+    private var baseSpec: DataSpec? = null
+    private var currentPos: Long = 0L
+    private var totalRemaining: Long = C.LENGTH_UNSET.toLong()
+    private var chunkedMode: Boolean = false
+    private var opened: Boolean = false
+
+    override fun addTransferListener(transferListener: TransferListener) {
+        upstream.addTransferListener(transferListener)
+    }
+
+    override fun open(dataSpec: DataSpec): Long {
+        baseSpec = dataSpec
+        val host = dataSpec.uri.host?.lowercase(Locale.ROOT).orEmpty()
+        val uriStr = dataSpec.uri.toString()
+        val isYtMedia = "googlevideo.com" in host && !uriStr.contains(".m3u8")
+        if (!isYtMedia) {
+            chunkedMode = false
+            opened = true
+            return upstream.open(dataSpec)
+        }
+        chunkedMode = true
+        currentPos = dataSpec.position
+        totalRemaining = dataSpec.length
+        return openNextChunk(initial = true)
+    }
+
+    private fun openNextChunk(initial: Boolean): Long {
+        val spec = baseSpec ?: throw java.io.IOException("DataSpec missing")
+        if (opened) {
+            runCatching { upstream.close() }
+            opened = false
+        }
+        val reqLen = if (totalRemaining != C.LENGTH_UNSET.toLong()) {
+            minOf(chunkSizeBytes, totalRemaining)
+        } else {
+            chunkSizeBytes
+        }
+        if (reqLen <= 0L) return C.RESULT_END_OF_INPUT.toLong()
+        val chunkSpec = spec.buildUpon()
+            .setPosition(currentPos)
+            .setLength(reqLen)
+            .build()
+        val openedLen = upstream.open(chunkSpec)
+        opened = true
+        if (initial && totalRemaining == C.LENGTH_UNSET.toLong()) {
+            val contentRange = upstream.responseHeaders["Content-Range"]?.firstOrNull()
+                ?: upstream.responseHeaders["content-range"]?.firstOrNull()
+            val parsedTotal = contentRange?.substringAfter('/', "")?.trim()?.toLongOrNull()
+            if (parsedTotal != null && parsedTotal > currentPos) {
+                totalRemaining = parsedTotal - currentPos
+                return totalRemaining
+            }
+            if (openedLen != C.LENGTH_UNSET.toLong()) {
+                totalRemaining = openedLen
+            }
+            return openedLen
+        }
+        return if (totalRemaining != C.LENGTH_UNSET.toLong()) totalRemaining else openedLen
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        if (!chunkedMode) return upstream.read(buffer, offset, length)
+        if (totalRemaining == 0L) return C.RESULT_END_OF_INPUT
+        var bytesRead = upstream.read(buffer, offset, length)
+        if (bytesRead == C.RESULT_END_OF_INPUT && totalRemaining > 0L) {
+            openNextChunk(initial = false)
+            bytesRead = upstream.read(buffer, offset, length)
+        }
+        if (bytesRead > 0) {
+            currentPos += bytesRead
+            if (totalRemaining != C.LENGTH_UNSET.toLong()) {
+                totalRemaining = (totalRemaining - bytesRead).coerceAtLeast(0L)
+            }
+        }
+        return bytesRead
+    }
+
+    override fun getUri(): Uri? = upstream.uri ?: baseSpec?.uri
+
+    override fun getResponseHeaders(): Map<String, List<String>> = upstream.responseHeaders
+
+    override fun close() {
+        baseSpec = null
+        if (opened) {
+            opened = false
+            upstream.close()
         }
     }
 }
@@ -337,11 +441,23 @@ fun TrailerPlayerScreen(
         if (stream == null) {
             onDispose { }
         } else {
-            val dsFactory = OkHttpDataSource.Factory(NewPipeOkHttpDownloader.client)
+            val okFactory = OkHttpDataSource.Factory(NewPipeOkHttpDownloader.client)
                 .setUserAgent(NEWPIPE_USER_AGENT)
+            val dsFactory = DataSource.Factory {
+                ChunkedYouTubeDataSource(okFactory.createDataSource())
+            }
             val msFactory = DefaultMediaSourceFactory(dsFactory)
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    20_000, // minBufferMs
+                    60_000, // maxBufferMs
+                    4_000,  // bufferForPlaybackMs (smooth startup buffer)
+                    5_000,  // bufferForPlaybackAfterRebufferMs
+                )
+                .build()
             val exo = ExoPlayer.Builder(context)
                 .setMediaSourceFactory(msFactory)
+                .setLoadControl(loadControl)
                 .build()
 
             val subConfigs = stream.captions.map { cap ->
@@ -896,12 +1012,22 @@ private fun TrailerToolPill(
     focusAccent: StageAccent,
     onClick: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(12.dp)
     StageSurface(
         onClick = onClick,
-        radius = 14.dp,
+        radius = 12.dp,
         modifier = Modifier.height(44.dp),
         focusStyle = StageFocus.FX,
-        idle = Modifier.background(if (active) accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp)),
+        idle = Modifier
+            .background(
+                if (active) accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.09f),
+                shape,
+            )
+            .border(
+                width = 1.dp,
+                color = if (active) accent.copy(alpha = 0.60f) else Color.White.copy(alpha = 0.18f),
+                shape = shape,
+            ),
         accent = focusAccent,
         contentAlignment = Alignment.Center,
     ) { focused ->
@@ -913,11 +1039,19 @@ private fun TrailerToolPill(
             OwnTVIcon(icon, tint = if (active && !focused) accent else Color.White, modifier = Modifier.size(18.dp))
             Text(
                 text = label,
-                style = stageText(16, 700),
+                style = stageText(15.5f, 700),
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (active) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (focused) Color.White else accent),
+                )
+            }
         }
     }
 }
