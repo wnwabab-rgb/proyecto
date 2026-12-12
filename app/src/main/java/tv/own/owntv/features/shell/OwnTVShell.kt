@@ -1998,8 +1998,9 @@ fun OwnTVShell(
                     zapSource,
                     playingMovie?.id,
                 ) {
-                    value = if (zapSource == MainSection.MOVIES && playingMovie != null) {
-                        runCatching { movieVm.relatedMovies(playingMovie, limit = 6).firstOrNull() }.getOrNull()
+                    val currentMovie = playingMovie
+                    value = if (zapSource == MainSection.MOVIES && currentMovie != null) {
+                        runCatching { movieVm.relatedMovies(currentMovie, limit = 6).firstOrNull() }.getOrNull()
                     } else null
                 }
                 PlayerHud(
