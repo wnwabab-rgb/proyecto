@@ -173,7 +173,12 @@ fun PlayerHud(
     sources: HudSources? = null,
     recentChannels: List<ChannelEntity> = emptyList(),
     recentNowPlaying: Map<Long, String> = emptyMap(),
+    recentProgrammes: Map<Long, tv.own.owntv.core.parser.XtEpgEntry> = emptyMap(),
     onSelectRecentChannel: ((ChannelEntity) -> Unit)? = null,
+    nextEpisodeArtworkUrl: String? = null,
+    nextEpisodeTitleOverride: String? = null,
+    recommendedMovie: tv.own.owntv.core.database.entity.MovieEntity? = null,
+    onPlayRecommendedMovie: ((tv.own.owntv.core.database.entity.MovieEntity) -> Unit)? = null,
     vodPlot: String? = null,
     vodArtworkUrl: String? = null,
     vodArtworkLandscape: Boolean = false,
@@ -254,16 +259,72 @@ fun PlayerHud(
     val skipButtonShow by skip.buttonShow.collectAsStateWithLifecycle()
     val skipFocus = remember { FocusRequester() }
 
+    val endCardEnabled by PlaybackUiPrefs.endCardEnabled.collectAsStateWithLifecycle()
+    val endCardSeconds by PlaybackUiPrefs.endCardSeconds.collectAsStateWithLifecycle()
     var autoNextDismissed by remember { mutableStateOf(false) }
-    LaunchedEffect(nextUpTitle, nav.hasNext) { autoNextDismissed = false }
-    val msToAdvance: () -> Long = { if (!isLive && duration > 0L) upNext.advanceAtMs - position.value else Long.MAX_VALUE }
-    val nextCardDue by remember(isLive, duration, upNext) {
-        derivedStateOf { !isLive && duration > 0L && position.value >= upNext.cardAtMs && msToAdvance() >= 0L }
+    val itemIdentity = remember(currentEpisodeId, nextUpTitle, recommendedMovie?.id, duration) {
+        "${currentEpisodeId ?: -1L}|${nextUpTitle.orEmpty()}|${recommendedMovie?.id ?: -1L}|$duration"
     }
-    val nextDue = !isLive && error == null && nav.hasNext && nextUpTitle != null && !stopsAtItemEnd &&
-        nextCardDue && !autoNextDismissed
-    val showNextCard = nextDue && !upNext.notice
-    val showNextNotice = nextDue && upNext.notice
+    LaunchedEffect(itemIdentity) { autoNextDismissed = false }
+
+    val remainingEndMs: () -> Long = {
+        if (!isLive && duration > 0L) (duration - position.value).coerceAtLeast(0L) else Long.MAX_VALUE
+    }
+    val msToAdvance: () -> Long = {
+        if (!isLive && duration > 0L) {
+            if (upNext.advanceAtMs > 0L && upNext.advanceAtMs <= duration) upNext.advanceAtMs - position.value
+            else remainingEndMs()
+        } else Long.MAX_VALUE
+    }
+    val endWindowMs = (endCardSeconds.coerceIn(5, 30) * 1000L)
+    val inEndWindow by remember(isLive, duration, endWindowMs) {
+        derivedStateOf {
+            !isLive && duration > 90_000L && position.value > 30_000L &&
+                (duration - position.value) in 0L..endWindowMs
+        }
+    }
+    val nextCardDue by remember(isLive, duration, upNext, inEndWindow) {
+        derivedStateOf {
+            !isLive && duration > 0L && (
+                (position.value >= upNext.cardAtMs && msToAdvance() >= 0L) || inEndWindow
+            )
+        }
+    }
+    val resolvedNextTitle = nextEpisodeTitleOverride?.takeIf { it.isNotBlank() } ?: nextUpTitle
+    val canShowSeriesNext = !isLive && !isRadioActive && error == null && endCardEnabled &&
+        nav.hasNext && resolvedNextTitle != null && !stopsAtItemEnd && nextCardDue && !autoNextDismissed
+    val canShowMovieRec = !isLive && !isRadioActive && error == null && endCardEnabled &&
+        !nav.hasNext && recommendedMovie != null && onPlayRecommendedMovie != null &&
+        !stopsAtItemEnd && inEndWindow && !autoNextDismissed
+    val showNextCard = canShowSeriesNext || canShowMovieRec
+    val showNextNotice = false
+
+    // Live countdown for the end card (auto-plays next episode or recommended movie when it reaches 0).
+    var endCardCountdown by remember(showNextCard, itemIdentity, endCardSeconds) {
+        mutableIntStateOf(endCardSeconds.coerceIn(5, 30))
+    }
+    LaunchedEffect(showNextCard, itemIdentity, endCardSeconds) {
+        if (!showNextCard) return@LaunchedEffect
+        var sec = endCardSeconds.coerceIn(5, 30)
+        endCardCountdown = sec
+        while (sec > 0) {
+            delay(1_000L)
+            sec--
+            endCardCountdown = sec
+        }
+        if (!autoNextDismissed) {
+            autoNextDismissed = true
+            if (canShowSeriesNext) {
+                player.next()
+            } else if (canShowMovieRec && recommendedMovie != null) {
+                onPlayRecommendedMovie?.invoke(recommendedMovie)
+            }
+        }
+    }
+    BackHandler(enabled = showNextCard && !forceShow) {
+        autoNextDismissed = true
+        player.cancelAutoNext()
+    }
 
     var controlsVisible by remember { mutableStateOf(true) }
     var showInfo by remember { mutableStateOf(false) }
@@ -743,7 +804,7 @@ fun PlayerHud(
         val cleanChips = streamChips.ifEmpty { listOfNotNull(videoRes) }
 
         // Clean floating Zapping Banner (zero black gradient shadow over the video!)
-        if (isLive && !isRadioActive && !controlsVisible && error == null && (tuned != null || showFlash)) {
+        if (isLive && !isRadioActive && !inert && !controlsVisible && error == null && (tuned != null || showFlash)) {
             UnifiedZapBanner(
                 player = player,
                 zapChannel = tuned ?: zapChannel,
@@ -988,6 +1049,7 @@ fun PlayerHud(
                     },
                     recentChannels = recentChannels,
                     recentNowPlaying = recentNowPlaying,
+                    recentProgrammes = recentProgrammes,
                     onSelectRecentChannel = onSelectRecentChannel?.let { cb ->
                         { ch ->
                             showRecentStrip = false
@@ -1029,15 +1091,39 @@ fun PlayerHud(
             }
         }
 
-        if (showNextCard) {
+        if (canShowSeriesNext) {
             NextEpisodeCard(
-                seconds = { ((msToAdvance() + 999L) / 1000L).toInt().coerceIn(0, 30) },
-                title = nextUpTitle ?: "",
+                seconds = { endCardCountdown },
+                totalSeconds = endCardSeconds.coerceIn(5, 30),
+                title = resolvedNextTitle ?: "",
+                backdropUrl = nextEpisodeArtworkUrl,
                 playFocus = nextFocus,
                 onPlayNow = { autoNextDismissed = true; player.next() },
                 onCancel = { autoNextDismissed = true; player.cancelAutoNext() },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 140.dp),
                 atCredits = upNext.coreAdvances,
+            )
+        } else if (canShowMovieRec && recommendedMovie != null) {
+            val recSubtitle = remember(recommendedMovie.id) {
+                val otvGenre = tv.own.owntv.core.parser.OtvMetadataStore
+                    .findForItem(recommendedMovie.streamUrl, recommendedMovie.name, "movie")
+                    ?.genre?.firstOrNull()?.takeIf { it.isNotBlank() }
+                listOfNotNull(
+                    recommendedMovie.year?.toString(),
+                    otvGenre,
+                    recommendedMovie.rating?.takeIf { it > 0.0 }?.let { "★ ${String.format(java.util.Locale.getDefault(), "%.1f", it)}" },
+                ).joinToString(" · ").ifBlank { null }
+            }
+            RecommendedMovieEndCard(
+                seconds = { endCardCountdown },
+                totalSeconds = endCardSeconds.coerceIn(5, 30),
+                title = recommendedMovie.name,
+                subtitle = recSubtitle,
+                posterUrl = recommendedMovie.posterUrl,
+                playFocus = nextFocus,
+                onPlayNow = { autoNextDismissed = true; onPlayRecommendedMovie?.invoke(recommendedMovie) },
+                onCancel = { autoNextDismissed = true },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 140.dp),
             )
         }
         if (showNextNotice) {

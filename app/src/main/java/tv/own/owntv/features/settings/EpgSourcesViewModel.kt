@@ -85,6 +85,18 @@ class EpgSourcesViewModel(
         }
     }
 
+    /** Enqueue a manual re-sync for every configured EPG source at once. */
+    fun resyncAll(onEnqueued: ((Int) -> Unit)? = null) {
+        viewModelScope.launch {
+            val all = store.sources.first()
+            all.forEach { src ->
+                val base = epgDao.countForSources(listOf(src.id))
+                epgSyncScheduler.enqueueSync(src.id, "manual_resync_all", base)
+            }
+            onEnqueued?.invoke(all.size)
+        }
+    }
+
     fun update(source: EpgSource, name: String, url: String, userAgent: String?) {
         viewModelScope.launch {
             val updated = source.copy(name = name.trim().ifBlank { source.name }, url = url.trim(), userAgent = userAgent?.trim()?.takeIf { it.isNotBlank() })

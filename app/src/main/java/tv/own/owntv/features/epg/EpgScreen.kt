@@ -967,7 +967,7 @@ fun EpgScreen(
                                             reminderStarts = remindersByChannel[channel.id].orEmpty(),
                                             onFocused = {
                                                 focusedRow = index
-                                                if (!effectivePreview || !previewOnOk) liveVm.onChannelFocused(channel)
+                                                if (!transparentOverlay && (!effectivePreview || !previewOnOk)) liveVm.onChannelFocused(channel)
                                             },
                                             onCursor = { t -> cursorTime = t },
                                             onShow = { prog -> selected = channel to prog },
@@ -980,7 +980,7 @@ fun EpgScreen(
                                                 }
                                             },
                                             onOk = { prog ->
-                                                if (okPreviews(channel)) liveVm.onChannelFocused(channel)
+                                                if (!transparentOverlay && okPreviews(channel)) liveVm.onChannelFocused(channel)
                                                 else onOk(channel, prog)
                                             },
                                             onMenu = { prog ->
@@ -1033,7 +1033,7 @@ fun EpgScreen(
                                         val chName = rowName(channel)
                                         tv.own.owntv.ui.stage.StageSurface(
                                             onClick = {
-                                                if (okPreviews(channel)) liveVm.onChannelFocused(channel)
+                                                if (!transparentOverlay && okPreviews(channel)) liveVm.onChannelFocused(channel)
                                                 else onOk(channel, nowShow)
                                             },
                                             onLongClick = { returnTo = null; channelMenuFor = channel },
@@ -1052,7 +1052,7 @@ fun EpgScreen(
                                                         focusedRow = index
                                                         inCellMode = false
                                                         selected = channel to nowShow
-                                                        if (!effectivePreview || !previewOnOk) liveVm.onChannelFocused(channel)
+                                                        if (!transparentOverlay && (!effectivePreview || !previewOnOk)) liveVm.onChannelFocused(channel)
                                                     }
                                                 }
                                                 .onPreviewKeyEvent { e ->

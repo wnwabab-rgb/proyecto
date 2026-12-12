@@ -375,7 +375,7 @@ internal fun SeekBar(
                         Modifier.atFraction(frac).offset(y = (-32).dp).clip(RoundedCornerShape(8.dp)).background(Color(0xE60C0E14)).padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
                         Text(
-                            stringResource(R.string.player_time_remaining, formatTime((durationMs - positionMs).coerceAtLeast(0))),
+                            formatTime(positionMs.coerceAtLeast(0L)),
                             style = tv.own.owntv.ui.theme.stageText(21, 700).copy(textDirection = TextDirection.Content),
                             color = hudInk,
                         )

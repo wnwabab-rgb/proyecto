@@ -2830,8 +2830,10 @@ private fun CustomPlaybackPreferencesRows() {
     val liveZoom by tv.own.owntv.player.PlaybackUiPrefs.liveZoomMode.collectAsStateWithLifecycle()
     val vodZoom by tv.own.owntv.player.PlaybackUiPrefs.vodZoomMode.collectAsStateWithLifecycle()
     val seriesZoom by tv.own.owntv.player.PlaybackUiPrefs.seriesZoomMode.collectAsStateWithLifecycle()
+    val endCardOn by tv.own.owntv.player.PlaybackUiPrefs.endCardEnabled.collectAsStateWithLifecycle()
+    val endCardSecs by tv.own.owntv.player.PlaybackUiPrefs.endCardSeconds.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Reproductor y códecs", 7, first = true)
+    StageSettingsHeading("Reproductor y códecs", 9, first = true)
 
     val decoderModes = tv.own.owntv.player.AudioDecoderMode.entries
     StageSettingRow(
@@ -2921,6 +2923,38 @@ private fun CustomPlaybackPreferencesRows() {
         onStep = { d ->
             val next = zooms[(zooms.indexOf(seriesZoom) + d + zooms.size) % zooms.size]
             tv.own.owntv.player.PlaybackUiPrefs.setSeriesZoomMode(context, next)
+        },
+    )
+
+    StageSettingRow(
+        icon = OwnTVIcon.AUTOPLAY_NEXT,
+        title = "Tarjeta al finalizar (Siguiente episodio / Recomendación)",
+        desc = "Al terminar un capítulo o película, muestra una vista previa con cuenta regresiva para reproducir el siguiente título automáticamente.",
+        value = SettingValue.Switch(endCardOn),
+        onClick = {
+            val next = !endCardOn
+            tv.own.owntv.player.PlaybackUiPrefs.setEndCardEnabled(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "END_CARD=$next")
+        },
+    )
+
+    val endSecChoices = listOf(5, 10, 15, 20, 30)
+    StageSettingRow(
+        icon = OwnTVIcon.CLOCK,
+        title = "Cuenta regresiva al finalizar",
+        desc = "Segundos disponibles para aceptar o cancelar antes de pasar automáticamente al siguiente episodio o película recomendada.",
+        value = SettingValue.Stepper("${endCardSecs}s"),
+        onClick = {
+            val curIdx = endSecChoices.indexOf(endCardSecs).let { if (it < 0) 2 else it }
+            val next = endSecChoices[(curIdx + 1) % endSecChoices.size]
+            tv.own.owntv.player.PlaybackUiPrefs.setEndCardSeconds(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "END_CARD_SEC=$next")
+        },
+        onStep = { d ->
+            val curIdx = endSecChoices.indexOf(endCardSecs).let { if (it < 0) 2 else it }
+            val next = endSecChoices[(curIdx + d).coerceIn(0, endSecChoices.lastIndex)]
+            tv.own.owntv.player.PlaybackUiPrefs.setEndCardSeconds(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "END_CARD_SEC=$next")
         },
     )
 }

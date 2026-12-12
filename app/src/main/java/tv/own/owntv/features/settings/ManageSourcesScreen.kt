@@ -66,6 +66,10 @@ import tv.own.owntv.ui.components.OwnTVSpinner
 @Composable
 fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val vm: SettingsViewModel = koinViewModel()
+    val epgSourcesVm: EpgSourcesViewModel = koinViewModel()
+    val epgTracker = org.koin.compose.koinInject<tv.own.owntv.core.sync.EpgActivityTracker>()
+    val activeEpgSyncs by epgTracker.active.collectAsStateWithLifecycle()
+    val epgSources by epgSourcesVm.sources.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
     val importState by vm.importState.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
@@ -421,6 +425,14 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         onEdit = { contextId = source.id; contextIndex = index; editingSource = source },
                         onTest = { contextId = source.id; contextIndex = index; vm.testSource(source) },
                         onResync = { contextId = source.id; contextIndex = index; resyncChoice = source },
+                        epgSyncing = activeEpgSyncs.isNotEmpty(),
+                        epgCount = epgSources.size,
+                        onResyncAllEpg = {
+                            contextId = source.id
+                            contextIndex = index
+                            epgSourcesVm.resyncAll()
+                            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "RESYNC_ALL_EPG count=${epgSources.size}")
+                        },
                         onCleanNames = { contextId = source.id; contextIndex = index; nameCleanup = source },
                         onCancelSync = { contextId = source.id; contextIndex = index; vm.cancelResync(source) },
                         onDelete = { contextId = source.id; contextIndex = index; confirmDelete = source },
@@ -492,6 +504,9 @@ private fun SourceRow(
     onEdit: () -> Unit,
     onTest: () -> Unit,
     onResync: () -> Unit,
+    epgSyncing: Boolean = false,
+    epgCount: Int = 0,
+    onResyncAllEpg: (() -> Unit)? = null,
     onCleanNames: () -> Unit,
     onCancelSync: () -> Unit,
     onDelete: () -> Unit,
@@ -524,13 +539,18 @@ private fun SourceRow(
         else -> null
     }
     val back = rowFocus ?: remember { FocusRequester() }
-    val actions = if (isDeleting) emptyList() else listOf(
+    val actions = if (isDeleting) emptyList() else listOfNotNull(
         // Re-sync first, the action used most, as on the phone. A stray press only opens its choice dialog.
         StageAction(
             OwnTVIcon.REFRESH,
             stringResource(if (syncState.isActive) R.string.settings_sources_cancel else R.string.settings_sources_resync),
             if (syncState.isActive) onCancelSync else onResync,
         ),
+        if (onResyncAllEpg != null && epgCount > 0) StageAction(
+            OwnTVIcon.EPG,
+            if (epgSyncing) "Sincronizando EPG…" else "Volver a sincronizar EPG",
+            onResyncAllEpg,
+        ) else null,
         StageAction(OwnTVIcon.PENCIL, stringResource(R.string.settings_sources_edit), onEdit),
         // "Info", not "Test": the expensive measurement lives behind Re-test inside the popup.
         StageAction(OwnTVIcon.INFO, stringResource(R.string.settings_sources_info), onTest),

@@ -1973,6 +1973,35 @@ fun OwnTVShell(
                 }
                 val exoSwVideo by liveVm.previewEngine.softwareVideoMode.collectAsStateWithLifecycle()
                 val tvSeqNumbers by liveVm.tvDisplayNumbers.collectAsStateWithLifecycle()
+                val nextSeriesEpisode = remember(zapSource, currentPlayingEpisode?.id, playingSeriesEpisodes) {
+                    if (zapSource != MainSection.SERIES || currentPlayingEpisode == null) null
+                    else {
+                        val ordered = playingSeriesEpisodes.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+                        val idx = ordered.indexOfFirst { it.id == currentPlayingEpisode.id }
+                        if (idx >= 0) ordered.getOrNull(idx + 1) else null
+                    }
+                }
+                val nextSeriesEpArtwork = remember(nextSeriesEpisode?.id, playingSeries?.id) {
+                    nextSeriesEpisode?.let { ep ->
+                        ep.imageUrl?.takeIf { it.isNotBlank() }
+                            ?: tv.own.owntv.core.parser.OtvMetadataStore.findByStreamUrl(ep.streamUrl)?.backdropUrl
+                            ?: playingSeries?.backdropUrl
+                    }
+                }
+                val nextSeriesEpTitle = remember(nextSeriesEpisode?.id) {
+                    nextSeriesEpisode?.let { ep ->
+                        "T${ep.seasonNumber} · E${ep.episodeNumber} — ${ep.name}"
+                    }
+                }
+                val recommendedNextMovie by produceState<tv.own.owntv.core.database.entity.MovieEntity?>(
+                    initialValue = null,
+                    zapSource,
+                    playingMovie?.id,
+                ) {
+                    value = if (zapSource == MainSection.MOVIES && playingMovie != null) {
+                        runCatching { movieVm.relatedMovies(playingMovie, limit = 6).firstOrNull() }.getOrNull()
+                    } else null
+                }
                 PlayerHud(
                     player = if (liveOnExo) liveVm.previewEngine else mpvEngine, // HUD drives the active engine
                     onBack = exitPlayer,
@@ -2117,7 +2146,14 @@ fun OwnTVShell(
                     onOpenGuide = if (isTunedLive) { { showChannelList = false; showTransparentGuide = true } } else null,
                     recentChannels = if (isTunedLive) historyChannels else emptyList(),
                     recentNowPlaying = historyNowPlaying,
+                    recentProgrammes = if (isTunedLive) overlayProgrammes else emptyMap(),
                     onSelectRecentChannel = if (isTunedLive) { { ch -> liveVm.ensurePlaying(ch) } } else null,
+                    nextEpisodeArtworkUrl = nextSeriesEpArtwork,
+                    nextEpisodeTitleOverride = nextSeriesEpTitle,
+                    recommendedMovie = recommendedNextMovie,
+                    onPlayRecommendedMovie = if (zapSource == MainSection.MOVIES) {
+                        { rec -> movieVm.play(rec, 0L) }
+                    } else null,
                     vodPlot = hudVodPlot,
                     vodArtworkUrl = hudVodArtwork,
                     vodArtworkLandscape = hudVodLandscape,

@@ -1600,6 +1600,7 @@ private fun KeepWatchingRow(
                     },
                     line = cardLine,
                     onClick = { onPlay(item) },
+                    onLongClick = { onLongClick(item) },
                     width = w.mpx,
                     height = h.mpx,
                     titleSize = if (big) 20 else 19,
@@ -1609,9 +1610,7 @@ private fun KeepWatchingRow(
                         .then(if (index == 0) Modifier.focusRequester(firstFocusRequester) else Modifier)
                         .tracked(track = track)
                         .onPreviewKeyEvent { e ->
-                            if (e.type == KeyEventType.KeyDown &&
-                                (e.key == Key.Menu || ((e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) && e.nativeKeyEvent.repeatCount > 0))
-                            ) {
+                            if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) {
                                 onLongClick(item)
                                 true
                             } else false
