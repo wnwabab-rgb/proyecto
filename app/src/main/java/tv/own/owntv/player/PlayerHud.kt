@@ -321,10 +321,6 @@ fun PlayerHud(
             }
         }
     }
-    BackHandler(enabled = showNextCard && !forceShow) {
-        autoNextDismissed = true
-        player.cancelAutoNext()
-    }
 
     var controlsVisible by remember { mutableStateOf(true) }
     var showInfo by remember { mutableStateOf(false) }
@@ -339,6 +335,10 @@ fun PlayerHud(
         }
     }
     val forceShow = error != null || dialog != HudDialog.NONE
+    BackHandler(enabled = showNextCard && !forceShow) {
+        autoNextDismissed = true
+        player.cancelAutoNext()
+    }
     BackHandler(enabled = (showRecentStrip || showEpisodesStrip) && controlsVisible && !forceShow) {
         showRecentStrip = false
         showEpisodesStrip = false
