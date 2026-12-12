@@ -1261,7 +1261,7 @@ fun OwnTVShell(
                   movieVm.select(tv.own.owntv.core.live.LiveKey.All, remember = false)
               } else if (section == MainSection.SERIES) {
                   seriesVm.closeSeriesAll()
-                  seriesVm.select(tv.own.owntv.core.live.LiveKey.All, remember = false)
+                  seriesVm.select(tv.own.owntv.core.live.LiveKey.All)
               } else if (section == MainSection.LIVE_TV || section == MainSection.EPG) {
                   liveVm.clearRadioPreviewIfActive()
               }

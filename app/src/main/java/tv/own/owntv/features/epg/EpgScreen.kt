@@ -665,7 +665,7 @@ fun EpgScreen(
         Column(Modifier.fillMaxSize()) {
             if (transparentOverlay) {
                 val accentColor = stageAccent.accent
-                val fmtOverlay = rememberSystemTimeFormatter()
+                val fmtOverlay = agendaFormatTime
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
