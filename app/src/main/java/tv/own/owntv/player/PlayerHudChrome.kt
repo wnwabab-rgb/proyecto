@@ -585,6 +585,8 @@ internal fun BottomBar(
     onSelectEpisode: ((EpisodeEntity) -> Unit)? = null,
     showEpisodesStrip: Boolean = false,
     onToggleEpisodesStrip: (() -> Unit)? = null,
+    onCloseEpisodesStrip: (() -> Unit)? = null,
+    episodesButtonFocus: FocusRequester? = null,
     episodesStripFocus: FocusRequester? = null,
     vodSourcesCount: Int = 0,
     transportIndicator: Pair<OwnTVIcon, String>? = null,
@@ -850,6 +852,7 @@ internal fun BottomBar(
                                     active = showEpisodesStrip,
                                     label = PlayerStyleCopy.episodesToolLabel,
                                     alwaysShowLabel = true,
+                                    modifier = if (episodesButtonFocus != null) Modifier.focusRequester(episodesButtonFocus) else Modifier,
                                 ) { onToggleEpisodesStrip() }
                             }
                             if (vodSourcesCount > 1) {
@@ -930,6 +933,7 @@ internal fun BottomBar(
                 episodes = vodEpisodes,
                 currentEpisodeId = currentEpisodeId,
                 onSelect = onSelectEpisode,
+                onNavigateUp = onCloseEpisodesStrip,
                 firstFocus = episodesStripFocus,
                 style = style,
             )
@@ -1112,6 +1116,7 @@ private fun EpisodesBottomStrip(
     episodes: List<EpisodeEntity>,
     currentEpisodeId: Long?,
     onSelect: (EpisodeEntity) -> Unit,
+    onNavigateUp: (() -> Unit)? = null,
     firstFocus: FocusRequester?,
     style: PlayerHudStyle,
 ) {
@@ -1140,56 +1145,54 @@ private fun EpisodesBottomStrip(
     }
 
     Dock(modifier = Modifier.fillMaxWidth(), style = style) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                PlayerStyleCopy.episodesStripTitle,
-                style = tv.own.owntv.ui.theme.stageText(18, 700),
-                color = hudInk.copy(alpha = 0.65f),
-            )
-            if (seasons.size > 1) {
-                LazyRow(
-                    modifier = Modifier.weight(1f).focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    itemsIndexed(seasons, key = { _, s -> s }) { _, s ->
-                        val active = s == selectedSeason
-                        val label = if (s == 0) "Especiales" else "Temporada $s"
-                        StageSurface(
-                            onClick = {
-                                if (selectedSeason != s) {
+        if (seasons.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp && onNavigateUp != null) {
+                            onNavigateUp()
+                            true
+                        } else false
+                    }
+                    .focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                itemsIndexed(seasons, key = { _, s -> s }) { _, s ->
+                    val active = s == selectedSeason
+                    val label = if (s == 0) "Especiales" else "Temporada $s"
+                    StageSurface(
+                        onClick = {
+                            if (selectedSeason != s) {
+                                seasonSwitchedByUser = true
+                                selectedSeason = s
+                            }
+                        },
+                        radius = 999.dp,
+                        modifier = Modifier
+                            .height(36.dp)
+                            .then(if (active) Modifier.focusRequester(activeSeasonTabFocus) else Modifier)
+                            .onFocusChanged { st ->
+                                if (st.isFocused && selectedSeason != s) {
                                     seasonSwitchedByUser = true
                                     selectedSeason = s
                                 }
                             },
-                            radius = 999.dp,
-                            modifier = Modifier
-                                .height(36.dp)
-                                .then(if (active) Modifier.focusRequester(activeSeasonTabFocus) else Modifier)
-                                .onFocusChanged { st ->
-                                    if (st.isFocused && selectedSeason != s) {
-                                        seasonSwitchedByUser = true
-                                        selectedSeason = s
-                                    }
-                                },
-                            focusStyle = StageFocus.FX,
-                            idle = Modifier.background(
-                                if (active) hudAccent.copy(alpha = 0.24f) else hudInk.copy(alpha = 0.08f),
-                                RoundedCornerShape(999.dp),
-                            ),
-                            accent = hudFocus(ring = hudAccent),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                label,
-                                style = tv.own.owntv.ui.theme.stageText(16, 800),
-                                color = if (active) hudAccent else hudInk.copy(alpha = 0.85f),
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
+                        focusStyle = StageFocus.FX,
+                        idle = Modifier.background(
+                            if (active) hudAccent.copy(alpha = 0.24f) else hudInk.copy(alpha = 0.08f),
+                            RoundedCornerShape(999.dp),
+                        ),
+                        accent = hudFocus(ring = hudAccent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            style = tv.own.owntv.ui.theme.stageText(16, 800),
+                            color = if (active) hudAccent else hudInk.copy(alpha = 0.85f),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                     }
                 }
             }
@@ -1199,8 +1202,13 @@ private fun EpisodesBottomStrip(
             modifier = Modifier
                 .fillMaxWidth()
                 .onPreviewKeyEvent { e ->
-                    if (seasons.size > 1 && e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
-                        runCatching { activeSeasonTabFocus.requestFocus() }.getOrDefault(false)
+                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
+                        if (seasons.isNotEmpty()) {
+                            runCatching { activeSeasonTabFocus.requestFocus() }.getOrDefault(false)
+                        } else if (onNavigateUp != null) {
+                            onNavigateUp()
+                            true
+                        } else false
                     } else false
                 }
                 .focusGroup(),

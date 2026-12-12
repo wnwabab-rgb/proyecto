@@ -546,8 +546,11 @@ class HomeViewModel(
             val catalogDeferred = async(Dispatchers.IO) { loadBaseCatalog(profileId) }
             feedDeferred.await() to catalogDeferred.await()
         }
+        val (mergedHeroItems, mergedContinueSeries) = withContext(Dispatchers.IO) {
+            augmentSeriesContinuation(profileId, data.heroItems, data.continueSeries, data.config)
+        }
         val rec = withContext(Dispatchers.IO) {
-            buildCatalogRecommendations(profileId, baseCatalog, data.heroItems, data.continueMovies, data.continueSeries, data.favoriteMovies, data.favoriteSeries)
+            buildCatalogRecommendations(profileId, baseCatalog, mergedHeroItems, data.continueMovies, mergedContinueSeries, data.favoriteMovies, data.favoriteSeries)
         }
         _uiState.value = HomeUiState(
             trendingItems = data.trendingItems,
@@ -556,11 +559,11 @@ class HomeViewModel(
             trendingPreferredLanguage = data.trendingPreferredLanguage,
             trendingSeasonCounts = data.trendingSeasonCounts,
             trendingExtras = previous.trendingExtras.filterKeys { key -> data.trendingItems.any { it.stableKey == key } },
-            heroItems = data.heroItems,
+            heroItems = mergedHeroItems,
             activeHeroIndex = 0,
             continueMovies = data.continueMovies,
-            continueSeries = data.continueSeries,
-            heroMetadata = previous.heroMetadata.filterKeys { key -> data.heroItems.any { it.homeKey == key } },
+            continueSeries = mergedContinueSeries,
+            heroMetadata = previous.heroMetadata.filterKeys { key -> mergedHeroItems.any { it.homeKey == key } },
             recentLive = data.recentLive.ifEmpty { rec.fallbackLive },
             favoriteLive = data.favoriteLive,
             favoriteMovies = data.favoriteMovies,
@@ -580,7 +583,7 @@ class HomeViewModel(
             isLoading = false,
         )
         tv.own.owntv.core.util.Perf.stamp("home-data")
-        val emptyNow = data.heroItems.isEmpty() && rec.recentMovies.isEmpty() && rec.recentSeries.isEmpty() && data.recentLive.isEmpty() && rec.fallbackLive.isEmpty()
+        val emptyNow = mergedHeroItems.isEmpty() && rec.recentMovies.isEmpty() && rec.recentSeries.isEmpty() && data.recentLive.isEmpty() && rec.fallbackLive.isEmpty()
         if (emptyNow && emptyRetryCount < 5) {
             emptyRetryCount++
             val backoffMs = 1_000L * emptyRetryCount
@@ -668,6 +671,129 @@ class HomeViewModel(
         val poolMovies: List<MovieEntity> = emptyList(),
         val poolSeries: List<SeriesEntity> = emptyList(),
     )
+
+    /**
+     * Supplements Home's "Seguir viendo" with any series whose latest episode has saved progress
+     * (> 0 ms), even if the user switched to the next episode and backed out within the first 10s.
+     * Ensures Home stays 100% in sync with what the Series detail screen shows.
+     */
+    private suspend fun augmentSeriesContinuation(
+        profileId: Long,
+        baseHeroItems: List<HeroItem>,
+        baseContinueSeries: List<LauncherContinuationItem>,
+        config: HomeConfig,
+    ): Pair<List<HeroItem>, List<LauncherContinuationItem>> {
+        if (!config.heroIncludeSeries) return baseHeroItems to baseContinueSeries
+        if (!runCatching { settings.savesHistory(profileId, MediaType.SERIES) }.getOrDefault(true)) {
+            return baseHeroItems to baseContinueSeries
+        }
+        val activeSeriesSources = runCatching {
+            tv.own.owntv.core.repository.activeSourceIds(settings, sourceDao, profileId, MediaType.SERIES).toSet()
+        }.getOrDefault(emptySet())
+        if (activeSeriesSources.isEmpty()) return baseHeroItems to baseContinueSeries
+
+        val allEpProgress = runCatching {
+            progressDao.getForProfileType(profileId, MediaType.EPISODE)
+        }.getOrDefault(emptyList())
+        if (allEpProgress.isEmpty()) return baseHeroItems to baseContinueSeries
+
+        val cust = runCatching { customize.observe(profileId, MediaType.SERIES).first() }.getOrNull()
+        val hiddenCatIds = cust?.hiddenCategories?.takeIf { it.isNotEmpty() }?.let { hidden ->
+            runCatching {
+                categoryDao.observe(activeSeriesSources.toList(), MediaType.SERIES).first()
+                    .filter { tv.own.owntv.core.customize.CustomizeKeys.category(it) in hidden }
+                    .mapTo(HashSet()) { it.id }
+            }.getOrDefault(emptySet())
+        }.orEmpty()
+
+        val latestBySeries = LinkedHashMap<Long, Pair<tv.own.owntv.core.database.entity.PlaybackProgressEntity, tv.own.owntv.core.database.entity.EpisodeEntity>>()
+        val showById = HashMap<Long, SeriesEntity>()
+        for (prog in allEpProgress) {
+            if (prog.positionMs <= 0L || prog.durationMs <= 0L) continue
+            val ep = seriesDao.getEpisodeById(prog.itemId) ?: continue
+            val show = showById[ep.seriesId] ?: seriesDao.getSeriesById(ep.seriesId)?.also { showById[ep.seriesId] = it } ?: continue
+            if (show.sourceId !in activeSeriesSources) continue
+            if (!AdultCategoryClassifier.allows(profileId, show.categoryId, profileDao, categoryDao)) continue
+            if (customize.sealsCategory(profileId, show.categoryId, anySession = true)) continue
+            if (cust != null) {
+                if (tv.own.owntv.core.customize.CustomizeKeys.series(show) in cust.hiddenItems) continue
+                if (show.categoryId != null && show.categoryId in hiddenCatIds) continue
+            }
+            val prev = latestBySeries[show.id]
+            if (prev == null || prog.updatedAt >= prev.first.updatedAt) {
+                latestBySeries[show.id] = prog to ep
+            }
+        }
+
+        val existingHeroSeriesIds = baseHeroItems.filterIsInstance<HeroItem.SeriesHero>().mapTo(HashSet()) { it.series.id }
+        val extraHeroes = ArrayList<HeroItem.SeriesHero>()
+        val extraContinuations = ArrayList<LauncherContinuationItem>()
+
+        for ((seriesId, pair) in latestBySeries) {
+            if (seriesId in existingHeroSeriesIds) continue
+            val (prog, ep) = pair
+            val show = showById[seriesId] ?: continue
+            val complete = prog.durationMs > 0L && prog.positionMs >= (prog.durationMs * 0.95f).toLong()
+            val targetEp = if (complete) {
+                val ordered = seriesDao.episodesBySeriesOnce(seriesId)
+                    .sortedWith(tv.own.owntv.core.content.EpisodeOrder.episodes)
+                val idx = ordered.indexOfFirst { it.id == ep.id }
+                if (idx >= 0 && idx < ordered.lastIndex) ordered[idx + 1] else continue
+            } else ep
+            val isNext = complete && targetEp.id != ep.id
+            val displayShowName = cust?.itemNames?.get(tv.own.owntv.core.customize.CustomizeKeys.series(show)) ?: show.name
+            val durMs = if (isNext) (targetEp.durationSecs?.times(1000L) ?: prog.durationMs) else prog.durationMs
+            val posMs = if (isNext) 0L else prog.positionMs
+            val item = LauncherContinuationItem(
+                kind = tv.own.owntv.core.launcher.LauncherContinuationKind.EPISODE,
+                sourceItemId = ep.id,
+                targetItemId = targetEp.id,
+                stableKey = "episode:${show.sourceId}:${show.remoteId ?: show.name}:${ep.remoteId ?: "${ep.seasonNumber}-${ep.episodeNumber}"}",
+                title = targetEp.name.ifBlank { displayShowName },
+                subtitle = null,
+                posterUrl = show.posterUrl,
+                playbackUri = tv.own.owntv.core.launcher.LauncherDeepLink.Episode(
+                    seriesSourceId = show.sourceId,
+                    seriesRemoteId = show.remoteId,
+                    seriesName = show.name,
+                    episodeRemoteId = targetEp.remoteId,
+                    season = targetEp.seasonNumber,
+                    episode = targetEp.episodeNumber,
+                    seriesItemId = show.id,
+                    episodeItemId = targetEp.id,
+                ).toUri(),
+                lastEngagementAt = prog.updatedAt,
+                durationMs = durMs,
+                positionMs = posMs,
+                watchNextType = if (isNext) tv.own.owntv.core.launcher.LauncherWatchNextType.NEXT
+                else tv.own.owntv.core.launcher.LauncherWatchNextType.CONTINUE,
+                containerTitle = displayShowName,
+                seasonNumber = targetEp.seasonNumber,
+                episodeNumber = targetEp.episodeNumber,
+            )
+            val displayShow = if (displayShowName != show.name) show.copy(name = displayShowName) else show
+            extraHeroes += HeroItem.SeriesHero(displayShow, targetEp, item)
+            extraContinuations += item
+        }
+
+        if (extraHeroes.isEmpty()) return baseHeroItems to baseContinueSeries
+
+        val mergedHeroes = (baseHeroItems + extraHeroes)
+            .sortedByDescending { it.lastEngagementAt }
+            .distinctBy {
+                when (it) {
+                    is HeroItem.SeriesHero -> "s:${it.series.id}"
+                    is HeroItem.MovieHero -> "m:${it.movie.id}"
+                    is HeroItem.LiveHero -> "l:${it.channel.id}"
+                }
+            }
+            .take(10)
+        val mergedContinue = (baseContinueSeries + extraContinuations)
+            .sortedByDescending { it.lastEngagementAt }
+            .distinctBy { it.containerTitle ?: it.stableKey }
+            .take(10)
+        return mergedHeroes to mergedContinue
+    }
 
     private suspend fun loadBaseCatalog(profileId: Long): BaseCatalog = coroutineScope {
         val movieSources = runCatching {

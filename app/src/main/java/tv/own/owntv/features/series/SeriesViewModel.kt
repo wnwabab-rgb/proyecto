@@ -1259,6 +1259,28 @@ class SeriesViewModel(
                     episode, it, tv.own.owntv.core.player.enginePinKey(show.sourceId, "EPISODE", episode.remoteId),
                 )
             }
+            if (pid != null) {
+                // Register the queue BEFORE playEpisodes/metadata so immediate exits or next-episode jumps never miss it.
+                playingQueue = PlayingQueue(show, queue, pid, null)
+                if (settings.savesHistory(pid, MediaType.EPISODE)) {
+                    val existing = runCatching { progressDao.get(pid, MediaType.EPISODE, episode.id) }.getOrNull()
+                    val estDur = episode.durationSecs?.takeIf { it > 0 }?.times(1000L)
+                        ?: existing?.durationMs?.takeIf { it > 0L }
+                        ?: 1_800_000L
+                    val anchored = when {
+                        existing == null || existing.positionMs <= 0L || isEpisodeCompleted(existing) ->
+                            PlaybackProgressEntity(
+                                profileId = pid,
+                                mediaType = MediaType.EPISODE,
+                                itemId = episode.id,
+                                positionMs = startPositionMs.coerceAtLeast(1_000L),
+                                durationMs = estDur,
+                            )
+                        else -> existing.copy(updatedAt = System.currentTimeMillis())
+                    }
+                    runCatching { progressDao.save(anchored) }
+                }
+            }
             val showKey = tv.own.owntv.core.player.enginePinKey(show.sourceId, "SERIES", show.remoteId)
             player.playEpisodes(
                 items = queue.map { ep ->

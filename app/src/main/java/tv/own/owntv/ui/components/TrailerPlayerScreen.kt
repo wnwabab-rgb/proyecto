@@ -5,6 +5,11 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -22,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -93,6 +99,7 @@ import tv.own.owntv.ui.theme.StageAccent
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
+import tv.own.owntv.ui.theme.ownTvTween
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -1016,41 +1023,62 @@ private fun TrailerToolPill(
     StageSurface(
         onClick = onClick,
         radius = 12.dp,
-        modifier = Modifier.height(44.dp),
+        modifier = Modifier.height(44.dp).widthIn(min = 44.dp),
         focusStyle = StageFocus.FX,
         idle = Modifier
             .background(
-                if (active) accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.09f),
+                if (active) accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
                 shape,
             )
             .border(
                 width = 1.dp,
-                color = if (active) accent.copy(alpha = 0.60f) else Color.White.copy(alpha = 0.18f),
+                color = if (active) accent.copy(alpha = 0.58f) else Color.White.copy(alpha = 0.16f),
                 shape = shape,
             ),
         accent = focusAccent,
         contentAlignment = Alignment.Center,
     ) { focused ->
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = if (focused) 14.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OwnTVIcon(icon, tint = if (active && !focused) accent else Color.White, modifier = Modifier.size(18.dp))
-            Text(
-                text = label,
-                style = stageText(15.5f, 700),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (active) {
-                Box(
-                    Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(if (focused) Color.White else accent),
-                )
+            Box(contentAlignment = Alignment.TopEnd) {
+                OwnTVIcon(icon, tint = if (active && !focused) accent else Color.White, modifier = Modifier.size(20.dp))
+                if (active && !focused) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(accent),
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = focused,
+                enter = expandHorizontally(ownTvTween(140)) + fadeIn(ownTvTween(140)),
+                exit = shrinkHorizontally(ownTvTween(140)) + fadeOut(ownTvTween(140)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Text(
+                        text = label,
+                        style = stageText(15.5f, 700),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (active) {
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color.White),
+                        )
+                    }
+                }
             }
         }
     }

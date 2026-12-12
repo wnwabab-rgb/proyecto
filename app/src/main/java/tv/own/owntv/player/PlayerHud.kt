@@ -251,6 +251,7 @@ fun PlayerHud(
     val seekFocus = remember { FocusRequester() }
     val recentButtonFocus = remember { FocusRequester() }
     val recentStripFocus = remember { FocusRequester() }
+    val episodesButtonFocus = remember { FocusRequester() }
     val episodesStripFocus = remember { FocusRequester() }
     var focusSeekOnShow by remember { mutableStateOf(false) }
 
@@ -1109,6 +1110,17 @@ fun PlayerHud(
                     },
                     showEpisodesStrip = showEpisodesStrip,
                     onToggleEpisodesStrip = { showEpisodesStrip = !showEpisodesStrip; wakeTick++ },
+                    onCloseEpisodesStrip = {
+                        showEpisodesStrip = false
+                        wakeTick++
+                        hudScope.launch {
+                            withFrameNanos { }
+                            if (!runCatching { episodesButtonFocus.requestFocus() }.getOrDefault(false)) {
+                                runCatching { primaryFocus.requestFocus() }
+                            }
+                        }
+                    },
+                    episodesButtonFocus = episodesButtonFocus,
                     episodesStripFocus = episodesStripFocus,
                     vodSourcesCount = if (!isLive) vodSources.size else 0,
                     transportIndicator = transportIndicator,
