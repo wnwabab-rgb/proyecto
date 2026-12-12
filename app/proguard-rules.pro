@@ -25,5 +25,31 @@
 
 # --- NewPipeExtractor (embedded YouTube trailer extraction via Rhino JS) ---
 -keep class org.mozilla.javascript.** { *; }
--keep class org.mozilla.classfile.ClassFileWriter
--dontwarn org.mozilla.javascript.tools.**
+-keep class org.mozilla.classfile.** { *; }
+-keep class org.schabi.newpipe.extractor.** { *; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn org.mozilla.classfile.**
+-dontwarn org.schabi.newpipe.extractor.**
+-dontwarn org.jsoup.**
+-dontwarn com.grack.nanojson.**
+-dontwarn org.nibor.autolink.**
+-dontwarn com.google.protobuf.**
+-dontwarn javax.script.**
+-dontwarn java.awt.**
+-dontwarn java.beans.**
+-dontwarn javax.swing.**
+-dontwarn java.lang.management.**
+-dontwarn java.lang.invoke.**
+-dontwarn java.rmi.**
+-dontwarn java.sql.**
+-dontwarn javax.naming.**
+-dontwarn javax.annotation.**
+-dontwarn javax.xml.**
+-dontwarn org.w3c.dom.**
+-dontwarn org.xml.sax.**
+-dontwarn org.jspecify.**
+-dontwarn edu.umd.cs.findbugs.**
+-dontwarn com.google.errorprone.**
+-dontwarn org.jetbrains.annotations.**
+-dontwarn sun.misc.**
+-dontwarn jdk.internal.**

@@ -228,6 +228,11 @@ android {
             // release task came from. Skipping it packages byte-identical libraries without the noise.
             keepDebugSymbols += "**/*.so"
         }
+        resources {
+            excludes += setOf(
+                "META-INF/services/javax.script.ScriptEngineFactory",
+            )
+        }
     }
 
     compileOptions {
@@ -428,7 +433,11 @@ dependencies {
     // way to play YouTube trailers inside the app. Falls back to an "Open in YouTube" intent.
     implementation(libs.youtube.player)
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
-    implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
+    implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1") {
+        // Desktop-only Rhino modules (javax.script / javax.swing) unused on Android and fatal to R8
+        exclude(group = "org.mozilla", module = "rhino-engine")
+        exclude(group = "org.mozilla", module = "rhino-tools")
+    }
 
     // Image loading
     implementation(libs.coil.compose)
