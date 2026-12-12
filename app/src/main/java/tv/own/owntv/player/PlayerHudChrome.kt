@@ -1247,7 +1247,7 @@ private fun VodTimeline(player: PlaybackEngine, position: () -> Long, duration: 
             SeekBar(positionMs = pos, durationMs = duration, bufferedMs = buffered, stepMs = seekStep, onSeek = { player.seekBy(it) }, focusRequester = seekFocus, upFocus = upFocus)
         }
         Spacer(Modifier.width(10.dp))
-        TimeCap(stringResource(R.string.player_time_remaining, formatTime((duration - pos).coerceAtLeast(0))), Alignment.End)
+        TimeCap(formatTime(duration), Alignment.End)
     }
 }
 

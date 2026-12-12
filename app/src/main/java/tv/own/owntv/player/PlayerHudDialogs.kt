@@ -298,6 +298,7 @@ internal fun PlayerParamsDialog(
     LaunchedEffect(Unit) { requestFocusRetrying(focus) }
     BackHandler { onDismiss() }
 
+    val advancedMode by PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
     DialogScaffold(title = PlayerStyleCopy.paramsDialogTitle, onDismiss = onDismiss) {
         var firstFocused = false
         fun firstMod(): Modifier {
@@ -307,9 +308,9 @@ internal fun PlayerParamsDialog(
             }
             return Modifier
         }
-        // Streamlined ParamsDialog:
-        // - Live TV: Decodificadores, Fuentes, Diseño del reproductor, Posición de barra, Temporizador, Mini
-        // - Movies & Series: Decodificadores, Formato, Velocidad, Temporizador, Mini
+        // Clean ParamsDialog (Style & Aspect are already directly on the player bar; Sources is Advanced-only):
+        // - Live TV: Decodificador (Hardware/Software), Decodificador de audio, [Fuentes if Advanced], Posición de barra, Temporizador, Mini
+        // - Movies & Series: Decodificador (Hardware/Software), Decodificador de audio, Velocidad, Temporizador, Mini
         if (onToggleDecoder != null && decoderLabel != null) {
             item {
                 tv.own.owntv.ui.stage.StagePopupOption(
@@ -333,7 +334,7 @@ internal fun PlayerParamsDialog(
             }
         }
         if (isLive) {
-            if (hasSources) {
+            if (advancedMode && hasSources) {
                 item {
                     tv.own.owntv.ui.stage.StagePopupOption(
                         title = stringResource(R.string.player_tool_sources),
@@ -342,15 +343,6 @@ internal fun PlayerParamsDialog(
                         onClick = { onDismiss(); onOpenSources() },
                     )
                 }
-            }
-            item {
-                tv.own.owntv.ui.stage.StagePopupOption(
-                    title = PlayerStyleCopy.dialogTitle,
-                    value = styleValue,
-                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.SPARKLE) },
-                    modifier = firstMod(),
-                    onClick = { onDismiss(); onOpenStyle() },
-                )
             }
             if (barPositionValue != null && onToggleBarPosition != null) {
                 item {
@@ -364,15 +356,6 @@ internal fun PlayerParamsDialog(
                 }
             }
         } else {
-            item {
-                tv.own.owntv.ui.stage.StagePopupOption(
-                    title = stringResource(R.string.player_tool_aspect),
-                    value = zoomValue,
-                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.ASPECT) },
-                    modifier = firstMod(),
-                    onClick = { onDismiss(); onOpenZoom() },
-                )
-            }
             item {
                 tv.own.owntv.ui.stage.StagePopupOption(
                     title = stringResource(R.string.player_tool_speed),

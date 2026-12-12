@@ -629,14 +629,15 @@ class HomeViewModel(
             )
         }
         is HeroItem.SeriesHero -> {
-            val show = metadata.resolveSeries(item.series)
-            val episode = if (show?.overview.isNullOrBlank()) metadata.resolveEpisode(item.series, item.episode) else null
+            val episode = runCatching { metadata.resolveEpisode(item.series, item.episode) }.getOrNull()
+            val show = runCatching { metadata.resolveSeries(item.series) }.getOrNull()
+            val epStill = item.episode.imageUrl?.takeIf { it.isNotBlank() }
+                ?: MetadataImages.backdrop(episode?.backdropPath ?: episode?.posterPath, size = "w780")
             when {
-                show != null || episode != null -> HomeHeroMetadata(
-                    backdropUrl = MetadataImages.backdrop(show?.backdropPath, size = "w1280")
-                        ?: MetadataImages.backdrop(episode?.backdropPath ?: episode?.posterPath, size = "w1280"),
+                epStill != null || show != null || episode != null -> HomeHeroMetadata(
+                    backdropUrl = epStill ?: MetadataImages.backdrop(show?.backdropPath, size = "w1280"),
                     logoUrl = MetadataImages.logo(show?.logoPath),
-                    plot = show?.overview?.takeIf { it.isNotBlank() } ?: episode?.overview?.takeIf { it.isNotBlank() },
+                    plot = episode?.overview?.takeIf { it.isNotBlank() } ?: show?.overview?.takeIf { it.isNotBlank() },
                 )
                 else -> null
             }

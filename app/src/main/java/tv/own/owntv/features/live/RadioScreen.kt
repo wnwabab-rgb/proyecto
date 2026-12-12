@@ -111,7 +111,8 @@ fun RadioScreen(
     val activeStation = remember(stations, previewChannel) {
         stations.firstOrNull { it.id == previewChannel?.id }
     }
-    var drawerOpen by remember { mutableStateOf(activeStation == null) }
+    // Keep station drawer closed on entry; open only when the user presses "Emisoras".
+    var drawerOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var searchEditing by remember { mutableStateOf(false) }
 
@@ -470,11 +471,9 @@ fun RadioScreen(
                     }
                 }
 
-                // Compact recent stations carousel directly below the controls
-                val quickStations = remember(recentStations, stations) {
-                    (recentStations.ifEmpty { stations }).take(10)
-                }
-                if (quickStations.size > 1) {
+                // Compact recent stations carousel: shown ONLY after the user has selected/listened to a station
+                val quickStations = remember(recentStations) { recentStations.take(10) }
+                if (quickStations.isNotEmpty()) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 10.mpx),
                         verticalArrangement = Arrangement.spacedBy(6.mpx),
@@ -643,6 +642,13 @@ fun RadioScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.mpx),
                                 ) {
+                                    Text(
+                                        text = "${idx + 1}",
+                                        style = stageText(16, 700),
+                                        color = if (focused) StageColors.FxText else StageColors.Muted,
+                                        modifier = Modifier.width(24.mpx),
+                                        textAlign = TextAlign.Center,
+                                    )
                                     GuideFramelessLogo(
                                         logoUrl = station.displayLogoUrl,
                                         title = cleanName,

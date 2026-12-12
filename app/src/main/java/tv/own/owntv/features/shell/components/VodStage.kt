@@ -94,6 +94,7 @@ import tv.own.owntv.ui.stage.StageTag
 import tv.own.owntv.ui.stage.drawInnerRing
 import tv.own.owntv.ui.stage.stageGlass
 import tv.own.owntv.ui.theme.StageColors
+import tv.own.owntv.ui.format.localizedInteger
 import tv.own.owntv.ui.theme.dissolveEdges
 import tv.own.owntv.ui.theme.gradientWash
 import tv.own.owntv.ui.theme.mpx
@@ -238,6 +239,7 @@ internal fun VodHero(
     onClickPlot: (() -> Unit)? = null,
     sectionLabel: String? = null,
     categoryLabel: String? = null,
+    itemCount: Int? = null,
 ) {
     // Display-only hero bounded cleanly above the grid: shows section · category breadcrumb + ◀ Categorías hint.
     Column(modifier.clipToBounds()) {
@@ -264,6 +266,17 @@ internal fun VodHero(
                         color = accentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (itemCount != null && itemCount > 0) {
+                    Text(
+                        localizedInteger(itemCount, grouping = false),
+                        style = stageText(15, 800),
+                        color = StageColors.Text,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.mpx))
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .padding(horizontal = 10.mpx, vertical = 2.mpx),
                     )
                 }
                 Spacer(Modifier.width(8.mpx))

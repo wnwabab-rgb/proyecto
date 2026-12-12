@@ -1579,7 +1579,7 @@ private fun KeepWatchingRow(
                 } else null
                 val still = when (item) {
                     is HeroItem.MovieHero -> homeStill(meta?.backdropUrl, item.movie.backdropUrl, item.movie.posterUrl, null)
-                    is HeroItem.SeriesHero -> homeStill(meta?.backdropUrl, item.series.backdropUrl, item.series.posterUrl, null)
+                    is HeroItem.SeriesHero -> homeStill(item.episode.imageUrl?.takeIf { it.isNotBlank() } ?: meta?.backdropUrl, item.series.backdropUrl, item.series.posterUrl, null)
                     is HeroItem.LiveHero -> homeStill(null, null, null, item.channel.logoUrl)
                 }
                 val liveProgress = liveProg?.let { p ->

@@ -313,23 +313,18 @@ private fun StyledSubtitleView(cues: List<androidx.media3.common.text.Cue>, modi
         modifier = modifier,
         factory = { ctx -> androidx.media3.ui.SubtitleView(ctx) },
         update = { view ->
-            val stock = androidx.media3.ui.CaptionStyleCompat.DEFAULT
-            if (customColor || customBackground || customFont) {
-                view.setApplyEmbeddedStyles(false)
-                view.setStyle(
-                    androidx.media3.ui.CaptionStyleCompat(
-                        if (customColor) SubtitleStyle.colorArgb(colorHex) else stock.foregroundColor,
-                        if (customBackground) SubtitleStyle.backgroundArgb(bgOpacity) else stock.backgroundColor,
-                        android.graphics.Color.TRANSPARENT,
-                        androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                        android.graphics.Color.BLACK,
-                        if (customFont) font?.asAndroidTypeface(view.context) else null,
-                    ),
-                )
-            } else {
-                view.setApplyEmbeddedStyles(true)
-                view.setStyle(stock)
-            }
+            // Default to crisp white text with black outline and NO black background box;
+            // if the user customizes subtitle background opacity in Settings, apply their chosen value.
+            val cleanStyle = androidx.media3.ui.CaptionStyleCompat(
+                if (customColor) SubtitleStyle.colorArgb(colorHex) else android.graphics.Color.WHITE,
+                if (customBackground) SubtitleStyle.backgroundArgb(bgOpacity) else android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                android.graphics.Color.BLACK,
+                if (customFont) font?.asAndroidTypeface(view.context) else null,
+            )
+            view.setApplyEmbeddedStyles(false)
+            view.setStyle(cleanStyle)
             view.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * textScale)
             view.setCues(
                 if (customPosition == SubtitleStyle.Position.DEFAULT) cues else cues.map { anchor(it, customPosition) },

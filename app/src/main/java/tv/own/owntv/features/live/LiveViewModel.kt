@@ -754,7 +754,7 @@ class LiveViewModel(
                                 key !is LiveKey.Folder || origin != folderContextKeys.value[key.id]
                             } ?: true)
                     }
-                    .map { ch -> cust.itemNames[CustomizeKeys.channel(ch)]?.let { ch.copy(name = it) } ?: ch }
+                    .map { ch -> (cust.itemNames[CustomizeKeys.channel(ch)]?.let { ch.copy(name = it) } ?: ch).withTvNumber() }
             }
         }
         .cachedIn(viewModelScope)
@@ -972,13 +972,33 @@ class LiveViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Recently listened radio stations for the compact carousel inside RadioScreen. */
+    /** Sequential 1..N channel numbers for TV channels ONLY (radios are excluded so TV never skips numbers 4 & 5). */
+    val tvDisplayNumbers: StateFlow<Map<Long, Int>> = combine(
+        ctx,
+        sourceDao.observeAll().map { list -> list.map { it.id to it.lastSyncAt } }.distinctUntilChanged(),
+        tv.own.owntv.core.parser.OtvMetadataStore.radioVersion,
+    ) { c, _, _ -> c }
+        .flatMapLatest { c ->
+            if (c.profileId < 0 || c.sourceIds.isEmpty()) flowOf(emptyMap())
+            else flow {
+                val all = withContext(Dispatchers.IO) { channelDao.snapshotAll(c.sourceIds, 5_000) }
+                val tvOnly = all.filterNot { ch ->
+                    tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(ch.sourceId, ch.remoteId, ch.name, ch.streamUrl)
+                }
+                emit(tvOnly.withIndex().associate { (idx, ch) -> ch.id to (idx + 1) })
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private fun ChannelEntity.withTvNumber(nums: Map<Long, Int> = tvDisplayNumbers.value): ChannelEntity =
+        nums[id]?.let { n -> if (number == n) this else copy(number = n) } ?: this
+
+    /** Recently listened radio stations — strictly stations the user actually selected/listened to. */
     val recentRadioChannels: StateFlow<List<ChannelEntity>> = ctx
         .flatMapLatest { channelDao.recentlyWatched(it.profileId, 30) }
         .combine(radioChannels) { recent, allRadios ->
             val radioIds = allRadios.mapTo(HashSet()) { it.id }
-            val recentRadios = recent.filter { it.id in radioIds }
-            (recentRadios + allRadios).distinctBy { it.id }.take(12)
+            recent.filter { it.id in radioIds }.distinctBy { it.id }.take(12)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -1445,12 +1465,18 @@ class LiveViewModel(
         }
         val cust = custom.value
         val hiddenCats = hiddenCategoryIds.value
-        return raw
+        val nums = tvDisplayNumbers.value
+        val filtered = raw
             .filter {
                 !tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(it.sourceId, it.remoteId, it.name, it.streamUrl) &&
                     CustomizeKeys.channel(it) !in cust.hiddenItems && (it.categoryId == null || it.categoryId !in hiddenCats)
             }
-            .map { ch -> cust.itemNames[CustomizeKeys.channel(ch)]?.let { ch.copy(name = it) } ?: ch }
+            .map { ch -> (cust.itemNames[CustomizeKeys.channel(ch)]?.let { ch.copy(name = it) } ?: ch).withTvNumber(nums) }
+        return if (key == LiveKey.All && sortMode.value == SettingsRepository.SortMode.ALPHA) {
+            filtered.sortedBy { it.name.lowercase() }
+        } else {
+            filtered
+        }
     }
 
     /** One custom category in its rail order, with the hide/rename treatment the Live list gives it. */
@@ -1469,8 +1495,10 @@ class LiveViewModel(
     private suspend fun channelsInCategory(categoryId: Long): List<ChannelEntity> {
         val pid = currentProfileId()?.takeIf { !customize.sealsCategory(it, categoryId) } ?: return emptyList()
         val ctxKey = folderContextKeys.value[categoryId] ?: ""
+        val nums = tvDisplayNumbers.value
         return channelDao.snapshotByCategoryManual(categoryId, pid, ctxKey, sortMode.value == SettingsRepository.SortMode.ALPHA, ZAP_LIST_LIMIT)
             .filterNot { tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(it.sourceId, it.remoteId, it.name, it.streamUrl) }
+            .map { it.withTvNumber(nums) }
     }
 
     /** [channel]'s own provider category, with the same hide/rename treatment the browsing lists get,
@@ -1597,9 +1625,12 @@ class LiveViewModel(
         // Opened with no browse list behind it — the catch-up programme dialog does exactly this. Without
         // a zap list, CH+/CH− and the channel-list button are dead for the rest of the session, so rebuild
         // the channel's own category the way the Guide/Search path does.
+        val numberedChannel = channel.withTvNumber()
         if (list.none { it.id == channel.id }) {
-            zapList.armFor(channel)
-            ensurePlaying(channel)
+            // Opened from "Seguir viendo" or outside the current Paging snapshot: arm the full All-TV zap list
+            // instead of narrowing to one provider folder (which made CH+ jump e.g. from 3 to 58).
+            zapList.armForKey(LiveKey.All, null, { channelsInRail(LiveKey.All) }) {}
+            ensurePlaying(numberedChannel)
             return
         }
         val key = _selected.value
@@ -1607,8 +1638,9 @@ class LiveViewModel(
         // Seed immediately from the visible snapshot so CH+/CH- responds without delay, then upgrade
         // in the background to the full category / All list (up to ZAP_LIST_LIMIT = 2000) so zapping
         // never wraps back to channel 1 at the initial Paging3 page boundary (120 channels).
+        val nums = tvDisplayNumbers.value
         zapList.armFromBrowse(
-            channels = list,
+            channels = list.map { it.withTvNumber(nums) },
             title = title,
             key = key,
             categoryId = (key as? LiveKey.Folder)?.id,
@@ -1621,7 +1653,7 @@ class LiveViewModel(
                     zapList.armForKey(key, null, { channelsInRail(key) }) {}
             }
         }
-        ensurePlaying(channel)
+        ensurePlaying(numberedChannel)
     }
 
     /**
@@ -1755,10 +1787,24 @@ class LiveViewModel(
                 }
                 val currentCustom = custom.value
 
+                // Stage 0: match sequential TV display number (1, 2, 3, 4... excluding radios).
+                val seqChannelId = tvDisplayNumbers.value.entries.firstOrNull { it.value == number }?.key
+                if (seqChannelId != null) {
+                    val seqCh = channelDao.getById(seqChannelId)
+                    if (seqCh != null && isChannelVisible(seqCh, currentCustom, activeHiddenCats)) {
+                        val customName = currentCustom.itemNames[CustomizeKeys.channel(seqCh)]
+                        val display = (customName?.let { seqCh.copy(name = it) } ?: seqCh).copy(number = number)
+                        return@withContext ChannelNumberLookupResult.Found(display)
+                    }
+                }
+
                 // Stage 1: query the currently playing source.
                 val currentSourceCandidates = channelDao.findByNumber(
                     listOf(currentChannel.sourceId), number,
-                ).filter { isChannelVisible(it, currentCustom, activeHiddenCats) }
+                ).filter {
+                    !tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(it.sourceId, it.remoteId, it.name, it.streamUrl) &&
+                        isChannelVisible(it, currentCustom, activeHiddenCats)
+                }
 
                 if (currentSourceCandidates.isNotEmpty()) {
                     val resolvedId = tv.own.owntv.player.resolveDirectTuneCandidate(

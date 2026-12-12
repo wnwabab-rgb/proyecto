@@ -1971,6 +1971,8 @@ fun OwnTVShell(
                     MainSection.SERIES -> playingSeries?.rating
                     else -> null
                 }
+                val exoSwVideo by liveVm.previewEngine.softwareVideoMode.collectAsStateWithLifecycle()
+                val tvSeqNumbers by liveVm.tvDisplayNumbers.collectAsStateWithLifecycle()
                 PlayerHud(
                     player = if (liveOnExo) liveVm.previewEngine else mpvEngine, // HUD drives the active engine
                     onBack = exitPlayer,
@@ -2032,17 +2034,15 @@ fun OwnTVShell(
                     onTuneToNumber = if (tv.own.owntv.player.numberKeysTune(directTuneEnabled, playerRemoteOptions) && isTunedLive && isLiveStream && !timeshifted && previewChannel != null) liveVm::tuneByNumber else null,
                     directTuneContextKey = previewChannel?.id ?: 0L,
                     remoteOptions = playerRemoteOptions,
-                    // Show the ACTUAL running engine (mpv when pinned OR auto-fallen-back), not just the pin —
-                    // otherwise an auto-fallback to mpv still read "EXO". true = on mpv (pill shows MPV, teal).
-                    compatMode = if (isTunedLive) !liveOnExo else null,
-                    // Hidden while rewound into the archive (same `!timeshifted` rule direct
-                    // tune follows above): switching engine restarts the channel at the live edge, which
-                    // threw the user out of the rewind with the HUD still counting "behind live".
-                    // Also hidden for a protected channel: only ExoPlayer can license it, so the
-                    // toggle's other position is not a compatibility choice but a guaranteed failure.
-                    // A copy saved on this device is the exception: the other engine re-opens the same copy
-                    // at the same moment, so the rewind survives the switch.
-                    onToggleCompatMode = if (isTunedLive && (!timeshifted || onLocalCopy) && previewChannel?.drmConfig == null) liveVm::toggleForceMpv else null,
+                    // Video decoder toggle (Hardware / Software): on DRM channels switches ExoPlayer's own
+                    // HW/SW video decoder; on non-DRM live channels toggles ExoPlayer HW <-> compat mode.
+                    compatMode = if (isTunedLive) {
+                        if (previewChannel?.drmConfig != null) exoSwVideo else (!liveOnExo || exoSwVideo)
+                    } else null,
+                    onToggleCompatMode = if (isTunedLive && (!timeshifted || onLocalCopy)) {
+                        if (previewChannel?.drmConfig != null) liveVm.previewEngine::toggleVideoDecoderMode
+                        else liveVm::toggleForceMpv
+                    } else null,
                     // VOD engine toggle (movies/series only — live and catch-up channels keep their own
                     // engine handling above): flip the current item between mpv and ExoPlayer.
                     vodOnExo = if (!isLiveStream && !isTunedLive) vodExoActive else null,
@@ -2071,7 +2071,10 @@ fun OwnTVShell(
                         }
                     } else null,
                     zapChannel = if (isLiveChannel) {
-                        previewChannel?.let { tv.own.owntv.player.DirectTuneChannelInfo(it.number.takeIf { directTuneEnabled }, it.name, it.logoUrl) }
+                        previewChannel?.let { ch ->
+                            val seqNum = tvSeqNumbers[ch.id] ?: ch.number
+                            tv.own.owntv.player.DirectTuneChannelInfo(seqNum.takeIf { directTuneEnabled }, ch.name, ch.logoUrl)
+                        }
                     } else null,
                     // Guide card for the playing channel (never for Radio stations).
                     liveEpgCard = if (isLiveChannel && !(previewChannel != null && (radioChannels.any { it.id == previewChannel?.id } || previewChannel?.name?.contains("radio", ignoreCase = true) == true || previewChannel?.name?.contains("fm ", ignoreCase = true) == true || previewChannel?.name?.contains("am ", ignoreCase = true) == true))) {
@@ -2307,6 +2310,7 @@ fun OwnTVShell(
                             onSelect = { liveVm.ensurePlaying(it); showChannelList = false },
                             onDismiss = { showChannelList = false },
                             onOpenCategories = { liveVm.openChannelBrowser() },
+                            onToggleFavorite = { liveVm.toggleFavorite(it) },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

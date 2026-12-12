@@ -291,6 +291,21 @@ fun PlayerHud(
     var channelFlash by remember { mutableIntStateOf(0) }
     var showFlash by remember { mutableStateOf(false) }
     LaunchedEffect(channelFlash) { if (channelFlash > 0) { showFlash = true; delay(3200); showFlash = false } }
+    // Whenever the live channel changes while full controls are hidden (e.g. CH+ / CH- via any path),
+    // automatically display the slim floating EPG zapping banner!
+    var lastFlashedChannelKey by remember { mutableStateOf<String?>(null) }
+    val activeZapKey = remember(zapChannel?.number, zapChannel?.name) {
+        zapChannel?.let { "${it.number ?: -1}|${it.name}" }
+    }
+    LaunchedEffect(activeZapKey) {
+        if (activeZapKey == null) return@LaunchedEffect
+        val prev = lastFlashedChannelKey
+        lastFlashedChannelKey = activeZapKey
+        if (prev != null && prev != activeZapKey && isLive && !isRadioActive) {
+            controlsVisible = false
+            channelFlash++
+        }
+    }
 
     var engineMsg by remember { mutableStateOf<String?>(null) }
     var engineFlash by remember { mutableIntStateOf(0) }
@@ -354,6 +369,7 @@ fun PlayerHud(
 
     val zap: (Int) -> Unit = { d ->
         cancelDirectTune()
+        controlsVisible = false
         (if (d < 0) onChannelUp else onChannelDown)?.invoke()
         channelFlash++
     }

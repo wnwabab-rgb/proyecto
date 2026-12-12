@@ -250,7 +250,7 @@ class MovieViewModel(
 
     /** List ordering for this section (Provider order vs A–Z), persisted in DataStore. */
     val sortMode: StateFlow<SettingsRepository.SortMode> = settings.sortMovies
-        .stateIn(viewModelScope, SharingStarted.Eagerly, SettingsRepository.SortMode.ALPHA)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SettingsRepository.SortMode.DATE_ADDED)
 
     fun setSort(mode: SettingsRepository.SortMode) {
         viewModelScope.launch { settings.setSortMovies(mode) }

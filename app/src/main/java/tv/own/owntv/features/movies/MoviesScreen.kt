@@ -637,6 +637,7 @@ fun MoviesScreen(
                         onClickPlot = null,
                         sectionLabel = stringResource(R.string.common_nav_movies),
                         categoryLabel = headerLabel,
+                        itemCount = count.takeIf { it > 0 } ?: movies.itemCount.takeIf { it > 0 },
                     )
                 }
                 if (showBrowsePlotPopup && !titleInfo?.plot.isNullOrBlank()) {

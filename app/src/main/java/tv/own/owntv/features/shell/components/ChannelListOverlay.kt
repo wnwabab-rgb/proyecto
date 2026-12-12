@@ -96,6 +96,7 @@ fun ChannelListOverlay(
     showNumbers: Boolean = true,
     watchedAt: Map<Long, Long>? = null,
     onOpenCategories: (() -> Unit)? = null,
+    onToggleFavorite: ((ChannelEntity) -> Unit)? = null,
     onMinute: (List<ChannelEntity>) -> Unit = {},
 ) {
     val history = watchedAt != null
@@ -164,6 +165,7 @@ fun ChannelListOverlay(
                     alignEnd -> "▶" to stringResource(R.string.content_close)
                     else -> null
                 },
+                onToggleFavorite = onToggleFavorite,
                 onNavigateToSchedule = if (canOpenSchedule) {
                     {
                         showSchedule = true
@@ -394,6 +396,7 @@ internal fun ChannelListPanel(
     focusTarget: FocusRequester = remember { FocusRequester() },
     autoFocus: Boolean = true,
     onFocusChannel: (ChannelEntity) -> Unit = {},
+    onToggleFavorite: ((ChannelEntity) -> Unit)? = null,
     onMinute: (List<ChannelEntity>) -> Unit = {},
     onNavigateToSchedule: (() -> Boolean)? = null,
 ) {
@@ -514,7 +517,7 @@ internal fun ChannelListPanel(
                     mark = playlistMarks[ch.sourceId],
                     onFocus = { focusedIndex = index; onFocusChannel(ch) },
                     onClick = { onSelect(ch) },
-                    onLongClick = {},
+                    onLongClick = { onToggleFavorite?.invoke(ch) },
                     trailing = watchedAt?.let { times ->
                         {
                             Text(
@@ -536,6 +539,7 @@ internal fun ChannelListPanel(
         StageKeyHints(
             listOfNotNull(
                 stringResource(R.string.common_ok) to stringResource(R.string.content_key_watch),
+                if (onToggleFavorite != null) stringResource(R.string.content_key_hold_ok) to "Favorito" else null,
                 outwardHint,
                 if (onNavigateToSchedule != null) "▶" to "Programación" else null,
                 "CH±" to stringResource(R.string.content_key_page),

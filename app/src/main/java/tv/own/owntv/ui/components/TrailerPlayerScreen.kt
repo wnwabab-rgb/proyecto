@@ -150,12 +150,90 @@ private object YouTubeTrailerExtractor {
         ),
     )
 
+    private val pipedInstances = listOf(
+        "https://api.piped.private.coffee",
+        "https://pipedapi.kavin.rocks",
+        "https://pipedapi.adminforge.de",
+    )
+
     suspend fun resolve(videoId: String): ResolvedTrailerStream? = withContext(Dispatchers.IO) {
         for (spec in clients) {
             val found = runCatching { queryClient(videoId, spec) }.getOrNull()
-            if (found != null) return@withContext found
+            if (found != null) {
+                tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "EXO_OK src=${spec.clientName} hls=${found.isHls} subs=${found.captions.size}")
+                return@withContext found
+            }
         }
+        for (base in pipedInstances) {
+            val found = runCatching { queryPiped(videoId, base) }.getOrNull()
+            if (found != null) {
+                tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "EXO_OK src=PIPED hls=${found.isHls} subs=${found.captions.size}")
+                return@withContext found
+            }
+        }
+        tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "FALLBACK_WEBVIEW id=$videoId")
         null
+    }
+
+    private fun queryPiped(videoId: String, baseUrl: String): ResolvedTrailerStream? {
+        val req = Request.Builder()
+            .url("$baseUrl/streams/$videoId")
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36")
+            .get()
+            .build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val raw = resp.body?.string().orEmpty()
+            if (raw.isBlank()) return null
+            val root = JSONObject(raw)
+            val captions = ArrayList<TrailerCaptionTrack>()
+            val subsArr = root.optJSONArray("subtitles")
+            if (subsArr != null) {
+                for (i in 0 until subsArr.length()) {
+                    val s = subsArr.optJSONObject(i) ?: continue
+                    val u = s.optString("url").trim()
+                    val code = s.optString("code").trim()
+                    val name = s.optString("name").trim().ifBlank { code.uppercase(Locale.ROOT) }
+                    if (u.startsWith("http") && code.isNotBlank()) {
+                        captions.add(TrailerCaptionTrack(code = code, label = name, vttUrl = u))
+                    }
+                }
+            }
+            val cleanCaps = captions.distinctBy { it.code }
+                .sortedBy { if (it.code.startsWith("es", ignoreCase = true)) 0 else if (it.code.startsWith("en", ignoreCase = true)) 1 else 2 }
+            val hls = root.optString("hls").trim().takeIf { it.startsWith("http") }
+            if (hls != null) {
+                return ResolvedTrailerStream(
+                    streamUrl = hls,
+                    userAgent = "Mozilla/5.0 (Linux; Android 14; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
+                    isHls = true,
+                    captions = cleanCaps,
+                )
+            }
+            val streams = root.optJSONArray("videoStreams") ?: return null
+            var bestUrl: String? = null
+            var bestH = -1
+            for (i in 0 until streams.length()) {
+                val s = streams.optJSONObject(i) ?: continue
+                if (s.optBoolean("videoOnly", true)) continue
+                val u = s.optString("url").trim()
+                if (!u.startsWith("http")) continue
+                val h = s.optInt("height", 0)
+                if (h >= bestH) {
+                    bestH = h
+                    bestUrl = u
+                }
+            }
+            if (bestUrl != null) {
+                return ResolvedTrailerStream(
+                    streamUrl = bestUrl,
+                    userAgent = "Mozilla/5.0 (Linux; Android 14; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
+                    isHls = false,
+                    captions = cleanCaps,
+                )
+            }
+            return null
+        }
     }
 
     private fun queryClient(videoId: String, spec: ClientSpec): ResolvedTrailerStream? {
@@ -368,6 +446,7 @@ fun TrailerPlayerScreen(
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
+                    tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "EXO_ERR code=${error.errorCodeName}")
                     resolvedStream = null
                     useWebFallback = true
                 }
@@ -415,6 +494,23 @@ fun TrailerPlayerScreen(
         if (osdTick > 0) {
             delay(1_500L)
             osdBadge = null
+        }
+    }
+
+    // WebView fallback stall recovery: if YouTube throttles an embed at ~43s, reload at the exact timestamp.
+    var webStallRecoveries by remember(safeId) { mutableIntStateOf(0) }
+    LaunchedEffect(useWebFallback, isPlaying, currentSec.toInt(), isLoading) {
+        if (!useWebFallback || !isPlaying || webStallRecoveries >= 3) return@LaunchedEffect
+        val frozenAt = currentSec
+        delay(3_200L)
+        if (useWebFallback && isPlaying && kotlin.math.abs(currentSec - frozenAt) < 0.25f &&
+            (durationSec <= 0f || currentSec < durationSec - 2f)
+        ) {
+            webStallRecoveries++
+            val resumeAt = (frozenAt.toInt() + 1).coerceAtLeast(0)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "WEB_RECOVER #$webStallRecoveries at=${resumeAt}s")
+            val freshHtml = buildFallbackTrailerHtml(safeId, startSec = resumeAt)
+            webViewRef?.loadDataWithBaseURL("https://tv.own.owntv", freshHtml, "text/html", "UTF-8", null)
         }
     }
 
@@ -620,6 +716,19 @@ fun TrailerPlayerScreen(
                             keepScreenOn = true
                             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                             setShutterBackgroundColor(AndroidColor.BLACK)
+                            subtitleView?.apply {
+                                setApplyEmbeddedStyles(false)
+                                setStyle(
+                                    androidx.media3.ui.CaptionStyleCompat(
+                                        AndroidColor.WHITE,
+                                        AndroidColor.TRANSPARENT,
+                                        AndroidColor.TRANSPARENT,
+                                        androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                                        AndroidColor.BLACK,
+                                        null,
+                                    ),
+                                )
+                            }
                             isFocusable = false
                             isFocusableInTouchMode = false
                             player = activeExo
@@ -741,7 +850,6 @@ fun TrailerPlayerScreen(
 
             if (hudVisible || !isPlaying) {
                 val progress = if (durationSec > 0f) (currentSec / durationSec).coerceIn(0f, 1f) else 0f
-                val remaining = (durationSec - currentSec).coerceAtLeast(0f)
                 val hudFocusAccent = StageAccent(accent, onAccent, Color.White)
 
                 Box(
@@ -782,7 +890,7 @@ fun TrailerPlayerScreen(
                             }
                             if (durationSec > 0f) {
                                 Text(
-                                    text = "-${formatTrailerSec(remaining)}",
+                                    text = formatTrailerSec(durationSec),
                                     style = stageText(16, 700),
                                     color = Color.White.copy(alpha = 0.78f),
                                 )
@@ -918,7 +1026,7 @@ private fun formatTrailerSec(sec: Float): String {
     return String.format(Locale.ROOT, "%d:%02d", m, s)
 }
 
-private fun buildFallbackTrailerHtml(videoId: String): String = """
+private fun buildFallbackTrailerHtml(videoId: String, startSec: Int = 0): String = """
 <!DOCTYPE html>
 <html>
 <head>
@@ -980,7 +1088,7 @@ private fun buildFallbackTrailerHtml(videoId: String): String = """
       host: 'https://www.youtube.com',
       videoId: '$videoId',
       playerVars: {
-        autoplay: 1, controls: 0, disablekb: 1, enablejsapi: 1, fs: 0,
+        autoplay: 1, start: $startSec, controls: 0, disablekb: 1, enablejsapi: 1, fs: 0,
         hl: 'es-419', cc_lang_pref: 'es-419', cc_load_policy: 0,
         iv_load_policy: 3, modestbranding: 1,
         origin: 'https://tv.own.owntv', widget_referrer: 'https://tv.own.owntv',

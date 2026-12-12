@@ -1698,8 +1698,8 @@ private fun LiveRecentChannelsCarousel(
                 e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && onMoveDown()
             }
             .focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(10.mpx),
-        contentPadding = PaddingValues(vertical = 4.mpx),
+        horizontalArrangement = Arrangement.spacedBy(12.mpx),
+        contentPadding = PaddingValues(horizontal = 8.mpx, vertical = 4.mpx),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         itemsIndexed(channels, key = { _, ch -> "recent_${ch.id}" }) { idx, ch ->

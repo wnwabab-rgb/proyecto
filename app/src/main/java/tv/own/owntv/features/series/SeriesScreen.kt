@@ -685,6 +685,7 @@ private fun SeriesGrid(
                         onClickPlot = null,
                         sectionLabel = stringResource(R.string.common_nav_series),
                         categoryLabel = headerLabel,
+                        itemCount = count.takeIf { it > 0 } ?: series.itemCount.takeIf { it > 0 },
                     )
                 }
                 if (showSeriesBrowsePlot && !titleInfo?.plot.isNullOrBlank()) {
