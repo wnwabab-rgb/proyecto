@@ -29,6 +29,10 @@ dependencyResolutionManagement {
         }
         google()
         mavenCentral()
+        maven {
+            name = "JitPack"
+            url = uri("https://jitpack.io")
+        }
         // OwnTV's own Maven repository — public, no login: tv.own.owntv:core and :player-core
         // (built from https://github.com/ahXN00/OwnTV_Core) and tv.own.owntv:libmpv, the mpv engine
         // (https://github.com/ahXN00/OwnTV_libmpv). Served from OwnTV_Core's gh-pages branch.

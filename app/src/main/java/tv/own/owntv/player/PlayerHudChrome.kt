@@ -1301,102 +1301,89 @@ internal fun NextEpisodeCard(
 ) {
     val secsLeft = seconds().coerceAtLeast(0)
     val frac = if (totalSeconds > 0) (secsLeft.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f) else 0f
-    Column(
+    // Compact horizontal card matching EpisodesBottomStrip's sleek 16:9 thumbnail proportions
+    Row(
         modifier = modifier
-            .width(390.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .width(436.dp)
+            .clip(RoundedCornerShape(18.dp))
             .background(Color(0xF00B0F1A))
-            .border(1.dp, hudInk.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .border(1.dp, hudInk.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!backdropUrl.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(148.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF141B2D)),
-            ) {
+        Box(
+            modifier = Modifier
+                .width(142.dp)
+                .height(80.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF141B2D)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!backdropUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = backdropUrl,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.55f to Color(0x55000000),
-                                1f to Color(0xCC060912),
-                            ),
-                        ),
-                )
-                Text(
-                    text = "SIGUIENTE EPISODIO · ${secsLeft}s",
-                    style = tv.own.owntv.ui.theme.stageText(13, 800),
-                    color = hudAccent,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xCC080C16))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                )
+            } else {
+                OwnTVIcon(OwnTVIcon.PLAY, hudInk.copy(alpha = 0.45f), Modifier.size(26.dp))
             }
-        } else {
-            Text(
-                text = "SIGUIENTE EPISODIO · ${secsLeft}s",
-                style = tv.own.owntv.ui.theme.stageText(15, 800),
-                color = hudAccent,
-            )
         }
-        Text(
-            text = title,
-            style = tv.own.owntv.ui.theme.stageText(20, 800),
-            color = hudInk,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(hudInk.copy(alpha = 0.16f)),
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            Text(
+                text = "SIGUIENTE · ${secsLeft}s",
+                style = tv.own.owntv.ui.theme.stageText(13, 800),
+                color = hudAccent,
+                maxLines = 1,
+            )
+            Text(
+                text = title,
+                style = tv.own.owntv.ui.theme.stageText(17.5f, 800),
+                color = hudInk,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             Box(
                 Modifier
-                    .fillMaxWidth(frac)
-                    .fillMaxHeight()
+                    .fillMaxWidth()
+                    .height(3.5.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(hudAccent),
-            )
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.focusGroup(),
-        ) {
-            tv.own.owntv.ui.stage.StageButton(
-                text = "Ver ahora",
-                onClick = onPlayNow,
-                modifier = Modifier.focusRequester(playFocus),
-                icon = OwnTVIcon.PLAY,
-                iconFilled = true,
-                tinted = true,
-                height = 44.dp,
-                textSize = 16,
-            )
-            tv.own.owntv.ui.stage.StageButton(
-                text = stringResource(if (atCredits) R.string.player_watch_credits else R.string.common_cancel),
-                onClick = onCancel,
-                icon = OwnTVIcon.CLOSE,
-                height = 44.dp,
-                textSize = 16,
-            )
+                    .background(hudInk.copy(alpha = 0.16f)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(frac)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(hudAccent),
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 2.dp).focusGroup(),
+            ) {
+                tv.own.owntv.ui.stage.StageButton(
+                    text = "Ver ahora",
+                    onClick = onPlayNow,
+                    modifier = Modifier.focusRequester(playFocus),
+                    icon = OwnTVIcon.PLAY,
+                    iconFilled = true,
+                    tinted = true,
+                    height = 38.dp,
+                    textSize = 14,
+                )
+                tv.own.owntv.ui.stage.StageButton(
+                    text = stringResource(if (atCredits) R.string.player_watch_credits else R.string.common_cancel),
+                    onClick = onCancel,
+                    height = 38.dp,
+                    textSize = 14,
+                )
+            }
         }
     }
 }
