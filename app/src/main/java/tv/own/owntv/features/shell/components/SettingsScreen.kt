@@ -444,6 +444,7 @@ fun SettingsScreen(
     // The root rows, as data (see [RootItem]). Building 40 small objects is a fraction of the cost of
     // composing 40 rows, and it is what lets the list below stay lazy while both focus restores can
     // still find a row that is scrolled out of view.
+    val advancedSettingsOn by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
     val rootItems: List<RootItem> = listOfNotNull(
         // The most-used toggles, pinned above the nine real groups and separated from them by a
         // hairline. They are ordinary rows that flip in place — the header strip they replace could
@@ -471,13 +472,13 @@ fun SettingsScreen(
             chipTone = if (channelNumbers) TileTone.PRIMARY else TileTone.SECONDARY,
             onClick = { settingsVm.setDirectTune(!channelNumbers) },
         ),
-        RootRow(
+        if (advancedSettingsOn) RootRow(
             "quick_hdr", TileTone.SECONDARY, OwnTVIcon.VIDEO,
             title = stringResource(R.string.settings_quick_prefer_sdr),
             chip = stringResource(if (hdr) R.string.common_on else R.string.common_off),
             chipTone = if (hdr) TileTone.PRIMARY else TileTone.SECONDARY,
             onClick = { settingsVm.setPreferSdr(!hdr) },
-        ),
+        ) else null,
         RootRow(
             "quick_autoplay", TileTone.SECONDARY, OwnTVIcon.AUTOPLAY_NEXT,
             title = stringResource(R.string.settings_quick_autoplay),
@@ -686,7 +687,8 @@ fun SettingsScreen(
         ),
         RootRow(
             tabRowKey(SettingsTab.CH_NAV), TileTone.PRIMARY, OwnTVIcon.CH_NAV,
-            title = stringResource(R.string.settings_ch_paging), desc = stringResource(R.string.settings_ch_paging_description),
+            title = "Control remoto y teclas",
+            desc = "Asigná las teclas del control remoto para cada función, botones del reproductor y atajos rápidos.",
             chip = if (chNavEnabled) stringResource(R.string.common_on) else stringResource(R.string.common_off),
             chipTone = if (chNavEnabled) TileTone.PRIMARY else TileTone.SECONDARY,
             focus = rowFocus.getValue(SettingsTab.CH_NAV),
@@ -2827,14 +2829,15 @@ private fun CustomPlaybackPreferencesRows() {
     val barPos by tv.own.owntv.player.PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
     val liveZoom by tv.own.owntv.player.PlaybackUiPrefs.liveZoomMode.collectAsStateWithLifecycle()
     val vodZoom by tv.own.owntv.player.PlaybackUiPrefs.vodZoomMode.collectAsStateWithLifecycle()
+    val seriesZoom by tv.own.owntv.player.PlaybackUiPrefs.seriesZoomMode.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Reproductor y códecs", 6, first = true)
+    StageSettingsHeading("Reproductor y códecs", 7, first = true)
 
     val decoderModes = tv.own.owntv.player.AudioDecoderMode.entries
     StageSettingRow(
         icon = OwnTVIcon.HEADPHONES,
         title = "Decodificador de audio",
-        desc = "Automático usa el dispositivo con respaldo FFmpeg; FFmpeg decodifica AC3/EAC3/DTS/MP2 por software; Nativo usa solo MediaCodec.",
+        desc = "Automático usa el TV con respaldo del proveedor; Proveedor ofrece máxima compatibilidad (AC3/EAC3/DTS/MP2); Nativo usa solo el TV.",
         value = SettingValue.Segmented(
             decoderModes.map { it.displayName },
             decoderModes.indexOf(audioDecoder).coerceAtLeast(0),
@@ -2893,8 +2896,8 @@ private fun CustomPlaybackPreferencesRows() {
 
     StageSettingRow(
         icon = OwnTVIcon.ASPECT,
-        title = "Relación de aspecto por defecto (Películas y Series)",
-        desc = "Formato de imagen aplicado al iniciar películas o episodios.",
+        title = "Relación de aspecto por defecto (Películas)",
+        desc = "Formato de imagen aplicado al iniciar películas.",
         value = SettingValue.Opens(stringResource(vodZoom.labelRes)),
         onClick = {
             val next = zooms[(zooms.indexOf(vodZoom) + 1) % zooms.size]
@@ -2903,6 +2906,21 @@ private fun CustomPlaybackPreferencesRows() {
         onStep = { d ->
             val next = zooms[(zooms.indexOf(vodZoom) + d + zooms.size) % zooms.size]
             tv.own.owntv.player.PlaybackUiPrefs.setVodZoomMode(context, next)
+        },
+    )
+
+    StageSettingRow(
+        icon = OwnTVIcon.ASPECT,
+        title = "Relación de aspecto por defecto (Series)",
+        desc = "Formato de imagen aplicado al iniciar episodios de series (Forzar 16:9 por defecto).",
+        value = SettingValue.Opens(stringResource(seriesZoom.labelRes)),
+        onClick = {
+            val next = zooms[(zooms.indexOf(seriesZoom) + 1) % zooms.size]
+            tv.own.owntv.player.PlaybackUiPrefs.setSeriesZoomMode(context, next)
+        },
+        onStep = { d ->
+            val next = zooms[(zooms.indexOf(seriesZoom) + d + zooms.size) % zooms.size]
+            tv.own.owntv.player.PlaybackUiPrefs.setSeriesZoomMode(context, next)
         },
     )
 }

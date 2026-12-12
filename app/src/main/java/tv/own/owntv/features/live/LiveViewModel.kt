@@ -1282,6 +1282,14 @@ class LiveViewModel(
         recordLiveHistory(station, immediate = true)
     }
 
+    /** Clears any active radio station from preview state when leaving Radio for TV or Guide. */
+    fun clearRadioPreviewIfActive() {
+        val ch = _previewChannel.value ?: _paneChannel.value ?: return
+        if (tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(ch.sourceId, ch.remoteId, ch.name, ch.streamUrl)) {
+            stopPreview()
+        }
+    }
+
     // --- Multiview: channels kept from the browse screen ------------------------------------------
     // The plan's second entry point: pick two to four channels from the Live list, then press play and
     // the grid opens already filled. Held here rather than in the shell because the context menu that

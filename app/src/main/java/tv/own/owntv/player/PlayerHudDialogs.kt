@@ -307,17 +307,9 @@ internal fun PlayerParamsDialog(
             }
             return Modifier
         }
-        if (!isLive && vodSourcesCount > 1 && onOpenVodSources != null) {
-            item {
-                tv.own.owntv.ui.stage.StagePopupOption(
-                    title = PlayerStyleCopy.vodSourcesLabel,
-                    value = "$vodSourcesCount fuentes",
-                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.LAYERS) },
-                    modifier = firstMod(),
-                    onClick = { onDismiss(); onOpenVodSources() },
-                )
-            }
-        }
+        // Streamlined ParamsDialog:
+        // - Live TV: Decodificadores, Fuentes, Diseño del reproductor, Posición de barra, Temporizador, Mini
+        // - Movies & Series: Decodificadores, Formato, Velocidad, Temporizador, Mini
         if (onToggleDecoder != null && decoderLabel != null) {
             item {
                 tv.own.owntv.ui.stage.StagePopupOption(
@@ -340,59 +332,17 @@ internal fun PlayerParamsDialog(
                 )
             }
         }
-        if (onTogglePreferSdr != null && preferSdrOn != null) {
-            item {
-                tv.own.owntv.ui.stage.StagePopupOption(
-                    title = PlayerStyleCopy.preferSdrLabel,
-                    value = stringResource(if (preferSdrOn) R.string.common_on else R.string.common_off),
-                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.VIDEO) },
-                    modifier = firstMod(),
-                    onClick = { onTogglePreferSdr(); onDismiss() },
-                )
-            }
-        }
-        if (hasQuality) {
-            item {
-                tv.own.owntv.ui.stage.StagePopupOption(
-                    title = stringResource(R.string.player_tool_quality),
-                    value = qualityValue,
-                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.VIDEO) },
-                    modifier = firstMod(),
-                    onClick = { onDismiss(); onOpenQuality() },
-                )
-            }
-        }
-        item {
-            tv.own.owntv.ui.stage.StagePopupOption(
-                title = stringResource(R.string.player_tool_aspect),
-                value = zoomValue,
-                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.ASPECT) },
-                modifier = firstMod(),
-                onClick = { onDismiss(); onOpenZoom() },
-            )
-        }
-        if (!isLive) {
-            item {
-                tv.own.owntv.ui.stage.StagePopupOption(
-                    title = stringResource(R.string.player_tool_speed),
-                    value = speedValue,
-                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.FORWARD) },
-                    modifier = firstMod(),
-                    onClick = { onDismiss(); onOpenSpeed() },
-                )
-            }
-        }
-        if (hasSources) {
-            item {
-                tv.own.owntv.ui.stage.StagePopupOption(
-                    title = stringResource(R.string.player_tool_sources),
-                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.PLAYLIST) },
-                    modifier = firstMod(),
-                    onClick = { onDismiss(); onOpenSources() },
-                )
-            }
-        }
         if (isLive) {
+            if (hasSources) {
+                item {
+                    tv.own.owntv.ui.stage.StagePopupOption(
+                        title = stringResource(R.string.player_tool_sources),
+                        leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.PLAYLIST) },
+                        modifier = firstMod(),
+                        onClick = { onDismiss(); onOpenSources() },
+                    )
+                }
+            }
             item {
                 tv.own.owntv.ui.stage.StagePopupOption(
                     title = PlayerStyleCopy.dialogTitle,
@@ -413,6 +363,25 @@ internal fun PlayerParamsDialog(
                     )
                 }
             }
+        } else {
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = stringResource(R.string.player_tool_aspect),
+                    value = zoomValue,
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.ASPECT) },
+                    modifier = firstMod(),
+                    onClick = { onDismiss(); onOpenZoom() },
+                )
+            }
+            item {
+                tv.own.owntv.ui.stage.StagePopupOption(
+                    title = stringResource(R.string.player_tool_speed),
+                    value = speedValue,
+                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.FORWARD) },
+                    modifier = firstMod(),
+                    onClick = { onDismiss(); onOpenSpeed() },
+                )
+            }
         }
         item {
             tv.own.owntv.ui.stage.StagePopupOption(
@@ -428,44 +397,10 @@ internal fun PlayerParamsDialog(
                 tv.own.owntv.ui.stage.StagePopupOption(
                     title = stringResource(R.string.player_tool_mini),
                     leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.PIP) },
+                    modifier = firstMod(),
                     onClick = { onDismiss(); onPip() },
                 )
             }
-        }
-        if (onAudioMode != null) {
-            item {
-                tv.own.owntv.ui.stage.StagePopupOption(
-                    title = stringResource(R.string.player_tool_audio_only),
-                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.HEADPHONES) },
-                    onClick = { onDismiss(); onAudioMode() },
-                )
-            }
-        }
-        if (onMultiview != null) {
-            item {
-                tv.own.owntv.ui.stage.StagePopupOption(
-                    title = stringResource(R.string.multiview_button),
-                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.LIST_GRID) },
-                    onClick = { onDismiss(); onMultiview() },
-                )
-            }
-        }
-        if (onRecordThis != null) {
-            item {
-                tv.own.owntv.ui.stage.StagePopupOption(
-                    title = stringResource(if (recordingThis) R.string.recording_stop else R.string.recording_record),
-                    leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.REC) },
-                    onClick = { onDismiss(); onRecordThis() },
-                )
-            }
-        }
-        item {
-            tv.own.owntv.ui.stage.StagePopupOption(
-                title = stringResource(R.string.player_tool_info),
-                value = stringResource(if (infoOn) R.string.common_on else R.string.common_off),
-                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.INFO) },
-                onClick = { onToggleInfo(); onDismiss() },
-            )
         }
     }
 }

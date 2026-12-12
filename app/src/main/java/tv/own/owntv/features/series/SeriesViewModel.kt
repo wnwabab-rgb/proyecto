@@ -355,7 +355,7 @@ class SeriesViewModel(
         }
     }
 
-    private val _selected = MutableStateFlow<LiveKey>(RECENT_14_DAYS_LIVE_KEY)
+    private val _selected = MutableStateFlow<LiveKey>(LiveKey.All)
     val selectedKey: StateFlow<LiveKey> = _selected.asStateFlow()
 
     // A playlist switch can leave a category of the previous playlist selected. The rail no longer lists
@@ -608,7 +608,7 @@ class SeriesViewModel(
                 val folders = cats.railCategories(
                     cust,
                     kids = profile?.isKids == true,
-                    alphabetical = sort == SettingsRepository.SortMode.ALPHA,
+                    alphabetical = true,
                 )
                 val multiSourceNames = c.sourceNames.takeIf { it.size > 1 }.orEmpty()
                 val categoriesById = cats.associateBy { it.id }
@@ -1076,6 +1076,11 @@ class SeriesViewModel(
         } else {
             _openedSeries.value = null
         }
+    }
+
+    fun closeSeriesAll() {
+        seriesBackStack.clear()
+        _openedSeries.value = null
     }
 
     /** The user's resume preference (Always / Ask / Never) — the screen drives the prompt. */
@@ -1642,8 +1647,7 @@ class SeriesViewModel(
                             } ?: railItems.value
                         },
                         show = { key ->
-                            val resolved = if (key == LiveKey.All && !hadSavedCategory) RECENT_14_DAYS_LIVE_KEY else key
-                            if (lockedKey != null) previousKey = resolved else _selected.value = resolved
+                            if (lockedKey != null) previousKey = key else _selected.value = key
                         },
                     )
                 }
@@ -1657,10 +1661,10 @@ class SeriesViewModel(
         private const val TAG = "OwnTVHome"
         private const val GRID_DWELL_MS = 1_000L
         private val defaultRail = listOf(
+            LiveRailItem(LiveKey.All),
             LiveRailItem(RECENT_14_DAYS_LIVE_KEY, title = "Agregados recientemente", icon = OwnTVIcon.SPARKLE),
             LiveRailItem(LiveKey.Favorites, icon = OwnTVIcon.FAVORITE),
             LiveRailItem(LiveKey.History, icon = OwnTVIcon.HISTORY),
-            LiveRailItem(LiveKey.All),
         )
     }
 }

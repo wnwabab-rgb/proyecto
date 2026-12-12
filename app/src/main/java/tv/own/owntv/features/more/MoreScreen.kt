@@ -84,6 +84,7 @@ fun MoreScreen(
     onPlayEpisode: (seriesId: Long, episodeId: Long, positionMs: Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
     onChildFocused: () -> Unit,
+    onPlayRadio: ((tv.own.owntv.core.database.entity.ChannelEntity) -> Unit)? = null,
     modifier: Modifier = Modifier,
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
     restoreFocus: Boolean = false,
@@ -182,6 +183,7 @@ fun MoreScreen(
                 MoreItem.FAVORITES -> FavouritesPage(
                     vm = vm, setEntry = setEntry,
                     onPlayChannel = onPlayChannel, onPlayMovie = { onPlayMovie(it, 0L) }, onOpenSeries = onOpenSeries,
+                    onPlayRadio = onPlayRadio,
                 )
                 MoreItem.HISTORY -> HistoryPage(
                     vm = vm, setEntry = setEntry,

@@ -202,14 +202,26 @@ fun LiveScreen(
     // this screen, and stopping here would abort the stream that was just started. Playback is
     // stopped on fullscreen exit (shell BackHandler) instead.
 
-    // In-pane preview: play the focused channel after the focus settles (700ms). Disabled while the
-    // fullscreen/mini player owns the surface (previewEnabled=false) to avoid two surfaces fighting.
+    // Auto-select & auto-preview the first TV channel when entering Live TV (and clear any leftover radio).
+    LaunchedEffect(channels.itemCount, previewChannel?.id, effectivePreview) {
+        val cur = previewChannel
+        val curIsRadio = cur != null && tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(cur.sourceId, cur.remoteId, cur.name, cur.streamUrl)
+        if (curIsRadio) vm.clearRadioPreviewIfActive()
+        if ((cur == null || curIsRadio) && channels.itemCount > 0) {
+            val first = channels.peek(0) ?: channels.itemSnapshotList.items.firstOrNull()
+            if (first != null) {
+                vm.onChannelFocused(first)
+                if (effectivePreview) vm.playPreview(first)
+            }
+        }
+    }
+
+    // In-pane preview: play the focused channel after focus settles.
     LaunchedEffect(previewChannel?.id, effectivePreview, previewArmed, previewOnOk) {
-        // previewArmed gates the case where the last channel was restored on startup — we don't auto-preview
-        // it until the user actually focuses a channel (then it plays normally).
-        if (previewOnOk || !effectivePreview || !previewArmed) return@LaunchedEffect
+        if (previewOnOk || !effectivePreview) return@LaunchedEffect
         val ch = previewChannel ?: return@LaunchedEffect
-        delay(700)
+        if (tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(ch.sourceId, ch.remoteId, ch.name, ch.streamUrl)) return@LaunchedEffect
+        delay(450)
         vm.playPreview(ch)
     }
     // With "OK previews first" the pane plays only what OK chose (or the channel just watched full

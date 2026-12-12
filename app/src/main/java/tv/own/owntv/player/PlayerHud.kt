@@ -44,6 +44,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -451,6 +452,7 @@ fun PlayerHud(
     val skipPillTakesFocus = showSkipPill && !controlsVisible
     LaunchedEffect(controlsVisible, error, dialog, inert, showNextCard, skipPillTakesFocus) {
         if (dialog != HudDialog.NONE || inert) return@LaunchedEffect
+        withFrameNanos { }
         if (showNextCard) { runCatching { nextFocus.requestFocus() }; return@LaunchedEffect }
         if (controlsVisible && !isRadioActive) {
             val toSeek = focusSeekOnShow
@@ -462,7 +464,12 @@ fun PlayerHud(
             }
         } else if (skipPillTakesFocus) {
             runCatching { skipFocus.requestFocus() }.onFailure { runCatching { catchFocus.requestFocus() } }
-        } else runCatching { catchFocus.requestFocus() }
+        } else {
+            if (!runCatching { catchFocus.requestFocus() }.getOrDefault(false)) {
+                withFrameNanos { }
+                runCatching { catchFocus.requestFocus() }
+            }
+        }
     }
 
     val remoteShortcuts = LocalRemoteShortcuts.current
@@ -520,9 +527,11 @@ fun PlayerHud(
                     return@onPreviewKeyEvent true
                 }
             }
-            if (canZap && (e.key == Key.ChannelUp || e.key == Key.ChannelDown)) {
+            val isChUp = e.key == Key.ChannelUp || e.key == Key.PageUp
+            val isChDown = e.key == Key.ChannelDown || e.key == Key.PageDown
+            if (canZap && !inert && dialog == HudDialog.NONE && (isChUp || isChDown)) {
                 if (e.type == KeyEventType.KeyDown) {
-                    zap(zapDirection(up = e.key == Key.ChannelUp, remoteOptions))
+                    zap(zapDirection(up = isChUp, remoteOptions))
                 }
                 return@onPreviewKeyEvent true
             }

@@ -869,14 +869,16 @@ internal fun VideoPlayerGroupRows(
             value = SettingValue.Switch(swAbove1080p),
             onClick = { vm.setSoftwareDecodeAbove1080p(!swAbove1080p) },
         )
-        KeyedSettingRow(
-            quickKey = "vp_hdr",
-            icon = OwnTVIcon.VIDEO,
-            title = stringResource(R.string.settings_quick_prefer_sdr),
-            desc = stringResource(R.string.settings_prefer_sdr_description),
-            value = SettingValue.Switch(hdr),
-            onClick = { vm.setPreferSdr(!hdr) },
-        )
+        if (advancedMode) {
+            KeyedSettingRow(
+                quickKey = "vp_hdr",
+                icon = OwnTVIcon.VIDEO,
+                title = stringResource(R.string.settings_quick_prefer_sdr),
+                desc = stringResource(R.string.settings_prefer_sdr_description),
+                value = SettingValue.Switch(hdr),
+                onClick = { vm.setPreferSdr(!hdr) },
+            )
+        }
         // The Settings limit; the player's Quality button picks within a stream.
         KeyedSettingRow(
             quickKey = "vp_max_quality",

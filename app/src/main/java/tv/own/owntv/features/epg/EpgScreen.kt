@@ -53,6 +53,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -249,10 +250,23 @@ fun EpgScreen(
         okAction(previewOnOk, effectivePreview, paneChannel?.id?.takeIf { previewArmed }, ch.id) == OkAction.PREVIEW
     }
     LaunchedEffect(guidePreview) { if (!guidePreview && previewEnabled) liveVm.stopPreview() }
+    // Auto-select & preview the first TV channel upon entering Guide (clearing any leftover radio).
+    LaunchedEffect(state.channels.size, previewChannel?.id, effectivePreview, transparentOverlay) {
+        if (transparentOverlay || state.channels.isEmpty()) return@LaunchedEffect
+        val cur = previewChannel
+        val curIsRadio = cur != null && tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(cur.sourceId, cur.remoteId, cur.name, cur.streamUrl)
+        if (curIsRadio) liveVm.clearRadioPreviewIfActive()
+        if (cur == null || curIsRadio) {
+            val first = state.channels.first()
+            liveVm.onChannelFocused(first)
+            if (effectivePreview) liveVm.playPreview(first)
+        }
+    }
     LaunchedEffect(previewChannel?.id, effectivePreview, previewArmed) {
-        if (!effectivePreview || !previewArmed) return@LaunchedEffect
+        if (!effectivePreview) return@LaunchedEffect
         val ch = previewChannel ?: return@LaunchedEffect
-        if (!previewOnOk) delay(700)
+        if (tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(ch.sourceId, ch.remoteId, ch.name, ch.streamUrl)) return@LaunchedEffect
+        if (!previewOnOk) delay(450)
         liveVm.playPreview(ch)
     }
 
@@ -327,19 +341,24 @@ fun EpgScreen(
     }
 
     var categoryOpenedFor by remember { mutableStateOf<Long?>(null) }
-    // When mounted as a transparent overlay over a playing Live channel, take D-pad focus immediately onto the playing row!
+    // When mounted as a transparent overlay over a playing Live channel, ALWAYS focus the exact playing channel row!
     var overlayFocusedOnce by remember(transparentOverlay) { mutableStateOf(false) }
-    LaunchedEffect(transparentOverlay, state.loading, state.channels.size) {
+    LaunchedEffect(transparentOverlay, state.loading, state.channels.size, previewChannel?.id) {
         if (!transparentOverlay || overlayFocusedOnce || state.loading || state.channels.isEmpty()) return@LaunchedEffect
-        val playingIdx = previewChannel?.let { ch -> state.channels.indexOfFirst { it.id == ch.id } }?.takeIf { it >= 0 } ?: 0
+        val targetId = liveVm.playingChannel?.id ?: previewChannel?.id
+        val playingIdx = targetId?.let { id -> state.channels.indexOfFirst { it.id == id } }?.takeIf { it >= 0 } ?: 0
         focusedRow = playingIdx
         overlayFocusedOnce = true
-        delay(60)
-        focusGrid(playingIdx)
+        runCatching { rowListState.scrollToItem(playingIdx) }
+        repeat(4) {
+            withFrameNanos { }
+            if (runCatching { rowFocus(playingIdx).requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            delay(40)
+        }
     }
 
-    LaunchedEffect(restoreFocus, state.loading, state.channels) {
-        if (!restoreFocus || state.loading) return@LaunchedEffect
+    LaunchedEffect(restoreFocus, state.loading, state.channels, transparentOverlay) {
+        if (transparentOverlay || !restoreFocus || state.loading) return@LaunchedEffect
         if (state.channels.isEmpty()) {
             vm.focusPlayingOnLoad = false
             return@LaunchedEffect
@@ -463,7 +482,22 @@ fun EpgScreen(
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .then(if (transparentOverlay) Modifier.background(Color(0xB8070B14)) else Modifier)
+            .then(
+                if (transparentOverlay) {
+                    Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color(0xCC060912),
+                                0.5f to Color(0xBA090F1D),
+                                1f to Color(0xD9050810),
+                            ),
+                        )
+                        .padding(horizontal = 28.mpx, vertical = 18.mpx)
+                        .clip(RoundedCornerShape(26.mpx))
+                        .background(Color(0xA60B1120))
+                        .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.mpx))
+                } else Modifier,
+            )
             .focusGroup(),
     ) {
         val screenW = maxWidth
@@ -629,7 +663,81 @@ fun EpgScreen(
         val agendaFormatTime = tv.own.owntv.ui.format.rememberSystemTimeFormatter()
 
         Column(Modifier.fillMaxSize()) {
-            if (!transparentOverlay && headerPos == tv.own.owntv.player.LiveBarPosition.TOP) {
+            if (transparentOverlay) {
+                val accentColor = stageAccent.accent
+                val fmtOverlay = rememberSystemTimeFormatter()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 28.mpx, end = 28.mpx, top = 16.mpx, bottom = 6.mpx)
+                        .clip(RoundedCornerShape(18.mpx))
+                        .background(Color(0x9910182B))
+                        .border(1.mpx, Color.White.copy(alpha = 0.10f), RoundedCornerShape(18.mpx))
+                        .padding(horizontal = 18.mpx, vertical = 12.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.mpx),
+                ) {
+                    if (topChannel != null) {
+                        GuideFramelessLogo(
+                            logoUrl = topChannel.displayLogoUrl,
+                            fallbackLogoUrl = topChannel.logoUrl,
+                            title = topChannel.name,
+                            height = 46.mpx,
+                            maxWidth = 84.mpx,
+                        )
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.mpx)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                        ) {
+                            Text(
+                                text = topChannel?.let {
+                                    listOfNotNull(it.number?.toString()?.let { n -> "#$n" }, ProviderTags.parse(it.name).name).joinToString(" · ")
+                                } ?: "Guía de TV",
+                                style = stageText(16, 700),
+                                color = accentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            shown?.let { p ->
+                                Text(
+                                    text = "${fmtOverlay(p.startMs)} – ${fmtOverlay(p.stopMs)}",
+                                    style = stageText(14, 600),
+                                    color = StageColors.Muted,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        Text(
+                            text = shown?.title ?: "Sin información de programa",
+                            style = stageText(22, 800),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (programmeProgress != null) {
+                            Box(
+                                Modifier
+                                    .padding(top = 3.mpx)
+                                    .fillMaxWidth(0.55f)
+                                    .height(4.mpx)
+                                    .clip(RoundedCornerShape(999.mpx))
+                                    .background(Color.White.copy(alpha = 0.16f)),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(programmeProgress)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(999.mpx))
+                                        .background(accentColor),
+                                )
+                            }
+                        }
+                    }
+                    GuideHeaderClock()
+                }
+            } else if (headerPos == tv.own.owntv.player.LiveBarPosition.TOP) {
                 epgHeaderBlock()
             }
 

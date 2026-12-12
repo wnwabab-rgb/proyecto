@@ -1029,6 +1029,7 @@ fun OwnTVShell(
     // was mpv) left it decoding and holding a provider connection after a shortcut or deep link out.
     LaunchedEffect(selectedSection, extraTab, playerMode) {
         val inRadio = extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO
+        if (!inRadio && playerMode == PlayerMode.NONE) liveVm.clearRadioPreviewIfActive()
         if (selectedSection != MainSection.LIVE_TV && selectedSection != MainSection.EPG && !inRadio && playerMode == PlayerMode.NONE) liveVm.stopPreview()
         if (selectedSection != MainSection.HOME || playerMode != PlayerMode.NONE) homeVm.stopPreview()
     }
@@ -1154,6 +1155,19 @@ fun OwnTVShell(
                 }
             }
             .onKeyEvent { e ->
+                // Safety net: if a Live fullscreen channel is playing and no overlay is open, never let CH±/Page± die.
+                if (playerMode == PlayerMode.FULLSCREEN && zapSource == MainSection.LIVE_TV &&
+                    !showChannelList && !showTransparentGuide && !showHistoryList && !showCategoryBrowser
+                ) {
+                    val isChUp = e.key == Key.ChannelUp || e.key == Key.PageUp
+                    val isChDown = e.key == Key.ChannelDown || e.key == Key.PageDown
+                    if (isChUp || isChDown) {
+                        if (e.type == KeyEventType.KeyDown) {
+                            liveVm.zap(tv.own.owntv.player.zapDirection(up = isChUp, playerRemoteOptions))
+                        }
+                        return@onKeyEvent true
+                    }
+                }
                 val shortcutKey = e.nativeKeyEvent.keyCode
                 val shellBindings = remoteShortcutBindings.filter {
                     it.keyCode == shortcutKey &&
@@ -1242,6 +1256,15 @@ fun OwnTVShell(
                   restoreTrendingSearchFocus = false
               }
               if (section == MainSection.SEARCH) searchTakesFocus = false
+              if (section == MainSection.MOVIES) {
+                  movieVm.closeMovieAll()
+                  movieVm.select(tv.own.owntv.core.live.LiveKey.All, remember = false)
+              } else if (section == MainSection.SERIES) {
+                  seriesVm.closeSeriesAll()
+                  seriesVm.select(tv.own.owntv.core.live.LiveKey.All, remember = false)
+              } else if (section == MainSection.LIVE_TV || section == MainSection.EPG) {
+                  liveVm.clearRadioPreviewIfActive()
+              }
               extraTab = null
               onSelectSection(section)
           }
@@ -1424,6 +1447,7 @@ fun OwnTVShell(
                                     onPlayChannel = { id -> scope.launch { if (liveVm.ensurePlayingByIdAsync(id)) openFullscreen(MainSection.LIVE_TV) } },
                                     onPlayMovie = { id -> extraTab = null; movieVm.openMovieById(id); restoreFocus = true; onSelectSection(MainSection.MOVIES) },
                                     onOpenSeries = { id -> extraTab = null; seriesVm.openSeriesById(id); restoreFocus = true; onSelectSection(MainSection.SERIES) },
+                                    onPlayRadio = { st -> extraTab = tv.own.owntv.features.shell.components.ShellExtraTab.RADIO; liveVm.playRadioInPlace(st) },
                                 )
                             }
                         }
@@ -1456,6 +1480,7 @@ fun OwnTVShell(
                             onPlayMovie = { id, pos -> scope.launch { if (movieVm.playByIdAsync(id, pos) && !movieVm.externalPlayerOn.value) openFullscreen(MainSection.MOVIES) } },
                             onPlayEpisode = { seriesId, epId, pos -> scope.launch { if (seriesVm.playFromHomeAsync(seriesId, epId, pos) && !seriesVm.externalPlayerOn.value) openFullscreen(MainSection.SERIES) } },
                             onOpenSeries = { id -> seriesVm.openSeriesById(id); restoreFocus = true; onSelectSection(MainSection.SERIES) },
+                            onPlayRadio = { st -> extraTab = tv.own.owntv.features.shell.components.ShellExtraTab.RADIO; liveVm.playRadioInPlace(st) },
                             onChildFocused = { focusedLayer = ShellLayer.CONTENT },
                             onEntryHook = { moreEntry = it },
                             restoreFocus = restoreFocus,
@@ -1661,7 +1686,7 @@ fun OwnTVShell(
                         )
 
                         selectedSection == MainSection.EPG -> EpgScreen(
-                            onFullscreen = { openFullscreen() },
+                            onFullscreen = { openFullscreen(MainSection.LIVE_TV) },
                             onPlayChannel = guidePlayChannel,
                             onPlayCatchup = guidePlayCatchup,
                             previewEnabled = playerMode == PlayerMode.NONE,
@@ -2289,7 +2314,7 @@ fun OwnTVShell(
                 // Right — sleek transparent EPG guide overlaid right on top of the playing live channel!
                 if (showTransparentGuide && isLiveChannel) {
                     EpgScreen(
-                        restoreFocus = true,
+                        restoreFocus = false,
                         onPlayChannel = { ch, chList, key ->
                             liveVm.watchFromGuide(ch, chList, key)
                             showTransparentGuide = false

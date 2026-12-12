@@ -1,7 +1,6 @@
 package tv.own.owntv.ui.components
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.net.Uri
@@ -13,6 +12,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -56,9 +56,27 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
+import org.json.JSONObject
 import tv.own.owntv.ui.stage.StageFocus
 import tv.own.owntv.ui.stage.StageSurface
 import tv.own.owntv.ui.theme.StageAccent
@@ -66,16 +84,184 @@ import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
-private data class TrailerCaptionTrack(val code: String, val label: String)
+private data class TrailerCaptionTrack(
+    val code: String,
+    val label: String,
+    val vttUrl: String? = null,
+)
+
+private data class ResolvedTrailerStream(
+    val streamUrl: String,
+    val userAgent: String,
+    val isHls: Boolean,
+    val captions: List<TrailerCaptionTrack>,
+)
 
 /**
- * Unified-design fullscreen trailer player matching OwnTV's Movies/Series HUD:
- * - Floating rounded Dock card with focusable CircleButtons (⏮ Restart, ⏪ -10s, ▶/⏸ Play/Pause, ⏩ +10s)
- *   + Subtítulos toggle + "YouTube" external fallback button.
- * - Multi-stage stall recovery (loadVideoById fresh token -> full WebView reload at timestamp)
- *   to recover from YouTube WebView's ~43s chunk throttling.
+ * Native Kotlin YouTube InnerTube extractor: resolves a direct HLS or progressive MP4 stream
+ * (plus available WebVTT subtitle tracks) so trailers play natively on Media3 ExoPlayer with
+ * hardware decoding and zero 43-second WebView throttling.
  */
+private object YouTubeTrailerExtractor {
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(7, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    private data class ClientSpec(
+        val clientName: String,
+        val clientVersion: String,
+        val userAgent: String,
+        val headerClientId: String,
+        val osName: String? = null,
+        val osVersion: String? = null,
+        val deviceModel: String? = null,
+    )
+
+    private val clients = listOf(
+        ClientSpec(
+            clientName = "ANDROID_VR",
+            clientVersion = "1.60.19",
+            userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            headerClientId = "28",
+            osName = "Android",
+            osVersion = "12L",
+            deviceModel = "Quest 3",
+        ),
+        ClientSpec(
+            clientName = "IOS",
+            clientVersion = "19.45.4",
+            userAgent = "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)",
+            headerClientId = "5",
+            osName = "iPhone",
+            osVersion = "18.1.0.22B83",
+            deviceModel = "iPhone16,2",
+        ),
+        ClientSpec(
+            clientName = "ANDROID",
+            clientVersion = "19.44.38",
+            userAgent = "com.google.android.youtube/19.44.38 (Linux; U; Android 14) gzip",
+            headerClientId = "3",
+            osName = "Android",
+            osVersion = "14",
+        ),
+    )
+
+    suspend fun resolve(videoId: String): ResolvedTrailerStream? = withContext(Dispatchers.IO) {
+        for (spec in clients) {
+            val found = runCatching { queryClient(videoId, spec) }.getOrNull()
+            if (found != null) return@withContext found
+        }
+        null
+    }
+
+    private fun queryClient(videoId: String, spec: ClientSpec): ResolvedTrailerStream? {
+        val clientObj = JSONObject().apply {
+            put("clientName", spec.clientName)
+            put("clientVersion", spec.clientVersion)
+            put("hl", "es")
+            put("gl", "AR")
+            spec.osName?.let { put("osName", it) }
+            spec.osVersion?.let { put("osVersion", it) }
+            spec.deviceModel?.let { put("deviceModel", it) }
+        }
+        val bodyJson = JSONObject().apply {
+            put("videoId", videoId)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+            put("context", JSONObject().put("client", clientObj))
+        }
+        val req = Request.Builder()
+            .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+            .header("User-Agent", spec.userAgent)
+            .header("X-YouTube-Client-Name", spec.headerClientId)
+            .header("X-YouTube-Client-Version", spec.clientVersion)
+            .header("Origin", "https://www.youtube.com")
+            .post(bodyJson.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val raw = resp.body?.string().orEmpty()
+            if (raw.isBlank()) return null
+            val root = JSONObject(raw)
+            val status = root.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
+            if (status != "OK") return null
+
+            val streaming = root.optJSONObject("streamingData") ?: return null
+            val captions = parseCaptions(root)
+
+            val hlsUrl = streaming.optString("hlsManifestUrl").trim().takeIf { it.startsWith("http") }
+            if (hlsUrl != null) {
+                return ResolvedTrailerStream(
+                    streamUrl = hlsUrl,
+                    userAgent = spec.userAgent,
+                    isHls = true,
+                    captions = captions,
+                )
+            }
+
+            val formats = streaming.optJSONArray("formats") ?: return null
+            var bestUrl: String? = null
+            var bestHeight = -1
+            for (i in 0 until formats.length()) {
+                val f = formats.optJSONObject(i) ?: continue
+                val u = f.optString("url").trim()
+                if (!u.startsWith("http")) continue
+                val mime = f.optString("mimeType").lowercase(Locale.ROOT)
+                if (!mime.startsWith("video/mp4") && !mime.startsWith("video/webm")) continue
+                val h = f.optInt("height", 0)
+                if (h >= bestHeight) {
+                    bestHeight = h
+                    bestUrl = u
+                }
+            }
+            if (bestUrl != null) {
+                return ResolvedTrailerStream(
+                    streamUrl = bestUrl,
+                    userAgent = spec.userAgent,
+                    isHls = false,
+                    captions = captions,
+                )
+            }
+            return null
+        }
+    }
+
+    private fun parseCaptions(root: JSONObject): List<TrailerCaptionTrack> {
+        val tracks = root.optJSONObject("captions")
+            ?.optJSONObject("playerCaptionsTracklistRenderer")
+            ?.optJSONArray("captionTracks")
+            ?: return emptyList()
+        val out = ArrayList<TrailerCaptionTrack>()
+        for (i in 0 until tracks.length()) {
+            val t = tracks.optJSONObject(i) ?: continue
+            val code = t.optString("languageCode").trim()
+            val baseUrl = t.optString("baseUrl").trim()
+            if (code.isBlank() || !baseUrl.startsWith("http")) continue
+            val nameObj = t.optJSONObject("name")
+            val label = nameObj?.optString("simpleText")?.trim()?.takeIf { it.isNotBlank() }
+                ?: nameObj?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")?.trim()?.takeIf { it.isNotBlank() }
+                ?: code.uppercase(Locale.ROOT)
+            val vttUrl = if ("fmt=" in baseUrl) baseUrl else "$baseUrl&fmt=vtt"
+            out.add(TrailerCaptionTrack(code = code, label = label, vttUrl = vttUrl))
+        }
+        return out
+            .distinctBy { it.code }
+            .sortedBy { if (it.code.startsWith("es", ignoreCase = true)) 0 else if (it.code.startsWith("en", ignoreCase = true)) 1 else 2 }
+    }
+}
+
+/**
+ * Unified fullscreen trailer player matching Movies & Series PlayerHud:
+ * - Resolves direct MP4/HLS via YouTube InnerTube and plays natively on Media3 ExoPlayer (zero 43s stall).
+ * - Falls back automatically to WebView only if direct extraction fails.
+ * - Clean transport Dock (⏮, ⏪, ▶/⏸, ⏩) + Subtítulos ONLY when tracks are available (no YouTube button).
+ */
+@OptIn(UnstableApi::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun TrailerPlayerScreen(
@@ -88,7 +274,15 @@ fun TrailerPlayerScreen(
     val onAccent = stageAccent.onAccent
     val playPauseFocus = remember { FocusRequester() }
     val hiddenCatchFocus = remember { FocusRequester() }
+
+    val safeId = remember(videoKey) { videoKey.replace(Regex("""[^A-Za-z0-9_-]"""), "") }
+    var resolvedStream by remember(safeId) { mutableStateOf<ResolvedTrailerStream?>(null) }
+    var useWebFallback by remember(safeId) { mutableStateOf(false) }
+    var resolving by remember(safeId) { mutableStateOf(true) }
+
+    var exoPlayerRef by remember { mutableStateOf<ExoPlayer?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
     var isPlaying by remember { mutableStateOf(true) }
     var isLoading by remember { mutableStateOf(true) }
     var currentSec by remember { mutableFloatStateOf(0f) }
@@ -99,7 +293,6 @@ fun TrailerPlayerScreen(
     var osdTick by remember { mutableIntStateOf(0) }
     var captionTracks by remember { mutableStateOf<List<TrailerCaptionTrack>>(emptyList()) }
     var activeCaptionIdx by remember { mutableIntStateOf(-1) }
-    var stallRecoveries by remember { mutableIntStateOf(0) }
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     var exited by remember { mutableStateOf(false) }
     val exitOnce: () -> Unit = {
@@ -109,7 +302,98 @@ fun TrailerPlayerScreen(
         }
     }
 
-    val safeId = remember(videoKey) { videoKey.replace(Regex("""[^A-Za-z0-9_-]"""), "") }
+    LaunchedEffect(safeId) {
+        resolving = true
+        val stream = YouTubeTrailerExtractor.resolve(safeId)
+        if (stream != null) {
+            resolvedStream = stream
+            captionTracks = stream.captions
+            useWebFallback = false
+        } else {
+            useWebFallback = true
+        }
+        resolving = false
+    }
+
+    DisposableEffect(resolvedStream) {
+        val stream = resolvedStream
+        if (stream == null) {
+            onDispose { }
+        } else {
+            val client = OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .build()
+            val dsFactory = OkHttpDataSource.Factory(client).setUserAgent(stream.userAgent)
+            val exo = ExoPlayer.Builder(context)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(dsFactory))
+                .build()
+
+            val subConfigs = stream.captions.mapNotNull { cap ->
+                val u = cap.vttUrl ?: return@mapNotNull null
+                MediaItem.SubtitleConfiguration.Builder(Uri.parse(u))
+                    .setMimeType(MimeTypes.TEXT_VTT)
+                    .setLanguage(cap.code)
+                    .setLabel(cap.label)
+                    .build()
+            }
+            val itemBuilder = MediaItem.Builder()
+                .setUri(stream.streamUrl)
+                .setSubtitleConfigurations(subConfigs)
+            if (stream.isHls) {
+                itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            }
+
+            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
+
+            exo.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    when (playbackState) {
+                        Player.STATE_BUFFERING -> isLoading = true
+                        Player.STATE_READY -> {
+                            isLoading = false
+                            val durMs = exo.duration
+                            if (durMs > 0L && durMs != C.TIME_UNSET) durationSec = durMs / 1000f
+                        }
+                        Player.STATE_ENDED -> exitOnce()
+                        else -> Unit
+                    }
+                }
+
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    isPlaying = playing
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    resolvedStream = null
+                    useWebFallback = true
+                }
+            })
+            exo.setMediaItem(itemBuilder.build())
+            exo.playWhenReady = true
+            exo.prepare()
+            exoPlayerRef = exo
+
+            onDispose {
+                exoPlayerRef = null
+                runCatching { exo.release() }
+            }
+        }
+    }
+
+    LaunchedEffect(exoPlayerRef) {
+        val exo = exoPlayerRef ?: return@LaunchedEffect
+        while (true) {
+            val pos = exo.currentPosition
+            val dur = exo.duration
+            if (pos >= 0L) currentSec = pos / 1000f
+            if (dur > 0L && dur != C.TIME_UNSET) durationSec = dur / 1000f
+            delay(400L)
+        }
+    }
 
     LaunchedEffect(hudVisible) {
         delay(60)
@@ -134,34 +418,34 @@ fun TrailerPlayerScreen(
         }
     }
 
-    LaunchedEffect(isPlaying, currentSec.toInt(), isLoading) {
-        if (!isPlaying || stallRecoveries >= 3) return@LaunchedEffect
-        val frozenAt = currentSec
-        delay(3_500L)
-        if (isPlaying && kotlin.math.abs(currentSec - frozenAt) < 0.25f && (durationSec <= 0f || currentSec < durationSec - 2f)) {
-            stallRecoveries++
-            val resumeAt = (frozenAt.toInt() + 1).coerceAtLeast(0)
-            if (stallRecoveries == 1) {
-                webViewRef?.evaluateJavascript("ytReloadAt($resumeAt);", null)
-            } else {
-                val freshHtml = buildCleanTrailerHtml(safeId, startSec = resumeAt)
-                webViewRef?.loadDataWithBaseURL("https://tv.own.owntv", freshHtml, "text/html", "UTF-8", null)
-            }
-        }
-    }
-
     fun togglePlay() {
-        val nextPlay = !isPlaying
-        isPlaying = nextPlay
-        webViewRef?.evaluateJavascript(if (nextPlay) "ytPlay();" else "ytPause();", null)
-        osdBadge = (if (nextPlay) OwnTVIcon.PLAY else OwnTVIcon.PAUSE) to (if (nextPlay) "Reproduciendo" else "En pausa")
+        val exo = exoPlayerRef
+        if (exo != null) {
+            val nextPlay = !exo.isPlaying
+            exo.playWhenReady = nextPlay
+            isPlaying = nextPlay
+            osdBadge = (if (nextPlay) OwnTVIcon.PLAY else OwnTVIcon.PAUSE) to (if (nextPlay) "Reproduciendo" else "En pausa")
+        } else {
+            val nextPlay = !isPlaying
+            isPlaying = nextPlay
+            webViewRef?.evaluateJavascript(if (nextPlay) "ytPlay();" else "ytPause();", null)
+            osdBadge = (if (nextPlay) OwnTVIcon.PLAY else OwnTVIcon.PAUSE) to (if (nextPlay) "Reproduciendo" else "En pausa")
+        }
         osdTick++
         hudVisible = true
         hudTick++
     }
 
     fun seekBy(deltaSec: Int) {
-        webViewRef?.evaluateJavascript("ytSeekBy($deltaSec);", null)
+        val exo = exoPlayerRef
+        if (exo != null) {
+            val dur = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: Long.MAX_VALUE
+            val target = (exo.currentPosition + deltaSec * 1000L).coerceIn(0L, (dur - 1500L).coerceAtLeast(0L))
+            exo.seekTo(target)
+            currentSec = target / 1000f
+        } else {
+            webViewRef?.evaluateJavascript("ytSeekBy($deltaSec);", null)
+        }
         osdBadge = (if (deltaSec < 0) OwnTVIcon.SEEK_BACK else OwnTVIcon.SEEK_FORWARD) to (if (deltaSec < 0) "${deltaSec}s" else "+${deltaSec}s")
         osdTick++
         hudVisible = true
@@ -169,7 +453,14 @@ fun TrailerPlayerScreen(
     }
 
     fun restart() {
-        webViewRef?.evaluateJavascript("ytSeekTo(0);", null)
+        val exo = exoPlayerRef
+        if (exo != null) {
+            exo.seekTo(0L)
+            exo.playWhenReady = true
+            currentSec = 0f
+        } else {
+            webViewRef?.evaluateJavascript("ytSeekTo(0);", null)
+        }
         osdBadge = OwnTVIcon.SKIP_PREVIOUS to "Inicio"
         osdTick++
         hudVisible = true
@@ -178,64 +469,52 @@ fun TrailerPlayerScreen(
 
     fun cycleCaptions() {
         val list = captionTracks
-        if (list.isEmpty()) {
-            webViewRef?.evaluateJavascript("ytRefreshCaptions();", null)
-            osdBadge = OwnTVIcon.SUBTITLE to "Sin subtítulos disponibles"
-            osdTick++
-            hudVisible = true
-            hudTick++
-            return
-        }
+        if (list.isEmpty()) return
         val nextIdx = if (activeCaptionIdx + 1 >= list.size) -1 else activeCaptionIdx + 1
         activeCaptionIdx = nextIdx
-        if (nextIdx < 0) {
-            webViewRef?.evaluateJavascript("ytSetCaption('');", null)
-            osdBadge = OwnTVIcon.SUBTITLE to "Subtítulos: Desactivados"
+        val exo = exoPlayerRef
+        if (exo != null) {
+            if (nextIdx < 0) {
+                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build()
+                osdBadge = OwnTVIcon.SUBTITLE to "Subtítulos: Desactivados"
+            } else {
+                val track = list[nextIdx]
+                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setPreferredTextLanguage(track.code)
+                    .build()
+                osdBadge = OwnTVIcon.SUBTITLE to "Subtítulos: ${track.label}"
+            }
         } else {
-            val track = list[nextIdx]
-            val escaped = track.code.replace("'", "")
-            webViewRef?.evaluateJavascript("ytSetCaption('$escaped');", null)
-            osdBadge = OwnTVIcon.SUBTITLE to "Subtítulos: ${track.label}"
+            if (nextIdx < 0) {
+                webViewRef?.evaluateJavascript("ytSetCaption('');", null)
+                osdBadge = OwnTVIcon.SUBTITLE to "Subtítulos: Desactivados"
+            } else {
+                val track = list[nextIdx]
+                val escaped = track.code.replace("'", "")
+                webViewRef?.evaluateJavascript("ytSetCaption('$escaped');", null)
+                osdBadge = OwnTVIcon.SUBTITLE to "Subtítulos: ${track.label}"
+            }
         }
         osdTick++
         hudVisible = true
         hudTick++
     }
 
-    fun openExternalYouTube() {
-        runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$safeId")).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        }
-        exitOnce()
-    }
-
     val bridge = remember(onExit) {
         object {
             @JavascriptInterface
-            fun onReady() {
-                mainHandler.post { isLoading = false }
-            }
+            fun onReady() { mainHandler.post { isLoading = false } }
 
             @JavascriptInterface
             fun onState(state: Int) {
                 mainHandler.post {
                     when (state) {
-                        1 -> {
-                            isLoading = false
-                            isPlaying = true
-                            stallRecoveries = 0
-                        }
-                        2 -> {
-                            isPlaying = false
-                            hudVisible = true
-                            hudTick++
-                        }
-                        3 -> {
-                            isLoading = true
-                        }
+                        1 -> { isLoading = false; isPlaying = true }
+                        2 -> { isPlaying = false; hudVisible = true; hudTick++ }
+                        3 -> { isLoading = true }
                         0 -> exitOnce()
                     }
                 }
@@ -270,7 +549,7 @@ fun TrailerPlayerScreen(
         }
     }
 
-    val html = remember(safeId) { buildCleanTrailerHtml(safeId, startSec = 0) }
+    val html = remember(safeId) { buildFallbackTrailerHtml(safeId) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -304,7 +583,7 @@ fun TrailerPlayerScreen(
                 .background(Color.Black)
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    if (e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_CAPTIONS) {
+                    if (e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_CAPTIONS && captionTracks.isNotEmpty()) {
                         cycleCaptions()
                         return@onPreviewKeyEvent true
                     }
@@ -312,8 +591,8 @@ fun TrailerPlayerScreen(
                         e.key == Key.MediaPlayPause || e.key == Key.Spacebar -> { togglePlay(); true }
                         e.key == Key.MediaRewind -> { seekBy(-10); true }
                         e.key == Key.MediaFastForward -> { seekBy(10); true }
-                        !hudVisible && (e.key == Key.DirectionLeft) -> { seekBy(-10); true }
-                        !hudVisible && (e.key == Key.DirectionRight) -> { seekBy(10); true }
+                        !hudVisible && e.key == Key.DirectionLeft -> { seekBy(-10); true }
+                        !hudVisible && e.key == Key.DirectionRight -> { seekBy(10); true }
                         !hudVisible && (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) -> {
                             togglePlay()
                             true
@@ -331,62 +610,79 @@ fun TrailerPlayerScreen(
                     }
                 },
         ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        setBackgroundColor(AndroidColor.BLACK)
-                        keepScreenOn = true
-                        runCatching {
-                            val cm = CookieManager.getInstance()
-                            cm.setAcceptCookie(true)
-                            cm.setAcceptThirdPartyCookies(this, true)
+            val activeExo = exoPlayerRef
+            if (activeExo != null && !useWebFallback) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            useController = false
+                            keepScreenOn = true
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            setShutterBackgroundColor(AndroidColor.BLACK)
+                            isFocusable = false
+                            isFocusableInTouchMode = false
+                            player = activeExo
                         }
-                        isFocusable = false
-                        isFocusableInTouchMode = false
-                        settings.apply {
-                            javaScriptEnabled = true
-                            domStorageEnabled = true
-                            mediaPlaybackRequiresUserGesture = false
-                            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                            cacheMode = WebSettings.LOAD_DEFAULT
-                            useWideViewPort = true
-                            loadWithOverviewMode = true
-                            userAgentString = "Mozilla/5.0 (Linux; Android 14; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
-                        }
-                        addJavascriptInterface(bridge, "OwnTvTrailer")
-                        webChromeClient = object : WebChromeClient() {
-                            private val emptyPoster = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-                            override fun getDefaultVideoPoster(): Bitmap = emptyPoster
-                        }
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                val host = request?.url?.host?.lowercase(Locale.ROOT).orEmpty()
-                                return !(host.contains("youtube.com") || host.contains("youtube-nocookie.com") || host.contains("googlevideo.com") || host.contains("ytimg.com"))
+                    },
+                    update = { view ->
+                        if (view.player !== activeExo) view.player = activeExo
+                    },
+                )
+            } else if (useWebFallback) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            setBackgroundColor(AndroidColor.BLACK)
+                            keepScreenOn = true
+                            runCatching {
+                                val cm = CookieManager.getInstance()
+                                cm.setAcceptCookie(true)
+                                cm.setAcceptThirdPartyCookies(this, true)
                             }
+                            isFocusable = false
+                            isFocusableInTouchMode = false
+                            settings.apply {
+                                javaScriptEnabled = true
+                                domStorageEnabled = true
+                                mediaPlaybackRequiresUserGesture = false
+                                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                cacheMode = WebSettings.LOAD_DEFAULT
+                                useWideViewPort = true
+                                loadWithOverviewMode = true
+                                userAgentString = "Mozilla/5.0 (Linux; Android 14; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+                            }
+                            addJavascriptInterface(bridge, "OwnTvTrailer")
+                            webChromeClient = object : WebChromeClient() {
+                                private val emptyPoster = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                                override fun getDefaultVideoPoster(): Bitmap = emptyPoster
+                            }
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                    val host = request?.url?.host?.lowercase(Locale.ROOT).orEmpty()
+                                    return !(host.contains("youtube.com") || host.contains("youtube-nocookie.com") || host.contains("googlevideo.com") || host.contains("ytimg.com"))
+                                }
+                            }
+                            loadDataWithBaseURL("https://tv.own.owntv", html, "text/html", "UTF-8", null)
+                            webViewRef = this
                         }
-                        loadDataWithBaseURL("https://tv.own.owntv", html, "text/html", "UTF-8", null)
-                        webViewRef = this
-                    }
-                },
-            )
+                    },
+                )
+            }
 
             if (!hudVisible) {
                 Box(Modifier.size(1.dp).focusRequester(hiddenCatchFocus).focusable())
             }
 
-            if (isLoading) {
+            if (resolving || isLoading) {
                 Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
                     OwnTVSpinner(sizeDp = 48)
                 }
             }
 
-            if (!isPlaying && !isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0xD806080E)),
-                )
+            if (useWebFallback && !isPlaying && !isLoading) {
+                Box(modifier = Modifier.fillMaxSize().background(Color(0xD806080E)))
             }
 
             if (hudVisible || !isPlaying) {
@@ -447,11 +743,6 @@ fun TrailerPlayerScreen(
                 val progress = if (durationSec > 0f) (currentSec / durationSec).coerceIn(0f, 1f) else 0f
                 val remaining = (durationSec - currentSec).coerceAtLeast(0f)
                 val hudFocusAccent = StageAccent(accent, onAccent, Color.White)
-                val subLabel = if (activeCaptionIdx in captionTracks.indices) {
-                    "Subs: ${captionTracks[activeCaptionIdx].label}"
-                } else {
-                    "Subtítulos"
-                }
 
                 Box(
                     modifier = Modifier
@@ -530,27 +821,22 @@ fun TrailerPlayerScreen(
                                 onClick = { seekBy(10) },
                             )
 
-                            Spacer(Modifier.width(8.dp))
-
-                            TrailerToolPill(
-                                icon = OwnTVIcon.SUBTITLE,
-                                label = subLabel,
-                                active = activeCaptionIdx >= 0,
-                                accent = accent,
-                                focusAccent = hudFocusAccent,
-                                onClick = ::cycleCaptions,
-                            )
-
-                            Spacer(Modifier.weight(1f))
-
-                            TrailerToolPill(
-                                icon = OwnTVIcon.EXTERNAL,
-                                label = "YouTube",
-                                active = false,
-                                accent = accent,
-                                focusAccent = hudFocusAccent,
-                                onClick = ::openExternalYouTube,
-                            )
+                            if (captionTracks.isNotEmpty()) {
+                                Spacer(Modifier.width(8.dp))
+                                val subLabel = if (activeCaptionIdx in captionTracks.indices) {
+                                    "Subs: ${captionTracks[activeCaptionIdx].label}"
+                                } else {
+                                    "Subtítulos"
+                                }
+                                TrailerToolPill(
+                                    icon = OwnTVIcon.SUBTITLE,
+                                    label = subLabel,
+                                    active = activeCaptionIdx >= 0,
+                                    accent = accent,
+                                    focusAccent = hudFocusAccent,
+                                    onClick = ::cycleCaptions,
+                                )
+                            }
                         }
                     }
                 }
@@ -632,7 +918,7 @@ private fun formatTrailerSec(sec: Float): String {
     return String.format(Locale.ROOT, "%d:%02d", m, s)
 }
 
-private fun buildCleanTrailerHtml(videoId: String, startSec: Int = 0): String = """
+private fun buildFallbackTrailerHtml(videoId: String): String = """
 <!DOCTYPE html>
 <html>
 <head>
@@ -640,18 +926,9 @@ private fun buildCleanTrailerHtml(videoId: String, startSec: Int = 0): String = 
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
-  html, body {
-    margin: 0; padding: 0; width: 100%; height: 100%;
-    background: #000; overflow: hidden;
-  }
-  #wrap {
-    position: fixed; inset: -74px -6px;
-    width: calc(100% + 12px); height: calc(100% + 148px);
-    pointer-events: none;
-  }
-  #player, iframe {
-    width: 100%; height: 100%; border: 0; background: #000;
-  }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+  #wrap { position: fixed; inset: -74px -6px; width: calc(100% + 12px); height: calc(100% + 148px); pointer-events: none; }
+  #player, iframe { width: 100%; height: 100%; border: 0; background: #000; }
 </style>
 </head>
 <body>
@@ -671,9 +948,7 @@ private fun buildCleanTrailerHtml(videoId: String, startSec: Int = 0): String = 
         var name = t.displayName || t.languageName || code;
         if (code) out.push({ code: code, name: name });
       }
-      if (window.OwnTvTrailer && window.OwnTvTrailer.onCaptions) {
-        window.OwnTvTrailer.onCaptions(JSON.stringify(out));
-      }
+      if (window.OwnTvTrailer && window.OwnTvTrailer.onCaptions) window.OwnTvTrailer.onCaptions(JSON.stringify(out));
     } catch(_) {}
   }
   function ytSetCaption(langCode) {
@@ -705,31 +980,18 @@ private fun buildCleanTrailerHtml(videoId: String, startSec: Int = 0): String = 
       host: 'https://www.youtube.com',
       videoId: '$videoId',
       playerVars: {
-        autoplay: 1,
-        start: $startSec,
-        controls: 0,
-        disablekb: 1,
-        enablejsapi: 1,
-        fs: 0,
-        hl: 'es-419',
-        cc_lang_pref: 'es-419',
-        cc_load_policy: 0,
-        iv_load_policy: 3,
-        modestbranding: 1,
-        origin: 'https://tv.own.owntv',
-        widget_referrer: 'https://tv.own.owntv',
-        playsinline: 1,
-        rel: 0,
-        showinfo: 0
+        autoplay: 1, controls: 0, disablekb: 1, enablejsapi: 1, fs: 0,
+        hl: 'es-419', cc_lang_pref: 'es-419', cc_load_policy: 0,
+        iv_load_policy: 3, modestbranding: 1,
+        origin: 'https://tv.own.owntv', widget_referrer: 'https://tv.own.owntv',
+        playsinline: 1, rel: 0, showinfo: 0
       },
       events: {
         onReady: function(e) {
           try {
             var ifr = e.target.getIframe && e.target.getIframe();
             if (ifr) ifr.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-            e.target.unMute();
-            e.target.setVolume(100);
-            e.target.playVideo();
+            e.target.unMute(); e.target.setVolume(100); e.target.playVideo();
           } catch(_) {}
           if (window.OwnTvTrailer) window.OwnTvTrailer.onReady();
           setTimeout(ytRefreshCaptions, 1200);
@@ -746,9 +1008,7 @@ private fun buildCleanTrailerHtml(videoId: String, startSec: Int = 0): String = 
           if (e.data === 1) setTimeout(ytRefreshCaptions, 600);
           if (window.OwnTvTrailer) window.OwnTvTrailer.onState(e.data);
         },
-        onError: function(e) {
-          if (window.OwnTvTrailer) window.OwnTvTrailer.onReady();
-        }
+        onError: function(e) { if (window.OwnTvTrailer) window.OwnTvTrailer.onReady(); }
       }
     });
   }
@@ -762,13 +1022,6 @@ private fun buildCleanTrailerHtml(videoId: String, startSec: Int = 0): String = 
       var dur = player.getDuration() || 0;
       var next = Math.max(0, Math.min(dur > 2 ? dur - 2 : cur + delta, cur + delta));
       player.seekTo(next, true);
-    } catch(_) {}
-  }
-  function ytReloadAt(sec) {
-    try {
-      if (player && player.loadVideoById) {
-        player.loadVideoById({ videoId: '$videoId', startSeconds: Math.max(0, sec) });
-      }
     } catch(_) {}
   }
 </script>

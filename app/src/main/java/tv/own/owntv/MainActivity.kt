@@ -521,6 +521,13 @@ open class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+            tv.own.owntv.features.diagnostics.UserActionTracker.recordKey(event.keyCode, event.repeatCount)
+        }
+        return super.dispatchKeyEvent(event)
+    }
 }
 
 /** The user's picture behind the entire shell (Glass & background). Callers check [BackgroundConfig.showsPicture]. */

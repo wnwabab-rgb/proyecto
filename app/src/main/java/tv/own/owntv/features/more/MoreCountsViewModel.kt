@@ -45,8 +45,8 @@ import tv.own.owntv.core.categorylock.lockAwareCount
 import tv.own.owntv.core.categorylock.sealedCategoryIds
 
 /** How many channels, films and shows a list holds, one number per type. */
-data class TypeCounts(val live: Int = 0, val movies: Int = 0, val series: Int = 0) {
-    val total: Int get() = live + movies + series
+data class TypeCounts(val live: Int = 0, val radios: Int = 0, val movies: Int = 0, val series: Int = 0) {
+    val total: Int get() = live + radios + movies + series
 }
 
 /** Whether this device is reachable for Local sync, and who it is paired with. */
@@ -55,6 +55,7 @@ data class SyncSnapshot(val listening: Boolean = false, val devices: List<Paired
 /** More › Favourites: the starred items in the user's own order, with what is on each channel now. */
 data class FavouriteLists(
     val live: List<ChannelEntity> = emptyList(),
+    val radios: List<ChannelEntity> = emptyList(),
     val onNow: Map<Long, GuideSlot> = emptyMap(),
     val movies: List<MovieEntity> = emptyList(),
     val series: List<SeriesEntity> = emptyList(),
@@ -163,8 +164,11 @@ class MoreCountsViewModel(
     private suspend fun loadFavourites(c: ActiveProfileSources, sealed: Sealed): FavouriteLists {
         if (c.profileId < 0) return FavouriteLists()
         val key = ContentOrderEntity.FAV_CONTEXT
-        val live = channelDao.snapshotFavoritesManual(c.profileId, key, ids(c, MediaType.LIVE), LIST_LIMIT)
+        val allLiveFavs = channelDao.snapshotFavoritesManual(c.profileId, key, ids(c, MediaType.LIVE), LIST_LIMIT)
             .filterNot { sealed.holds(MediaType.LIVE, it.categoryId) }
+        val (radios, live) = allLiveFavs.partition { ch ->
+            tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(ch.sourceId, ch.remoteId, ch.name, ch.streamUrl)
+        }
         val now = System.currentTimeMillis()
         val onNow = if (live.isEmpty()) emptyMap() else guide.onNow(
             channels = live,
@@ -176,6 +180,7 @@ class MoreCountsViewModel(
         )
         return FavouriteLists(
             live = live,
+            radios = radios,
             onNow = onNow,
             movies = movieDao.snapshotFavoritesManual(c.profileId, key, ids(c, MediaType.MOVIE), LIST_LIMIT)
                 .filterNot { sealed.holds(MediaType.MOVIE, it.categoryId) },

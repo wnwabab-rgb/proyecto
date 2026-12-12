@@ -675,7 +675,7 @@ internal fun vodCategoryEntries(
             mark = item.sourceId?.let(marks::get),
         )
     }
-    return entries to stringResource(R.string.content_vod_providers).uppercase(androidx.compose.ui.text.intl.Locale.current.platformLocale)
+    return entries to "CATEGORÍAS"
 }
 
 /**

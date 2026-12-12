@@ -62,7 +62,7 @@ import java.util.concurrent.Executors
  * Wi-Fi HTTP server + pure-Kotlin QR code so the user can download the full `.txt` report on a phone.
  */
 object UserActionTracker {
-    private const val MAX_EVENTS = 450
+    private const val MAX_EVENTS = 800
     private const val LOG_FILE = "owntv_activity.log"
     private const val CRASH_FILE = "owntv_last_crash.txt"
 
@@ -76,6 +76,35 @@ object UserActionTracker {
     @Volatile private var pendingFlush = false
     private val urlCredsRx = Regex("""(https?://)([^/@\s]+@)""", RegexOption.IGNORE_CASE)
     private val querySecretRx = Regex("""([?&](?:password|pass|token|key|username|user)=)([^&\s]+)""", RegexOption.IGNORE_CASE)
+
+    /** Records every TV remote key press cleanly so focus/navigation issues are immediately visible in reports. */
+    fun recordKey(keyCode: Int, repeatCount: Int = 0) {
+        if (repeatCount > 0) return
+        val label = when (keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> "UP"
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> "DOWN"
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> "LEFT"
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> "RIGHT"
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> "OK"
+            android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_ESCAPE -> "BACK"
+            android.view.KeyEvent.KEYCODE_CHANNEL_UP -> "CH+"
+            android.view.KeyEvent.KEYCODE_CHANNEL_DOWN -> "CH-"
+            android.view.KeyEvent.KEYCODE_PAGE_UP -> "PG+"
+            android.view.KeyEvent.KEYCODE_PAGE_DOWN -> "PG-"
+            android.view.KeyEvent.KEYCODE_MENU -> "MENU"
+            android.view.KeyEvent.KEYCODE_INFO -> "INFO"
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "PLAY_PAUSE"
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY -> "PLAY"
+            android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> "PAUSE"
+            android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "FFWD"
+            android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> "RWD"
+            android.view.KeyEvent.KEYCODE_MEDIA_NEXT -> "NEXT"
+            android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "PREV"
+            android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_MUTE -> return
+            else -> android.view.KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_")
+        }
+        record("KEY", label)
+    }
 
     fun init(context: Context) {
         if (initialized) return

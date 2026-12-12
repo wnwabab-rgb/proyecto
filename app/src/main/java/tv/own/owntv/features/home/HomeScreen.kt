@@ -382,15 +382,17 @@ fun HomeScreen(
     // the focused item a third of the way down, which slid the whole page up on every ▼. The hero
     // itself never scrolls.
     val density = LocalDensity.current
+    val homeTopGuardPx = with(density) { 92.mpx.toPx() }
     val homeBottomGuardPx = with(density) { 40.mpx.toPx() }
-    val homeBringIntoViewSpec = remember(homeBottomGuardPx) {
+    val homeBringIntoViewSpec = remember(homeTopGuardPx, homeBottomGuardPx) {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 if (heroFocused.value) return 0f
+                val leading = offset - homeTopGuardPx
                 val trailing = offset + size - (containerSize - homeBottomGuardPx)
                 return when {
-                    offset >= 0f && trailing <= 0f -> 0f
-                    offset < 0f || size > containerSize - homeBottomGuardPx -> offset
+                    leading >= 0f && trailing <= 0f -> 0f
+                    leading < 0f || size > containerSize - homeTopGuardPx - homeBottomGuardPx -> leading
                     else -> trailing
                 }
             }

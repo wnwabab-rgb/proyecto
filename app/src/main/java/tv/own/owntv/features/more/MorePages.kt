@@ -315,7 +315,7 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
 // Favourites
 // ---------------------------------------------------------------------------------------------
 
-private enum class FavFilter { ALL, LIVE, MOVIES, SERIES }
+private enum class FavFilter { ALL, LIVE, RADIO, MOVIES, SERIES }
 
 @Composable
 fun FavouritesPage(
@@ -325,6 +325,7 @@ fun FavouritesPage(
     onPlayChannel: (Long) -> Unit,
     onPlayMovie: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
+    onPlayRadio: ((tv.own.owntv.core.database.entity.ChannelEntity) -> Unit)? = null,
 ) {
     val counts by vm.favorites.collectAsStateWithLifecycle()
     val lists by vm.favouriteLists.collectAsStateWithLifecycle()
@@ -341,15 +342,19 @@ fun FavouritesPage(
     }
 
     val showLive = filter == FavFilter.ALL || filter == FavFilter.LIVE
+    val showRadio = filter == FavFilter.ALL || filter == FavFilter.RADIO
     val vodShown = when (filter) {
         FavFilter.ALL -> lists.movies.map { MediaType.MOVIE to it } + lists.series.map { MediaType.SERIES to it }
         FavFilter.MOVIES -> lists.movies.map { MediaType.MOVIE to it }
         FavFilter.SERIES -> lists.series.map { MediaType.SERIES to it }
-        FavFilter.LIVE -> emptyList()
+        FavFilter.LIVE, FavFilter.RADIO -> emptyList()
     }
-    // OK / ▶ from the sheet lands on the first card, as drawn; on the filter when there is none.
+    val liveRealCount = lists.live.size
+    val radioRealCount = lists.radios.size
+    val totalRealCount = liveRealCount + radioRealCount + lists.movies.size + lists.series.size
     val firstTarget = when {
         showLive && lists.live.isNotEmpty() -> focusOf(MediaType.LIVE, lists.live.first().id)
+        showRadio && lists.radios.isNotEmpty() -> focusOf(MediaType.LIVE, lists.radios.first().id)
         vodShown.isNotEmpty() -> vodShown.first().let { (t, item) -> focusOf(t, (item as? tv.own.owntv.core.database.entity.MovieEntity)?.id ?: (item as tv.own.owntv.core.database.entity.SeriesEntity).id) }
         else -> segFocus
     }
@@ -358,8 +363,11 @@ fun FavouritesPage(
         PageHead(stringResource(R.string.content_category_favorites)) {
             StageSegmented(
                 options = listOf(
-                    counted(R.string.content_epg_all, counts.total), counted(R.string.common_nav_live_tv, counts.live),
-                    counted(R.string.common_nav_movies, counts.movies), counted(R.string.common_nav_series, counts.series),
+                    counted(R.string.content_epg_all, totalRealCount),
+                    counted(R.string.common_nav_live_tv, liveRealCount),
+                    "Radio $radioRealCount",
+                    counted(R.string.common_nav_movies, lists.movies.size),
+                    counted(R.string.common_nav_series, lists.series.size),
                 ),
                 selected = filter.ordinal,
                 onSelect = { filter = FavFilter.entries[it] },
@@ -367,7 +375,7 @@ fun FavouritesPage(
             )
         }
         androidx.compose.runtime.SideEffect { setEntry { runCatching { firstTarget.requestFocus() }.getOrDefault(false) } }
-        if (counts.total == 0) {
+        if (totalRealCount == 0 && counts.total == 0) {
             EmptyNote(stringResource(R.string.more_fav_empty_title), stringResource(R.string.more_fav_empty_body))
             return@Column
         }
@@ -383,6 +391,56 @@ fun FavouritesPage(
                         width = 420.mpx, oneLine = true,
                         modifier = Modifier.focusRequester(f),
                     )
+                }
+            }
+        }
+        if (showRadio && lists.radios.isNotEmpty()) {
+            RowHead("Radio", "Emisoras favoritas", top = 34.mpx)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(18.mpx), contentPadding = PaddingValues(end = 24.mpx)) {
+                items(lists.radios, key = { "radio_fav_${it.id}" }) { station ->
+                    val f = focusOf(MediaType.LIVE, station.id)
+                    val cleanName = remember(station.name) { tv.own.owntv.core.live.ProviderTags.parse(station.name).name.ifBlank { station.name } }
+                    StageSurface(
+                        onClick = { onPlayRadio?.invoke(station) ?: onPlayChannel(station.id) },
+                        onLongClick = { returnTo = f; menu = Triple(MediaType.LIVE, station.id, station.name) },
+                        radius = 18.mpx,
+                        focusStyle = StageFocus.FX,
+                        idle = Modifier.background(Color(0xC0121725), RoundedCornerShape(18.mpx)),
+                        modifier = Modifier
+                            .width(300.mpx)
+                            .height(84.mpx)
+                            .focusRequester(f),
+                    ) { focused ->
+                        Row(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 16.mpx),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                        ) {
+                            tv.own.owntv.features.epg.GuideFramelessLogo(
+                                logoUrl = tv.own.owntv.core.epg.EpgLogoStore.iconFor(station) ?: station.logoUrl,
+                                fallbackLogoUrl = station.logoUrl,
+                                title = cleanName,
+                                height = 44.mpx,
+                                maxWidth = 72.mpx,
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    cleanName,
+                                    style = stageText(19, 800),
+                                    color = if (focused) StageColors.FxText else Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "Emisora de radio",
+                                    style = stageText(14, 500),
+                                    color = if (focused) StageColors.FxText.copy(alpha = 0.8f) else StageColors.Muted,
+                                    maxLines = 1,
+                                )
+                            }
+                            OwnTVIcon(OwnTVIcon.HEADPHONES, if (focused) StageColors.FxText else stageAccent.accent, Modifier.size(20.mpx))
+                        }
+                    }
                 }
             }
         }

@@ -370,6 +370,11 @@ class MovieViewModel(
         }
     }
 
+    fun closeMovieAll() {
+        movieBackStack.clear()
+        _openedMovie.value = null
+    }
+
     fun selectRecentlyAdded() {
         select(RECENT_14_DAYS_LIVE_KEY, remember = true)
     }
@@ -537,7 +542,7 @@ class MovieViewModel(
                 val folders = cats.railCategories(
                     cust,
                     kids = profile?.isKids == true,
-                    alphabetical = sort == SettingsRepository.SortMode.ALPHA,
+                    alphabetical = true,
                 )
                 val multiSourceNames = c.sourceNames.takeIf { it.size > 1 }.orEmpty()
                 val categoriesById = cats.associateBy { it.id }

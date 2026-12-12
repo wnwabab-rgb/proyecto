@@ -1681,7 +1681,7 @@ private fun MovieDetailOverlay(
                                 )
                             }
                             tv.own.owntv.ui.stage.StageButton(
-                                text = if (isFavorite) "En Mi Lista" else "Mi Lista",
+                                text = if (isFavorite) "En favoritos" else "Agregar a favoritos",
                                 onClick = onToggleFavorite,
                                 icon = OwnTVIcon.FAVORITE,
                                 iconFilled = isFavorite,
