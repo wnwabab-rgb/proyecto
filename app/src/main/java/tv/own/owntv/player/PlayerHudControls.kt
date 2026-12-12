@@ -39,7 +39,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -344,10 +348,34 @@ private fun BoxScope.Playhead(frac: Float) {
 internal fun SeekBar(
     positionMs: Long, durationMs: Long, bufferedMs: Long, stepMs: Long, onSeek: (Long) -> Unit, focusRequester: FocusRequester? = null,
     upFocus: FocusRequester? = null,
+    onSeekTo: ((Long) -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val frac = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    var scrubTargetMs by remember { mutableStateOf<Long?>(null) }
+    var scrubTick by remember { mutableIntStateOf(0) }
+
+    // Accumulate rapid Left/Right taps on the seek bar into one clean jump after 280ms quiet (or immediately on OK).
+    LaunchedEffect(scrubTick) {
+        if (scrubTick == 0) return@LaunchedEffect
+        delay(280L)
+        val target = scrubTargetMs ?: return@LaunchedEffect
+        if (onSeekTo != null) onSeekTo(target) else onSeek(target - positionMs)
+        delay(350L)
+        if (scrubTargetMs == target) scrubTargetMs = null
+    }
+    LaunchedEffect(focused) {
+        if (!focused) {
+            val target = scrubTargetMs
+            if (target != null) {
+                if (onSeekTo != null) onSeekTo(target) else onSeek(target - positionMs)
+                scrubTargetMs = null
+            }
+        }
+    }
+
+    val shownPosMs = scrubTargetMs ?: positionMs
+    val frac = if (durationMs > 0) (shownPosMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val bufferedFrac = if (durationMs > 0) (bufferedMs.toFloat() / durationMs).coerceIn(frac, 1f) else frac
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
@@ -356,8 +384,28 @@ internal fun SeekBar(
                 .then(if (upFocus != null) Modifier.focusProperties { up = upFocus } else Modifier)
                 .onKeyEvent { e ->
                     if (e.type == KeyEventType.KeyDown) when (e.key) {
-                        Key.DirectionLeft -> { onSeek(-stepMs); true }
-                        Key.DirectionRight -> { onSeek(stepMs); true }
+                        Key.DirectionLeft -> {
+                            val base = scrubTargetMs ?: positionMs
+                            val maxPos = (durationMs - 1_000L).coerceAtLeast(0L)
+                            scrubTargetMs = (base - stepMs).coerceIn(0L, maxPos)
+                            scrubTick++
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            val base = scrubTargetMs ?: positionMs
+                            val maxPos = (durationMs - 1_000L).coerceAtLeast(0L)
+                            scrubTargetMs = (base + stepMs).coerceIn(0L, maxPos)
+                            scrubTick++
+                            true
+                        }
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            val target = scrubTargetMs
+                            if (target != null) {
+                                if (onSeekTo != null) onSeekTo(target) else onSeek(target - positionMs)
+                                scrubTargetMs = null
+                                true
+                            } else false
+                        }
                         else -> false
                     } else false
                 }
@@ -375,7 +423,7 @@ internal fun SeekBar(
                         Modifier.atFraction(frac).offset(y = (-32).dp).clip(RoundedCornerShape(8.dp)).background(Color(0xE60C0E14)).padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
                         Text(
-                            formatTime(positionMs.coerceAtLeast(0L)),
+                            formatTime(shownPosMs.coerceAtLeast(0L)),
                             style = tv.own.owntv.ui.theme.stageText(21, 700).copy(textDirection = TextDirection.Content),
                             color = hudInk,
                         )

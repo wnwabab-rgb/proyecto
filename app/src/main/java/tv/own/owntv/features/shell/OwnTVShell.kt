@@ -653,8 +653,15 @@ fun OwnTVShell(
         // Flush the resume position BEFORE the stream is torn down — stop() drops the loaded item's
         // identity, after which neither view model can tell the position was theirs. Both calls are
         // no-ops unless the player is on that section's item.
+        val exitedVod = zapSource == MainSection.MOVIES || zapSource == MainSection.SERIES
         movieVm.saveProgressNow()
         seriesVm.saveEpisodeProgressNow()
+        if (exitedVod) {
+            scope.launch {
+                kotlinx.coroutines.delay(350)
+                homeVm.refresh(activeProfileId)
+            }
+        }
         resumeVideo() // restore mpv `vid=auto` before stop so the next played item isn't left video-less
         playerMode = PlayerMode.NONE
         showChannelList = false
@@ -2357,12 +2364,12 @@ fun OwnTVShell(
                     EpgScreen(
                         restoreFocus = false,
                         onPlayChannel = { ch, chList, key ->
-                            liveVm.watchFromGuide(ch, chList, key)
                             showTransparentGuide = false
+                            liveVm.watchFromGuide(ch, chList, key)
                         },
                         onPlayCatchup = { ch, prog ->
-                            liveVm.playCatchupProgramme(ch, prog)
                             showTransparentGuide = false
+                            liveVm.playCatchupProgramme(ch, prog)
                         },
                         previewEnabled = false,
                         liveMode = true,

@@ -221,7 +221,7 @@ fun LiveScreen(
         if (previewOnOk || !effectivePreview) return@LaunchedEffect
         val ch = previewChannel ?: return@LaunchedEffect
         if (tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(ch.sourceId, ch.remoteId, ch.name, ch.streamUrl)) return@LaunchedEffect
-        delay(450)
+        delay(650)
         vm.playPreview(ch)
     }
     // With "OK previews first" the pane plays only what OK chose (or the channel just watched full

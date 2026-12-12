@@ -971,19 +971,6 @@ fun HomeScreen(
             body = subtitle,
             width = 620.mpx,
         ) {
-            tv.own.owntv.ui.stage.StagePopupOption(
-                title = "Reproducir",
-                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.PLAY) },
-                onClick = {
-                    contextContinueHero = null
-                    vm.stopPreview()
-                    when (hero) {
-                        is HeroItem.MovieHero -> onPlayMovie(hero.movie.id, hero.positionMs)
-                        is HeroItem.SeriesHero -> onPlayEpisode(hero.series.id, hero.episode.id, hero.positionMs)
-                        is HeroItem.LiveHero -> onPlayChannel(hero.channel.id, state.recentLive)
-                    }
-                },
-            )
             when (hero) {
                 is HeroItem.MovieHero -> {
                     tv.own.owntv.ui.stage.StagePopupOption(

@@ -266,7 +266,7 @@ fun EpgScreen(
         if (!effectivePreview) return@LaunchedEffect
         val ch = previewChannel ?: return@LaunchedEffect
         if (tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(ch.sourceId, ch.remoteId, ch.name, ch.streamUrl)) return@LaunchedEffect
-        if (!previewOnOk) delay(450)
+        if (!previewOnOk) delay(650)
         liveVm.playPreview(ch)
     }
 
@@ -510,7 +510,9 @@ fun EpgScreen(
         val topChannel = top?.first
         val topProgramme = top?.second
         val full by produceState<EpgProgrammeEntity?>(null, topProgramme?.id) {
-            value = topProgramme?.id?.takeIf { it > 0 }?.let { vm.programmeFull(it) }
+            val id = topProgramme?.id?.takeIf { it > 0 } ?: run { value = null; return@produceState }
+            delay(220L)
+            value = vm.programmeFull(id)
         }
         val shown = full ?: topProgramme
         val programmeProgress = shown?.let { p ->
