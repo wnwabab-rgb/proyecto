@@ -376,7 +376,7 @@ fun TrailerPlayerScreen(
                             .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.mpx))
                             .padding(horizontal = 28.mpx, vertical = 20.mpx),
                     ) {
-                        OwnTVSpinner(size = 40.mpx)
+                        OwnTVSpinner(sizeDp = 40)
                         Text(
                             text = "Cargando tráiler…",
                             style = stageText(18, 600),
@@ -514,8 +514,6 @@ fun TrailerPlayerScreen(
                             accent = accent,
                             onAccent = onAccent,
                             focus = accent,
-                            ring = accent,
-                            glow = accent.copy(alpha = 0.45f),
                         )
                     }
                     Column(
