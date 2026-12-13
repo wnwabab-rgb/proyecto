@@ -233,7 +233,7 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
     val back = lastOpenedCard
     val profiles = tv.own.owntv.features.settings.profileCount()
     val visibleEntries = remember(advancedMode) {
-        val standardIndices = setOf(1, 2, 3, 4, 6, 8, 9, 11)
+        val standardIndices = setOf(1, 2, 3, 4, 5, 6, 8, 9, 11)
         SettingsCards.mapIndexedNotNull { idx, card ->
             if (advancedMode || idx in standardIndices) idx to card else null
         }

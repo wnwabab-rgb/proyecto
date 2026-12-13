@@ -101,12 +101,17 @@ fun ChannelListOverlay(
     onOpenCategories: (() -> Unit)? = null,
     onToggleFavorite: ((ChannelEntity) -> Unit)? = null,
     onMinute: (List<ChannelEntity>) -> Unit = {},
-    focusSuspended: Boolean = false,
+    initialFocusId: Long? = null,
+    onFocusChannelChanged: ((ChannelEntity) -> Unit)? = null,
 ) {
     val history = watchedAt != null
     val playingIndex = remember(channels, currentId) { channels.indexOfFirst { it.id == currentId } }
-    val currentIndex = remember(channels, playingIndex, history) {
+    val restoredIndex = remember(channels, initialFocusId) {
+        initialFocusId?.let { id -> channels.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }
+    }
+    val currentIndex = remember(channels, playingIndex, restoredIndex, history) {
         when {
+            restoredIndex != null -> restoredIndex
             history && playingIndex == 0 && channels.size > 1 -> 1
             else -> playingIndex.coerceAtLeast(0)
         }
@@ -131,21 +136,13 @@ fun ChannelListOverlay(
         var showSchedule by remember { mutableStateOf(false) }
         var scheduleHasFocus by remember { mutableStateOf(false) }
         val canOpenSchedule = !alignEnd && !history && focusedChannel != null
-        var wasFocusSuspended by remember { mutableStateOf(focusSuspended) }
-        LaunchedEffect(focusSuspended) {
-            if (wasFocusSuspended && !focusSuspended) {
-                withFrameNanos { }
-                runCatching { channelPanelFocus.requestFocus() }
-            }
-            wasFocusSuspended = focusSuspended
-        }
         LaunchedEffect(showSchedule, focusedChannel?.id) {
             if (showSchedule) {
                 kotlinx.coroutines.delay(90)
                 runCatching { scheduleFirstFocus.requestFocus() }
             }
         }
-        BackHandler(enabled = !focusSuspended && (showSchedule || scheduleHasFocus)) {
+        BackHandler(enabled = showSchedule || scheduleHasFocus) {
             showSchedule = false
             scheduleHasFocus = false
             runCatching { channelPanelFocus.requestFocus() }
@@ -170,7 +167,7 @@ fun ChannelListOverlay(
                 showNumbers = showNumbers,
                 watchedAt = watchedAt,
                 focusTarget = channelPanelFocus,
-                onFocusChannel = { focusedChannel = it },
+                onFocusChannel = { focusedChannel = it; onFocusChannelChanged?.invoke(it) },
                 onMinute = onMinute,
                 outward = if (alignEnd) HorizontalDirection.END else HorizontalDirection.START,
                 onOutward = if (!alignEnd && onOpenCategories != null) onOpenCategories else onDismiss,

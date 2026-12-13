@@ -43,6 +43,7 @@ import androidx.compose.ui.input.key.type
 import tv.own.owntv.core.epg.displayLogoUrl
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import coil3.request.allowHardware
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -149,6 +150,7 @@ fun OwnTVShell(
     val scope = rememberCoroutineScope()
     val shellAppContext = androidx.compose.ui.platform.LocalContext.current
     remember(shellAppContext) {
+        ensureSoftwareCoilBitmaps(shellAppContext.applicationContext)
         tv.own.owntv.core.parser.OtvMetadataStore.init(shellAppContext)
         tv.own.owntv.player.PlaybackUiPrefs.init(shellAppContext)
         tv.own.owntv.features.diagnostics.UserActionTracker.init(shellAppContext)
@@ -358,6 +360,8 @@ fun OwnTVShell(
     }.collectAsStateWithLifecycle(emptyList())
     // In-player channel-list overlay (Left while controls hidden, live only).
     var showChannelList by remember { mutableStateOf(false) }
+    var lastChannelListFocusId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(showChannelList) { if (!showChannelList) lastChannelListFocusId = null }
     var showTransparentGuide by remember { mutableStateOf(false) }
     // In-player watch-history list (Right while controls hidden, live only).
     var showHistoryList by remember { mutableStateOf(false) }
@@ -2308,29 +2312,9 @@ fun OwnTVShell(
                         onGoLive = liveVm::dismissTimeshiftResume,
                     )
                 }
-                // Left — keep ChannelListOverlay mounted while browsing Categories so returning preserves exact scroll & focused row!
+                // Left — cleanly swap between ChannelListOverlay and ChannelBrowserOverlay (Categorías)
+                // while remembering `lastChannelListFocusId` so returning lands on the exact row with zero focus fight!
                 if (showChannelList && isLiveChannel) {
-                    if (zapChannels.isNotEmpty()) {
-                        tv.own.owntv.features.shell.components.ChannelListOverlay(
-                            channels = zapChannels,
-                            currentId = previewChannel?.id,
-                            nowPlaying = overlayNowPlaying,
-                            nowProgrammes = overlayProgrammes,
-                            onMinute = liveVm::refreshNowPlaying,
-                            favoriteIds = overlayFavoriteIds,
-                            playlistMarks = overlayPlaylistMarks,
-                            title = zapOverlayTitle,
-                            showNumbers = directTuneEnabled,
-                            onSelect = { liveVm.ensurePlaying(it); showChannelList = false },
-                            onDismiss = { showChannelList = false },
-                            onOpenCategories = { liveVm.openChannelBrowser() },
-                            onToggleFavorite = { liveVm.toggleFavorite(it) },
-                            focusSuspended = showCategoryBrowser,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .then(if (showCategoryBrowser) Modifier.alpha(0f) else Modifier),
-                        )
-                    }
                     if (showCategoryBrowser) {
                         tv.own.owntv.features.shell.components.ChannelBrowserOverlay(
                             railItems = browserRailItems,
@@ -2351,6 +2335,25 @@ fun OwnTVShell(
                             favoriteIds = overlayFavoriteIds,
                             playlistMarks = overlayPlaylistMarks,
                             showNumbers = directTuneEnabled,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (zapChannels.isNotEmpty()) {
+                        tv.own.owntv.features.shell.components.ChannelListOverlay(
+                            channels = zapChannels,
+                            currentId = previewChannel?.id,
+                            initialFocusId = lastChannelListFocusId,
+                            onFocusChannelChanged = { lastChannelListFocusId = it.id },
+                            nowPlaying = overlayNowPlaying,
+                            nowProgrammes = overlayProgrammes,
+                            onMinute = liveVm::refreshNowPlaying,
+                            favoriteIds = overlayFavoriteIds,
+                            playlistMarks = overlayPlaylistMarks,
+                            title = zapOverlayTitle,
+                            showNumbers = directTuneEnabled,
+                            onSelect = { liveVm.ensurePlaying(it); showChannelList = false },
+                            onDismiss = { showChannelList = false },
+                            onOpenCategories = { liveVm.openChannelBrowser() },
+                            onToggleFavorite = { liveVm.toggleFavorite(it) },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -2593,6 +2596,7 @@ fun OwnTVShell(
                                     coil3.request.ImageRequest.Builder(startupCtx)
                                         .data(u)
                                         .size(640, 360)
+                                        .allowHardware(false)
                                         .build(),
                                 )
                             }
@@ -2745,3 +2749,25 @@ private fun railDetail(section: MainSection, d: RailDetails): String? = when (se
 
 /** How recently ◀ / ▶ or [focusRail] must have happened for a rail visit to open the rail. */
 private const val RAIL_KEY_WINDOW_MS = 400L
+
+@Volatile
+private var coilSoftwareBitmapPatched = false
+
+/**
+ * Forces software bitmaps globally on Coil 3's SingletonImageLoader so pixel-inspecting
+ * logo/badge helpers (Sports Hub, WhiteBgStrip, StageTitleArt) never crash on Android 14
+ * with `IllegalStateException: unable to getPixel() on Config#HARDWARE bitmaps`.
+ */
+@kotlin.OptIn(coil3.annotation.DelicateCoilApi::class)
+private fun ensureSoftwareCoilBitmaps(appContext: android.content.Context) {
+    if (coilSoftwareBitmapPatched) return
+    coilSoftwareBitmapPatched = true
+    runCatching {
+        val current = coil3.SingletonImageLoader.get(appContext)
+        coil3.SingletonImageLoader.setUnsafe(
+            current.newBuilder()
+                .allowHardware(false)
+                .build(),
+        )
+    }
+}

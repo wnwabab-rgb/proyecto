@@ -227,16 +227,12 @@ android {
             // the "Unable to strip the following libraries, packaging them as they are" line on every
             // release task came from. Skipping it packages byte-identical libraries without the noise.
             keepDebugSymbols += "**/*.so"
-        }
-        resources {
-            excludes += setOf(
-                "META-INF/services/javax.script.ScriptEngineFactory",
-            )
+            // Required by youtubedl-android so libpython/libytdlp zip-packaged .so files extract to nativeLibraryDir on Android 10-14+
+            useLegacyPackaging = true
         }
     }
 
     compileOptions {
-        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -432,12 +428,8 @@ dependencies {
     // In-app YouTube trailer playback — WebView-backed IFrame player; the only ToS-clean
     // way to play YouTube trailers inside the app. Falls back to an "Open in YouTube" intent.
     implementation(libs.youtube.player)
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
-    implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1") {
-        // Desktop-only Rhino modules (javax.script / javax.swing) unused on Android and fatal to R8
-        exclude(group = "org.mozilla", module = "rhino-engine")
-        exclude(group = "org.mozilla", module = "rhino-tools")
-    }
+    // Embedded yt-dlp extractor for in-app YouTube trailers
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
 
     // Image loading
     implementation(libs.coil.compose)

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -46,12 +48,13 @@ fun Modifier.videoZoom(
     return when (zoom) {
         ZoomMode.STRETCH -> fillMaxSize()
         ZoomMode.STRETCH_4_3 -> {
-            // For 4:3 classics baked with black sidebars inside a 16:9 encode (e.g. 1920x1080 with
-            // 240px black pillarboxes left/right): widen the surface by 4/3 while keeping height 1:1
-            // so the black bars move off-screen (clipped by parent) with zero vertical crop.
+            // For 4:3 / 1.44:1 classics baked with black sidebars inside a 16:9 encode:
+            // widen the surface by `activePillarboxScale` (default 1.28f; customizable per series/movie
+            // via `pillarbox_scale` in OTV JSON or `pillarbox-scale` in M3U) while keeping height 1:1.
             // For native 4:3 encodes (aspect < 1.55), fill the 16:9 container directly.
+            val scaleFactor by PlaybackUiPrefs.activePillarboxScale.collectAsStateWithLifecycle()
             if (aspect >= 1.55f) {
-                requiredWidth((cw.value * (4f / 3f)).dp).requiredHeight(ch)
+                requiredWidth((cw.value * scaleFactor).dp).requiredHeight(ch)
             } else {
                 fillMaxSize()
             }

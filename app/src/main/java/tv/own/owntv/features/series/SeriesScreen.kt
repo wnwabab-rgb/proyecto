@@ -71,6 +71,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -200,31 +201,43 @@ fun SeriesScreen(
     // first page on the way back, so a show further down is found only after scrolling there again.
     var returnToIndex by remember { mutableIntStateOf(-1) }
 
-    if (openedSeries != null) {
-        EpisodeView(
-            series = openedSeries!!,
-            vm = vm,
-            onFullscreen = onFullscreen,
-            onChildFocused = onChildFocused,
-            restoreFocus = restoreFocus,
-            onRestored = onRestored,
-            onEntryHook = onEntryHook,
-            modifier = modifier,
+    val closingFocusAnchor = remember { FocusRequester() }
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Keeps focus inside Series content during the 1-frame swap from EpisodeView back to SeriesGrid,
+        // preventing Compose from momentarily bouncing focus up to the top "Inicio" navigation pill.
+        Box(
+            Modifier
+                .size(1.mpx)
+                .focusRequester(closingFocusAnchor)
+                .focusable(),
         )
-    } else {
-        // Not in a show → nothing episode-specific to restore; clear the flag so it doesn't linger.
-        if (restoreFocus) onRestored()
-        SeriesGrid(
-            vm = vm,
-            onChildFocused = onChildFocused,
-            restoreShowId = returnToShowId,
-            restoreShowIndex = returnToIndex,
-            onOpenAt = { returnToIndex = it },
-            onRestoredSelected = { returnToShowId = null; returnToIndex = -1 },
-            lockedKey = lockedKey,
-            onEntryHook = onEntryHook,
-            modifier = modifier,
-        )
+        if (openedSeries != null) {
+            EpisodeView(
+                series = openedSeries!!,
+                vm = vm,
+                onFullscreen = onFullscreen,
+                onChildFocused = onChildFocused,
+                restoreFocus = restoreFocus,
+                onRestored = onRestored,
+                onEntryHook = onEntryHook,
+                onBeforeClose = { runCatching { closingFocusAnchor.requestFocus() } },
+                modifier = modifier,
+            )
+        } else {
+            // Not in a show → nothing episode-specific to restore; clear the flag so it doesn't linger.
+            if (restoreFocus) onRestored()
+            SeriesGrid(
+                vm = vm,
+                onChildFocused = onChildFocused,
+                restoreShowId = returnToShowId,
+                restoreShowIndex = returnToIndex,
+                onOpenAt = { returnToIndex = it },
+                onRestoredSelected = { returnToShowId = null; returnToIndex = -1 },
+                lockedKey = lockedKey,
+                onEntryHook = onEntryHook,
+                modifier = modifier,
+            )
+        }
     }
     vm.bulkDownloadAsk.collectAsStateWithLifecycle().value?.let { ask ->
         tv.own.owntv.features.settings.ConfirmDialog(
@@ -1362,6 +1375,7 @@ private fun EpisodeView(
     restoreFocus: Boolean,
     onRestored: () -> Unit,
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
+    onBeforeClose: () -> Unit = {},
     modifier: Modifier,
 ) {
     val alreadyDownloadedMessage = stringResource(R.string.content_already_downloaded)
@@ -1425,7 +1439,7 @@ private fun EpisodeView(
     val epContextFocus = remember { FocusRequester() }
     val toast = rememberInAppToast()
 
-    BackHandler { vm.closeSeries() }
+    BackHandler { onBeforeClose(); vm.closeSeries() }
     val heroPlayFocus = remember { FocusRequester() }
     DisposableEffect(onEntryHook) {
         onEntryHook?.invoke {

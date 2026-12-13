@@ -1239,6 +1239,10 @@ fun MoviesScreen(
     }
 
     openedMovie?.let { movie ->
+        val closeMovieSmoothly: () -> Unit = {
+            focusCurrentTitle()
+            vm.closeMovie()
+        }
         MovieDetailOverlay(
             movie = movie,
             playFocus = detailPlayFocus,
@@ -1258,14 +1262,14 @@ fun MoviesScreen(
             onFilterGenre = { g ->
                 vm.clearCatalogFilter()
                 vm.setFilterGenre(g)
-                vm.closeMovie()
+                closeMovieSmoothly()
             },
             onFilterPerson = { p ->
                 vm.clearCatalogFilter()
                 vm.setFilterPerson(p)
-                vm.closeMovie()
+                closeMovieSmoothly()
             },
-            onBack = { vm.closeMovie() },
+            onBack = closeMovieSmoothly,
         )
     }
 

@@ -1295,16 +1295,17 @@ class SeriesViewModel(
                 }
             }
             val showKey = tv.own.owntv.core.player.enginePinKey(show.sourceId, "SERIES", show.remoteId)
-            val showZoomOverride = tv.own.owntv.core.parser.OtvMetadataStore
-                .findByTitle("series", show.name)
-                ?.aspectOverride
+            val showOtv = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", show.name)
+            val showZoomOverride = showOtv?.aspectOverride
                 ?.let { name -> runCatching { tv.own.owntv.player.ZoomMode.valueOf(name) }.getOrNull() }
+            val showPillarboxScale = showOtv?.aspectScale
             player.playEpisodes(
                 items = queue.map { ep ->
                     val epOtv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(ep.streamUrl, ep.name, "episode")
                     val epZoomOverride = epOtv?.aspectOverride?.let { name ->
                         runCatching { tv.own.owntv.player.ZoomMode.valueOf(name) }.getOrNull()
                     } ?: showZoomOverride
+                    val epPillarboxScale = epOtv?.aspectScale ?: showPillarboxScale
                     PlaylistItem(
                         url = ep.streamUrl,
                         meta = MediaMeta(
@@ -1339,6 +1340,7 @@ class SeriesViewModel(
                                 )
                             },
                         zoomOverride = epZoomOverride,
+                        pillarboxScale = epPillarboxScale,
                     )
                 },
                 startIndex = startIndex,

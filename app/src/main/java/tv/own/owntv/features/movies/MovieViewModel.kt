@@ -913,6 +913,7 @@ class MovieViewModel(
                 zoomOverride = otvMeta?.aspectOverride?.let { name ->
                     runCatching { tv.own.owntv.player.ZoomMode.valueOf(name) }.getOrNull()
                 },
+                pillarboxScale = otvMeta?.aspectScale,
             )
             _playingMovie.value = movie
             playingRef = pid?.let { PlayingRef(movie, it, pinKey) }

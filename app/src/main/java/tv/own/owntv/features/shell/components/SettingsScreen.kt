@@ -1140,6 +1140,7 @@ fun SettingsScreen(
             stringResource(R.string.settings_group_sources).lowercase(),
             stringResource(R.string.settings_group_appearance).lowercase(),
             stringResource(R.string.settings_group_layout).lowercase(),
+            stringResource(R.string.settings_group_content_metadata).lowercase(),
             stringResource(R.string.settings_vp_cat_player).lowercase(),
             stringResource(R.string.settings_group_sound_subtitles).lowercase(),
             stringResource(R.string.settings_live_tv).lowercase(),
