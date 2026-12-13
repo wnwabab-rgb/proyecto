@@ -676,7 +676,7 @@ internal fun LiveCategories(
                         ) {
                             OwnTVIcon(OwnTVIcon.SEARCH, if (focused) StageColors.FxText else stageAccent.accent, Modifier.size(18.mpx))
                             Text(
-                                text = "Ver resultados: "$query"",
+                                text = "Ver resultados: \"$query\"",
                                 style = stageText(16, 700),
                                 color = if (focused) StageColors.FxText else StageColors.Text,
                                 maxLines = 1,
