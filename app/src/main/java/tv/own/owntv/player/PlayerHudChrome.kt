@@ -841,7 +841,7 @@ internal fun BottomBar(
                             Spacer(Modifier.width(6.dp))
                             CtrlButton(
                                 OwnTVIcon.AUDIO,
-                                badge = totalTracksBadge.takeIf { it > 0 },
+                                badge = null,
                                 label = PlayerStyleCopy.audioSubsToolLabel,
                                 alwaysShowLabel = false,
                             ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
@@ -1157,7 +1157,8 @@ private fun EpisodesBottomStrip(
                         } else false
                     }
                     .focusGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 itemsIndexed(seasons, key = { _, s -> s }) { _, s ->
                     val active = s == selectedSeason
@@ -1476,6 +1477,7 @@ internal fun RecommendedMovieEndCard(
     onPlayNow: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    eyebrowLabel: String = "RECOMENDADA",
 ) {
     val secsLeft = seconds().coerceAtLeast(0)
     val frac = if (totalSeconds > 0) (secsLeft.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f) else 0f
@@ -1514,7 +1516,7 @@ internal fun RecommendedMovieEndCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "RECOMENDADA · ${secsLeft}s",
+                text = "$eyebrowLabel · ${secsLeft}s",
                 style = tv.own.owntv.ui.theme.stageText(12.5f, 800),
                 color = hudAccent,
             )

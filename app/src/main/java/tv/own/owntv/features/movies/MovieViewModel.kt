@@ -913,8 +913,12 @@ class MovieViewModel(
             )
             _playingMovie.value = movie
             playingRef = pid?.let { PlayingRef(movie, it, pinKey) }
+            val localLogo = tv.own.owntv.core.parser.OtvMetadataStore
+                .findForItem(movie.streamUrl, movie.name, "movie")?.titleLogoUrl?.takeIf { it.isNotBlank() }
+            if (localLogo != null) player.setTitleLogo(pinKey, localLogo)
             val details = runCatching { metadata.resolveMovie(movie) }.getOrNull()
-            player.setTitleLogo(pinKey, tv.own.owntv.core.metadata.MetadataImages.logo(details?.logoPath))
+            val resolvedLogo = localLogo ?: tv.own.owntv.core.metadata.MetadataImages.logo(details?.logoPath)
+            if (resolvedLogo != null && resolvedLogo != localLogo) player.setTitleLogo(pinKey, resolvedLogo)
             if (pid != null) {
                 subtitleController.setMovie(pid, movie, details?.tmdbId?.toLong())
             }

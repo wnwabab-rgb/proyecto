@@ -1135,8 +1135,22 @@ fun SettingsScreen(
                 listOf(R.string.settings_catchup_player), R.string.settings_search_keywords_catchup, OwnTVIcon.CATCHUP) { saveScroll(); dialogReturn = searchFieldFocus; showCatchupTime = true }
         // A setting is found by its own name only: "play" lists every setting with "play" in its name.
         val needle = searchQuery.trim().lowercase()
+        val standardGroupPrefixes = if (advancedSettingsOn) emptySet() else setOf(
+            stringResource(R.string.settings_group_profile).lowercase(),
+            stringResource(R.string.settings_group_sources).lowercase(),
+            stringResource(R.string.settings_group_appearance).lowercase(),
+            stringResource(R.string.settings_group_layout).lowercase(),
+            stringResource(R.string.settings_vp_cat_player).lowercase(),
+            stringResource(R.string.settings_group_sound_subtitles).lowercase(),
+            stringResource(R.string.settings_live_tv).lowercase(),
+            stringResource(R.string.settings_group_app).lowercase(),
+            stringResource(R.string.settings_app_group).lowercase(),
+        )
         (entries + videoEntries + screenRowEntries)
-            .filter { e -> e.title.lowercase().contains(needle) }
+            .filter { e ->
+                e.title.lowercase().contains(needle) &&
+                    (advancedSettingsOn || standardGroupPrefixes.any { pref -> e.group.lowercase().startsWith(pref) })
+            }
             .distinctBy { it.group + it.title }
     }
     val searching = searchQuery.isNotBlank() || searchMode

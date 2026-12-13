@@ -233,7 +233,7 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
     val back = lastOpenedCard
     val profiles = tv.own.owntv.features.settings.profileCount()
     val visibleEntries = remember(advancedMode) {
-        val standardIndices = setOf(1, 2, 3, 4, 6, 8, 11)
+        val standardIndices = setOf(1, 2, 3, 4, 6, 8, 9, 11)
         SettingsCards.mapIndexedNotNull { idx, card ->
             if (advancedMode || idx in standardIndices) idx to card else null
         }
@@ -326,6 +326,7 @@ fun FavouritesPage(
     onPlayMovie: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
     onPlayRadio: ((tv.own.owntv.core.database.entity.ChannelEntity) -> Unit)? = null,
+    title: String? = null,
 ) {
     val counts by vm.favorites.collectAsStateWithLifecycle()
     val lists by vm.favouriteLists.collectAsStateWithLifecycle()
@@ -360,7 +361,7 @@ fun FavouritesPage(
     }
 
     Column(Modifier.fillMaxSize().focusGroup()) {
-        PageHead(stringResource(R.string.content_category_favorites)) {
+        PageHead(title ?: stringResource(R.string.content_category_favorites)) {
             StageSegmented(
                 options = listOf(
                     counted(R.string.content_epg_all, totalRealCount),
@@ -381,7 +382,7 @@ fun FavouritesPage(
         }
         if (showLive && lists.live.isNotEmpty()) {
             RowHead(stringResource(R.string.common_nav_live_tv), stringResource(R.string.home_row_on_now), top = 34.mpx)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(20.mpx), contentPadding = PaddingValues(end = 24.mpx)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(20.mpx), contentPadding = PaddingValues(start = 18.mpx, end = 24.mpx, top = 12.mpx, bottom = 12.mpx)) {
                 items(lists.live, key = { it.id }) { ch ->
                     val f = focusOf(MediaType.LIVE, ch.id)
                     OnNowCard(
@@ -396,7 +397,7 @@ fun FavouritesPage(
         }
         if (showRadio && lists.radios.isNotEmpty()) {
             RowHead("Radio", "Emisoras favoritas", top = 34.mpx)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(18.mpx), contentPadding = PaddingValues(end = 24.mpx)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(18.mpx), contentPadding = PaddingValues(start = 18.mpx, end = 24.mpx, top = 10.mpx, bottom = 10.mpx)) {
                 items(lists.radios, key = { "radio_fav_${it.id}" }) { station ->
                     val f = focusOf(MediaType.LIVE, station.id)
                     val cleanName = remember(station.name) { tv.own.owntv.core.live.ProviderTags.parse(station.name).name.ifBlank { station.name } }
@@ -451,7 +452,7 @@ fun FavouritesPage(
                 else -> stringResource(R.string.more_fav_movies_series)
             }
             RowHead(heading, null, top = if (showLive && lists.live.isNotEmpty()) 36.mpx else 34.mpx)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(24.mpx), contentPadding = PaddingValues(end = 24.mpx, bottom = 24.mpx)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(24.mpx), contentPadding = PaddingValues(start = 18.mpx, end = 24.mpx, top = 18.mpx, bottom = 28.mpx)) {
                 items(vodShown, key = { (t, item) -> t.name + ((item as? tv.own.owntv.core.database.entity.MovieEntity)?.id ?: (item as tv.own.owntv.core.database.entity.SeriesEntity).id) }) { (type, item) ->
                     val movie = item as? tv.own.owntv.core.database.entity.MovieEntity
                     val series = item as? tv.own.owntv.core.database.entity.SeriesEntity

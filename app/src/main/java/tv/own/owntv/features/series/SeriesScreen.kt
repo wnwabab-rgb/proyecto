@@ -416,7 +416,12 @@ private fun SeriesGrid(
                 }
             }
         } else {
-            runCatching { firstItemFocus.requestFocus() }
+            repeat(12) {
+                if (gridPaneFocused) return@repeat
+                if (runCatching { gridSelFocus.requestFocus() }.getOrDefault(false)) return@repeat
+                if (runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) return@repeat
+                withFrameNanos { }
+            }
         }
         onRestoredSelected()
     }
@@ -804,6 +809,8 @@ private fun SeriesGrid(
                 LiveCategories(
                     searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
                     onSearchQueryChange = vm::setCategoryQuery,
+                    onContentSearchChange = vm::setSearchQuery,
+                    contentSearchHint = "Buscar categoría o serie",
                     entries = categoryEntries,
                     selectedIndex = selectedIndex,
                     groupsHeading = groupsHeading,
@@ -961,6 +968,8 @@ private fun SeriesGrid(
             LiveCategories(
                 searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
                 onSearchQueryChange = vm::setCategoryQuery,
+                    onContentSearchChange = vm::setSearchQuery,
+                    contentSearchHint = "Buscar categoría o serie",
                 entries = categoryEntries,
                 selectedIndex = selectedIndex,
                 groupsHeading = groupsHeading,
@@ -2374,7 +2383,7 @@ internal fun seriesTitleInfo(
         .filterNot { g -> val s = g.trim().uppercase(); s.matches(Regex("^\\+?\\d{1,2}\\+?$")) || s == "ATP" }
     return VodTitleInfo(
         title = series.name,
-        logoUrl = tv.own.owntv.core.metadata.MetadataImages.logo(meta?.logoPath),
+        logoUrl = otv?.titleLogoUrl?.takeIf { it.isNotBlank() } ?: tv.own.owntv.core.metadata.MetadataImages.logo(meta?.logoPath),
         backdropUrl = otvBg
             ?: tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w1280")
             ?: series.backdropUrl?.takeIf { it.isNotBlank() },

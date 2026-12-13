@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -31,7 +32,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
@@ -928,6 +931,7 @@ fun StageStill(
     modifier: Modifier = Modifier,
     progress: Float? = null,
     onLongClick: (() -> Unit)? = null,
+    logoUrl: String? = null,
     artwork: @Composable BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -976,13 +980,25 @@ fun StageStill(
                     ),
             ) {
                 Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        title,
-                        style = stageText(titleSize, 700),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    var stillLogoFailed by remember(logoUrl) { mutableStateOf(false) }
+                    val validLogo = logoUrl?.takeIf { it.isNotBlank() && !stillLogoFailed }
+                    if (validLogo != null) {
+                        StageTitleArt(
+                            url = validLogo,
+                            contentDescription = title,
+                            alignment = Alignment.BottomStart,
+                            onFailed = { stillLogoFailed = true },
+                            modifier = Modifier.fillMaxWidth(0.76f).height(34.mpx),
+                        )
+                    } else {
+                        Text(
+                            title,
+                            style = stageText(titleSize, 700),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (line != null) {
                         Spacer(Modifier.height(2.mpx))
                         Text(
@@ -1087,10 +1103,21 @@ fun StageEpisode(
             }
             if (progress != null && progress > 0f && !watched) {
                 Box(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth().height(6.mpx)
-                        .background(Color.Black.copy(alpha = 0.55f)),
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.mpx, vertical = 8.mpx)
+                        .height(7.mpx)
+                        .clip(RoundedCornerShape(999.mpx))
+                        .background(Color.Black.copy(alpha = 0.68f)),
                 ) {
-                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.mpx).background(accent.accent))
+                    Box(
+                        Modifier
+                            .fillMaxWidth(progress.coerceIn(0.04f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(999.mpx))
+                            .background(accent.accent),
+                    )
                 }
             }
         }

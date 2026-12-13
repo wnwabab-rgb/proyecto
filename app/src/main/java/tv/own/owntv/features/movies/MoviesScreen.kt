@@ -443,6 +443,26 @@ fun MoviesScreen(
     // Separate panels), Cinematic on the title the hero shows. The shell's focus restorer would
     // otherwise return to whatever had focus last, such as the search field.
     val movieDetailOpen = openedMovie != null
+    var lastOpenedMovieId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(openedMovie?.id) {
+        val cur = openedMovie
+        if (cur != null) {
+            lastOpenedMovieId = cur.id
+            vm.onMovieFocused(cur)
+        } else if (lastOpenedMovieId != null) {
+            val restoreId = lastOpenedMovieId
+            lastOpenedMovieId = null
+            // Wait for MovieDetailOverlay to unmount, then restore focus onto the poster instead of top Inicio button.
+            withFrameNanos { }
+            val idx = movies.itemSnapshotList.items.indexOfFirst { it.id == restoreId }.takeIf { it >= 0 }
+            if (idx != null) scrollToIndex(idx)
+            repeat(12) {
+                if (gridPaneFocused) return@LaunchedEffect
+                if (focusCurrentTitle()) return@LaunchedEffect
+                withFrameNanos { }
+            }
+        }
+    }
     DisposableEffect(onEntryHook, cinematic, movieDetailOpen) {
         onEntryHook?.invoke {
             when {
@@ -760,6 +780,8 @@ fun MoviesScreen(
                 LiveCategories(
                     searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
                     onSearchQueryChange = vm::setCategoryQuery,
+                    onContentSearchChange = vm::setSearchQuery,
+                    contentSearchHint = "Buscar categoría o película",
                     entries = categoryEntries,
                     selectedIndex = selectedIndex,
                     groupsHeading = groupsHeading,
@@ -927,6 +949,8 @@ fun MoviesScreen(
             LiveCategories(
                 searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
                 onSearchQueryChange = vm::setCategoryQuery,
+                    onContentSearchChange = vm::setSearchQuery,
+                    contentSearchHint = "Buscar categoría o película",
                 entries = categoryEntries,
                 selectedIndex = selectedIndex,
                 groupsHeading = groupsHeading,
@@ -1392,7 +1416,7 @@ internal fun movieTitleInfo(
     val mergedGenres = jsonList(meta?.genresJson).ifEmpty { otv?.genre.orEmpty() }
     return VodTitleInfo(
         title = movie.name,
-        logoUrl = tv.own.owntv.core.metadata.MetadataImages.logo(meta?.logoPath),
+        logoUrl = otv?.titleLogoUrl?.takeIf { it.isNotBlank() } ?: tv.own.owntv.core.metadata.MetadataImages.logo(meta?.logoPath),
         backdropUrl = otvBg
             ?: tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w1280")
             ?: movie.backdropUrl?.takeIf { it.isNotBlank() },
@@ -1552,13 +1576,26 @@ private fun MovieDetailOverlay(
                             }
                         }
                         Spacer(Modifier.height(4.mpx))
-                        Text(
-                            movie.name,
-                            style = stageText(44, 800),
-                            color = StageColors.Text,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        val detailLogoUrl = otv?.titleLogoUrl?.takeIf { it.isNotBlank() }
+                            ?: tv.own.owntv.core.metadata.MetadataImages.logo(meta?.logoPath)
+                        var detailLogoFailed by remember(detailLogoUrl) { mutableStateOf(false) }
+                        if (!detailLogoUrl.isNullOrBlank() && !detailLogoFailed) {
+                            tv.own.owntv.ui.stage.StageTitleArt(
+                                url = detailLogoUrl,
+                                contentDescription = movie.name,
+                                onFailed = { detailLogoFailed = true },
+                                alignment = Alignment.BottomStart,
+                                modifier = Modifier.fillMaxWidth(0.68f).height(96.mpx),
+                            )
+                        } else {
+                            Text(
+                                movie.name,
+                                style = stageText(44, 800),
+                                color = StageColors.Text,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Spacer(Modifier.height(8.mpx))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.mpx),

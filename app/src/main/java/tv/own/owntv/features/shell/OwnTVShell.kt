@@ -1438,6 +1438,7 @@ fun OwnTVShell(
                                     onPlayMovie = { id -> extraTab = null; movieVm.openMovieById(id); restoreFocus = true; onSelectSection(MainSection.MOVIES) },
                                     onOpenSeries = { id -> extraTab = null; seriesVm.openSeriesById(id); restoreFocus = true; onSelectSection(MainSection.SERIES) },
                                     onPlayRadio = { st -> extraTab = tv.own.owntv.features.shell.components.ShellExtraTab.RADIO; liveVm.playRadioInPlace(st) },
+                                    title = "Mi Lista",
                                 )
                             }
                         }
@@ -1991,6 +1992,16 @@ fun OwnTVShell(
                         runCatching { movieVm.relatedMovies(currentMovie, limit = 6).firstOrNull() }.getOrNull()
                     } else null
                 }
+                val recommendedNextSeries by produceState<tv.own.owntv.core.database.entity.SeriesEntity?>(
+                    initialValue = null,
+                    zapSource,
+                    playingSeries?.id,
+                ) {
+                    val currentSeries = playingSeries
+                    value = if (zapSource == MainSection.SERIES && currentSeries != null) {
+                        runCatching { seriesVm.relatedSeries(currentSeries, limit = 6).firstOrNull() }.getOrNull()
+                    } else null
+                }
                 PlayerHud(
                     player = if (liveOnExo) liveVm.previewEngine else mpvEngine, // HUD drives the active engine
                     onBack = exitPlayer,
@@ -2143,6 +2154,10 @@ fun OwnTVShell(
                     onPlayRecommendedMovie = if (zapSource == MainSection.MOVIES) {
                         { rec -> movieVm.play(rec, 0L) }
                     } else null,
+                    recommendedSeries = recommendedNextSeries,
+                    onPlayRecommendedSeries = if (zapSource == MainSection.SERIES) {
+                        { rec -> seriesVm.playFirstEpisode(rec) }
+                    } else null,
                     vodPlot = hudVodPlot,
                     vodArtworkUrl = hudVodArtwork,
                     vodArtworkLandscape = hudVodLandscape,
@@ -2293,11 +2308,30 @@ fun OwnTVShell(
                         onGoLive = liveVm::dismissTimeshiftResume,
                     )
                 }
-                // Left — the playing channel's own provider category.
+                // Left — keep ChannelListOverlay mounted while browsing Categories so returning preserves exact scroll & focused row!
                 if (showChannelList && isLiveChannel) {
+                    if (zapChannels.isNotEmpty()) {
+                        tv.own.owntv.features.shell.components.ChannelListOverlay(
+                            channels = zapChannels,
+                            currentId = previewChannel?.id,
+                            nowPlaying = overlayNowPlaying,
+                            nowProgrammes = overlayProgrammes,
+                            onMinute = liveVm::refreshNowPlaying,
+                            favoriteIds = overlayFavoriteIds,
+                            playlistMarks = overlayPlaylistMarks,
+                            title = zapOverlayTitle,
+                            showNumbers = directTuneEnabled,
+                            onSelect = { liveVm.ensurePlaying(it); showChannelList = false },
+                            onDismiss = { showChannelList = false },
+                            onOpenCategories = { liveVm.openChannelBrowser() },
+                            onToggleFavorite = { liveVm.toggleFavorite(it) },
+                            focusSuspended = showCategoryBrowser,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (showCategoryBrowser) Modifier.alpha(0f) else Modifier),
+                        )
+                    }
                     if (showCategoryBrowser) {
-                        // Second Left — every Live TV category beside the chosen one's channels. Back
-                        // closes both panes and the list with them.
                         tv.own.owntv.features.shell.components.ChannelBrowserOverlay(
                             railItems = browserRailItems,
                             railCounts = browserRailCounts,
@@ -2317,25 +2351,6 @@ fun OwnTVShell(
                             favoriteIds = overlayFavoriteIds,
                             playlistMarks = overlayPlaylistMarks,
                             showNumbers = directTuneEnabled,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else if (zapChannels.isNotEmpty()) {
-                        // First Left — the channels of the current category. A browsed-to category may
-                        // hold a single channel, so this renders for any non-empty list.
-                        tv.own.owntv.features.shell.components.ChannelListOverlay(
-                            channels = zapChannels,
-                            currentId = previewChannel?.id,
-                            nowPlaying = overlayNowPlaying,
-                            nowProgrammes = overlayProgrammes,
-                            onMinute = liveVm::refreshNowPlaying,
-                            favoriteIds = overlayFavoriteIds,
-                            playlistMarks = overlayPlaylistMarks,
-                            title = zapOverlayTitle,
-                            showNumbers = directTuneEnabled,
-                            onSelect = { liveVm.ensurePlaying(it); showChannelList = false },
-                            onDismiss = { showChannelList = false },
-                            onOpenCategories = { liveVm.openChannelBrowser() },
-                            onToggleFavorite = { liveVm.toggleFavorite(it) },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

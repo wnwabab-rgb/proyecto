@@ -80,8 +80,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.MediaFormat
+import org.json.JSONObject
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.downloader.Downloader
@@ -91,6 +93,7 @@ import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.AudioTrackType
 import tv.own.owntv.ui.stage.StageButton
 import tv.own.owntv.ui.stage.StageFocus
 import tv.own.owntv.ui.stage.StagePopup
@@ -323,10 +326,23 @@ private object NewPipeTrailerResolver {
                 )
                 .firstOrNull()
 
+            // Strictly prefer the ORIGINAL audio track and penalize YouTube AI auto-dubbed tracks!
             val bestAudio = info.audioStreams
                 .filter { it.isUrl && it.content.startsWith("http") }
                 .sortedWith(
-                    compareByDescending<org.schabi.newpipe.extractor.stream.AudioStream> { it.format == MediaFormat.M4A }
+                    compareBy<org.schabi.newpipe.extractor.stream.AudioStream> { stream ->
+                        val tName = stream.audioTrackName.orEmpty().lowercase(Locale.ROOT)
+                        val isAutoDub = tName.contains("auto") || tName.contains("dubbed") || tName.contains("doblaje")
+                        when {
+                            stream.audioTrackType == AudioTrackType.ORIGINAL -> 0
+                            tName.contains("original") -> 0
+                            stream.audioTrackType == null && !isAutoDub -> 1
+                            stream.audioTrackType == AudioTrackType.DUBBED || isAutoDub -> 3
+                            stream.audioTrackType == AudioTrackType.DESCRIPTIVE -> 4
+                            else -> 2
+                        }
+                    }
+                        .thenByDescending { it.format == MediaFormat.M4A }
                         .thenByDescending { it.averageBitrate },
                 )
                 .firstOrNull()
@@ -370,6 +386,183 @@ private object NewPipeTrailerResolver {
                 resolutionLabel = "${bestMuxed.height}p",
                 captions = captions,
             )
+        }.recoverCatching { primaryErr ->
+            // Fallback for Made-for-Kids videos where NewPipe v0.27's ANDROID_VR client returns UNPLAYABLE:
+            // query YouTube's WEB_EMBEDDED_PLAYER / TVHTML5_SIMPLY_EMBEDDED_PLAYER / IOS clients directly!
+            resolveEmbeddedFallback(videoId) ?: throw primaryErr
+        }
+    }
+
+    private fun resolveEmbeddedFallback(videoId: String): ExtractedTrailer? {
+        data class FallbackClient(val name: String, val version: String, val ua: String, val thirdParty: Boolean)
+        val clients = listOf(
+            FallbackClient("WEB_EMBEDDED_PLAYER", "1.20250401.01.00", NEWPIPE_USER_AGENT, true),
+            FallbackClient("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/4.0 Chrome/76.0.3809.146 TV Safari/537.36", true),
+            FallbackClient("IOS", "20.10.4", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)", false),
+        )
+        for (c in clients) {
+            val found = runCatching { queryEmbeddedClient(videoId, c.name, c.version, c.ua, c.thirdParty) }.getOrNull()
+            if (found != null) {
+                tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "FALLBACK_OK client=${c.name} res=${found.resolutionLabel}")
+                return found
+            }
+        }
+        return null
+    }
+
+    private fun queryEmbeddedClient(
+        videoId: String,
+        clientName: String,
+        clientVersion: String,
+        ua: String,
+        thirdParty: Boolean,
+    ): ExtractedTrailer? {
+        val ctxObj = JSONObject().apply {
+            put(
+                "client",
+                JSONObject().apply {
+                    put("clientName", clientName)
+                    put("clientVersion", clientVersion)
+                    put("hl", "es-419")
+                    put("gl", "AR")
+                },
+            )
+            if (thirdParty) {
+                put("thirdParty", JSONObject().apply { put("embedUrl", "https://www.youtube.com/") })
+            }
+        }
+        val payload = JSONObject().apply {
+            put("videoId", videoId)
+            put("context", ctxObj)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+        }.toString()
+
+        val req = okhttp3.Request.Builder()
+            .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+            .header("User-Agent", ua)
+            .header("Content-Type", "application/json")
+            .header("Origin", "https://www.youtube.com")
+            .header("Referer", "https://www.youtube.com/embed/$videoId")
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        NewPipeOkHttpDownloader.client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val body = resp.body?.string().orEmpty()
+            if (body.isBlank()) return null
+            val root = JSONObject(body)
+            val status = root.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
+            if (!status.equals("OK", ignoreCase = true)) return null
+            val sd = root.optJSONObject("streamingData") ?: return null
+
+            val captions = ArrayList<TrailerCaptionTrack>()
+            val capArr = root.optJSONObject("captions")
+                ?.optJSONObject("playerCaptionsTracklistRenderer")
+                ?.optJSONArray("captionTracks")
+            if (capArr != null) {
+                for (i in 0 until capArr.length()) {
+                    val ct = capArr.optJSONObject(i) ?: continue
+                    val base = ct.optString("baseUrl").trim()
+                    val code = ct.optString("languageCode").trim().ifBlank { "und" }
+                    val label = ct.optJSONObject("name")?.optString("simpleText")?.takeIf { it.isNotBlank() }
+                        ?: code.uppercase(Locale.ROOT)
+                    if (base.startsWith("http")) {
+                        val vtt = if ("fmt=" in base) base else "$base&fmt=vtt"
+                        captions.add(TrailerCaptionTrack(code, label, vtt, MimeTypes.TEXT_VTT))
+                    }
+                }
+            }
+
+            // 1. HLS manifest (e.g. iOS client)
+            val hls = sd.optString("hlsManifestUrl").trim().takeIf { it.startsWith("http") }
+            if (hls != null) {
+                return ExtractedTrailer(
+                    videoUrl = hls,
+                    audioUrl = null,
+                    isHls = true,
+                    resolutionLabel = "HLS",
+                    captions = captions.distinctBy { it.code },
+                )
+            }
+
+            // 2. Adaptive formats (H.264 video + original M4A audio)
+            val adaptive = sd.optJSONArray("adaptiveFormats")
+            var bestVidUrl: String? = null
+            var bestVidHeight = 0
+            var bestVidBitrate = 0
+            var bestAudUrl: String? = null
+            var bestAudRank = Int.MAX_VALUE
+            var bestAudBitrate = 0
+            if (adaptive != null) {
+                for (i in 0 until adaptive.length()) {
+                    val f = adaptive.optJSONObject(i) ?: continue
+                    val u = f.optString("url").trim()
+                    if (!u.startsWith("http")) continue
+                    val mime = f.optString("mimeType").lowercase(Locale.ROOT)
+                    val br = f.optInt("bitrate", 0)
+                    if (mime.startsWith("video/mp4") && ("avc1" in mime || "h264" in mime)) {
+                        val h = f.optInt("height", 0)
+                        if (h in 1..1080 && (h > bestVidHeight || (h == bestVidHeight && br > bestVidBitrate))) {
+                            bestVidHeight = h
+                            bestVidBitrate = br
+                            bestVidUrl = u
+                        }
+                    } else if (mime.startsWith("audio/mp4")) {
+                        val trackObj = f.optJSONObject("audioTrack")
+                        val displayName = trackObj?.optString("displayName").orEmpty().lowercase(Locale.ROOT)
+                        val isOriginal = displayName.contains("original") || (trackObj?.optBoolean("audioIsDefault", false) == true && !displayName.contains("auto"))
+                        val isDub = displayName.contains("auto") || displayName.contains("dub") || displayName.contains("doblaje")
+                        val rank = when {
+                            isOriginal -> 0
+                            trackObj == null -> 1
+                            !isDub -> 2
+                            else -> 3
+                        }
+                        if (rank < bestAudRank || (rank == bestAudRank && br > bestAudBitrate)) {
+                            bestAudRank = rank
+                            bestAudBitrate = br
+                            bestAudUrl = u
+                        }
+                    }
+                }
+            }
+            if (bestVidUrl != null && bestAudUrl != null) {
+                return ExtractedTrailer(
+                    videoUrl = bestVidUrl,
+                    audioUrl = bestAudUrl,
+                    isHls = false,
+                    resolutionLabel = "${bestVidHeight}p",
+                    captions = captions.distinctBy { it.code },
+                )
+            }
+
+            // 3. Muxed progressive MP4
+            val formats = sd.optJSONArray("formats")
+            var muxUrl: String? = null
+            var muxH = 0
+            if (formats != null) {
+                for (i in 0 until formats.length()) {
+                    val f = formats.optJSONObject(i) ?: continue
+                    val u = f.optString("url").trim()
+                    if (!u.startsWith("http")) continue
+                    val h = f.optInt("height", 0)
+                    if (h >= muxH) {
+                        muxH = h
+                        muxUrl = u
+                    }
+                }
+            }
+            if (muxUrl != null) {
+                return ExtractedTrailer(
+                    videoUrl = muxUrl,
+                    audioUrl = null,
+                    isHls = false,
+                    resolutionLabel = if (muxH > 0) "${muxH}p" else "MP4",
+                    captions = captions.distinctBy { it.code },
+                )
+            }
+            return null
         }
     }
 }

@@ -476,8 +476,12 @@ fun HomeScreen(
                             is HomeFeaturedItem.Series -> activeFeatured.series.id in favoriteSeries
                         }
                         val firstRowIsKeepWatching = renderRows.firstOrNull() == HomeRow.HERO && state.heroItems.any { it !is HeroItem.LiveHero }
+                        LaunchedEffect(activeFeatured.stableKey) {
+                            vm.resolveFeaturedLogo(activeFeatured)
+                        }
                         RecentlyAddedHeroCarousel(
                             item = activeFeatured,
+                            logoUrl = state.featuredLogos[activeFeatured.stableKey],
                             items = state.recentFeatured,
                             activeIndex = activeFeaturedIndex.coerceIn(0, (state.recentFeatured.size - 1).coerceAtLeast(0)),
                             favourite = isFav,
@@ -990,6 +994,12 @@ fun HomeScreen(
                             contextContinueHero = null
                             movieVm.markMovieWatched(hero.movie)
                             vm.refresh()
+                            homeScope.launch {
+                                kotlinx.coroutines.delay(140)
+                                if (!runCatching { heroFocus.requestFocus() }.getOrDefault(false)) {
+                                    runCatching { featuredHeroFocus.requestFocus() }
+                                }
+                            }
                         },
                     )
                     tv.own.owntv.ui.stage.StagePopupOption(
@@ -1000,6 +1010,12 @@ fun HomeScreen(
                             contextContinueHero = null
                             movieVm.removeFromHistory(hero.movie.id)
                             vm.refresh()
+                            homeScope.launch {
+                                kotlinx.coroutines.delay(140)
+                                if (!runCatching { heroFocus.requestFocus() }.getOrDefault(false)) {
+                                    runCatching { featuredHeroFocus.requestFocus() }
+                                }
+                            }
                         },
                     )
                 }
@@ -1019,6 +1035,12 @@ fun HomeScreen(
                             contextContinueHero = null
                             seriesVm.markEpisodeWatched(hero.episode)
                             vm.refresh()
+                            homeScope.launch {
+                                kotlinx.coroutines.delay(140)
+                                if (!runCatching { heroFocus.requestFocus() }.getOrDefault(false)) {
+                                    runCatching { featuredHeroFocus.requestFocus() }
+                                }
+                            }
                         },
                     )
                     tv.own.owntv.ui.stage.StagePopupOption(
@@ -1029,6 +1051,12 @@ fun HomeScreen(
                             contextContinueHero = null
                             seriesVm.removeFromHistory(hero.series.id)
                             vm.refresh()
+                            homeScope.launch {
+                                kotlinx.coroutines.delay(140)
+                                if (!runCatching { heroFocus.requestFocus() }.getOrDefault(false)) {
+                                    runCatching { featuredHeroFocus.requestFocus() }
+                                }
+                            }
                         },
                     )
                 }
@@ -1158,8 +1186,9 @@ private fun rowHasData(row: HomeRow, state: HomeUiState, sportsCards: Int): Bool
         HomeLiveRowMode.CARDS -> state.favoriteLive.isNotEmpty()
         HomeLiveRowMode.ON_NOW -> state.favoriteGuide.hasContent
     }
-    HomeRow.FAVORITE_MOVIES -> state.favoriteMovies.isNotEmpty()
-    HomeRow.FAVORITE_SERIES -> state.favoriteSeries.isNotEmpty()
+    // Movies & Series favorites now live exclusively in the dedicated "Mi Lista" tab.
+    HomeRow.FAVORITE_MOVIES -> false
+    HomeRow.FAVORITE_SERIES -> false
     // Discarded below: Movies & Series continuation now live exclusively in the top "Seguir viendo" row.
     HomeRow.CONTINUE_MOVIES -> false
     HomeRow.CONTINUE_SERIES -> false
@@ -1592,6 +1621,7 @@ private fun KeepWatchingRow(
                     line = cardLine,
                     onClick = { onPlay(item) },
                     onLongClick = { onLongClick(item) },
+                    logoUrl = meta?.logoUrl,
                     width = w.mpx,
                     height = h.mpx,
                     titleSize = if (big) 20 else 19,
@@ -2044,6 +2074,7 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
 @Composable
 private fun RecentlyAddedHeroCarousel(
     item: HomeFeaturedItem,
+    logoUrl: String? = null,
     items: List<HomeFeaturedItem>,
     activeIndex: Int,
     favourite: Boolean,
@@ -2141,16 +2172,29 @@ private fun RecentlyAddedHeroCarousel(
                 )
             }
             Spacer(Modifier.height(10.mpx))
-            Text(
-                item.title,
-                style = stageText(78, 800, (-2.2).mpxSp).copy(
-                    lineHeight = 82.mpxSp,
-                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
-                ),
-                color = StageColors.Text,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            var featLogoFailed by remember(logoUrl) { mutableStateOf(false) }
+            if (!logoUrl.isNullOrBlank() && !featLogoFailed) {
+                Box(Modifier.fillMaxWidth(0.72f).height(118.mpx), contentAlignment = Alignment.BottomStart) {
+                    tv.own.owntv.ui.stage.StageTitleArt(
+                        url = logoUrl,
+                        contentDescription = item.title,
+                        alignment = Alignment.BottomStart,
+                        onFailed = { featLogoFailed = true },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            } else {
+                Text(
+                    item.title,
+                    style = stageText(78, 800, (-2.2).mpxSp).copy(
+                        lineHeight = 82.mpxSp,
+                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                    ),
+                    color = StageColors.Text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.height(14.mpx))
             Row(horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
                 val metaStyle = stageText(20, 600)

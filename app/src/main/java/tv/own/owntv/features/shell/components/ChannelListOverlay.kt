@@ -101,6 +101,7 @@ fun ChannelListOverlay(
     onOpenCategories: (() -> Unit)? = null,
     onToggleFavorite: ((ChannelEntity) -> Unit)? = null,
     onMinute: (List<ChannelEntity>) -> Unit = {},
+    focusSuspended: Boolean = false,
 ) {
     val history = watchedAt != null
     val playingIndex = remember(channels, currentId) { channels.indexOfFirst { it.id == currentId } }
@@ -130,13 +131,21 @@ fun ChannelListOverlay(
         var showSchedule by remember { mutableStateOf(false) }
         var scheduleHasFocus by remember { mutableStateOf(false) }
         val canOpenSchedule = !alignEnd && !history && focusedChannel != null
+        var wasFocusSuspended by remember { mutableStateOf(focusSuspended) }
+        LaunchedEffect(focusSuspended) {
+            if (wasFocusSuspended && !focusSuspended) {
+                withFrameNanos { }
+                runCatching { channelPanelFocus.requestFocus() }
+            }
+            wasFocusSuspended = focusSuspended
+        }
         LaunchedEffect(showSchedule, focusedChannel?.id) {
             if (showSchedule) {
                 kotlinx.coroutines.delay(90)
                 runCatching { scheduleFirstFocus.requestFocus() }
             }
         }
-        BackHandler(enabled = showSchedule || scheduleHasFocus) {
+        BackHandler(enabled = !focusSuspended && (showSchedule || scheduleHasFocus)) {
             showSchedule = false
             scheduleHasFocus = false
             runCatching { channelPanelFocus.requestFocus() }
@@ -430,8 +439,11 @@ internal fun ChannelListPanel(
     val history = watchedAt != null
     val playingIndex = remember(channels, currentId) { channels.indexOfFirst { it.id == currentId } }
     val listState = rememberLazyListState()
-    var targetIndex by remember(channels, entryIndex) { mutableIntStateOf(entryIndex) }
-    var focusedIndex by remember(channels, entryIndex) { mutableIntStateOf(entryIndex) }
+    val listIdentity = remember(channels) {
+        if (channels.isEmpty()) "0" else "${channels.size}:${channels.first().id}:${channels.last().id}"
+    }
+    var targetIndex by remember(listIdentity) { mutableIntStateOf(entryIndex) }
+    var focusedIndex by remember(listIdentity) { mutableIntStateOf(entryIndex) }
     var listFocused by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val nowMs = tv.own.owntv.features.live.rememberMinuteClock()
@@ -445,9 +457,13 @@ internal fun ChannelListPanel(
     val chNavEnabled by settingsVm.chNavEnabled.collectAsStateWithLifecycle()
     val chNavUpSkip by settingsVm.chNavUpSkip.collectAsStateWithLifecycle()
     val chNavDownSkip by settingsVm.chNavDownSkip.collectAsStateWithLifecycle()
-    LaunchedEffect(if (autoFocus) Unit else channels) {
-        runCatching { listState.scrollToItem(entryIndex) }
-        if (autoFocus) runCatching { focusTarget.requestFocus() }
+    LaunchedEffect(if (autoFocus) listIdentity else channels) {
+        val idx = targetIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))
+        runCatching { listState.scrollToItem(idx) }
+        if (autoFocus) {
+            withFrameNanos { }
+            runCatching { focusTarget.requestFocus() }
+        }
     }
 
     val accent = stageAccent.accent
@@ -541,7 +557,7 @@ internal fun ChannelListPanel(
                     isFavorite = ch.id in favoriteIds,
                     showNumber = showNumbers,
                     mark = playlistMarks[ch.sourceId],
-                    onFocus = { focusedIndex = index; onFocusChannel(ch) },
+                    onFocus = { focusedIndex = index; targetIndex = index; onFocusChannel(ch) },
                     onClick = { onSelect(ch) },
                     onLongClick = { onToggleFavorite?.invoke(ch) },
                     trailing = watchedAt?.let { times ->

@@ -143,6 +143,8 @@ data class HomeUiState(
     val continueMovies: List<LauncherContinuationItem> = emptyList(),
     val continueSeries: List<LauncherContinuationItem> = emptyList(),
     val heroMetadata: Map<String, HomeHeroMetadata> = emptyMap(),
+    /** On-demand title logos for the Featured Hero Carousel (local OTV/M3U first, TMDB only for shown slide). */
+    val featuredLogos: Map<String, String> = emptyMap(),
     val recentLive: List<ChannelEntity> = emptyList(),
     val favoriteLive: List<ChannelEntity> = emptyList(),
     val favoriteMovies: List<MovieEntity> = emptyList(),
@@ -564,6 +566,7 @@ class HomeViewModel(
             continueMovies = data.continueMovies,
             continueSeries = mergedContinueSeries,
             heroMetadata = previous.heroMetadata.filterKeys { key -> mergedHeroItems.any { it.homeKey == key } },
+            featuredLogos = previous.featuredLogos.filterKeys { key -> rec.featured.any { it.stableKey == key } },
             recentLive = data.recentLive.ifEmpty { rec.fallbackLive },
             favoriteLive = data.favoriteLive,
             favoriteMovies = data.favoriteMovies,
@@ -595,6 +598,7 @@ class HomeViewModel(
             emptyRetryCount = 0
         }
         _uiState.value.trendingItems.getOrNull(_uiState.value.activeTrendingIndex)?.let(::resolveTrendingExtras)
+        _uiState.value.recentFeatured.firstOrNull()?.let(::resolveFeaturedLogo)
         // Keep watching shows every card as a still, so each needs its artwork up front, not on focus.
         _uiState.value.heroItems.indices.forEach { resolveHeroMetadata(it) }
     }
@@ -623,23 +627,65 @@ class HomeViewModel(
         }
     }
 
+    /** Resolve title logo on demand for the currently displayed Featured Hero Carousel slide (local OTV/M3U first, TMDB only if absent). */
+    fun resolveFeaturedLogo(item: HomeFeaturedItem) {
+        val key = item.stableKey
+        if (_uiState.value.featuredLogos.containsKey(key)) return
+        if (!resolvingHeroKeys.add("feat:$key")) return
+        viewModelScope.launch {
+            try {
+                val localLogo = when (item) {
+                    is HomeFeaturedItem.Movie -> tv.own.owntv.core.parser.OtvMetadataStore
+                        .findForItem(item.movie.streamUrl, item.movie.name, "movie")?.titleLogoUrl
+                    is HomeFeaturedItem.Series -> tv.own.owntv.core.parser.OtvMetadataStore
+                        .findByTitle("series", item.series.name)?.titleLogoUrl
+                }?.takeIf { it.isNotBlank() }
+                val logoUrl = localLogo ?: withContext(Dispatchers.IO) {
+                    when (item) {
+                        is HomeFeaturedItem.Movie -> MetadataImages.logo(runCatching { metadata.resolveMovie(item.movie) }.getOrNull()?.logoPath)
+                        is HomeFeaturedItem.Series -> MetadataImages.logo(runCatching { metadata.resolveSeries(item.series) }.getOrNull()?.logoPath)
+                    }
+                }
+                if (!logoUrl.isNullOrBlank()) {
+                    _uiState.value = _uiState.value.copy(
+                        featuredLogos = _uiState.value.featuredLogos + (key to logoUrl),
+                    )
+                }
+            } finally {
+                resolvingHeroKeys.remove("feat:$key")
+            }
+        }
+    }
+
     private suspend fun heroMetadata(item: HeroItem): HomeHeroMetadata? = when (item) {
-        is HeroItem.MovieHero -> metadata.resolveMovie(item.movie)?.let { cache ->
-            HomeHeroMetadata(
-                backdropUrl = MetadataImages.backdrop(cache.backdropPath, size = "w1280"),
-                logoUrl = MetadataImages.logo(cache.logoPath),
-                plot = cache.overview?.takeIf { it.isNotBlank() },
-            )
+        is HeroItem.MovieHero -> {
+            val localLogo = tv.own.owntv.core.parser.OtvMetadataStore
+                .findForItem(item.movie.streamUrl, item.movie.name, "movie")?.titleLogoUrl?.takeIf { it.isNotBlank() }
+            val cache = if (localLogo != null && !item.movie.backdropUrl.isNullOrBlank()) null
+                else runCatching { metadata.resolveMovie(item.movie) }.getOrNull()
+            val logo = localLogo ?: MetadataImages.logo(cache?.logoPath)
+            val bg = MetadataImages.backdrop(cache?.backdropPath, size = "w1280")
+            if (logo != null || bg != null || !cache?.overview.isNullOrBlank()) {
+                HomeHeroMetadata(
+                    backdropUrl = bg,
+                    logoUrl = logo,
+                    plot = cache?.overview?.takeIf { it.isNotBlank() },
+                )
+            } else null
         }
         is HeroItem.SeriesHero -> {
-            val episode = runCatching { metadata.resolveEpisode(item.series, item.episode) }.getOrNull()
-            val show = runCatching { metadata.resolveSeries(item.series) }.getOrNull()
+            val localLogo = tv.own.owntv.core.parser.OtvMetadataStore
+                .findByTitle("series", item.series.name)?.titleLogoUrl?.takeIf { it.isNotBlank() }
+            val hasEpStill = !item.episode.imageUrl.isNullOrBlank()
+            val episode = if (hasEpStill) null else runCatching { metadata.resolveEpisode(item.series, item.episode) }.getOrNull()
+            val show = if (localLogo != null && hasEpStill) null else runCatching { metadata.resolveSeries(item.series) }.getOrNull()
             val epStill = item.episode.imageUrl?.takeIf { it.isNotBlank() }
                 ?: MetadataImages.backdrop(episode?.backdropPath ?: episode?.posterPath, size = "w780")
+            val logo = localLogo ?: MetadataImages.logo(show?.logoPath)
             when {
-                epStill != null || show != null || episode != null -> HomeHeroMetadata(
+                epStill != null || logo != null || show != null || episode != null -> HomeHeroMetadata(
                     backdropUrl = epStill ?: MetadataImages.backdrop(show?.backdropPath, size = "w1280"),
-                    logoUrl = MetadataImages.logo(show?.logoPath),
+                    logoUrl = logo,
                     plot = episode?.overview?.takeIf { it.isNotBlank() } ?: show?.overview?.takeIf { it.isNotBlank() },
                 )
                 else -> null

@@ -538,6 +538,8 @@ internal fun LiveCategories(
      *  search for one of 100 categories was gone on return). Null = kept here, for this composition. */
     searchQuery: String? = null,
     onSearchQueryChange: ((String) -> Unit)? = null,
+    onContentSearchChange: ((String) -> Unit)? = null,
+    contentSearchHint: String? = null,
     /** The category search is being typed in (the player's sheet then leaves ◀ to the text cursor). */
     onSearchEditingChange: (Boolean) -> Unit = {},
 ) {
@@ -576,6 +578,7 @@ internal fun LiveCategories(
     // so a long filtered list is one press from the top. With no search, Back does what it always did.
     androidx.activity.compose.BackHandler(enabled = hasFocus && query.isNotEmpty()) {
         setQuery("")
+        onContentSearchChange?.invoke("")
         scope.launch {
             runCatching { listState.scrollToItem(0) }
             withFrameNanos { }
@@ -635,18 +638,55 @@ internal fun LiveCategories(
             item(key = "__search__") {
                 StageSearchField(
                     query = query,
-                    onQueryChange = setQuery,
-                    placeholder = stringResource(R.string.content_search_categories).trimEnd('…'),
+                    onQueryChange = { q ->
+                        setQuery(q)
+                        onContentSearchChange?.invoke(q)
+                    },
+                    placeholder = contentSearchHint ?: stringResource(R.string.content_search_categories).trimEnd('…'),
                     onEditingChange = onSearchEditingChange,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = if (sheet) 8.mpx else 0.mpx, end = if (sheet) 8.mpx else 0.mpx, bottom = if (sheet) 14.mpx else 16.mpx)
                         .focusRequester(searchFocus)
-                        .then(if (query.isEmpty()) rightKey else Modifier),
+                        .then(if (query.isEmpty() || onContentSearchChange != null) rightKey else Modifier),
                     height = if (sheet) 54.mpx else 48.mpx,
                     radius = if (sheet) 16.mpx else 15.mpx,
                     horizontalPadding = if (sheet) 16.mpx else 18.mpx,
                 )
+            }
+            if (onContentSearchChange != null && query.isNotBlank()) {
+                item(key = "__search_results_jump__") {
+                    StageSurface(
+                        onClick = { onNavigateRight() },
+                        radius = 14.mpx,
+                        focusStyle = StageFocus.FX,
+                        idle = Modifier
+                            .background(stageAccent.accent.copy(alpha = 0.16f), RoundedCornerShape(14.mpx)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (sheet) 8.mpx else 0.mpx, vertical = 4.mpx)
+                            .height(50.mpx)
+                            .then(rightKey),
+                        contentAlignment = Alignment.CenterStart,
+                    ) { focused ->
+                        Row(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.mpx),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                        ) {
+                            OwnTVIcon(OwnTVIcon.SEARCH, if (focused) StageColors.FxText else stageAccent.accent, Modifier.size(18.mpx))
+                            Text(
+                                text = "Ver resultados: "$query"",
+                                style = stageText(16, 700),
+                                color = if (focused) StageColors.FxText else StageColors.Text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OwnTVIcon(OwnTVIcon.CHEVRON, if (focused) StageColors.FxText else StageColors.Muted, Modifier.size(16.mpx))
+                        }
+                    }
+                }
             }
             visible.forEachIndexed { pos, index ->
                 val entry = entries[index]

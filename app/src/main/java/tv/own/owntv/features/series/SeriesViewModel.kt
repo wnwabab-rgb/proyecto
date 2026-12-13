@@ -1070,6 +1070,19 @@ class SeriesViewModel(
         }
     }
 
+    /** Launch the first episode (S01E01) of a recommended series directly from the end-of-series card. */
+    fun playFirstEpisode(show: SeriesEntity) {
+        viewModelScope.launch {
+            val pid = currentProfileId() ?: return@launch
+            if (!tv.own.owntv.core.content.AdultCategoryClassifier.allows(pid, show.categoryId, profileDao, categoryDao) || customize.sealsCategory(pid, show.categoryId)) return@launch
+            seriesRepository.loadEpisodes(show)
+            val queue = seriesDao.episodesBySeries(show.id).first()
+                .sortedWith(tv.own.owntv.core.content.EpisodeOrder.episodes)
+            val firstEp = queue.firstOrNull() ?: return@launch
+            playEpisodeQueue(show, queue, firstEp, 0L)
+        }
+    }
+
     suspend fun playFromHomeAsync(seriesId: Long, episodeId: Long, startPositionMs: Long = 0): Boolean {
         val episode = seriesDao.getEpisodeById(episodeId) ?: return false
         val showId = if (seriesId > 0) seriesId else episode.seriesId
@@ -1327,8 +1340,12 @@ class SeriesViewModel(
             // The show's TMDB details, looked up after playback has started: its title art for the
             // player bar (keyed on the show, so it stays for the whole queue), and its TMDB id, which
             // gives the OpenSubtitles search its strongest episode match.
+            val localLogo = tv.own.owntv.core.parser.OtvMetadataStore
+                .findByTitle("series", show.name)?.titleLogoUrl?.takeIf { it.isNotBlank() }
+            if (localLogo != null) player.setTitleLogo(showKey, localLogo)
             val showDetails = runCatching { metadata.resolveSeries(show) }.getOrNull()
-            player.setTitleLogo(showKey, tv.own.owntv.core.metadata.MetadataImages.logo(showDetails?.logoPath))
+            val resolvedLogo = localLogo ?: tv.own.owntv.core.metadata.MetadataImages.logo(showDetails?.logoPath)
+            if (resolvedLogo != null && resolvedLogo != localLogo) player.setTitleLogo(showKey, resolvedLogo)
 
             if (pid != null) {
                 val parentTmdbId = showDetails?.tmdbId?.toLong()

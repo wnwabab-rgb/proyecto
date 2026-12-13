@@ -179,6 +179,8 @@ fun PlayerHud(
     nextEpisodeTitleOverride: String? = null,
     recommendedMovie: tv.own.owntv.core.database.entity.MovieEntity? = null,
     onPlayRecommendedMovie: ((tv.own.owntv.core.database.entity.MovieEntity) -> Unit)? = null,
+    recommendedSeries: tv.own.owntv.core.database.entity.SeriesEntity? = null,
+    onPlayRecommendedSeries: ((tv.own.owntv.core.database.entity.SeriesEntity) -> Unit)? = null,
     vodPlot: String? = null,
     vodArtworkUrl: String? = null,
     vodArtworkLandscape: Boolean = false,
@@ -264,8 +266,8 @@ fun PlayerHud(
     val endCardEnabled by PlaybackUiPrefs.endCardEnabled.collectAsStateWithLifecycle()
     val endCardSeconds by PlaybackUiPrefs.endCardSeconds.collectAsStateWithLifecycle()
     var autoNextDismissed by remember { mutableStateOf(false) }
-    val itemIdentity = remember(currentEpisodeId, nextUpTitle, recommendedMovie?.id, duration) {
-        "${currentEpisodeId ?: -1L}|${nextUpTitle.orEmpty()}|${recommendedMovie?.id ?: -1L}|$duration"
+    val itemIdentity = remember(currentEpisodeId, nextUpTitle, recommendedMovie?.id, recommendedSeries?.id, duration) {
+        "${currentEpisodeId ?: -1L}|${nextUpTitle.orEmpty()}|${recommendedMovie?.id ?: -1L}|${recommendedSeries?.id ?: -1L}|$duration"
     }
     LaunchedEffect(itemIdentity) { autoNextDismissed = false }
 
@@ -293,15 +295,30 @@ fun PlayerHud(
         }
     }
     val resolvedNextTitle = nextEpisodeTitleOverride?.takeIf { it.isNotBlank() } ?: nextUpTitle
+    // TheIntroDB end-credits awareness: if TheIntroDB identified end credits running to the end of the file,
+    // trigger the movie/series recommendation card right at credits start; if there is a post-credits scene
+    // (SkipAction.SKIP_CREDITS active earlier in the film), SkipPill lets the user jump straight to it.
+    val inIntroDbEndCredits by remember(isLive, duration, activeSkip) {
+        derivedStateOf {
+            val a = activeSkip
+            !isLive && duration > 90_000L && a != null &&
+                a.segment.kind == tv.own.owntv.core.skip.SkipKind.CREDITS &&
+                a.segment.endMs >= duration - 12_000L
+        }
+    }
+    val recCardDue = inEndWindow || inIntroDbEndCredits
     val canShowSeriesNext = !isLive && !isRadioActive && error == null && endCardEnabled &&
         nav.hasNext && resolvedNextTitle != null && !stopsAtItemEnd && nextCardDue && !autoNextDismissed
     val canShowMovieRec = !isLive && !isRadioActive && error == null && endCardEnabled &&
         !nav.hasNext && recommendedMovie != null && onPlayRecommendedMovie != null &&
-        !stopsAtItemEnd && inEndWindow && !autoNextDismissed
-    val showNextCard = canShowSeriesNext || canShowMovieRec
+        !stopsAtItemEnd && recCardDue && !autoNextDismissed
+    val canShowSeriesRec = !isLive && !isRadioActive && error == null && endCardEnabled &&
+        !nav.hasNext && !canShowMovieRec && recommendedSeries != null && onPlayRecommendedSeries != null &&
+        !stopsAtItemEnd && recCardDue && !autoNextDismissed
+    val showNextCard = canShowSeriesNext || canShowMovieRec || canShowSeriesRec
     val showNextNotice = false
 
-    // Live countdown for the end card (auto-plays next episode or recommended movie when it reaches 0).
+    // Live countdown for the end card (auto-plays next episode or recommended movie/series when it reaches 0).
     var endCardCountdown by remember(showNextCard, itemIdentity, endCardSeconds) {
         mutableIntStateOf(endCardSeconds.coerceIn(5, 30))
     }
@@ -316,10 +333,10 @@ fun PlayerHud(
         }
         if (!autoNextDismissed) {
             autoNextDismissed = true
-            if (canShowSeriesNext) {
-                player.next()
-            } else if (canShowMovieRec && recommendedMovie != null) {
-                onPlayRecommendedMovie?.invoke(recommendedMovie)
+            when {
+                canShowSeriesNext -> player.next()
+                canShowMovieRec && recommendedMovie != null -> onPlayRecommendedMovie?.invoke(recommendedMovie)
+                canShowSeriesRec && recommendedSeries != null -> onPlayRecommendedSeries?.invoke(recommendedSeries)
             }
         }
     }
@@ -1173,6 +1190,30 @@ fun PlayerHud(
                 playFocus = nextFocus,
                 onPlayNow = { autoNextDismissed = true; onPlayRecommendedMovie?.invoke(recommendedMovie) },
                 onCancel = { autoNextDismissed = true },
+                eyebrowLabel = "PELÍCULA RECOMENDADA",
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 140.dp),
+            )
+        } else if (canShowSeriesRec && recommendedSeries != null) {
+            val recSeriesSub = remember(recommendedSeries.id) {
+                val otvGenre = tv.own.owntv.core.parser.OtvMetadataStore
+                    .findByTitle("series", recommendedSeries.name)
+                    ?.genre?.firstOrNull()?.takeIf { it.isNotBlank() }
+                listOfNotNull(
+                    recommendedSeries.year?.toString(),
+                    otvGenre,
+                    recommendedSeries.rating?.takeIf { it > 0.0 }?.let { "★ ${String.format(java.util.Locale.getDefault(), "%.1f", it)}" },
+                ).joinToString(" · ").ifBlank { null }
+            }
+            RecommendedMovieEndCard(
+                seconds = { endCardCountdown },
+                totalSeconds = endCardSeconds.coerceIn(5, 30),
+                title = recommendedSeries.name,
+                subtitle = recSeriesSub,
+                posterUrl = recommendedSeries.posterUrl,
+                playFocus = nextFocus,
+                onPlayNow = { autoNextDismissed = true; onPlayRecommendedSeries?.invoke(recommendedSeries) },
+                onCancel = { autoNextDismissed = true },
+                eyebrowLabel = "SERIE RECOMENDADA",
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 140.dp),
             )
         }
