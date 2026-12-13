@@ -495,7 +495,12 @@ fun MoviesScreen(
     // Back closes the sheet: one level out, to the current title (or the list's way in when a lock emptied it).
     BackHandler(enabled = categoriesOpen) { categoriesOpen = false; focusListAfterSheet(scope, ::focusCurrentTitle, { gridPaneFocused }, ::focusTitles) }
     LaunchedEffect(categoriesOpen) {
-        if (categoriesOpen) { withFrameNanos { }; runCatching { railFocus.requestFocus() } }
+        if (categoriesOpen) {
+            // Re-opening Categories always restores the clean original state (search bar + full category list)
+            if (vm.categoryQuery.value.isNotEmpty()) vm.setCategoryQuery("")
+            withFrameNanos { }
+            runCatching { railFocus.requestFocus() }
+        }
         // However the sheet closed (Back, a pick, ◀ to the rail), the next one starts fresh.
         else sheetHadFocus = false
     }
@@ -553,7 +558,7 @@ fun MoviesScreen(
             }
         }
     }
-    val targetMovieId = if (rememberMovies) perCategoryMovieIds[selectedKey] else null
+    val targetMovieId = (if (rememberMovies) perCategoryMovieIds[selectedKey] else null) ?: selectedMovie?.id
     val openMenu: (MovieEntity, Int) -> Unit = { movie, index -> contextMovie = movie; contextMovieId = movie.id; contextMovieIndex = index }
     val onMovieFocus: (MovieEntity) -> Unit = { movie ->
         vm.onMovieFocused(movie)
@@ -645,7 +650,7 @@ fun MoviesScreen(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 258.mpx
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 268.mpx
             val toolTop = 10.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 var showBrowsePlotPopup by remember(titleInfo?.title) { mutableStateOf(false) }
@@ -964,7 +969,7 @@ fun MoviesScreen(
                 listState = catListState,
                 onSelect = onCategorySelect,
                 onLongSelect = onCategoryLongSelect,
-                onNavigateRight = { categoriesOpen = false; focusTitles() },
+                onNavigateRight = { categoriesOpen = false; focusTitles(resetToFirst = searchQuery.isNotBlank()) },
                 focusRequester = railFocus,
                 focusRowIndex = railFocusRow,
                 onRowFocused = { railFocusRow = null },
@@ -1605,7 +1610,7 @@ private fun MovieDetailOverlay(
                                 contentDescription = movie.name,
                                 onFailed = { detailLogoFailed = true },
                                 alignment = Alignment.BottomStart,
-                                modifier = Modifier.fillMaxWidth(0.72f).height(124.mpx),
+                                modifier = Modifier.fillMaxWidth(0.74f).height(142.mpx),
                             )
                         } else {
                             Text(

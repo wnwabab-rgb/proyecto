@@ -8,6 +8,7 @@ import android.os.Bundle
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.request.allowHardware
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.allowRgb565
@@ -200,8 +201,13 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
         // h2, and a poster grid opens dozens of requests to that one host at once. Over HTTP/1.1 those
         // queue behind OkHttp's per-host connection limit; over h2 they multiplex on a single connection.
         // Restore protocol negotiation for images only — the panel-facing client keeps its 1.1 pin.
+        val imageDispatcher = okhttp3.Dispatcher().apply {
+            maxRequests = 64
+            maxRequestsPerHost = 24
+        }
         val imageHttpClient = GlobalContext.get().get<OkHttpClient>()
             .newBuilder()
+            .dispatcher(imageDispatcher)
             .retryOnConnectionFailure(true)
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
             .build()
@@ -222,6 +228,7 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
             }
             // Opaque poster art doesn't need an alpha channel; RGB_565 halves bitmap memory
             // under the deliberately small memory cap.
+            .allowHardware(false)
             .allowRgb565(true)
             .crossfade(if (lowRam) 0 else 120)
             .build()

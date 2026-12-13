@@ -611,6 +611,9 @@ fun RadioScreen(
                         query = query,
                         onQueryChange = { query = it },
                         onEditingChange = { searchEditing = it },
+                        onSearchSubmitted = {
+                            runCatching { drawerFirstFocus.requestFocus() }
+                        },
                         placeholder = "Buscar emisora",
                         modifier = Modifier.fillMaxWidth(),
                     )

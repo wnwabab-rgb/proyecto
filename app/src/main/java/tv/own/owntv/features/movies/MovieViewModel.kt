@@ -926,6 +926,7 @@ class MovieViewModel(
             if (pid != null) {
                 val effectiveTmdbId = otvMeta?.tmdbId?.trim()?.toLongOrNull()?.takeIf { it > 0L }
                     ?: details?.tmdbId?.toLong()
+                    ?: runCatching { metadata.resolveMovieTmdbIdForSkip(movie) }.getOrNull()
                 subtitleController.setMovie(pid, movie, effectiveTmdbId)
             }
             if (pid != null && settings.savesHistory(pid, MediaType.MOVIE)) {

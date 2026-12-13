@@ -150,11 +150,77 @@ fun OwnTVShell(
     val scope = rememberCoroutineScope()
     val shellAppContext = androidx.compose.ui.platform.LocalContext.current
     remember(shellAppContext) {
-        ensureSoftwareCoilBitmaps(shellAppContext.applicationContext)
         tv.own.owntv.core.parser.OtvMetadataStore.init(shellAppContext)
         tv.own.owntv.core.metadata.TmdbExtraStore.init(shellAppContext)
         tv.own.owntv.player.PlaybackUiPrefs.init(shellAppContext)
         tv.own.owntv.features.diagnostics.UserActionTracker.init(shellAppContext)
+    }
+    val metadataRepoForEnrich = koinInject<tv.own.owntv.core.metadata.MetadataRepository>()
+    val movieDaoForEnrich = koinInject<tv.own.owntv.core.database.dao.MovieDao>()
+    val seriesDaoForEnrich = koinInject<tv.own.owntv.core.database.dao.SeriesDao>()
+    val sourceDaoForEnrich = koinInject<tv.own.owntv.core.database.dao.SourceDao>()
+    val shellMetadataCfg by koinInject<tv.own.owntv.core.settings.SettingsRepository>()
+        .metadataConfigFlow
+        .collectAsStateWithLifecycle(initialValue = tv.own.owntv.core.metadata.MetadataConfig())
+    LaunchedEffect(shellMetadataCfg.enabled, shellMetadataCfg.tmdbApiKey, shellMetadataCfg.language) {
+        if (!shellMetadataCfg.enabled || shellMetadataCfg.tmdbApiKey.isBlank()) return@LaunchedEffect
+        kotlinx.coroutines.delay(4_500L)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val srcIds = sourceDaoForEnrich.getAllOnce().map { it.id }
+                if (srcIds.isEmpty()) return@runCatching
+                val moviesToFill = movieDaoForEnrich.searchList("", srcIds, 400)
+                val seriesToFill = seriesDaoForEnrich.searchList("", srcIds, 400)
+                metadataRepoForEnrich.enrichCatalogIfOwnKey(
+                    movies = moviesToFill,
+                    series = seriesToFill,
+                    onMovieEnriched = { m, cache ->
+                        val newPoster = m.posterUrl?.takeIf { it.isNotBlank() }
+                            ?: tv.own.owntv.core.metadata.MetadataImages.poster(cache.posterPath)
+                        val newBackdrop = m.backdropUrl?.takeIf { it.isNotBlank() }
+                            ?: tv.own.owntv.core.metadata.MetadataImages.backdrop(cache.backdropPath, size = "w1280")
+                        val newYear = m.year ?: cache.year
+                        val newRating = m.rating?.takeIf { it > 0.0 } ?: cache.rating
+                        val newPlot = m.plot?.takeIf { it.isNotBlank() } ?: cache.overview
+                        if (newPoster != m.posterUrl || newBackdrop != m.backdropUrl || newYear != m.year || newRating != m.rating || newPlot != m.plot) {
+                            movieDaoForEnrich.updateAll(
+                                listOf(
+                                    m.copy(
+                                        posterUrl = newPoster,
+                                        backdropUrl = newBackdrop,
+                                        year = newYear,
+                                        rating = newRating,
+                                        plot = newPlot,
+                                    ),
+                                ),
+                            )
+                        }
+                    },
+                    onSeriesEnriched = { s, cache ->
+                        val newPoster = s.posterUrl?.takeIf { it.isNotBlank() }
+                            ?: tv.own.owntv.core.metadata.MetadataImages.poster(cache.posterPath)
+                        val newBackdrop = s.backdropUrl?.takeIf { it.isNotBlank() }
+                            ?: tv.own.owntv.core.metadata.MetadataImages.backdrop(cache.backdropPath, size = "w1280")
+                        val newYear = s.year ?: cache.year
+                        val newRating = s.rating?.takeIf { it > 0.0 } ?: cache.rating
+                        val newPlot = s.plot?.takeIf { it.isNotBlank() } ?: cache.overview
+                        if (newPoster != s.posterUrl || newBackdrop != s.backdropUrl || newYear != s.year || newRating != s.rating || newPlot != s.plot) {
+                            seriesDaoForEnrich.updateSeries(
+                                listOf(
+                                    s.copy(
+                                        posterUrl = newPoster,
+                                        backdropUrl = newBackdrop,
+                                        year = newYear,
+                                        rating = newRating,
+                                        plot = newPlot,
+                                    ),
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+        }
     }
     val tvSafeAreaPct by tv.own.owntv.player.PlaybackUiPrefs.tvSafeAreaPct.collectAsStateWithLifecycle()
     val silentSyncMode by tv.own.owntv.player.PlaybackUiPrefs.silentSyncMode.collectAsStateWithLifecycle()

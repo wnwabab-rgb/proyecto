@@ -646,6 +646,10 @@ internal fun LiveCategories(
                     },
                     placeholder = contentSearchHint ?: stringResource(R.string.content_search_categories).trimEnd('…'),
                     onEditingChange = onSearchEditingChange,
+                    onSearchSubmitted = {
+                        if (onSubmitContentSearch != null) onSubmitContentSearch(query.trim())
+                        else onNavigateRight()
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = if (sheet) 8.mpx else 0.mpx, end = if (sheet) 8.mpx else 0.mpx, bottom = if (sheet) 14.mpx else 16.mpx)

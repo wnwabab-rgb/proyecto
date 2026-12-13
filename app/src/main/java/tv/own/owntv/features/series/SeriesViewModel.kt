@@ -1392,6 +1392,7 @@ class SeriesViewModel(
             if (pid != null) {
                 val parentTmdbId = showOtv?.tmdbId?.trim()?.toLongOrNull()?.takeIf { it > 0L }
                     ?: showDetails?.tmdbId?.toLong()
+                    ?: runCatching { metadata.resolveSeriesTmdbIdForSkip(show) }.getOrNull()
                 subtitleController.setEpisode(pid, show, episode, parentTmdbId)
                 // Remember the queue so player-driven advances re-point the context.
                 playingQueue = PlayingQueue(show, queue, pid, parentTmdbId)

@@ -554,7 +554,11 @@ fun LiveScreen(
     // The day the page opens on: today for Program details, yesterday for the channel's archive.
     var programmeDay by remember { mutableIntStateOf(0) }
     LaunchedEffect(categoriesOpen) {
-        if (categoriesOpen) { withFrameNanos { }; runCatching { railFocus.requestFocus() } }
+        if (categoriesOpen) {
+            if (vm.categoryQuery.value.isNotEmpty()) vm.setCategoryQuery("")
+            withFrameNanos { }
+            runCatching { railFocus.requestFocus() }
+        }
         // However the sheet closed (Back, a pick, ◀ to the rail), the next one starts fresh.
         else sheetHadFocus = false
     }

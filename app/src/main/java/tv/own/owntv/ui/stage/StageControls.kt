@@ -77,6 +77,8 @@ fun StageSearchField(
     onActivate: (() -> Unit)? = null,
     /** Typing started (true) or ended (false) — so a host can leave ◀/▶ to the text cursor meanwhile. */
     onEditingChange: (Boolean) -> Unit = {},
+    /** Called when the user confirms the search via IME Search button or OK/Enter on the TV remote. */
+    onSearchSubmitted: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pillFocused by interaction.collectIsFocusedAsState()
@@ -137,15 +139,28 @@ fun StageSearchField(
                         .focusProperties { canFocus = editing }
                         .onFocusChanged { if (editing && !it.isFocused) editing = false }
                         .onPreviewKeyEvent {
-                            if (it.key == Key.Back) {
-                                if (it.type == KeyEventType.KeyUp) {
-                                    editing = false
-                                    keyboard?.hide()
-                                    runCatching { pillFocus.requestFocus() }
+                            when (it.key) {
+                                Key.Back -> {
+                                    if (it.type == KeyEventType.KeyUp) {
+                                        editing = false
+                                        keyboard?.hide()
+                                        runCatching { pillFocus.requestFocus() }
+                                    }
+                                    true
                                 }
-                                true
-                            } else {
-                                false
+                                Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
+                                    if (editing && query.isNotBlank() && onSearchSubmitted != null) {
+                                        if (it.type == KeyEventType.KeyUp) {
+                                            editing = false
+                                            keyboard?.hide()
+                                            onSearchSubmitted()
+                                        }
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                else -> false
                             }
                         },
                     textStyle = stageText(18, 500).copy(color = StageColors.Text),
@@ -155,7 +170,8 @@ fun StageSearchField(
                     keyboardActions = KeyboardActions(onSearch = {
                         editing = false
                         keyboard?.hide()
-                        runCatching { pillFocus.requestFocus() }
+                        if (onSearchSubmitted != null) onSearchSubmitted()
+                        else runCatching { pillFocus.requestFocus() }
                     }),
                 )
             }

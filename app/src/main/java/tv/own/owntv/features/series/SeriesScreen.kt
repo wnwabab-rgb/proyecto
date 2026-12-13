@@ -544,7 +544,11 @@ private fun SeriesGrid(
     // Back closes the sheet: one level out, to the current show (or the list's way in when a lock emptied it).
     BackHandler(enabled = !detailOpen && categoriesOpen) { categoriesOpen = false; focusListAfterSheet(scope, ::focusCurrentTitle, { gridPaneFocused }, ::focusTitles) }
     LaunchedEffect(categoriesOpen) {
-        if (categoriesOpen) { withFrameNanos { }; runCatching { railFocus.requestFocus() } }
+        if (categoriesOpen) {
+            if (vm.categoryQuery.value.isNotEmpty()) vm.setCategoryQuery("")
+            withFrameNanos { }
+            runCatching { railFocus.requestFocus() }
+        }
         // However the sheet closed (Back, a pick, ◀ to the rail), the next one starts fresh.
         else sheetHadFocus = false
     }
@@ -602,7 +606,7 @@ private fun SeriesGrid(
             }
         }
     }
-    val targetSeriesId = if (rememberSeries) perCategorySeriesIds[selectedKey] else null
+    val targetSeriesId = (if (rememberSeries) perCategorySeriesIds[selectedKey] else null) ?: selectedSeries?.id
     val openMenu: (tv.own.owntv.core.database.entity.SeriesEntity, Int) -> Unit = { show, index -> contextSeries = show; contextSeriesId = show.id; contextSeriesIndex = index }
     val onShowFocus: (tv.own.owntv.core.database.entity.SeriesEntity) -> Unit = { show ->
         vm.onSeriesFocused(show)
@@ -694,7 +698,7 @@ private fun SeriesGrid(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 258.mpx
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 268.mpx
             val toolTop = 10.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 var showSeriesBrowsePlot by remember(titleInfo?.title) { mutableStateOf(false) }
@@ -999,7 +1003,7 @@ private fun SeriesGrid(
                 listState = catListState,
                 onSelect = onCategorySelect,
                 onLongSelect = onCategoryLongSelect,
-                onNavigateRight = { categoriesOpen = false; focusTitles() },
+                onNavigateRight = { categoriesOpen = false; focusTitles(resetToFirst = searchQuery.isNotBlank()) },
                 focusRequester = railFocus,
                 focusRowIndex = railFocusRow,
                 onRowFocused = { railFocusRow = null },
@@ -1658,7 +1662,7 @@ private fun EpisodeView(
                         contentDescription = series.name,
                         onFailed = { logoFailed = true },
                         alignment = Alignment.BottomStart,
-                        modifier = Modifier.fillMaxWidth(0.62f).height(130.mpx),
+                        modifier = Modifier.fillMaxWidth(0.68f).height(146.mpx),
                     )
                 } else {
                     tv.own.owntv.features.shell.components.VodHeroTitle(series.name, Modifier.heightIn(max = 112.mpx))

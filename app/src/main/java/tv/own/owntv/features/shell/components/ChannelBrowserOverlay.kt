@@ -205,7 +205,10 @@ fun ChannelBrowserOverlay(
                 entryIndex = entryIndex,
                 onSelect = onWatch,
                 outward = HorizontalDirection.START,
-                onOutward = { runCatching { categoryFocus.requestFocus() } },
+                onOutward = {
+                    if (searchQuery.isNotBlank()) searchQuery = ""
+                    runCatching { categoryFocus.requestFocus() }
+                },
                 outwardHint = "◀" to stringResource(R.string.content_category_browser_title),
                 nowProgrammes = nowProgrammes,
                 nowPlaying = nowPlaying,

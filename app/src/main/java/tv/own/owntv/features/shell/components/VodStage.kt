@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -289,10 +290,11 @@ internal fun VodHero(
         var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
         val hasLogo = !info.logoUrl.isNullOrBlank() && !logoFailed
         if (hasLogo) {
-            Box(Modifier.fillMaxWidth().height(92.mpx), contentAlignment = Alignment.BottomStart) {
+            Box(Modifier.fillMaxWidth(0.76f).height(124.mpx), contentAlignment = Alignment.BottomStart) {
                 StageTitleArt(
                     url = info.logoUrl,
                     contentDescription = null,
+                    alignment = Alignment.BottomStart,
                     onFailed = { logoFailed = true },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -314,9 +316,9 @@ internal fun VodHero(
             )
             Text(
                 cleanPlot,
-                style = stageText(18.5f, 500).copy(lineHeight = 25.mpxSp, shadow = shadow),
+                style = stageText(18.5f, 500).copy(lineHeight = 24.mpxSp, shadow = shadow),
                 color = Color.White.copy(alpha = 0.94f),
-                maxLines = 4,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .widthIn(max = 1080.mpx)
@@ -433,10 +435,12 @@ internal fun VodDetailsCard(info: VodTitleInfo?, hints: List<Pair<String, String
                     Box(Modifier.fillMaxSize().gradientWash(true, 0f to Color.Transparent, 0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f)))
                     var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
                     if (!info.logoUrl.isNullOrBlank() && !logoFailed) {
-                        AsyncImage(
-                            model = info.logoUrl, contentDescription = null, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
-                            onState = { if (it is AsyncImagePainter.State.Error) logoFailed = true },
-                            modifier = Modifier.align(Alignment.BottomStart).padding(start = 18.mpx, bottom = 14.mpx, end = 18.mpx).height(96.mpx).fillMaxWidth(),
+                        StageTitleArt(
+                            url = info.logoUrl,
+                            contentDescription = null,
+                            alignment = Alignment.BottomStart,
+                            onFailed = { logoFailed = true },
+                            modifier = Modifier.align(Alignment.BottomStart).padding(start = 18.mpx, bottom = 14.mpx, end = 18.mpx).height(126.mpx).fillMaxWidth(),
                         )
                     }
                     // No name over the art without title art: the line under it already says it (#7.3).
@@ -521,12 +525,36 @@ internal fun VodListRow(
 @Composable
 internal fun VodPosterArt(url: String?, placeholder: OwnTVIcon) {
     val platformCtx = LocalPlatformContext.current
+    var retryAttempt by remember(url) { mutableIntStateOf(0) }
+    var failed by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url, failed, retryAttempt) {
+        if (failed && retryAttempt < 2) {
+            delay(750L * (retryAttempt + 1))
+            failed = false
+            retryAttempt++
+        }
+    }
     Box(Modifier.fillMaxSize().background(StageColors.Ink.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
-        if (!url.isNullOrBlank()) {
-            val req = remember(url, platformCtx) {
-                ImageRequest.Builder(platformCtx).data(url).size(260, 390).build()
+        if (!url.isNullOrBlank() && (!failed || retryAttempt < 2)) {
+            val req = remember(url, retryAttempt, platformCtx) {
+                ImageRequest.Builder(platformCtx)
+                    .data(url)
+                    .size(260, 390)
+                    .apply {
+                        if (retryAttempt > 0) memoryCacheKey("${url}_r$retryAttempt")
+                    }
+                    .build()
             }
-            AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(
+                model = req,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onState = { st ->
+                    if (st is AsyncImagePainter.State.Error) failed = true
+                    else if (st is AsyncImagePainter.State.Success) failed = false
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         } else {
             OwnTVIcon(placeholder, StageColors.Dim, Modifier.size(48.mpx))
         }
