@@ -1295,8 +1295,16 @@ class SeriesViewModel(
                 }
             }
             val showKey = tv.own.owntv.core.player.enginePinKey(show.sourceId, "SERIES", show.remoteId)
+            val showZoomOverride = tv.own.owntv.core.parser.OtvMetadataStore
+                .findByTitle("series", show.name)
+                ?.aspectOverride
+                ?.let { name -> runCatching { tv.own.owntv.player.ZoomMode.valueOf(name) }.getOrNull() }
             player.playEpisodes(
                 items = queue.map { ep ->
+                    val epOtv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(ep.streamUrl, ep.name, "episode")
+                    val epZoomOverride = epOtv?.aspectOverride?.let { name ->
+                        runCatching { tv.own.owntv.player.ZoomMode.valueOf(name) }.getOrNull()
+                    } ?: showZoomOverride
                     PlaylistItem(
                         url = ep.streamUrl,
                         meta = MediaMeta(
@@ -1316,7 +1324,7 @@ class SeriesViewModel(
                         httpHeaders = tv.own.owntv.core.settings.SourceOverrides.headersWithReferer(ep.httpHeaders, source),
                         drmConfig = ep.drmConfig,
                         manifestType = ep.manifestType,
-                        externalSubs = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(ep.streamUrl, ep.name, "episode")
+                        externalSubs = epOtv
                             ?.subtitles.orEmpty().mapIndexedNotNull { idx, sub ->
                                 val u = sub.url.trim().takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
                                 val label = listOfNotNull(
@@ -1330,6 +1338,7 @@ class SeriesViewModel(
                                     source = tv.own.owntv.player.ExternalSubtitleSource.LOCAL,
                                 )
                             },
+                        zoomOverride = epZoomOverride,
                     )
                 },
                 startIndex = startIndex,

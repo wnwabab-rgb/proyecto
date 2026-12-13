@@ -910,6 +910,9 @@ class MovieViewModel(
                     }
                 } else null,
                 initialExternalSubs = initialExtSubs,
+                zoomOverride = otvMeta?.aspectOverride?.let { name ->
+                    runCatching { tv.own.owntv.player.ZoomMode.valueOf(name) }.getOrNull()
+                },
             )
             _playingMovie.value = movie
             playingRef = pid?.let { PlayingRef(movie, it, pinKey) }
