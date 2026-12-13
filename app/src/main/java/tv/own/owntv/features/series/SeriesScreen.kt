@@ -201,51 +201,35 @@ fun SeriesScreen(
     // first page on the way back, so a show further down is found only after scrolling there again.
     var returnToIndex by remember { mutableIntStateOf(-1) }
 
-    val closingFocusAnchor = remember { FocusRequester() }
-    var closingAnchorArmed by remember { mutableStateOf(false) }
-    LaunchedEffect(openedSeries == null, closingAnchorArmed) {
-        if (openedSeries == null && closingAnchorArmed) {
-            delay(140)
-            closingAnchorArmed = false
-        }
-    }
+    // Keep SeriesGrid mounted behind EpisodeView (mirroring MoviesScreen + MovieDetailOverlay) so Back
+    // hands focus straight onto the exact series poster in the SAME frame — never jumping to top "Inicio".
+    var focusSeriesGridNow by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    val detailOpen = openedSeries != null
+    if (!detailOpen && restoreFocus) onRestored()
     Box(modifier = Modifier.fillMaxSize()) {
-        // Focusable ONLY during the 1-frame swap from EpisodeView back to SeriesGrid;
-        // completely invisible to D-pad traversal at all other times so DOWN from top bar or inside detail never hits it.
-        Box(
-            Modifier
-                .size(1.mpx)
-                .focusProperties { canFocus = closingAnchorArmed }
-                .focusRequester(closingFocusAnchor)
-                .focusable(),
+        SeriesGrid(
+            vm = vm,
+            onChildFocused = onChildFocused,
+            restoreShowId = if (detailOpen) null else returnToShowId,
+            restoreShowIndex = if (detailOpen) -1 else returnToIndex,
+            onOpenAt = { returnToIndex = it },
+            onRestoredSelected = { returnToShowId = null; returnToIndex = -1 },
+            lockedKey = lockedKey,
+            detailOpen = detailOpen,
+            onRegisterFocusCurrent = { focusSeriesGridNow = it },
+            onEntryHook = if (detailOpen) null else onEntryHook,
+            modifier = modifier,
         )
-        if (openedSeries != null) {
+        openedSeries?.let { show ->
             EpisodeView(
-                series = openedSeries!!,
+                series = show,
                 vm = vm,
                 onFullscreen = onFullscreen,
                 onChildFocused = onChildFocused,
                 restoreFocus = restoreFocus,
                 onRestored = onRestored,
                 onEntryHook = onEntryHook,
-                onBeforeClose = {
-                    closingAnchorArmed = true
-                    runCatching { closingFocusAnchor.requestFocus() }
-                },
-                modifier = modifier,
-            )
-        } else {
-            // Not in a show → nothing episode-specific to restore; clear the flag so it doesn't linger.
-            if (restoreFocus) onRestored()
-            SeriesGrid(
-                vm = vm,
-                onChildFocused = onChildFocused,
-                restoreShowId = returnToShowId,
-                restoreShowIndex = returnToIndex,
-                onOpenAt = { returnToIndex = it },
-                onRestoredSelected = { returnToShowId = null; returnToIndex = -1 },
-                lockedKey = lockedKey,
-                onEntryHook = onEntryHook,
+                onBeforeClose = { focusSeriesGridNow?.invoke() },
                 modifier = modifier,
             )
         }
@@ -271,6 +255,8 @@ private fun SeriesGrid(
     onRestoredSelected: () -> Unit = {},
     /** Non-null while this grid is a More screen's stage — see [SeriesScreen]. */
     lockedKey: LiveKey? = null,
+    detailOpen: Boolean = false,
+    onRegisterFocusCurrent: ((() -> Boolean)?) -> Unit = {},
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
     modifier: Modifier,
 ) {
@@ -527,12 +513,18 @@ private fun SeriesGrid(
     // The way in from the rail: Separate lands on the open category in the column (as Live TV's
     // Separate panels), Cinematic on the title the hero shows. The shell's focus restorer would
     // otherwise return to whatever had focus last, such as the search field.
-    DisposableEffect(onEntryHook, cinematic) {
-        onEntryHook?.invoke {
-            // The column's own row path (scrolls to it if needed), not the list's first child: the search field.
-            if (!cinematic && lockedKey == null) { railFocusRow = selectedIndex; true } else focusCurrentTitle()
+    DisposableEffect(onRegisterFocusCurrent) {
+        onRegisterFocusCurrent(::focusCurrentTitle)
+        onDispose { onRegisterFocusCurrent(null) }
+    }
+    DisposableEffect(onEntryHook, cinematic, detailOpen) {
+        if (!detailOpen) {
+            onEntryHook?.invoke {
+                // The column's own row path (scrolls to it if needed), not the list's first child: the search field.
+                if (!cinematic && lockedKey == null) { railFocusRow = selectedIndex; true } else focusCurrentTitle()
+            }
         }
-        onDispose { onEntryHook?.invoke(null) }
+        onDispose { if (!detailOpen) onEntryHook?.invoke(null) }
     }
 
     // Manual panel widths (Settings → Layout → Panel widths), mapped onto Stage: Separate = the column,
@@ -550,7 +542,7 @@ private fun SeriesGrid(
     val headerLabel = if (selectedItem?.key is LiveKey.Folder || selectedItem?.key is LiveKey.Custom) ProviderTags.parse(selectedLabel).name else selectedLabel
 
     // Back closes the sheet: one level out, to the current show (or the list's way in when a lock emptied it).
-    BackHandler(enabled = categoriesOpen) { categoriesOpen = false; focusListAfterSheet(scope, ::focusCurrentTitle, { gridPaneFocused }, ::focusTitles) }
+    BackHandler(enabled = !detailOpen && categoriesOpen) { categoriesOpen = false; focusListAfterSheet(scope, ::focusCurrentTitle, { gridPaneFocused }, ::focusTitles) }
     LaunchedEffect(categoriesOpen) {
         if (categoriesOpen) { withFrameNanos { }; runCatching { railFocus.requestFocus() } }
         // However the sheet closed (Back, a pick, ◀ to the rail), the next one starts fresh.
@@ -833,13 +825,10 @@ private fun SeriesGrid(
                 LiveCategories(
                     searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
                     onSearchQueryChange = vm::setCategoryQuery,
-                    onSubmitContentSearch = { q ->
-                        if (selectedKey != LiveKey.All) vm.select(LiveKey.All)
+                    onContentSearchChange = { q ->
+                        if (q.isNotBlank() && selectedKey != LiveKey.All) vm.select(LiveKey.All)
                         vm.setSearchQuery(q)
-                        categoriesOpen = false
-                        focusTitles(resetToFirst = true)
                     },
-                    contentSearchActionLabel = "Buscar en Series",
                     contentSearchHint = "Buscar categoría o serie",
                     entries = categoryEntries,
                     selectedIndex = selectedIndex,
@@ -998,13 +987,10 @@ private fun SeriesGrid(
             LiveCategories(
                 searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
                 onSearchQueryChange = vm::setCategoryQuery,
-                    onSubmitContentSearch = { q ->
-                        if (selectedKey != LiveKey.All) vm.select(LiveKey.All)
+                    onContentSearchChange = { q ->
+                        if (q.isNotBlank() && selectedKey != LiveKey.All) vm.select(LiveKey.All)
                         vm.setSearchQuery(q)
-                        categoriesOpen = false
-                        focusTitles(resetToFirst = true)
                     },
-                    contentSearchActionLabel = "Buscar en Series",
                     contentSearchHint = "Buscar categoría o serie",
                 entries = categoryEntries,
                 selectedIndex = selectedIndex,
@@ -1609,7 +1595,10 @@ private fun EpisodeView(
     }
 
     BoxWithConstraints(
-        modifier = modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) onChildFocused() },
+        modifier = modifier
+            .fillMaxSize()
+            .background(tv.own.owntv.ui.theme.LocalStagePalette.current.page)
+            .onFocusChanged { if (it.hasFocus) onChildFocused() },
     ) {
         // Horizontal geometry is a fraction of the 1920 design width, so every zoom reflows.
         val screenW = maxWidth
@@ -1669,7 +1658,7 @@ private fun EpisodeView(
                         contentDescription = series.name,
                         onFailed = { logoFailed = true },
                         alignment = Alignment.BottomStart,
-                        modifier = Modifier.fillMaxWidth(0.55f).height(110.mpx),
+                        modifier = Modifier.fillMaxWidth(0.62f).height(130.mpx),
                     )
                 } else {
                     tv.own.owntv.features.shell.components.VodHeroTitle(series.name, Modifier.heightIn(max = 112.mpx))
@@ -1677,7 +1666,12 @@ private fun EpisodeView(
                 val seriesTagsOtv = remember(series.id, series.name) {
                     tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
                 }
-                val seriesCountryLine = seriesTagsOtv?.country.orEmpty().filter { it.isNotBlank() }.take(2).joinToString(", ").ifBlank { null }
+                val tmdbSeriesExtra = remember(seriesMeta?.tmdbId) {
+                    tv.own.owntv.core.metadata.TmdbExtraStore.get("tv", seriesMeta?.tmdbId)
+                }
+                val seriesCountryLine = seriesTagsOtv?.country.orEmpty().filter { it.isNotBlank() }
+                    .ifEmpty { tmdbSeriesExtra?.countries.orEmpty() }
+                    .take(2).joinToString(", ").ifBlank { null }
                 VodMeta(
                     parts = listOfNotNull(
                         info.year?.toString(),
@@ -1688,8 +1682,12 @@ private fun EpisodeView(
                     rating = info.rating, tags = info.tags, size = 19,
                     modifier = Modifier.padding(top = 6.mpx, bottom = 6.mpx),
                 )
-                val seriesDirectors = seriesTagsOtv?.director.orEmpty().filter { it.isNotBlank() }.take(3)
-                val seriesCast = seriesTagsOtv?.cast.orEmpty().filter { it.isNotBlank() }.take(7)
+                val seriesDirectors = seriesTagsOtv?.director.orEmpty().filter { it.isNotBlank() }
+                    .ifEmpty { tmdbSeriesExtra?.directors.orEmpty() }
+                    .take(3)
+                val seriesCast = seriesTagsOtv?.cast.orEmpty().filter { it.isNotBlank() }
+                    .ifEmpty { tv.own.owntv.core.metadata.MetadataCast.names(seriesMeta?.castJson) }
+                    .take(7)
                 if (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty()) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(3.mpx),
@@ -1789,7 +1787,7 @@ private fun EpisodeView(
                         )
                     }
                     val seriesTrailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", series.name)?.youtubeVideoId
-                        ?: if (metadataMode.enrich) seriesMeta?.trailerKey else null
+                        ?: seriesMeta?.trailerKey?.takeIf { it.isNotBlank() }
                     if (!seriesTrailerKey.isNullOrBlank()) {
                         StageButton(
                             text = "Ver tráiler",

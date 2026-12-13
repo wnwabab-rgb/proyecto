@@ -766,6 +766,37 @@ class SeriesViewModel(
         .map { prog -> prog.values.filter { isEpisodeCompleted(it) }.map { it.itemId }.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    /** Episodes of the currently playing series (or opened series fallback) for the in-player episode strip. */
+    val playingEpisodes: StateFlow<List<EpisodeEntity>> =
+        combine(_playingSeries, _openedSeries) { playing, opened -> playing ?: opened }
+            .flatMapLatest { s -> if (s == null) flowOf(emptyList()) else seriesDao.episodesBySeries(s.id) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Live per-episode progress fraction (0..1) for the series currently playing in the HUD strip. */
+    val playingEpisodeProgress: StateFlow<Map<Long, Float>> =
+        combine(ctx, _playingSeries, _openedSeries) { c, playing, opened -> c to (playing ?: opened) }
+            .flatMapLatest { (c, s) ->
+                if (c.profileId < 0 || s == null) flowOf(emptyList())
+                else progressDao.observeSeriesEpisodeProgress(c.profileId, s.id)
+            }
+            .map { list ->
+                list.mapNotNull { p ->
+                    val frac = if (p.durationMs > 0L) (p.positionMs.toFloat() / p.durationMs.toFloat()).coerceIn(0f, 1f) else null
+                    frac?.let { p.itemId to it }
+                }.toMap()
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Episode ids already watched (≥95%) in the currently playing series for ✓ badges in the HUD strip. */
+    val playingCompletedEpisodeIds: StateFlow<Set<Long>> =
+        combine(ctx, _playingSeries, _openedSeries) { c, playing, opened -> c to (playing ?: opened) }
+            .flatMapLatest { (c, s) ->
+                if (c.profileId < 0 || s == null) flowOf(emptyList())
+                else progressDao.observeSeriesEpisodeProgress(c.profileId, s.id)
+            }
+            .map { list -> list.filter { isEpisodeCompleted(it) }.map { it.itemId }.toSet() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     /** The episode to surface as the "Next up" Play card: the last-watched one if still in progress (resume),
      *  the first episode after a completed one, the first episode when nothing's been watched yet, or null
      *  once the whole series is finished (card hides). Mirrors LauncherRecommendationPlanner's CONTINUE/NEXT
@@ -1359,7 +1390,8 @@ class SeriesViewModel(
             if (resolvedLogo != null && resolvedLogo != localLogo) player.setTitleLogo(showKey, resolvedLogo)
 
             if (pid != null) {
-                val parentTmdbId = showDetails?.tmdbId?.toLong()
+                val parentTmdbId = showOtv?.tmdbId?.trim()?.toLongOrNull()?.takeIf { it > 0L }
+                    ?: showDetails?.tmdbId?.toLong()
                 subtitleController.setEpisode(pid, show, episode, parentTmdbId)
                 // Remember the queue so player-driven advances re-point the context.
                 playingQueue = PlayingQueue(show, queue, pid, parentTmdbId)

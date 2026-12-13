@@ -227,8 +227,6 @@ android {
             // the "Unable to strip the following libraries, packaging them as they are" line on every
             // release task came from. Skipping it packages byte-identical libraries without the noise.
             keepDebugSymbols += "**/*.so"
-            // Required by youtubedl-android so libpython/libytdlp zip-packaged .so files extract to nativeLibraryDir on Android 10-14+
-            useLegacyPackaging = true
         }
     }
 
@@ -428,8 +426,6 @@ dependencies {
     // In-app YouTube trailer playback — WebView-backed IFrame player; the only ToS-clean
     // way to play YouTube trailers inside the app. Falls back to an "Open in YouTube" intent.
     implementation(libs.youtube.player)
-    // Embedded yt-dlp extractor for in-app YouTube trailers
-    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
 
     // Image loading
     implementation(libs.coil.compose)

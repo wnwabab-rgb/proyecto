@@ -23,16 +23,8 @@
 #     Renaming a constant would silently reset settings and break old backups. ---
 -keep enum tv.own.owntv.** { *; }
 
-# --- youtubedl-android (embedded yt-dlp trailer extraction) ---
--keep class com.yausername.** { *; }
--keep class org.apache.commons.** { *; }
--keep class com.fasterxml.jackson.** { *; }
--dontwarn com.yausername.**
--dontwarn com.fasterxml.jackson.**
--dontwarn org.apache.commons.**
--dontwarn java.beans.**
--dontwarn javax.xml.**
--dontwarn org.w3c.dom.**
--dontwarn org.xml.sax.**
--dontwarn org.jspecify.**
--dontwarn org.jetbrains.annotations.**
+# --- android-youtube-player (embedded YouTube IFrame WebView bridge) ---
+-keep class com.pierfrancescosoffritti.androidyoutubeplayer.** { *; }
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

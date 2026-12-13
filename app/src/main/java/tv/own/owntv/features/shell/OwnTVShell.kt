@@ -152,6 +152,7 @@ fun OwnTVShell(
     remember(shellAppContext) {
         ensureSoftwareCoilBitmaps(shellAppContext.applicationContext)
         tv.own.owntv.core.parser.OtvMetadataStore.init(shellAppContext)
+        tv.own.owntv.core.metadata.TmdbExtraStore.init(shellAppContext)
         tv.own.owntv.player.PlaybackUiPrefs.init(shellAppContext)
         tv.own.owntv.features.diagnostics.UserActionTracker.init(shellAppContext)
     }
@@ -1926,7 +1927,9 @@ fun OwnTVShell(
                         }
                     }
                 }
-                val playingSeriesEpisodes by seriesVm.episodes.collectAsStateWithLifecycle()
+                val playingSeriesEpisodes by seriesVm.playingEpisodes.collectAsStateWithLifecycle()
+                val playingSeriesEpProgress by seriesVm.playingEpisodeProgress.collectAsStateWithLifecycle()
+                val playingSeriesCompletedIds by seriesVm.playingCompletedEpisodeIds.collectAsStateWithLifecycle()
                 val activePlayerMeta by (if (liveOnExo) liveVm.previewEngine else mpvEngine).currentMeta.collectAsStateWithLifecycle()
                 val currentPlayingEpisode = remember(activePlayerMeta, playingSeriesEpisodes, zapSource) {
                     if (zapSource != MainSection.SERIES) null
@@ -2168,6 +2171,8 @@ fun OwnTVShell(
                     vodYear = hudVodYear,
                     vodRating = hudVodRating,
                     vodEpisodes = if (zapSource == MainSection.SERIES) playingSeriesEpisodes else emptyList(),
+                    vodEpisodeProgress = if (zapSource == MainSection.SERIES) playingSeriesEpProgress else emptyMap(),
+                    vodCompletedEpisodeIds = if (zapSource == MainSection.SERIES) playingSeriesCompletedIds else emptySet(),
                     currentEpisodeId = currentPlayingEpisode?.id,
                     onSelectEpisode = if (zapSource == MainSection.SERIES) { { ep -> seriesVm.playEpisode(ep, 0) } } else null,
                     icyTitleOverride = activeIcyTitle,

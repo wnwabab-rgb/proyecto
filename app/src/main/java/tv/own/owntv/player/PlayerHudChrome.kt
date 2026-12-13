@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -581,6 +582,8 @@ internal fun BottomBar(
     recentButtonFocus: FocusRequester? = null,
     recentStripFocus: FocusRequester? = null,
     vodEpisodes: List<EpisodeEntity> = emptyList(),
+    vodEpisodeProgress: Map<Long, Float> = emptyMap(),
+    vodCompletedEpisodeIds: Set<Long> = emptySet(),
     currentEpisodeId: Long? = null,
     onSelectEpisode: ((EpisodeEntity) -> Unit)? = null,
     showEpisodesStrip: Boolean = false,
@@ -929,9 +932,13 @@ internal fun BottomBar(
 
         // Bottom expandable horizontal strip: Episodes Selector (Series VOD)
         if (hasEpisodes && showEpisodesStrip && onSelectEpisode != null) {
+            val liveCurrentFrac = if (duration > 0L) (position().toFloat() / duration.toFloat()).coerceIn(0f, 1f) else null
             EpisodesBottomStrip(
                 episodes = vodEpisodes,
+                episodeProgress = vodEpisodeProgress,
+                completedEpisodeIds = vodCompletedEpisodeIds,
                 currentEpisodeId = currentEpisodeId,
+                currentEpisodeLiveProgress = liveCurrentFrac,
                 onSelect = onSelectEpisode,
                 onNavigateUp = onCloseEpisodesStrip,
                 firstFocus = episodesStripFocus,
@@ -1114,7 +1121,10 @@ private fun RadioStationsBottomStrip(
 @Composable
 private fun EpisodesBottomStrip(
     episodes: List<EpisodeEntity>,
+    episodeProgress: Map<Long, Float> = emptyMap(),
+    completedEpisodeIds: Set<Long> = emptySet(),
     currentEpisodeId: Long?,
+    currentEpisodeLiveProgress: Float? = null,
     onSelect: (EpisodeEntity) -> Unit,
     onNavigateUp: (() -> Unit)? = null,
     firstFocus: FocusRequester?,
@@ -1249,15 +1259,54 @@ private fun EpisodesBottomStrip(
                                 .background(Color(0xFF141820)),
                             contentAlignment = Alignment.Center,
                         ) {
+                            val watched = ep.id in completedEpisodeIds
+                            val epFrac = when {
+                                isCurrent && currentEpisodeLiveProgress != null && currentEpisodeLiveProgress > 0.01f -> currentEpisodeLiveProgress
+                                watched -> 1f
+                                else -> episodeProgress[ep.id]
+                            }
                             if (!ep.imageUrl.isNullOrBlank()) {
                                 AsyncImage(
                                     model = ep.imageUrl,
                                     contentDescription = ep.name,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
+                                    alpha = if (watched && !isCurrent) 0.68f else 1f,
                                 )
                             } else {
                                 OwnTVIcon(OwnTVIcon.PLAY, tint = hudInk.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
+                            }
+                            if (watched) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(hudAccent),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    OwnTVIcon(OwnTVIcon.CHECK, tint = Color.Black, modifier = Modifier.size(13.dp))
+                                }
+                            }
+                            if (epFrac != null && epFrac > 0.01f) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomStart)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 5.dp, vertical = 4.dp)
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color.Black.copy(alpha = 0.72f)),
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth(epFrac.coerceIn(0.05f, 1f))
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(hudAccent),
+                                    )
+                                }
                             }
                         }
                         Column(Modifier.weight(1f)) {

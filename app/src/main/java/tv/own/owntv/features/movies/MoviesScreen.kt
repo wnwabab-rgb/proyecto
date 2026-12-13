@@ -780,13 +780,10 @@ fun MoviesScreen(
                 LiveCategories(
                     searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
                     onSearchQueryChange = vm::setCategoryQuery,
-                    onSubmitContentSearch = { q ->
-                        if (selectedKey != LiveKey.All) vm.select(LiveKey.All)
+                    onContentSearchChange = { q ->
+                        if (q.isNotBlank() && selectedKey != LiveKey.All) vm.select(LiveKey.All)
                         vm.setSearchQuery(q)
-                        categoriesOpen = false
-                        focusTitles(resetToFirst = true)
                     },
-                    contentSearchActionLabel = "Buscar en Películas",
                     contentSearchHint = "Buscar categoría o película",
                     entries = categoryEntries,
                     selectedIndex = selectedIndex,
@@ -955,13 +952,10 @@ fun MoviesScreen(
             LiveCategories(
                 searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
                 onSearchQueryChange = vm::setCategoryQuery,
-                    onSubmitContentSearch = { q ->
-                        if (selectedKey != LiveKey.All) vm.select(LiveKey.All)
+                    onContentSearchChange = { q ->
+                        if (q.isNotBlank() && selectedKey != LiveKey.All) vm.select(LiveKey.All)
                         vm.setSearchQuery(q)
-                        categoriesOpen = false
-                        focusTitles(resetToFirst = true)
                     },
-                    contentSearchActionLabel = "Buscar en Películas",
                     contentSearchHint = "Buscar categoría o película",
                 entries = categoryEntries,
                 selectedIndex = selectedIndex,
@@ -1512,13 +1506,23 @@ private fun MovieDetailOverlay(
         val mins = secs / 60
         if (mins >= 60) "${mins / 60} h ${mins % 60} min" else "$mins min"
     }
+    val tmdbExtra = remember(meta?.tmdbId) {
+        tv.own.owntv.core.metadata.TmdbExtraStore.get("movie", meta?.tmdbId)
+    }
     val ageRating = otv?.ageRating?.takeIf { it.isNotBlank() } ?: if (otv?.adult == true) "+18" else null
-    val countryText = otv?.country.orEmpty().filter { it.isNotBlank() }.take(2).joinToString(", ").ifBlank { null }
+    val countryText = otv?.country.orEmpty().filter { it.isNotBlank() }
+        .ifEmpty { tmdbExtra?.countries.orEmpty() }
+        .take(2).joinToString(", ").ifBlank { null }
     val genreList = otv?.genre.orEmpty()
+        .ifEmpty { jsonList(meta?.genresJson) }
         .filterNot { g -> val s = g.trim().uppercase(); s.matches(Regex("^\\+?\\d{1,2}\\+?$")) || s == "ATP" }
         .take(5)
-    val directorList = otv?.director.orEmpty().take(3)
-    val castList = otv?.cast.orEmpty().take(8)
+    val directorList = otv?.director.orEmpty().filter { it.isNotBlank() }
+        .ifEmpty { tmdbExtra?.directors.orEmpty() }
+        .take(3)
+    val castList = otv?.cast.orEmpty().filter { it.isNotBlank() }
+        .ifEmpty { tv.own.owntv.core.metadata.MetadataCast.names(meta?.castJson) }
+        .take(8)
     var showFullPlotDialog by remember(movie.id) { mutableStateOf(false) }
     val accent = stageAccent.accent
 
@@ -1601,7 +1605,7 @@ private fun MovieDetailOverlay(
                                 contentDescription = movie.name,
                                 onFailed = { detailLogoFailed = true },
                                 alignment = Alignment.BottomStart,
-                                modifier = Modifier.fillMaxWidth(0.68f).height(96.mpx),
+                                modifier = Modifier.fillMaxWidth(0.72f).height(124.mpx),
                             )
                         } else {
                             Text(

@@ -2174,7 +2174,7 @@ private fun RecentlyAddedHeroCarousel(
             Spacer(Modifier.height(10.mpx))
             var featLogoFailed by remember(logoUrl) { mutableStateOf(false) }
             if (!logoUrl.isNullOrBlank() && !featLogoFailed) {
-                Box(Modifier.fillMaxWidth(0.72f).height(118.mpx), contentAlignment = Alignment.BottomStart) {
+                Box(Modifier.fillMaxWidth(0.74f).height(136.mpx), contentAlignment = Alignment.BottomStart) {
                     tv.own.owntv.ui.stage.StageTitleArt(
                         url = logoUrl,
                         contentDescription = item.title,

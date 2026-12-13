@@ -187,6 +187,8 @@ fun PlayerHud(
     vodYear: Int? = null,
     vodRating: Double? = null,
     vodEpisodes: List<EpisodeEntity> = emptyList(),
+    vodEpisodeProgress: Map<Long, Float> = emptyMap(),
+    vodCompletedEpisodeIds: Set<Long> = emptySet(),
     currentEpisodeId: Long? = null,
     onSelectEpisode: ((EpisodeEntity) -> Unit)? = null,
     icyTitleOverride: String? = null,
@@ -1117,6 +1119,8 @@ fun PlayerHud(
                     recentButtonFocus = recentButtonFocus,
                     recentStripFocus = recentStripFocus,
                     vodEpisodes = vodEpisodes,
+                    vodEpisodeProgress = vodEpisodeProgress,
+                    vodCompletedEpisodeIds = vodCompletedEpisodeIds,
                     currentEpisodeId = currentEpisodeId,
                     onSelectEpisode = onSelectEpisode?.let { cb ->
                         { ep ->

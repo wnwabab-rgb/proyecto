@@ -988,7 +988,7 @@ fun StageStill(
                             contentDescription = title,
                             alignment = Alignment.BottomStart,
                             onFailed = { stillLogoFailed = true },
-                            modifier = Modifier.fillMaxWidth(0.76f).height(34.mpx),
+                            modifier = Modifier.fillMaxWidth(0.84f).height(48.mpx),
                         )
                     } else {
                         Text(

@@ -924,7 +924,9 @@ class MovieViewModel(
             val resolvedLogo = localLogo ?: tv.own.owntv.core.metadata.MetadataImages.logo(details?.logoPath)
             if (resolvedLogo != null && resolvedLogo != localLogo) player.setTitleLogo(pinKey, resolvedLogo)
             if (pid != null) {
-                subtitleController.setMovie(pid, movie, details?.tmdbId?.toLong())
+                val effectiveTmdbId = otvMeta?.tmdbId?.trim()?.toLongOrNull()?.takeIf { it > 0L }
+                    ?: details?.tmdbId?.toLong()
+                subtitleController.setMovie(pid, movie, effectiveTmdbId)
             }
             if (pid != null && settings.savesHistory(pid, MediaType.MOVIE)) {
                 runCatching {

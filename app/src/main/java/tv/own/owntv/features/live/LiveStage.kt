@@ -656,7 +656,7 @@ internal fun LiveCategories(
                     horizontalPadding = if (sheet) 16.mpx else 18.mpx,
                 )
             }
-            val hasContentAction = (onContentSearchChange != null || onSubmitContentSearch != null) && query.isNotBlank()
+            val hasContentAction = onSubmitContentSearch != null && query.isNotBlank()
             if (hasContentAction) {
                 val actionText = contentSearchActionLabel?.let { "$it: \"$query\"" } ?: "Ver resultados: \"$query\""
                 item(key = "__search_results_jump__") {
