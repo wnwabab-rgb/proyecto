@@ -693,7 +693,13 @@ fun LiveScreen(
                 onRowFocus = { catFocusIndex = it },
                 searchQuery = categoryQuery,
                 onSearchQueryChange = vm::setCategoryQuery,
-                onContentSearchChange = vm::setSearchQuery,
+                onSubmitContentSearch = { q ->
+                    if (selectedKey != LiveKey.All) vm.select(LiveKey.All)
+                    vm.setSearchQuery(q)
+                    categoriesOpen = false
+                    focusChannelList()
+                },
+                contentSearchActionLabel = "Buscar canal",
                 contentSearchHint = "Buscar categoría o canal",
                 modifier = categoriesModifier
                     .padding(start = margin, top = 84.mpx, bottom = 20.mpx)
@@ -1003,7 +1009,13 @@ fun LiveScreen(
                 onRowFocus = { catFocusIndex = it },
                 searchQuery = categoryQuery,
                 onSearchQueryChange = vm::setCategoryQuery,
-                onContentSearchChange = vm::setSearchQuery,
+                onSubmitContentSearch = { q ->
+                    if (selectedKey != LiveKey.All) vm.select(LiveKey.All)
+                    vm.setSearchQuery(q)
+                    categoriesOpen = false
+                    focusChannelList()
+                },
+                contentSearchActionLabel = "Buscar canal",
                 contentSearchHint = "Buscar categoría o canal",
                 modifier = categoriesModifier
                     .padding(start = fx(24), top = 24.mpx, bottom = 24.mpx)

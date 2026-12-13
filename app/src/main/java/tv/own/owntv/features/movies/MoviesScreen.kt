@@ -780,7 +780,13 @@ fun MoviesScreen(
                 LiveCategories(
                     searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
                     onSearchQueryChange = vm::setCategoryQuery,
-                    onContentSearchChange = vm::setSearchQuery,
+                    onSubmitContentSearch = { q ->
+                        if (selectedKey != LiveKey.All) vm.select(LiveKey.All)
+                        vm.setSearchQuery(q)
+                        categoriesOpen = false
+                        focusTitles(resetToFirst = true)
+                    },
+                    contentSearchActionLabel = "Buscar en Películas",
                     contentSearchHint = "Buscar categoría o película",
                     entries = categoryEntries,
                     selectedIndex = selectedIndex,
@@ -949,7 +955,13 @@ fun MoviesScreen(
             LiveCategories(
                 searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
                 onSearchQueryChange = vm::setCategoryQuery,
-                    onContentSearchChange = vm::setSearchQuery,
+                    onSubmitContentSearch = { q ->
+                        if (selectedKey != LiveKey.All) vm.select(LiveKey.All)
+                        vm.setSearchQuery(q)
+                        categoriesOpen = false
+                        focusTitles(resetToFirst = true)
+                    },
+                    contentSearchActionLabel = "Buscar en Películas",
                     contentSearchHint = "Buscar categoría o película",
                 entries = categoryEntries,
                 selectedIndex = selectedIndex,

@@ -93,11 +93,20 @@ fun ChannelBrowserOverlay(
     var focusedCategory by remember(selectedIndex) { mutableIntStateOf(selectedIndex) }
     var categoriesFocused by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
-    var focusedChannel by remember(channels) { mutableStateOf(channels.firstOrNull { it.id == playingId } ?: channels.firstOrNull()) }
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredChannels = remember(channels, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) channels
+        else channels.filter { it.name.contains(q, ignoreCase = true) }
+    }
+    var focusedChannel by remember(filteredChannels) { mutableStateOf(filteredChannels.firstOrNull { it.id == playingId } ?: filteredChannels.firstOrNull()) }
     // The row the channel list is entered on — the one last focused in this category, else the playing one.
-    val entryIndex = remember(channels) {
-        val id = entryChannelId()
-        channels.indexOfFirst { it.id == id }.coerceAtLeast(0)
+    val entryIndex = remember(filteredChannels, searchQuery) {
+        if (searchQuery.isNotBlank()) 0
+        else {
+            val id = entryChannelId()
+            filteredChannels.indexOfFirst { it.id == id }.coerceAtLeast(0)
+        }
     }
     val settingsVm: SettingsViewModel = koinViewModel()
     val chNavEnabled by settingsVm.chNavEnabled.collectAsStateWithLifecycle()
@@ -129,8 +138,29 @@ fun ChannelBrowserOverlay(
                 onSelect = { onPickCategory(entries[it].item.key) },
                 onLongSelect = {},
                 onNavigateRight = {
-                    if (onBackToList != null) onBackToList() else runCatching { channelFocus.requestFocus() }
+                    if (searchQuery.isNotBlank() && filteredChannels.isNotEmpty()) {
+                        runCatching { channelFocus.requestFocus() }
+                    } else if (onBackToList != null) {
+                        onBackToList()
+                    } else {
+                        runCatching { channelFocus.requestFocus() }
+                    }
                 },
+                searchQuery = searchQuery,
+                onSearchQueryChange = { q ->
+                    searchQuery = q
+                    if (q.isNotBlank() && shownKey != LiveKey.All) {
+                        onPickCategory(LiveKey.All)
+                    }
+                },
+                onContentSearchChange = { q ->
+                    searchQuery = q
+                    if (q.isNotBlank() && shownKey != LiveKey.All) {
+                        onPickCategory(LiveKey.All)
+                    }
+                },
+                contentSearchActionLabel = "Ver canales",
+                contentSearchHint = "Buscar categoría o canal",
                 focusRequester = categoryFocus,
                 focusRowIndex = focusRow,
                 onRowFocused = { focusRow = null },
@@ -146,7 +176,13 @@ fun ChannelBrowserOverlay(
                             // Nothing lies beyond the categories: Back is the way out.
                             HorizontalDirection.START -> true
                             HorizontalDirection.END -> {
-                                if (onBackToList != null) onBackToList() else runCatching { channelFocus.requestFocus() }
+                                if (searchQuery.isNotBlank() && filteredChannels.isNotEmpty()) {
+                                    runCatching { channelFocus.requestFocus() }
+                                } else if (onBackToList != null) {
+                                    onBackToList()
+                                } else {
+                                    runCatching { channelFocus.requestFocus() }
+                                }
                                 true
                             }
                             else -> false
@@ -164,7 +200,7 @@ fun ChannelBrowserOverlay(
             )
             Spacer(Modifier.width(16.mpx))
             ChannelListPanel(
-                channels = channels,
+                channels = filteredChannels,
                 currentId = playingId,
                 entryIndex = entryIndex,
                 onSelect = onWatch,
@@ -175,7 +211,7 @@ fun ChannelBrowserOverlay(
                 nowPlaying = nowPlaying,
                 favoriteIds = favoriteIds,
                 playlistMarks = playlistMarks,
-                title = channelsTitle,
+                title = if (searchQuery.isNotBlank()) "Canales: ${searchQuery.trim()}" else channelsTitle,
                 showNumbers = showNumbers,
                 focusTarget = channelFocus,
                 autoFocus = false,

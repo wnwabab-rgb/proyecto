@@ -82,6 +82,8 @@ import kotlinx.coroutines.withContext
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONArray
 import org.json.JSONObject
 import tv.own.owntv.ui.stage.StageButton
@@ -246,19 +248,254 @@ private object YtDlpTrailerResolver {
         }
     }
 
+    private fun describeError(t: Throwable): String {
+        val self = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.name
+        val cause = t.cause?.let { c ->
+            val cm = c.message?.takeIf { it.isNotBlank() } ?: c.javaClass.name
+            " <- ${c.javaClass.simpleName}:$cm"
+        }.orEmpty()
+        return "$self$cause".take(140)
+    }
+
     suspend fun resolve(context: android.content.Context, videoId: String): Result<ExtractedTrailer> = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
         runCatching {
             ensureInit(appCtx)
             extractOnce(videoId)
         }.recoverCatching { firstErr ->
-            if (!autoUpdatedThisSession) {
+            val errInfo = describeError(firstErr)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "YTDLP_INIT_OR_EXEC_ERR id=$videoId init=$initialized err=$errInfo")
+            if (initialized && !autoUpdatedThisSession) {
                 autoUpdatedThisSession = true
-                runCatching { YoutubeDL.getInstance().updateYoutubeDL(appCtx) }
-                extractOnce(videoId)
-            } else {
-                throw firstErr
+                val retried = runCatching {
+                    YoutubeDL.getInstance().updateYoutubeDL(appCtx)
+                    extractOnce(videoId)
+                }.getOrNull()
+                if (retried != null) return@recoverCatching retried
             }
+            // Matching-UA InnerTube fallback (passes exact client User-Agent to ExoPlayer so zero HTTP 403!)
+            resolveDirectInnerTubeFallback(videoId) ?: throw IllegalStateException(errInfo, firstErr)
+        }
+    }
+
+    private fun resolveDirectInnerTubeFallback(videoId: String): ExtractedTrailer? {
+        data class ClientSpec(
+            val name: String,
+            val version: String,
+            val ua: String,
+            val thirdParty: Boolean,
+            val extraClientFields: Map<String, Any> = emptyMap(),
+        )
+        val clients = listOf(
+            ClientSpec(
+                name = "ANDROID_VR",
+                version = "1.60.19",
+                ua = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                thirdParty = false,
+                extraClientFields = mapOf("deviceMake" to "Oculus", "deviceModel" to "Quest 3", "osName" to "Android", "osVersion" to "12L", "androidSdkVersion" to 32),
+            ),
+            ClientSpec(
+                name = "IOS",
+                version = "20.10.4",
+                ua = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+                thirdParty = false,
+                extraClientFields = mapOf("deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82"),
+            ),
+            ClientSpec(
+                name = "WEB_EMBEDDED_PLAYER",
+                version = "1.20250401.01.00",
+                ua = DEFAULT_TRAILER_UA,
+                thirdParty = true,
+            ),
+        )
+        for (c in clients) {
+            val found = runCatching { queryInnerTubeClient(videoId, c.name, c.version, c.ua, c.thirdParty, c.extraClientFields) }.getOrNull()
+            if (found != null) {
+                tv.own.owntv.features.diagnostics.UserActionTracker.record(
+                    "TRL",
+                    "FALLBACK_OK client=${c.name} res=${found.resolutionLabel} hls=${found.isHls}",
+                )
+                return found
+            }
+        }
+        return null
+    }
+
+    private fun queryInnerTubeClient(
+        videoId: String,
+        clientName: String,
+        clientVersion: String,
+        ua: String,
+        thirdParty: Boolean,
+        extraClientFields: Map<String, Any>,
+    ): ExtractedTrailer? {
+        val clientObj = JSONObject().apply {
+            put("clientName", clientName)
+            put("clientVersion", clientVersion)
+            put("hl", "es-419")
+            put("gl", "AR")
+            for ((k, v) in extraClientFields) put(k, v)
+        }
+        val ctxObj = JSONObject().apply {
+            put("client", clientObj)
+            if (thirdParty) {
+                put("thirdParty", JSONObject().apply { put("embedUrl", "https://www.youtube.com/") })
+            }
+        }
+        val payload = JSONObject().apply {
+            put("videoId", videoId)
+            put("context", ctxObj)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+        }.toString()
+
+        val req = okhttp3.Request.Builder()
+            .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+            .header("User-Agent", ua)
+            .header("Content-Type", "application/json")
+            .header("Origin", "https://www.youtube.com")
+            .header("Referer", "https://www.youtube.com/embed/$videoId")
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        trailerOkHttpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val body = resp.body?.string().orEmpty()
+            if (body.isBlank()) return null
+            val root = JSONObject(body)
+            val status = root.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
+            if (!status.equals("OK", ignoreCase = true)) return null
+            val sd = root.optJSONObject("streamingData") ?: return null
+            val clientHeaders = mapOf("User-Agent" to ua)
+
+            val captions = ArrayList<TrailerCaptionTrack>()
+            val capArr = root.optJSONObject("captions")
+                ?.optJSONObject("playerCaptionsTracklistRenderer")
+                ?.optJSONArray("captionTracks")
+            if (capArr != null) {
+                for (i in 0 until capArr.length()) {
+                    val ct = capArr.optJSONObject(i) ?: continue
+                    val base = ct.optString("baseUrl").trim()
+                    val code = ct.optString("languageCode").trim().ifBlank { "und" }
+                    val label = ct.optJSONObject("name")?.optString("simpleText")?.takeIf { it.isNotBlank() }
+                        ?: code.uppercase(Locale.ROOT)
+                    if (base.startsWith("http")) {
+                        val vtt = if ("fmt=" in base) base else "$base&fmt=vtt"
+                        captions.add(TrailerCaptionTrack(code, label, vtt, MimeTypes.TEXT_VTT))
+                    }
+                }
+            }
+            val sortedCaptions = captions.distinctBy { it.code }.sortedBy {
+                when {
+                    it.code.startsWith("es", ignoreCase = true) -> 0
+                    it.code.startsWith("en", ignoreCase = true) -> 1
+                    else -> 2
+                }
+            }
+
+            // 1. Prefer HLS manifest on IOS client (zero 403, carries matching original audio cleanly!)
+            val hls = sd.optString("hlsManifestUrl").trim().takeIf { it.startsWith("http") }
+            if (hls != null && clientName == "IOS") {
+                return ExtractedTrailer(
+                    videoUrl = hls,
+                    audioUrl = null,
+                    isHls = true,
+                    resolutionLabel = "HLS",
+                    captions = sortedCaptions,
+                    headers = clientHeaders,
+                )
+            }
+
+            // 2. Adaptive formats (H.264 MP4 <= 1080p + strictly ORIGINAL M4A audio, with exact matching User-Agent!)
+            val adaptive = sd.optJSONArray("adaptiveFormats")
+            var bestVidUrl: String? = null
+            var bestVidHeight = 0
+            var bestVidBitrate = 0
+            var bestAudUrl: String? = null
+            var bestAudRank = Int.MAX_VALUE
+            var bestAudBitrate = 0
+            if (adaptive != null) {
+                for (i in 0 until adaptive.length()) {
+                    val f = adaptive.optJSONObject(i) ?: continue
+                    val u = f.optString("url").trim()
+                    if (!u.startsWith("http")) continue
+                    val mime = f.optString("mimeType").lowercase(Locale.ROOT)
+                    val br = f.optInt("bitrate", 0)
+                    if (mime.startsWith("video/mp4") && ("avc1" in mime || "h264" in mime)) {
+                        val h = f.optInt("height", 0)
+                        if (h in 1..1080 && (h > bestVidHeight || (h == bestVidHeight && br > bestVidBitrate))) {
+                            bestVidHeight = h
+                            bestVidBitrate = br
+                            bestVidUrl = u
+                        }
+                    } else if (mime.startsWith("audio/mp4")) {
+                        val trackObj = f.optJSONObject("audioTrack")
+                        val displayName = trackObj?.optString("displayName").orEmpty().lowercase(Locale.ROOT)
+                        val isOriginal = displayName.contains("original") ||
+                            (trackObj?.optBoolean("audioIsDefault", false) == true && !displayName.contains("auto"))
+                        val isDub = displayName.contains("auto") || displayName.contains("dub") || displayName.contains("doblaje")
+                        val rank = when {
+                            isOriginal -> 0
+                            trackObj == null -> 1
+                            !isDub -> 2
+                            else -> 3
+                        }
+                        if (rank < bestAudRank || (rank == bestAudRank && br > bestAudBitrate)) {
+                            bestAudRank = rank
+                            bestAudBitrate = br
+                            bestAudUrl = u
+                        }
+                    }
+                }
+            }
+            if (bestVidUrl != null && bestAudUrl != null) {
+                return ExtractedTrailer(
+                    videoUrl = bestVidUrl,
+                    audioUrl = bestAudUrl,
+                    isHls = false,
+                    resolutionLabel = "${bestVidHeight}p",
+                    captions = sortedCaptions,
+                    headers = clientHeaders,
+                )
+            }
+
+            // 3. Fallback to HLS if available or muxed progressive MP4
+            if (hls != null) {
+                return ExtractedTrailer(
+                    videoUrl = hls,
+                    audioUrl = null,
+                    isHls = true,
+                    resolutionLabel = "HLS",
+                    captions = sortedCaptions,
+                    headers = clientHeaders,
+                )
+            }
+            val formats = sd.optJSONArray("formats")
+            var muxUrl: String? = null
+            var muxH = 0
+            if (formats != null) {
+                for (i in 0 until formats.length()) {
+                    val f = formats.optJSONObject(i) ?: continue
+                    val u = f.optString("url").trim()
+                    if (!u.startsWith("http")) continue
+                    val h = f.optInt("height", 0)
+                    if (h >= muxH) {
+                        muxH = h
+                        muxUrl = u
+                    }
+                }
+            }
+            if (muxUrl != null) {
+                return ExtractedTrailer(
+                    videoUrl = muxUrl,
+                    audioUrl = null,
+                    isHls = false,
+                    resolutionLabel = if (muxH > 0) "${muxH}p" else "MP4",
+                    captions = sortedCaptions,
+                    headers = clientHeaders,
+                )
+            }
+            return null
         }
     }
 

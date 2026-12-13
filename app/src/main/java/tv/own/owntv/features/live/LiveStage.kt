@@ -539,6 +539,8 @@ internal fun LiveCategories(
     searchQuery: String? = null,
     onSearchQueryChange: ((String) -> Unit)? = null,
     onContentSearchChange: ((String) -> Unit)? = null,
+    onSubmitContentSearch: ((String) -> Unit)? = null,
+    contentSearchActionLabel: String? = null,
     contentSearchHint: String? = null,
     /** The category search is being typed in (the player's sheet then leaves ◀ to the text cursor). */
     onSearchEditingChange: (Boolean) -> Unit = {},
@@ -648,16 +650,21 @@ internal fun LiveCategories(
                         .fillMaxWidth()
                         .padding(start = if (sheet) 8.mpx else 0.mpx, end = if (sheet) 8.mpx else 0.mpx, bottom = if (sheet) 14.mpx else 16.mpx)
                         .focusRequester(searchFocus)
-                        .then(if (query.isEmpty() || onContentSearchChange != null) rightKey else Modifier),
+                        .then(if (query.isEmpty() || onContentSearchChange != null || onSubmitContentSearch != null) rightKey else Modifier),
                     height = if (sheet) 54.mpx else 48.mpx,
                     radius = if (sheet) 16.mpx else 15.mpx,
                     horizontalPadding = if (sheet) 16.mpx else 18.mpx,
                 )
             }
-            if (onContentSearchChange != null && query.isNotBlank()) {
+            val hasContentAction = (onContentSearchChange != null || onSubmitContentSearch != null) && query.isNotBlank()
+            if (hasContentAction) {
+                val actionText = contentSearchActionLabel?.let { "$it: \"$query\"" } ?: "Ver resultados: \"$query\""
                 item(key = "__search_results_jump__") {
                     StageSurface(
-                        onClick = { onNavigateRight() },
+                        onClick = {
+                            if (onSubmitContentSearch != null) onSubmitContentSearch(query.trim())
+                            else onNavigateRight()
+                        },
                         radius = 14.mpx,
                         focusStyle = StageFocus.FX,
                         idle = Modifier
@@ -676,7 +683,7 @@ internal fun LiveCategories(
                         ) {
                             OwnTVIcon(OwnTVIcon.SEARCH, if (focused) StageColors.FxText else stageAccent.accent, Modifier.size(18.mpx))
                             Text(
-                                text = "Ver resultados: \"$query\"",
+                                text = actionText,
                                 style = stageText(16, 700),
                                 color = if (focused) StageColors.FxText else StageColors.Text,
                                 maxLines = 1,

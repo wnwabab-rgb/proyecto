@@ -24,10 +24,10 @@
 -keep enum tv.own.owntv.** { *; }
 
 # --- youtubedl-android (embedded yt-dlp trailer extraction) ---
--keep class com.yausername.youtubedl_android.** { *; }
--keep class com.yausername.youtubedl_common.** { *; }
--dontwarn com.yausername.youtubedl_android.**
--dontwarn com.yausername.youtubedl_common.**
+-keep class com.yausername.** { *; }
+-keep class org.apache.commons.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-dontwarn com.yausername.**
 -dontwarn com.fasterxml.jackson.**
 -dontwarn org.apache.commons.**
 -dontwarn java.beans.**

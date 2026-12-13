@@ -202,12 +202,20 @@ fun SeriesScreen(
     var returnToIndex by remember { mutableIntStateOf(-1) }
 
     val closingFocusAnchor = remember { FocusRequester() }
+    var closingAnchorArmed by remember { mutableStateOf(false) }
+    LaunchedEffect(openedSeries == null, closingAnchorArmed) {
+        if (openedSeries == null && closingAnchorArmed) {
+            delay(140)
+            closingAnchorArmed = false
+        }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
-        // Keeps focus inside Series content during the 1-frame swap from EpisodeView back to SeriesGrid,
-        // preventing Compose from momentarily bouncing focus up to the top "Inicio" navigation pill.
+        // Focusable ONLY during the 1-frame swap from EpisodeView back to SeriesGrid;
+        // completely invisible to D-pad traversal at all other times so DOWN from top bar or inside detail never hits it.
         Box(
             Modifier
                 .size(1.mpx)
+                .focusProperties { canFocus = closingAnchorArmed }
                 .focusRequester(closingFocusAnchor)
                 .focusable(),
         )
@@ -220,7 +228,10 @@ fun SeriesScreen(
                 restoreFocus = restoreFocus,
                 onRestored = onRestored,
                 onEntryHook = onEntryHook,
-                onBeforeClose = { runCatching { closingFocusAnchor.requestFocus() } },
+                onBeforeClose = {
+                    closingAnchorArmed = true
+                    runCatching { closingFocusAnchor.requestFocus() }
+                },
                 modifier = modifier,
             )
         } else {
@@ -822,7 +833,13 @@ private fun SeriesGrid(
                 LiveCategories(
                     searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
                     onSearchQueryChange = vm::setCategoryQuery,
-                    onContentSearchChange = vm::setSearchQuery,
+                    onSubmitContentSearch = { q ->
+                        if (selectedKey != LiveKey.All) vm.select(LiveKey.All)
+                        vm.setSearchQuery(q)
+                        categoriesOpen = false
+                        focusTitles(resetToFirst = true)
+                    },
+                    contentSearchActionLabel = "Buscar en Series",
                     contentSearchHint = "Buscar categoría o serie",
                     entries = categoryEntries,
                     selectedIndex = selectedIndex,
@@ -981,7 +998,13 @@ private fun SeriesGrid(
             LiveCategories(
                 searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
                 onSearchQueryChange = vm::setCategoryQuery,
-                    onContentSearchChange = vm::setSearchQuery,
+                    onSubmitContentSearch = { q ->
+                        if (selectedKey != LiveKey.All) vm.select(LiveKey.All)
+                        vm.setSearchQuery(q)
+                        categoriesOpen = false
+                        focusTitles(resetToFirst = true)
+                    },
+                    contentSearchActionLabel = "Buscar en Series",
                     contentSearchHint = "Buscar categoría o serie",
                 entries = categoryEntries,
                 selectedIndex = selectedIndex,
