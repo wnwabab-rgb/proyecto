@@ -173,7 +173,7 @@ private suspend fun resolveHardwareTrailer(videoId: String): HardwareTrailerStre
                         val br = f.optInt("bitrate", 0)
                         if (mime.startsWith("video/mp4") && ("avc1" in mime || "h264" in mime)) {
                             val h = f.optInt("height", 0)
-                            if (h in 1..1080 && (h > bestVidH || (h == bestVidH && br > bestVidBr))) {
+                            if (h in 1..720 && (h > bestVidH || (h == bestVidH && br > bestVidBr))) {
                                 bestVidH = h; bestVidBr = br; bestVidUrl = u
                             }
                         } else if (mime.startsWith("audio/mp4")) {
@@ -298,12 +298,18 @@ fun TrailerPlayerScreen(
             val okFactory = OkHttpDataSource.Factory(trailerDirectHttp).setUserAgent(stream.userAgent)
             val msFactory = DefaultMediaSourceFactory(okFactory)
             val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15_000, 45_000, 1_500, 2_500)
+                .setBufferDurationsMs(18_000, 45_000, 2_500, 3_500)
                 .build()
             val exo = ExoPlayer.Builder(context)
                 .setMediaSourceFactory(msFactory)
                 .setLoadControl(loadControl)
-                .build()
+                .build().apply {
+                    // Force 720p cap even on multi-variant HLS so Amlogic starts smoothly with zero initial pause/stutter
+                    trackSelectionParameters = trackSelectionParameters.buildUpon()
+                        .setMaxVideoSize(1280, 720)
+                        .setMaxVideoBitrate(3_500_000)
+                        .build()
+                }
             val vidItem = MediaItem.Builder()
                 .setUri(stream.videoUrl)
                 .apply { if (stream.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }

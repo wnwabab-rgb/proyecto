@@ -513,13 +513,15 @@ class LiveViewModel(
      *  stays on one channel; the reader answers from its cache until the programme on air has ended. */
     private val keyedNowNext: StateFlow<Pair<Long?, EpgNowNext?>> =
         combine(_previewChannel, epgRefresh, minuteTick) { ch, tick, minute -> Triple(ch, tick, minute) }
-        .debounce(350)
+        .debounce(120)
         .distinctUntilChanged { a, b -> a.first?.id == b.first?.id && a.second == b.second && a.third == b.third }
         .mapLatest { (ch, _, _) -> ch?.id to ch?.let { epgReader.nowNext(it, custom.value, epgOffset.value) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null to null)
 
-    val nowNext: StateFlow<EpgNowNext?> = keyedNowNext.map { it.second }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    // Strictly match the currently focused channel so moving rows NEVER flashes the previous channel's EPG!
+    val nowNext: StateFlow<EpgNowNext?> = combine(keyedNowNext, _previewChannel) { (id, epg), ch ->
+        epg.takeIf { id != null && id == ch?.id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
      * Now/next for the channel-change banner. Null until the answer is for the channel actually on
@@ -1419,17 +1421,36 @@ class LiveViewModel(
     fun rememberPeekFocus(channelId: Long) = peek.rememberFocus(channelId)
     fun peekEntryChannel(): Long? = peek.entryChannel(playingChannel?.id)
 
-    /** OK on a channel in the channel browser: CH± now steps through the list it was picked from, then it tunes. */
+    /**
+     * OK on a channel in the in-player Categories browser:
+     * Updates the active category (`_selected`) and `zapList` to the channel's category so reopening
+     * the left channel list shows that exact channel inside its category and the transparent guide
+     * recognizes the new category automatically.
+     */
     fun watchFromPeek(channel: ChannelEntity) {
-        val list = peek.channels.value
-        if (list != zapList.channels.value) {
-            val key = peek.key.value
+        val peekKey = peek.key.value
+        val targetKey: LiveKey = when {
+            peekKey is LiveKey.Folder || peekKey is LiveKey.Custom -> peekKey
+            channel.categoryId != null -> LiveKey.Folder(channel.categoryId!!)
+            else -> peekKey
+        }
+        if (_selected.value != targetKey) {
+            _selected.value = targetKey
+        }
+        val title = railItems.value.firstOrNull { it.key == targetKey }?.title
+        if (targetKey == peekKey && peek.channels.value.isNotEmpty()) {
             zapList.armFromBrowse(
-                channels = list,
-                title = railItems.value.firstOrNull { it.key == key }?.title,
-                key = key,
-                categoryId = (key as? LiveKey.Folder)?.id,
+                channels = peek.channels.value,
+                title = title,
+                key = targetKey,
+                categoryId = (targetKey as? LiveKey.Folder)?.id,
             )
+        } else {
+            when (targetKey) {
+                is LiveKey.Folder -> zapList.armForCategory(targetKey.id) {}
+                is LiveKey.Custom -> zapList.armForKey(targetKey, title, { channelsInCustom(targetKey) }) {}
+                else -> zapList.armForKey(targetKey, title, { channelsInRail(targetKey) }) {}
+            }
         }
         _showCategoryBrowser.value = false
         ensurePlaying(channel)

@@ -155,7 +155,7 @@ fun ChannelListOverlay(
                 onFocusChannel = { focusedChannel = it; onFocusChannelChanged?.invoke(it) },
                 onMinute = onMinute,
                 outward = if (alignEnd) HorizontalDirection.END else HorizontalDirection.START,
-                onOutward = onDismiss,
+                onOutward = if (!alignEnd && onOpenCategories != null) onOpenCategories else onDismiss,
                 outwardHint = null,
                 onToggleFavorite = onToggleFavorite,
                 onNavigateToSchedule = null,

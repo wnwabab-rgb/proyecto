@@ -595,7 +595,7 @@ fun StageMenuHeader(title: String, subtitle: String?, leading: (@Composable () -
 fun StageGroupLabel(text: String, sheet: Boolean = false) {
     Text(
         text,
-        style = if (sheet) stageText(13, 800, 0.12.em) else stageText(12.5f, 800, 0.13.em),
+        style = if (sheet) stageText(15, 800, 0.10.em) else stageText(14.5f, 800, 0.10.em),
         color = StageColors.Dim,
         maxLines = 1, overflow = TextOverflow.Ellipsis,
         modifier = if (sheet) {
@@ -669,7 +669,7 @@ fun StageSheetItem(
         onClick = onClick,
         onLongClick = onLongClick,
         radius = StageRadii.SheetItem,
-        modifier = modifier.fillMaxWidth().then(if (maxLines > 1) Modifier.heightIn(min = 56.mpx) else Modifier.height(56.mpx)),
+        modifier = modifier.fillMaxWidth().then(if (maxLines > 1) Modifier.heightIn(min = 62.mpx) else Modifier.height(62.mpx)),
     ) { focused ->
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.mpx, vertical = if (maxLines > 1) 8.mpx else 0.mpx),
@@ -685,7 +685,7 @@ fun StageSheetItem(
             val label = @Composable { m: Modifier ->
                 Text(
                     text,
-                    style = stageText(20, 600),
+                    style = stageText(23, 700),
                     color = on ?: if (selected) a.accent else StageColors.ItemText,
                     maxLines = maxLines, overflow = TextOverflow.Ellipsis,
                     modifier = m,
@@ -707,7 +707,7 @@ fun StageSheetItem(
                     tags?.invoke(this, focused)
                 }
             }
-            if (count != null) Text(count, style = stageText(16, 600), color = on ?: StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (count != null) Text(count, style = stageText(18, 700), color = on ?: StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             trailing?.invoke(this, focused)
         }
     }
@@ -816,6 +816,7 @@ fun StagePoster(
     val badge = Color(8, 12, 14)
     val posterScale by animateFloatAsState(if (focused) 1.02f else 1.0f, ownTvTween(160), label = "posterScale")
     val showPosterTitles by tv.own.owntv.player.PlaybackUiPrefs.showPosterTitles.collectAsStateWithLifecycle()
+    val showFocusedPosterTitle by tv.own.owntv.player.PlaybackUiPrefs.showFocusedPosterTitle.collectAsStateWithLifecycle()
     Column(
         modifier
             .width(width)
@@ -847,7 +848,7 @@ fun StagePoster(
                     contentAlignment = Alignment.Center,
                 ) { StageIcon(OwnTVIcon.CHECK, accent.accent, if (compact) 16.mpx else 18.mpx) }
             }
-            if (focused && !showPosterTitles && line == null) {
+            if (focused && !showPosterTitles && showFocusedPosterTitle && line == null) {
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)

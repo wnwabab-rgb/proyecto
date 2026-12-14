@@ -3073,19 +3073,31 @@ private fun TvSafeAreaSettingsRow() {
     remember(context) { tv.own.owntv.player.PlaybackUiPrefs.init(context) }
     val safePct by tv.own.owntv.player.PlaybackUiPrefs.tvSafeAreaPct.collectAsStateWithLifecycle()
     val showPosterTitles by tv.own.owntv.player.PlaybackUiPrefs.showPosterTitles.collectAsStateWithLifecycle()
+    val showFocusedPosterTitle by tv.own.owntv.player.PlaybackUiPrefs.showFocusedPosterTitle.collectAsStateWithLifecycle()
     val epLayout by tv.own.owntv.player.PlaybackUiPrefs.episodeLayoutMode.collectAsStateWithLifecycle()
     val showLiveRecent by tv.own.owntv.player.PlaybackUiPrefs.showLiveRecentCarousel.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Pósters y encuadre", 4, first = false)
+    StageSettingsHeading("Pósters y encuadre", 5, first = false)
     StageSettingRow(
         icon = OwnTVIcon.GRID,
         title = "Títulos debajo de los pósters",
-        desc = "Desactivado muestra el título solo sobre el póster enfocado para ver más filas; activado lo muestra siempre debajo.",
+        desc = "Activado muestra siempre el nombre debajo de cada póster; desactivado deja más espacio visual para las filas.",
         value = SettingValue.Switch(showPosterTitles),
         onClick = {
             val next = !showPosterTitles
             tv.own.owntv.player.PlaybackUiPrefs.setShowPosterTitles(context, next)
             tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "POSTER_TITLES=$next")
+        },
+    )
+    StageSettingRow(
+        icon = OwnTVIcon.MOVIES,
+        title = "Título dentro del póster al enfocar",
+        desc = "Desactivado elimina el nombre superpuesto dentro del póster al pasar el cursor en Películas, Series e Inicio.",
+        value = SettingValue.Switch(showFocusedPosterTitle),
+        onClick = {
+            val next = !showFocusedPosterTitle
+            tv.own.owntv.player.PlaybackUiPrefs.setShowFocusedPosterTitle(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "FOCUSED_POSTER_TITLE=$next")
         },
     )
     StageSettingRow(

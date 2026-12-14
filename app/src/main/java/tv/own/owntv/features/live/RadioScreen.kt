@@ -645,7 +645,7 @@ fun RadioScreen(
                                     ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(74.mpx)
+                                    .height(82.mpx)
                                     .then(
                                         if ((isActive && activeStation != null) || (activeStation == null && idx == 0)) {
                                             Modifier.focusRequester(drawerFirstFocus)
@@ -673,7 +673,7 @@ fun RadioScreen(
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             cleanName,
-                                            style = stageText(18, 700),
+                                            style = stageText(22, 700),
                                             color = if (focused) StageColors.FxText else Color.White,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -681,7 +681,7 @@ fun RadioScreen(
                                         if (isActive && isPlaying) {
                                             Text(
                                                 nowIcy ?: "Sonando ahora",
-                                                style = stageText(13.5f, 500),
+                                                style = stageText(15.5f, 500),
                                                 color = if (focused) StageColors.FxText.copy(alpha = 0.85f) else accent,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,

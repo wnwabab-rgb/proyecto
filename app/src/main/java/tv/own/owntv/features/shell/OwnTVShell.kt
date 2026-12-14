@@ -2383,26 +2383,58 @@ fun OwnTVShell(
                         onGoLive = liveVm::dismissTimeshiftResume,
                     )
                 }
-                // Left — clean channel list only (no double-left Categories sheet, no right-side Programación).
-                if (showChannelList && isLiveChannel && zapChannels.isNotEmpty()) {
-                    tv.own.owntv.features.shell.components.ChannelListOverlay(
-                        channels = zapChannels,
-                        currentId = previewChannel?.id,
-                        initialFocusId = lastChannelListFocusId,
-                        onFocusChannelChanged = { lastChannelListFocusId = it.id },
-                        nowPlaying = overlayNowPlaying,
-                        nowProgrammes = overlayProgrammes,
-                        onMinute = liveVm::refreshNowPlaying,
-                        favoriteIds = overlayFavoriteIds,
-                        playlistMarks = overlayPlaylistMarks,
-                        title = zapOverlayTitle,
-                        showNumbers = directTuneEnabled,
-                        onSelect = { liveVm.ensurePlaying(it); showChannelList = false },
-                        onDismiss = { showChannelList = false },
-                        onOpenCategories = null,
-                        onToggleFavorite = { liveVm.toggleFavorite(it) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                // Left — channel list + optional Categories browser (ONLY when real group-title/Xtream categories exist,
+                // excluding radios). Picking a channel closes both overlays and syncs the category for list & transparent guide!
+                if (showChannelList && isLiveChannel) {
+                    val hasRealTvCategories = remember(browserRailItems) {
+                        browserRailItems.any { it.key is LiveKey.Folder || it.key is LiveKey.Custom }
+                    }
+                    if (showCategoryBrowser && hasRealTvCategories) {
+                        tv.own.owntv.features.shell.components.ChannelBrowserOverlay(
+                            railItems = browserRailItems,
+                            railCounts = browserRailCounts,
+                            shownKey = peekKey,
+                            channels = peekChannels,
+                            channelsTitle = peekTitle,
+                            playingId = previewChannel?.id,
+                            entryChannelId = liveVm::peekEntryChannel,
+                            onPickCategory = liveVm::peekCategory,
+                            onFocusChannel = { liveVm.rememberPeekFocus(it.id) },
+                            onWatch = { ch ->
+                                lastChannelListFocusId = ch.id
+                                liveVm.watchFromPeek(ch)
+                                showChannelList = false
+                            },
+                            onDismiss = { liveVm.hideCategoryBrowser(); showChannelList = false },
+                            onBackToList = { liveVm.hideCategoryBrowser() },
+                            nowPlaying = overlayNowPlaying,
+                            nowProgrammes = overlayProgrammes,
+                            onMinute = liveVm::refreshNowPlaying,
+                            favoriteIds = overlayFavoriteIds,
+                            playlistMarks = overlayPlaylistMarks,
+                            showNumbers = directTuneEnabled,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (zapChannels.isNotEmpty()) {
+                        tv.own.owntv.features.shell.components.ChannelListOverlay(
+                            channels = zapChannels,
+                            currentId = previewChannel?.id,
+                            initialFocusId = lastChannelListFocusId,
+                            onFocusChannelChanged = { lastChannelListFocusId = it.id },
+                            nowPlaying = overlayNowPlaying,
+                            nowProgrammes = overlayProgrammes,
+                            onMinute = liveVm::refreshNowPlaying,
+                            favoriteIds = overlayFavoriteIds,
+                            playlistMarks = overlayPlaylistMarks,
+                            title = zapOverlayTitle,
+                            showNumbers = directTuneEnabled,
+                            onSelect = { liveVm.ensurePlaying(it); showChannelList = false },
+                            onDismiss = { showChannelList = false },
+                            onOpenCategories = if (hasRealTvCategories) { { liveVm.openChannelBrowser() } } else null,
+                            onToggleFavorite = { liveVm.toggleFavorite(it) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
                 // Right — sleek transparent EPG guide overlaid right on top of the playing live channel!
                 if (showTransparentGuide && isLiveChannel) {

@@ -111,7 +111,11 @@ class MovieViewModel(
     private val subtitleController: tv.own.owntv.core.subtitles.SubtitleController,
     /** Leaving during the end credits saves the film as finished. */
     private val skip: tv.own.owntv.player.SkipSegmentController,
+    private val xtreamClient: tv.own.owntv.core.parser.XtreamClient,
 ) : ViewModel() {
+    private val xtreamEnrichedMovieIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val _xtreamMetaVersion = MutableStateFlow(0)
+    val xtreamMetaVersion: StateFlow<Int> = _xtreamMetaVersion.asStateFlow()
 
     /** The categories' search text, held here so it survives the player (see LiveViewModel). */
     private val _categoryQuery = kotlinx.coroutines.flow.MutableStateFlow("")
@@ -344,6 +348,51 @@ class MovieViewModel(
         }
         _selectedMovie.value = movie
         _openedMovie.value = movie
+        enrichXtreamMovieIfNeeded(movie)
+    }
+
+    /** Lazily fetches Xtream `get_vod_info` for movies whose panel omitted plot/cast/director/genre/trailer in `get_vod_streams`. */
+    private fun enrichXtreamMovieIfNeeded(movie: MovieEntity) {
+        val remoteId = movie.remoteId?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (!xtreamEnrichedMovieIds.add(movie.id)) return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val source = runCatching { sourceDao.getById(movie.sourceId) }.getOrNull() ?: return@launch
+            if (source.type != tv.own.owntv.core.model.SourceType.XTREAM) return@launch
+            val existingOtv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
+            val alreadyRich = !movie.plot.isNullOrBlank() &&
+                existingOtv != null &&
+                (existingOtv.cast.isNotEmpty() || existingOtv.director.isNotEmpty() || existingOtv.genre.isNotEmpty())
+            if (alreadyRich) return@launch
+            val info = xtreamClient.getVodInfo(source, remoteId) ?: return@launch
+
+            val mergedOtv = (existingOtv ?: tv.own.owntv.core.parser.OtvExtraMeta(title = movie.name)).let { cur ->
+                cur.copy(
+                    trailer = cur.trailer?.takeIf { it.isNotBlank() } ?: info.trailer,
+                    backdropUrl = cur.backdropUrl?.takeIf { it.isNotBlank() } ?: info.backdropUrl,
+                    cast = cur.cast.ifEmpty { info.cast },
+                    director = cur.director.ifEmpty { info.director },
+                    genre = cur.genre.ifEmpty { info.genre },
+                    country = cur.country.ifEmpty { info.country },
+                    tmdbId = cur.tmdbId?.takeIf { it.isNotBlank() } ?: info.tmdbId,
+                )
+            }
+            tv.own.owntv.core.parser.OtvMetadataStore.putMeta(movie.streamUrl, movie.name, "movie", mergedOtv)
+
+            val updated = movie.copy(
+                plot = movie.plot?.takeIf { it.isNotBlank() } ?: info.plot,
+                backdropUrl = movie.backdropUrl?.takeIf { it.isNotBlank() } ?: info.backdropUrl,
+                posterUrl = movie.posterUrl?.takeIf { it.isNotBlank() } ?: info.posterUrl,
+                year = movie.year ?: info.year,
+                durationSecs = movie.durationSecs?.takeIf { it > 0 } ?: info.durationSecs,
+                rating = movie.rating?.takeIf { it > 0.0 } ?: info.rating,
+            )
+            if (updated != movie) {
+                runCatching { movieDao.updateAll(listOf(updated)) }
+                if (_openedMovie.value?.id == movie.id) _openedMovie.value = updated
+                if (_selectedMovie.value?.id == movie.id) _selectedMovie.value = updated
+            }
+            _xtreamMetaVersion.value++
+        }
     }
 
     fun openMovieById(movieId: Long) {
@@ -380,10 +429,94 @@ class MovieViewModel(
     }
 
     /** Recommends related movies from the local catalog ("Más como esto") using OTV genres/director/title + category. */
+    private fun sagaSearchQueries(rawTitle: String): List<String> {
+        val folded = nameKeyOf(rawTitle)
+            .replace(Regex("\\(\\d{4}\\)"), " ")
+            .replace(Regex("\\b(?:19|20)\\d{2}\\b"), " ")
+            .replace(Regex("\\b(?:4k|uhd|fhd|hd|1080p|720p|latino|espanol|dual|subtitulada|extended|remastered)\\b"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val franchiseGroups = listOf(
+            listOf("spider man", "spiderman", "hombre arana"),
+            listOf("avengers", "vengadores"),
+            listOf("toy story"),
+            listOf("rocky", "creed"),
+            listOf("rapidos y furiosos", "fast and furious", "fast furious", "a todo gas"),
+            listOf("harry potter", "animales fantasticos"),
+            listOf("star wars", "guerra de las galaxias"),
+            listOf("senor de los anillos", "lord of the rings", "hobbit"),
+            listOf("piratas del caribe", "pirates of the caribbean"),
+            listOf("jurassic park", "jurassic world", "parque jurasico", "mundo jurasico"),
+            listOf("mision imposible", "mission impossible"),
+            listOf("john wick"),
+            listOf("batman", "caballero de la noche", "dark knight"),
+            listOf("shrek", "gato con botas"),
+            listOf("transformers"),
+            listOf("matrix"),
+            listOf("iron man"),
+            listOf("capitan america", "captain america"),
+            listOf("guardianes de la galaxia", "guardians of the galaxy"),
+            listOf("super mario"),
+            listOf("mi villano favorito", "despicable me", "minions"),
+            listOf("kung fu panda"),
+            listOf("era de hielo", "ice age"),
+            listOf("cars"),
+            listOf("frozen"),
+            listOf("indiana jones"),
+            listOf("volver al futuro", "back to the future"),
+            listOf("terminator"),
+            listOf("alien"),
+            listOf("predator", "depredador"),
+            listOf("el conjuro", "conjuring", "annabelle"),
+            listOf("saw", "juego del miedo"),
+            listOf("scream"),
+            listOf("halloween"),
+            listOf("x men", "wolverine", "deadpool"),
+            listOf("planeta de los simios", "planet of the apes"),
+            listOf("mad max"),
+            listOf("avatar"),
+            listOf("dune", "duna"),
+            listOf("godzilla", "kong"),
+            listOf("sonic"),
+        )
+        for (group in franchiseGroups) {
+            if (group.any { term -> folded.contains(term) }) {
+                return group
+            }
+        }
+        val beforeSep = rawTitle
+            .substringBefore(':')
+            .substringBefore(" - ")
+            .substringBefore(" – ")
+        val root = nameKeyOf(beforeSep)
+            .replace(Regex("\\(\\d{4}\\)"), " ")
+            .replace(Regex("\\b(?:19|20)\\d{2}\\b"), " ")
+            .replace(Regex("\\b(?:parte|part|vol|volumen|capitulo|chapter|episodio|episode)\\b.*$"), "")
+            .replace(Regex("\\b(?:[2-9]|1\\d|ii|iii|iv|v|vi|vii|viii|ix|x)\\b\\s*$"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return if (root.length >= 4 && root !in setOf("the", "los", "las", "una", "uno", "del", "con", "por", "para")) {
+            listOf(root)
+        } else emptyList()
+    }
+
     suspend fun relatedMovies(movie: MovieEntity, limit: Int = 14): List<MovieEntity> {
         val ids = ctx.value.sourceIds
         if (ids.isEmpty()) return emptyList()
-        val pool = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val sagaTerms = sagaSearchQueries(movie.name)
+        val (sagaMatches, pool) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val sagaHits = LinkedHashMap<Long, MovieEntity>()
+            for (term in sagaTerms) {
+                val hits = runCatching { movieDao.searchList(term, ids, 30) }.getOrDefault(emptyList())
+                for (h in hits) {
+                    if (h.id != movie.id) sagaHits.putIfAbsent(h.id, h)
+                }
+            }
+            val orderedSaga = sagaHits.values.sortedWith(
+                compareBy<MovieEntity> { it.year ?: Int.MAX_VALUE }
+                    .thenBy { it.nameKey },
+            ).take(limit)
+
             val byCat = movie.categoryId?.let { cid ->
                 runCatching {
                     val res = movieDao.pagingByCategoryDateAdded(cid).load(
@@ -394,29 +527,36 @@ class MovieViewModel(
             }.orEmpty()
             val recent = runCatching {
                 val res = movieDao.pagingAllDateAdded(ids).load(
-                    androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 90, placeholdersEnabled = false),
+                    androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false),
                 )
                 (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
             }.getOrDefault(emptyList())
-            (byCat + recent).distinctBy { it.id }
+            orderedSaga to (byCat + recent).distinctBy { it.id }
         }
+
+        val sagaIds = sagaMatches.mapTo(HashSet()) { it.id }
+        val remainingNeeded = (limit - sagaMatches.size).coerceAtLeast(0)
+        if (remainingNeeded == 0) return sagaMatches
+
         val seedMeta = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
         val seedGenres = seedMeta?.genre.orEmpty().map { it.lowercase() }.toSet()
         val seedDirectors = seedMeta?.director.orEmpty().map { it.lowercase() }.toSet()
-        val seedWords = movie.name.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).filter { it.length >= 4 }.toSet()
-        return pool.filter { it.id != movie.id }.map { cand ->
+        val seedWords = movie.name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 4 }.toSet()
+        val similar = pool.filter { it.id != movie.id && it.id !in sagaIds }.map { cand ->
             val cm = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(cand.streamUrl, cand.name, "movie")
             var score = 0
             if (movie.categoryId != null && cand.categoryId == movie.categoryId) score += 2
             if (seedGenres.isNotEmpty() && cm != null) score += cm.genre.count { it.lowercase() in seedGenres } * 4
             if (seedDirectors.isNotEmpty() && cm != null) score += cm.director.count { it.lowercase() in seedDirectors } * 5
-            if (seedWords.isNotEmpty()) score += cand.name.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).count { it in seedWords } * 3
+            if (seedWords.isNotEmpty()) score += cand.name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).count { it in seedWords } * 3
             cand to score
         }.filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<MovieEntity, Int>> { it.second }.thenByDescending { it.first.rating ?: 0.0 })
             .map { it.first }
-            .take(limit)
-            .ifEmpty { pool.filter { it.id != movie.id }.take(limit) }
+            .take(remainingNeeded)
+            .ifEmpty { pool.filter { it.id != movie.id && it.id !in sagaIds }.take(remainingNeeded) }
+
+        return (sagaMatches + similar).distinctBy { it.id }.take(limit)
     }
 
     /**

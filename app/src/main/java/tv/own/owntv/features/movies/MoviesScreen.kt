@@ -1481,8 +1481,9 @@ private fun MovieDetailOverlay(
     onBack: () -> Unit,
 ) {
     val selectedMeta by vm.selectedMovieMeta.collectAsStateWithLifecycle()
+    val xtreamMetaVer by vm.xtreamMetaVersion.collectAsStateWithLifecycle()
     val meta = selectedMeta?.takeIf { it.movieId == movie.id }?.cache
-    val otv = remember(movie.id, movie.streamUrl, movie.name) {
+    val otv = remember(movie.id, movie.streamUrl, movie.name, xtreamMetaVer) {
         tv.own.owntv.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
     }
     val variants = otv?.videos.orEmpty()

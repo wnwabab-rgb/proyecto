@@ -707,7 +707,7 @@ internal fun LiveCategories(
                     item(key = "__groups__") {
                         if (sheet) StageGroupLabel(groupsHeading, sheet = true)
                         else Text(
-                            groupsHeading, style = stageText(12.5f, 800, 0.13.em), color = StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            groupsHeading, style = stageText(15f, 800, 0.10.em), color = StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 14.mpx, top = 8.mpx, bottom = 8.mpx),
                         )
                     }
@@ -759,7 +759,7 @@ private fun LiveColumnItem(
         onClick = onClick,
         onLongClick = onLongClick,
         radius = 15.mpx,
-        modifier = modifier.fillMaxWidth().padding(bottom = 2.mpx).heightIn(min = 52.mpx)
+        modifier = modifier.fillMaxWidth().padding(bottom = 3.mpx).heightIn(min = 60.mpx)
             .then(if (selected) Modifier.stageSelectedBar(a.accent, 14.mpx) else Modifier),
     ) { focused ->
         Row(
@@ -771,7 +771,7 @@ private fun LiveColumnItem(
             entry.icon?.let { OwnTVIcon(it, on ?: StageColors.Muted, Modifier.size(20.mpx)) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.mpx)) {
                 Text(
-                    entry.label, style = stageText(18.5f, 600),
+                    entry.label, style = stageText(22.5f, 700),
                     color = on ?: if (selected) a.accent else stageTone(Color(0xFFCDD7D3), StageColors.ItemText),
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
@@ -779,7 +779,7 @@ private fun LiveColumnItem(
                 val tags = entry.name?.tags.orEmpty()
                 if (tags.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.mpx)) { tags.forEach { StageTag(it, onAccent = on) } }
             }
-            entry.count?.let { Text(tv.own.owntv.ui.components.formatCount(it), style = stageText(15, 700), color = on ?: StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            entry.count?.let { Text(tv.own.owntv.ui.components.formatCount(it), style = stageText(17.5f, 700), color = on ?: StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             entry.mark?.let { m -> Box(Modifier.size(7.mpx).background(m.shownColor, RoundedCornerShape(50))) }
         }
     }

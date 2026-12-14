@@ -851,7 +851,7 @@ class HomeViewModel(
         val mDef = async {
             if (movieSources.isEmpty()) emptyList() else runCatching {
                 val res = movieDao.pagingAllDateAdded(movieSources).load(
-                    androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 40, placeholdersEnabled = false),
+                    androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 120, placeholdersEnabled = false),
                 )
                 (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
             }.getOrDefault(emptyList())
@@ -859,7 +859,7 @@ class HomeViewModel(
         val sDef = async {
             if (seriesSources.isEmpty()) emptyList() else runCatching {
                 val res = seriesDao.pagingAllDateAdded(seriesSources).load(
-                    androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 60, placeholdersEnabled = false),
+                    androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 120, placeholdersEnabled = false),
                 )
                 (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
             }.getOrDefault(emptyList())
@@ -881,16 +881,94 @@ class HomeViewModel(
 
         val recentMovies = poolMovies.take(15)
         val recentSeries = poolSeries.take(15)
-        val topMovies = poolMovies
-            .sortedByDescending { it.rating ?: 0.0 }
-            .filter { (it.rating ?: 0.0) >= 6.5 }
-            .ifEmpty { poolMovies.take(15) }
-            .take(15)
-        val topSeries = poolSeries
-            .sortedByDescending { it.rating ?: 0.0 }
-            .filter { (it.rating ?: 0.0) >= 6.5 }
-            .ifEmpty { poolSeries.take(15) }
-            .take(15)
+        // Personalized taste profile from watched history, in-progress items & favorites (genres, directors, cast, categories)
+        val movieHistIds = runCatching { historyDao.getForProfileType(profileId, MediaType.MOVIE).map { it.itemId } }.getOrDefault(emptyList())
+        val movieProgRows = runCatching { progressDao.getForProfileType(profileId, MediaType.MOVIE) }.getOrDefault(emptyList())
+        val finishedMovieIds = movieProgRows
+            .filter { it.durationMs > 0L && it.positionMs >= (it.durationMs * 0.90f).toLong() }
+            .mapTo(HashSet()) { it.itemId }
+        val tasteMovieSeedIds = (movieHistIds.take(20) + movieProgRows.map { it.itemId }.take(20) + favoriteMovies.map { it.id }).distinct().take(35)
+        val tasteMovieSeeds = if (tasteMovieSeedIds.isEmpty()) emptyList()
+        else runCatching { movieDao.getByIds(tasteMovieSeedIds) }.getOrDefault(emptyList())
+
+        val topMovies = if (tasteMovieSeeds.isEmpty()) {
+            poolMovies
+                .sortedByDescending { it.rating ?: 0.0 }
+                .filter { (it.rating ?: 0.0) >= 6.5 }
+                .ifEmpty { poolMovies.take(15) }
+                .take(15)
+        } else {
+            val favGenres = HashMap<String, Int>()
+            val favDirectors = HashMap<String, Int>()
+            val favCast = HashMap<String, Int>()
+            val favCategories = HashMap<Long, Int>()
+            tasteMovieSeeds.forEach { sm ->
+                sm.categoryId?.let { cid -> favCategories[cid] = (favCategories[cid] ?: 0) + 1 }
+                val meta = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(sm.streamUrl, sm.name, "movie")
+                meta?.genre?.forEach { g -> val k = g.trim().lowercase(); if (k.isNotEmpty()) favGenres[k] = (favGenres[k] ?: 0) + 1 }
+                meta?.director?.forEach { d -> val k = d.trim().lowercase(); if (k.isNotEmpty()) favDirectors[k] = (favDirectors[k] ?: 0) + 1 }
+                meta?.cast?.take(6)?.forEach { c -> val k = c.trim().lowercase(); if (k.isNotEmpty()) favCast[k] = (favCast[k] ?: 0) + 1 }
+            }
+            val seedIdSet = tasteMovieSeedIds.toHashSet()
+            poolMovies
+                .filter { it.id !in finishedMovieIds && it.id !in seedIdSet }
+                .map { cand ->
+                    val cm = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(cand.streamUrl, cand.name, "movie")
+                    var taste = 0.0
+                    cand.categoryId?.let { cid -> taste += (favCategories[cid] ?: 0).coerceAtMost(4) * 2.5 }
+                    cm?.genre?.forEach { g -> taste += (favGenres[g.trim().lowercase()] ?: 0).coerceAtMost(5) * 3.5 }
+                    cm?.director?.forEach { d -> taste += (favDirectors[d.trim().lowercase()] ?: 0).coerceAtMost(3) * 5.0 }
+                    cm?.cast?.take(6)?.forEach { c -> taste += (favCast[c.trim().lowercase()] ?: 0).coerceAtMost(3) * 2.0 }
+                    val quality = (cand.rating ?: 6.0).coerceIn(0.0, 10.0) * 1.2
+                    cand to (taste + quality)
+                }
+                .sortedByDescending { it.second }
+                .map { it.first }
+                .ifEmpty { poolMovies.take(15) }
+                .take(15)
+        }
+
+        val seriesHistIds = runCatching { historyDao.getForProfileType(profileId, MediaType.SERIES).map { it.itemId } }.getOrDefault(emptyList())
+        val tasteSeriesSeedIds = (seriesHistIds.take(20) + continueSeries.map { it.sourceItemId } + favoriteSeries.map { it.id }).distinct().take(35)
+        val tasteSeriesSeeds = if (tasteSeriesSeedIds.isEmpty()) emptyList()
+        else runCatching { seriesDao.getSeriesByIds(tasteSeriesSeedIds) }.getOrDefault(emptyList())
+
+        val topSeries = if (tasteSeriesSeeds.isEmpty()) {
+            poolSeries
+                .sortedByDescending { it.rating ?: 0.0 }
+                .filter { (it.rating ?: 0.0) >= 6.5 }
+                .ifEmpty { poolSeries.take(15) }
+                .take(15)
+        } else {
+            val favGenres = HashMap<String, Int>()
+            val favDirectors = HashMap<String, Int>()
+            val favCast = HashMap<String, Int>()
+            val favCategories = HashMap<Long, Int>()
+            tasteSeriesSeeds.forEach { ss ->
+                ss.categoryId?.let { cid -> favCategories[cid] = (favCategories[cid] ?: 0) + 1 }
+                val meta = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", ss.name)
+                meta?.genre?.forEach { g -> val k = g.trim().lowercase(); if (k.isNotEmpty()) favGenres[k] = (favGenres[k] ?: 0) + 1 }
+                meta?.director?.forEach { d -> val k = d.trim().lowercase(); if (k.isNotEmpty()) favDirectors[k] = (favDirectors[k] ?: 0) + 1 }
+                meta?.cast?.take(6)?.forEach { c -> val k = c.trim().lowercase(); if (k.isNotEmpty()) favCast[k] = (favCast[k] ?: 0) + 1 }
+            }
+            val seedIdSet = tasteSeriesSeedIds.toHashSet()
+            poolSeries
+                .filter { it.id !in seedIdSet }
+                .map { cand ->
+                    val cm = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", cand.name)
+                    var taste = 0.0
+                    cand.categoryId?.let { cid -> taste += (favCategories[cid] ?: 0).coerceAtMost(4) * 2.5 }
+                    cm?.genre?.forEach { g -> taste += (favGenres[g.trim().lowercase()] ?: 0).coerceAtMost(5) * 3.5 }
+                    cm?.director?.forEach { d -> taste += (favDirectors[d.trim().lowercase()] ?: 0).coerceAtMost(3) * 5.0 }
+                    cm?.cast?.take(6)?.forEach { c -> taste += (favCast[c.trim().lowercase()] ?: 0).coerceAtMost(3) * 2.0 }
+                    val quality = (cand.rating ?: 6.0).coerceIn(0.0, 10.0) * 1.2
+                    cand to (taste + quality)
+                }
+                .sortedByDescending { it.second }
+                .map { it.first }
+                .ifEmpty { poolSeries.take(15) }
+                .take(15)
+        }
 
         val fallbackLive = if (recentMovies.isEmpty() && recentSeries.isEmpty() && heroItems.isEmpty()) {
             val liveSources = runCatching {
