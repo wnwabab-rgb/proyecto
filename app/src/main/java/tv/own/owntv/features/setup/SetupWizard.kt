@@ -243,18 +243,18 @@ fun Onboarding(firstRun: Boolean, onDone: (Long?) -> Unit, onCancel: () -> Unit,
                     progress = progress,
                     name = importName,
                     onContinue = {
-                        tv.own.owntv.player.PlaybackUiPrefs.setInitialLoadDone(setupCtx, false)
+                        tv.own.owntv.player.PlaybackUiPrefs.setInitialLoadDone(setupCtx, true)
                         vm.finish(onDone)
                     },
                     onAddGuide = {
-                        tv.own.owntv.player.PlaybackUiPrefs.setInitialLoadDone(setupCtx, false)
+                        tv.own.owntv.player.PlaybackUiPrefs.setInitialLoadDone(setupCtx, true)
                         PendingShellRequest.addEpg = true
                         vm.finish(onDone)
                     },
                     onRetry = { vm.reset(); step = importOrigin },
                     onCancel = { vm.cancelImport(); step = importOrigin },
                     onBackground = {
-                        tv.own.owntv.player.PlaybackUiPrefs.setInitialLoadDone(setupCtx, false)
+                        tv.own.owntv.player.PlaybackUiPrefs.setInitialLoadDone(setupCtx, true)
                         vm.continueInBackground(onDone)
                     },
                 )

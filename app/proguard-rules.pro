@@ -23,8 +23,14 @@
 #     Renaming a constant would silently reset settings and break old backups. ---
 -keep enum tv.own.owntv.** { *; }
 
-# --- android-youtube-player (embedded YouTube IFrame WebView bridge) ---
--keep class com.pierfrancescosoffritti.androidyoutubeplayer.** { *; }
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
+# --- NewPipeExtractor + Mozilla Rhino JS engine (hardware ExoPlayer trailers) ---
+-keep class org.schabi.newpipe.extractor.** { *; }
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.** { *; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn org.mozilla.classfile.**
+-dontwarn org.schabi.newpipe.extractor.**
+-dontwarn javax.script.**
+-dontwarn javax.annotation.**
+-dontwarn org.slf4j.**
+-dontwarn com.google.errorprone.**

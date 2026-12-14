@@ -193,7 +193,8 @@ android {
         // debug-only pseudolocale qualifiers (`en-rXA`, `ar-rXB`) are added back for debug variants via
         // the androidComponents variant API below; release deliberately ships neither.
         // Equivalent to `localeFilters += ...` but avoids confusion with the SetProperty variant form.
-        localeFilters.addAll(packagedLocaleQualifiers)
+        // Ship only Spanish & English in the APK (strips 25 unused languages -> leaner, faster install).
+        localeFilters.addAll(listOf("es", "es-rUS", "en"))
     }
 
     lint {
@@ -228,9 +229,19 @@ android {
             // release task came from. Skipping it packages byte-identical libraries without the noise.
             keepDebugSymbols += "**/*.so"
         }
+        resources {
+            excludes += setOf(
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/DEPENDENCIES",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+            )
+        }
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -423,9 +434,9 @@ dependencies {
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.media3.datasource.okhttp)
 
-    // In-app YouTube trailer playback — WebView-backed IFrame player; the only ToS-clean
-    // way to play YouTube trailers inside the app. Falls back to an "Open in YouTube" intent.
-    implementation(libs.youtube.player)
+    // Native YouTube trailer extraction (NewPipeExtractor -> hardware ExoPlayer; zero Chromium WebView).
+    coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
+    implementation(libs.newpipe.extractor)
 
     // Image loading
     implementation(libs.coil.compose)

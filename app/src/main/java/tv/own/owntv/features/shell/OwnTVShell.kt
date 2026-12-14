@@ -43,7 +43,6 @@ import androidx.compose.ui.input.key.type
 import tv.own.owntv.core.epg.displayLogoUrl
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import coil3.request.allowHardware
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -2611,156 +2610,18 @@ fun OwnTVShell(
             )
     }
 
-        // Detailed one-time initial loading screen: shows live counts (Canales, Guía EPG, Películas, Series)
-        // and warms up Home carousel & poster images before revealing Home (never leaves a spinning circle).
-        val startupCtx = LocalContext.current
-        val initialLoadDone by tv.own.owntv.player.PlaybackUiPrefs.initialLoadDone.collectAsStateWithLifecycle()
+        // Silently refresh Home once background catalog/EPG sync finishes (no duplicate blocking modal).
         val syncTracker = koinInject<tv.own.owntv.core.sync.SyncActivityTracker>()
-        val activeSyncsAtLaunch by syncTracker.active.collectAsStateWithLifecycle()
-        var startupOverlayOpen by remember(initialLoadDone) {
-            mutableStateOf(!initialLoadDone && !shellVm.startupOverlayDismissed && playerMode == PlayerMode.NONE)
-        }
-        if (startupOverlayOpen && playerMode == PlayerMode.NONE) {
-            val homeUiState by homeVm.uiState.collectAsStateWithLifecycle()
-            val epgTracker = koinInject<tv.own.owntv.core.sync.EpgActivityTracker>()
-            val activeSyncs = activeSyncsAtLaunch
-            val activeEpgs by epgTracker.active.collectAsStateWithLifecycle()
-            var imagesWarmed by remember { mutableStateOf(false) }
-            val dismissStartupOverlay: () -> Unit = {
-                shellVm.startupOverlayDismissed = true
-                tv.own.owntv.player.PlaybackUiPrefs.setInitialLoadDone(startupCtx, true)
-                startupOverlayOpen = false
-            }
-            val homeHasContent = homeUiState.heroItems.isNotEmpty() ||
-                homeUiState.recentLive.isNotEmpty() ||
-                homeUiState.favoriteLive.isNotEmpty() ||
-                homeUiState.recentlyAddedMovies.isNotEmpty() ||
-                homeUiState.recentlyAddedSeries.isNotEmpty() ||
-                homeUiState.recentFeatured.isNotEmpty()
-            val syncStage = activeSyncs.values.firstOrNull()?.stage
-            val liveCount = maxOf(syncStage?.liveProcessed ?: 0, railCounts[MainSection.LIVE_TV] ?: 0)
-            val moviesCount = maxOf(syncStage?.moviesProcessed ?: 0, railCounts[MainSection.MOVIES] ?: 0)
-            val seriesCount = maxOf(syncStage?.seriesProcessed ?: 0, railCounts[MainSection.SERIES] ?: 0)
-            val epgChannelsCount = activeEpgs.values.sumOf { it.channels }
-            val epgProgsCount = activeEpgs.values.sumOf { it.programmes }
-            val skipFocus = remember { FocusRequester() }
-            LaunchedEffect(Unit) {
-                runCatching { skipFocus.requestFocus() }
-                // Hard safety ceiling so slow/offline networks never trap the user.
-                kotlinx.coroutines.delay(18_000)
-                if (!homeHasContent) homeVm.refresh(activeProfileId)
-                dismissStartupOverlay()
-            }
-            LaunchedEffect(activeSyncs.isEmpty(), activeEpgs.isEmpty()) {
-                if (activeSyncs.isEmpty() && activeEpgs.isEmpty()) {
-                    homeVm.refresh(activeProfileId)
-                }
-            }
-            // Once sync & EPG settle and Home has data, preload the visible carousel & hero images before revealing Home.
-            LaunchedEffect(homeUiState.isLoading, homeHasContent, activeSyncs.isEmpty(), activeEpgs.isEmpty()) {
-                if (!homeUiState.isLoading && homeHasContent && activeSyncs.isEmpty() && activeEpgs.isEmpty() && !imagesWarmed) {
-                    val urls = buildList {
-                        homeUiState.recentFeatured.take(3).forEach { f ->
-                            f.backdropUrl?.takeIf { it.isNotBlank() }?.let(::add)
-                        }
-                        homeUiState.recentlyAddedMovies.take(6).forEach { m ->
-                            m.posterUrl?.takeIf { it.isNotBlank() }?.let(::add)
-                        }
-                        homeUiState.recentlyAddedSeries.take(4).forEach { s ->
-                            s.posterUrl?.takeIf { it.isNotBlank() }?.let(::add)
-                        }
-                    }.distinct().take(10)
-                    kotlinx.coroutines.withTimeoutOrNull(3_500L) {
-                        val loader = coil3.SingletonImageLoader.get(startupCtx)
-                        urls.forEach { u ->
-                            runCatching {
-                                loader.execute(
-                                    coil3.request.ImageRequest.Builder(startupCtx)
-                                        .data(u)
-                                        .size(640, 360)
-                                        .allowHardware(false)
-                                        .build(),
-                                )
-                            }
-                        }
-                    }
-                    imagesWarmed = true
-                    dismissStartupOverlay()
-                }
-            }
-            val stageHeadline = when {
-                activeSyncs.isNotEmpty() -> "Importando catálogo…"
-                activeEpgs.isNotEmpty() -> "Cargando guía de programación (EPG)…"
-                homeHasContent -> "Preparando Inicio e imágenes…"
-                else -> "Preparando tu contenido…"
-            }
-            val accent = tv.own.owntv.ui.theme.stageAccent.accent
-            androidx.activity.compose.BackHandler { dismissStartupOverlay() }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xF5070A12)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(18.mpx),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(26.mpx))
-                        .background(Color(0xFF101522))
-                        .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.mpx))
-                        .padding(horizontal = 52.mpx, vertical = 36.mpx),
-                ) {
-                    tv.own.owntv.ui.components.OwnTVSpinner(sizeDp = 44)
-                    Text(
-                        text = stageHeadline,
-                        style = tv.own.owntv.ui.theme.stageText(26, 800),
-                        color = tv.own.owntv.ui.theme.StageColors.Text,
-                    )
-                    // Detailed live counts row: Canales · Guía EPG · Películas · Series
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(14.mpx),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        listOf(
-                            "Canales" to if (liveCount > 0) "$liveCount" else "…",
-                            "Guía EPG" to when {
-                                epgProgsCount > 0 -> "$epgChannelsCount ch"
-                                activeEpgs.isNotEmpty() -> "Cargando…"
-                                else -> "Activa"
-                            },
-                            "Películas" to if (moviesCount > 0) "$moviesCount" else "…",
-                            "Series" to if (seriesCount > 0) "$seriesCount" else "…",
-                        ).forEach { (k, v) ->
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.mpx))
-                                    .background(Color.White.copy(alpha = 0.05f))
-                                    .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(14.mpx))
-                                    .padding(horizontal = 18.mpx, vertical = 10.mpx),
-                            ) {
-                                Text(
-                                    text = v,
-                                    style = tv.own.owntv.ui.theme.stageText(22, 800),
-                                    color = accent,
-                                )
-                                Text(
-                                    text = k,
-                                    style = tv.own.owntv.ui.theme.stageText(14, 600),
-                                    color = tv.own.owntv.ui.theme.StageColors.Muted,
-                                )
-                            }
-                        }
-                    }
-                    tv.own.owntv.ui.stage.StageButton(
-                        text = "Omitir",
-                        onClick = dismissStartupOverlay,
-                        height = 46.mpx,
-                        textSize = 17,
-                        modifier = Modifier.padding(top = 6.mpx).focusRequester(skipFocus),
-                    )
-                }
+        val activeSyncsNow by syncTracker.active.collectAsStateWithLifecycle()
+        val epgTracker = koinInject<tv.own.owntv.core.sync.EpgActivityTracker>()
+        val activeEpgsNow by epgTracker.active.collectAsStateWithLifecycle()
+        var hadBackgroundSync by remember { mutableStateOf(false) }
+        LaunchedEffect(activeSyncsNow.isEmpty(), activeEpgsNow.isEmpty()) {
+            if (activeSyncsNow.isNotEmpty() || activeEpgsNow.isNotEmpty()) {
+                hadBackgroundSync = true
+            } else if (hadBackgroundSync) {
+                hadBackgroundSync = false
+                homeVm.refresh(activeProfileId)
             }
         }
 
@@ -2832,24 +2693,4 @@ private fun railDetail(section: MainSection, d: RailDetails): String? = when (se
 /** How recently ◀ / ▶ or [focusRail] must have happened for a rail visit to open the rail. */
 private const val RAIL_KEY_WINDOW_MS = 400L
 
-@Volatile
-private var coilSoftwareBitmapPatched = false
 
-/**
- * Forces software bitmaps globally on Coil 3's SingletonImageLoader so pixel-inspecting
- * logo/badge helpers (Sports Hub, WhiteBgStrip, StageTitleArt) never crash on Android 14
- * with `IllegalStateException: unable to getPixel() on Config#HARDWARE bitmaps`.
- */
-@kotlin.OptIn(coil3.annotation.DelicateCoilApi::class)
-private fun ensureSoftwareCoilBitmaps(appContext: android.content.Context) {
-    if (coilSoftwareBitmapPatched) return
-    coilSoftwareBitmapPatched = true
-    runCatching {
-        val current = coil3.SingletonImageLoader.get(appContext)
-        coil3.SingletonImageLoader.setUnsafe(
-            current.newBuilder()
-                .allowHardware(false)
-                .build(),
-        )
-    }
-}

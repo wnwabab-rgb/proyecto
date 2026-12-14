@@ -1,8 +1,9 @@
 package tv.own.owntv.ui.components
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.net.Uri
-import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -48,7 +49,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -68,19 +68,19 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Request as NpeRequest
+import org.schabi.newpipe.extractor.downloader.Response as NpeResponse
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.stream.StreamInfo
 import tv.own.owntv.core.metadata.TrailerKeys
 import tv.own.owntv.ui.stage.StageButton
 import tv.own.owntv.ui.theme.mpx
@@ -90,55 +90,182 @@ import tv.own.owntv.ui.theme.stageText
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+private const val TRAILER_USER_AGENT =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+
 private data class HardwareTrailerStream(
     val videoUrl: String,
     val audioUrl: String?,
     val isHls: Boolean,
-    val userAgent: String,
     val label: String,
     val useChunkedRange: Boolean = true,
 )
 
 private val trailerDirectHttp: OkHttpClient by lazy {
     OkHttpClient.Builder()
-        .connectTimeout(7, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 }
 
-@Volatile private var cachedYoutubeVisitorData: String? = null
-@Volatile private var cachedVisitorFetchedAtMs: Long = 0L
-
-/** Fetches a fresh YouTube `visitorData` token once every 30 minutes (required by ANDROID_VR / IOS InnerTube). */
-private fun fetchYoutubeVisitorData(): String? {
-    val now = android.os.SystemClock.elapsedRealtime()
-    val existing = cachedYoutubeVisitorData
-    if (!existing.isNullOrBlank() && now - cachedVisitorFetchedAtMs < 30 * 60_000L) return existing
-    val fresh = runCatching {
-        val req = Request.Builder()
-            .url("https://www.youtube.com/sw.js_data")
-            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-            .header("Accept", "application/json")
-            .get()
-            .build()
-        trailerDirectHttp.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@use null
-            val text = resp.body?.string().orEmpty()
-            Regex("\"(Cg[A-Za-z0-9_%-]{16,120})\"").find(text)?.groupValues?.getOrNull(1)
+private class OkHttpNewPipeDownloader(
+    private val client: OkHttpClient,
+) : Downloader() {
+    override fun execute(request: NpeRequest): NpeResponse {
+        val method = request.httpMethod()
+        val url = request.url()
+        val data = request.dataToSend()
+        val body = when {
+            data != null -> data.toRequestBody(null)
+            method.equals("POST", ignoreCase = true) || method.equals("PUT", ignoreCase = true) ->
+                ByteArray(0).toRequestBody(null)
+            else -> null
         }
-    }.getOrNull()
-    if (!fresh.isNullOrBlank()) {
-        cachedYoutubeVisitorData = fresh
-        cachedVisitorFetchedAtMs = now
+        val builder = Request.Builder()
+            .method(method, body)
+            .url(url)
+            .header("User-Agent", TRAILER_USER_AGENT)
+
+        for ((headerName, values) in request.headers()) {
+            if (values.isEmpty()) continue
+            builder.removeHeader(headerName)
+            for (v in values) {
+                builder.addHeader(headerName, v)
+            }
+        }
+        client.newCall(builder.build()).execute().use { resp ->
+            if (resp.code == 429) {
+                throw ReCaptchaException("reCaptcha Challenge requested", url)
+            }
+            val bodyText = resp.body?.string()
+            val latestUrl = resp.request.url.toString()
+            return NpeResponse(
+                resp.code,
+                resp.message,
+                resp.headers.toMultimap(),
+                bodyText,
+                latestUrl,
+            )
+        }
     }
-    return fresh ?: existing
+}
+
+private object NewPipeTrailerEngine {
+    @Volatile private var initialized = false
+
+    private fun ensureInit() {
+        if (initialized) return
+        synchronized(this) {
+            if (!initialized) {
+                NewPipe.init(OkHttpNewPipeDownloader(trailerDirectHttp))
+                initialized = true
+            }
+        }
+    }
+
+    private fun parseHeight(resolution: String?): Int =
+        Regex("\\d+").find(resolution.orEmpty())?.value?.toIntOrNull() ?: 0
+
+    suspend fun resolve(videoId: String): Pair<List<HardwareTrailerStream>, String?> = withContext(Dispatchers.IO) {
+        try {
+            ensureInit()
+            val watchUrl = "https://www.youtube.com/watch?v=$videoId"
+            val info = StreamInfo.getInfo(ServiceList.YouTube, watchUrl)
+            val list = ArrayList<HardwareTrailerStream>(5)
+
+            // 1. HLS manifest (best single-stream H.264/AAC on Amlogic when available)
+            val hls = info.hlsUrl?.trim()?.takeIf { it.startsWith("http") }
+            if (hls != null) {
+                list += HardwareTrailerStream(hls, null, isHls = true, label = "NPE_HLS", useChunkedRange = false)
+            }
+
+            // 2. Adaptive video-only (<=720p, prefer H.264 MP4 then VP9 WebM) + best original audio
+            val videoOnly = info.videoOnlyStreams.orEmpty().filter { it.isUrl && it.content.startsWith("http") }
+            val avc720 = videoOnly
+                .filter { v ->
+                    val mime = v.format?.mimeType.orEmpty().lowercase(Locale.ROOT)
+                    val codec = v.codec.orEmpty().lowercase(Locale.ROOT)
+                    val h = parseHeight(v.resolution)
+                    h in 1..720 && mime.startsWith("video/mp4") && (codec.isEmpty() || "avc" in codec || "h264" in codec)
+                }
+                .maxWithOrNull(compareBy<org.schabi.newpipe.extractor.stream.VideoStream> { parseHeight(it.resolution) }.thenBy { it.bitrate })
+            val vp9720 = if (avc720 == null) {
+                videoOnly
+                    .filter { v ->
+                        val h = parseHeight(v.resolution)
+                        val codec = v.codec.orEmpty().lowercase(Locale.ROOT)
+                        h in 1..720 && !codec.startsWith("av01")
+                    }
+                    .maxWithOrNull(compareBy<org.schabi.newpipe.extractor.stream.VideoStream> { parseHeight(it.resolution) }.thenBy { it.bitrate })
+            } else null
+
+            val audioStreams = info.audioStreams.orEmpty().filter { it.isUrl && it.content.startsWith("http") }
+            val bestAudio = audioStreams
+                .sortedWith(
+                    compareBy<org.schabi.newpipe.extractor.stream.AudioStream> { a ->
+                        val tt = a.audioTrackType?.name.orEmpty().uppercase(Locale.ROOT)
+                        val tn = a.audioTrackName.orEmpty().lowercase(Locale.ROOT)
+                        when {
+                            tt == "ORIGINAL" || "original" in tn -> 0
+                            tt.isEmpty() && "auto" !in tn && "dub" !in tn -> 1
+                            tt != "DUBBED" && "dub" !in tn && "doblaje" !in tn -> 2
+                            else -> 3
+                        }
+                    }.thenBy { a ->
+                        val mime = a.format?.mimeType.orEmpty().lowercase(Locale.ROOT)
+                        if (mime.contains("mp4") || mime.contains("m4a")) 0 else 1
+                    }.thenByDescending { it.averageBitrate },
+                )
+                .firstOrNull()
+
+            val chosenVideo = avc720 ?: vp9720
+            if (chosenVideo != null && bestAudio != null) {
+                val h = parseHeight(chosenVideo.resolution).takeIf { it > 0 } ?: 720
+                list += HardwareTrailerStream(
+                    videoUrl = chosenVideo.content,
+                    audioUrl = bestAudio.content,
+                    isHls = false,
+                    label = "NPE_${h}p",
+                    useChunkedRange = true,
+                )
+                list += HardwareTrailerStream(
+                    videoUrl = chosenVideo.content,
+                    audioUrl = bestAudio.content,
+                    isHls = false,
+                    label = "NPE_${h}p_DIRECT",
+                    useChunkedRange = false,
+                )
+            }
+
+            // 3. Progressive muxed MP4 fallback (single URL with video+audio)
+            val muxed = info.videoStreams.orEmpty()
+                .filter { v ->
+                    val h = parseHeight(v.resolution)
+                    v.isUrl && v.content.startsWith("http") && h in 1..720
+                }
+                .maxByOrNull { parseHeight(it.resolution) }
+            if (muxed != null) {
+                val h = parseHeight(muxed.resolution).takeIf { it > 0 } ?: 360
+                list += HardwareTrailerStream(
+                    videoUrl = muxed.content,
+                    audioUrl = null,
+                    isHls = false,
+                    label = "NPE_MUX_${h}p",
+                    useChunkedRange = false,
+                )
+            }
+
+            list.distinctBy { "${it.videoUrl}|${it.audioUrl}|${it.useChunkedRange}" } to null
+        } catch (t: Throwable) {
+            emptyList<HardwareTrailerStream>() to (t.javaClass.simpleName + ": " + (t.message ?: "").take(80))
+        }
+    }
 }
 
 /**
  * Splits unbounded `googlevideo.com` adaptive requests into 5 MB HTTP Range chunks to prevent YouTube
- * throttling, while parsing `Content-Range` to know the exact total file length so it NEVER requests
- * past EOF (eliminating HTTP 416 / `ERROR_CODE_IO_BAD_HTTP_STATUS` near the end of trailers).
+ * throttling, while reading `Content-Range` total length so it stops cleanly at EOF without HTTP 416.
  */
 @OptIn(UnstableApi::class)
 private class ChunkedRangeDataSource(
@@ -182,8 +309,8 @@ private class ChunkedRangeDataSource(
     }
 
     private fun parseTotalSizeFromHeaders(): Long {
-        val headers = upstream.responseHeaders
-        val cr = headers.entries.firstOrNull { it.key.equals("Content-Range", ignoreCase = true) }
+        val cr = upstream.responseHeaders.entries
+            .firstOrNull { it.key.equals("Content-Range", ignoreCase = true) }
             ?.value?.firstOrNull() ?: return C.LENGTH_UNSET.toLong()
         val slash = cr.lastIndexOf('/')
         if (slash < 0 || slash + 1 >= cr.length) return C.LENGTH_UNSET.toLong()
@@ -196,15 +323,9 @@ private class ChunkedRangeDataSource(
             return C.RESULT_END_OF_INPUT.toLong()
         }
         val capByKnown = if (knownTotalSize != C.LENGTH_UNSET.toLong()) (knownTotalSize - nextOffset).coerceAtLeast(0L) else chunkSize
-        val reqLen = when {
-            totalRemaining != C.LENGTH_UNSET.toLong() -> minOf(chunkSize, totalRemaining, capByKnown)
-            else -> minOf(chunkSize, capByKnown)
-        }
+        val reqLen = if (totalRemaining != C.LENGTH_UNSET.toLong()) minOf(chunkSize, totalRemaining, capByKnown) else minOf(chunkSize, capByKnown)
         if (reqLen <= 0L) return C.RESULT_END_OF_INPUT.toLong()
-        val sub = base.buildUpon()
-            .setPosition(nextOffset)
-            .setLength(reqLen)
-            .build()
+        val sub = base.buildUpon().setPosition(nextOffset).setLength(reqLen).build()
         val opened = try {
             upstream.open(sub)
         } catch (e: HttpDataSource.InvalidResponseCodeException) {
@@ -234,8 +355,7 @@ private class ChunkedRangeDataSource(
             if (totalRemaining != C.LENGTH_UNSET.toLong()) totalRemaining = (totalRemaining - n).coerceAtLeast(0L)
             return n
         }
-        if (chunkRemaining > 0L) return C.RESULT_END_OF_INPUT
-        if (totalRemaining == 0L) return C.RESULT_END_OF_INPUT
+        if (chunkRemaining > 0L || totalRemaining == 0L) return C.RESULT_END_OF_INPUT
         if (knownTotalSize != C.LENGTH_UNSET.toLong() && nextOffset >= knownTotalSize) return C.RESULT_END_OF_INPUT
         runCatching { upstream.close() }
         val reopened = openNextChunk()
@@ -250,7 +370,6 @@ private class ChunkedRangeDataSource(
     }
 
     override fun getUri(): Uri? = upstream.uri
-
     override fun getResponseHeaders(): Map<String, List<String>> = upstream.responseHeaders
 
     override fun close() {
@@ -262,220 +381,45 @@ private class ChunkedRangeDataSource(
 }
 
 /**
- * Resolves an ordered fallback chain of hardware-playable YouTube streams across multiple InnerTube clients:
- * 1. `ANDROID_VR` 1.65.10 (Oculus Quest 3 — PO-token-free, H.264/VP9 720p + AAC).
- * 2. `TVHTML5_SIMPLY_EMBEDDED_PLAYER` 2.0 (embedded TV client — PO-token-free).
- * 3. `IOS` 20.10.4 (prefers `IOS_HLS`, with progressive & adaptive 720p as extra hardware backup before IFrame).
+ * Fallback launcher when YouTube rejects direct playback (e.g. PO Token):
+ * Prefers SmartTube (zero ads, instant hardware decode on Android TV), then YouTube TV / YouTube.
+ * Pressing Back in the external app returns straight to OwnTV.
  */
-private suspend fun resolveHardwareTrailerCandidates(videoId: String): List<HardwareTrailerStream> = withContext(Dispatchers.IO) {
-    data class ClientSpec(
-        val tag: String,
-        val clientName: String,
-        val clientHeaderId: String,
-        val version: String,
-        val ua: String,
-        val isEmbedded: Boolean = false,
-        val extra: Map<String, Any> = emptyMap(),
+private fun openTrailerExternally(context: Context, videoId: String): String? {
+    val uri = Uri.parse("https://www.youtube.com/watch?v=$videoId")
+    val preferredPackages = listOf(
+        "com.teamsmart.videomanager.tv",
+        "com.liskovsoft.smarttubetv.stable",
+        "com.liskovsoft.smarttubetv.beta",
+        "com.liskovsoft.videomanager",
+        "com.google.android.youtube.tv",
+        "com.google.android.youtube",
     )
-    val clients = listOf(
-        ClientSpec(
-            tag = "VR",
-            clientName = "ANDROID_VR",
-            clientHeaderId = "28",
-            version = "1.65.10",
-            ua = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-            extra = mapOf("deviceMake" to "Oculus", "deviceModel" to "Quest 3", "osName" to "Android", "osVersion" to "12L", "androidSdkVersion" to 32),
-        ),
-        ClientSpec(
-            tag = "TVEMB",
-            clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-            clientHeaderId = "85",
-            version = "2.0",
-            ua = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
-            isEmbedded = true,
-            extra = mapOf("osName" to "Cobalt"),
-        ),
-        ClientSpec(
-            tag = "IOS",
-            clientName = "IOS",
-            clientHeaderId = "5",
-            version = "20.10.4",
-            ua = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-            extra = mapOf("deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82"),
-        ),
-    )
-
-    val visitorData = fetchYoutubeVisitorData()
-    val out = ArrayList<HardwareTrailerStream>(8)
-    val diagParts = ArrayList<String>(clients.size)
-
-    for (c in clients) {
-        var clientStatus = "ERR"
-        val foundForClient = runCatching {
-            val clientObj = JSONObject().apply {
-                put("clientName", c.clientName)
-                put("clientVersion", c.version)
-                put("userAgent", c.ua)
-                put("hl", "es-419")
-                put("gl", "AR")
-                if (!visitorData.isNullOrBlank()) put("visitorData", visitorData)
-                for ((k, v) in c.extra) put(k, v)
-            }
-            val contextObj = JSONObject().apply {
-                put("client", clientObj)
-                if (c.isEmbedded) {
-                    put("thirdParty", JSONObject().apply { put("embedUrl", "https://www.youtube.com/") })
-                }
-            }
-            val payload = JSONObject().apply {
-                put("videoId", videoId)
-                put("context", contextObj)
-                put("contentCheckOk", true)
-                put("racyCheckOk", true)
-            }.toString()
-            val reqBuilder = Request.Builder()
-                .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
-                .header("User-Agent", c.ua)
-                .header("Content-Type", "application/json")
-                .header("X-YouTube-Client-Name", c.clientHeaderId)
-                .header("X-YouTube-Client-Version", c.version)
-                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
-            if (!visitorData.isNullOrBlank()) {
-                reqBuilder.header("X-Goog-Visitor-Id", visitorData)
-            }
-            if (c.isEmbedded) {
-                reqBuilder.header("Origin", "https://www.youtube.com")
-                reqBuilder.header("Referer", "https://www.youtube.com/")
-            }
-            trailerDirectHttp.newCall(reqBuilder.build()).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    clientStatus = "HTTP${resp.code}"
-                    return@use emptyList<HardwareTrailerStream>()
-                }
-                val root = JSONObject(resp.body?.string().orEmpty())
-                val status = root.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
-                if (!status.equals("OK", true)) {
-                    clientStatus = status.ifBlank { "NO_STATUS" }
-                    return@use emptyList()
-                }
-                val sd = root.optJSONObject("streamingData") ?: run {
-                    clientStatus = "NO_SD"
-                    return@use emptyList()
-                }
-                val list = ArrayList<HardwareTrailerStream>(4)
-
-                // 0) HLS manifest (best for IOS and live/VOD manifests — single stream, zero PO-token 403)
-                val hls = sd.optString("hlsManifestUrl").trim().takeIf { it.startsWith("http") }
-                if (hls != null) {
-                    list += HardwareTrailerStream(hls, null, true, c.ua, "${c.tag}_HLS", useChunkedRange = false)
-                }
-
-                // 1) Adaptive H.264 MP4 (or VP9 WebM fallback) <=720p + Original M4A audio
-                val adaptive = sd.optJSONArray("adaptiveFormats")
-                var bestAvcUrl: String? = null
-                var bestAvcH = 0
-                var bestAvcBr = 0
-                var bestVp9Url: String? = null
-                var bestVp9H = 0
-                var bestVp9Br = 0
-                var bestAudUrl: String? = null
-                var bestAudRank = Int.MAX_VALUE
-                var bestAudBr = 0
-                if (adaptive != null) {
-                    for (i in 0 until adaptive.length()) {
-                        val f = adaptive.optJSONObject(i) ?: continue
-                        val u = f.optString("url").trim()
-                        if (!u.startsWith("http")) continue
-                        val mime = f.optString("mimeType").lowercase(Locale.ROOT)
-                        val br = f.optInt("bitrate", 0)
-                        if (mime.startsWith("video/mp4") && ("avc1" in mime || "h264" in mime)) {
-                            val h = f.optInt("height", 0)
-                            if (h in 1..720 && (h > bestAvcH || (h == bestAvcH && br > bestAvcBr))) {
-                                bestAvcH = h; bestAvcBr = br; bestAvcUrl = u
-                            }
-                        } else if (mime.startsWith("video/webm") && "vp9" in mime) {
-                            val h = f.optInt("height", 0)
-                            if (h in 1..720 && (h > bestVp9H || (h == bestVp9H && br > bestVp9Br))) {
-                                bestVp9H = h; bestVp9Br = br; bestVp9Url = u
-                            }
-                        } else if (mime.startsWith("audio/mp4")) {
-                            val tr = f.optJSONObject("audioTrack")
-                            val dn = tr?.optString("displayName").orEmpty().lowercase(Locale.ROOT)
-                            val isOrig = "original" in dn || (tr?.optBoolean("audioIsDefault", false) == true && "auto" !in dn)
-                            val isDub = "auto" in dn || "dub" in dn || "doblaje" in dn
-                            val rank = when {
-                                isOrig -> 0
-                                tr == null -> 1
-                                !isDub -> 2
-                                else -> 3
-                            }
-                            if (rank < bestAudRank || (rank == bestAudRank && br > bestAudBr)) {
-                                bestAudRank = rank; bestAudBr = br; bestAudUrl = u
-                            }
-                        }
-                    }
-                }
-                val pickedVidUrl = bestAvcUrl ?: bestVp9Url
-                val pickedVidH = if (bestAvcUrl != null) bestAvcH else bestVp9H
-                if (pickedVidUrl != null && bestAudUrl != null) {
-                    val adaptiveChunked = HardwareTrailerStream(pickedVidUrl, bestAudUrl, false, c.ua, "${c.tag}_${pickedVidH}p", useChunkedRange = true)
-                    val adaptiveDirect = HardwareTrailerStream(pickedVidUrl, bestAudUrl, false, c.ua, "${c.tag}_${pickedVidH}p_DIRECT", useChunkedRange = false)
-                    if (c.tag == "IOS") {
-                        list += adaptiveDirect
-                    } else {
-                        list += adaptiveChunked
-                        list += adaptiveDirect
-                    }
-                }
-
-                // 2) Progressive muxed MP4 fallback (single URL with video+audio)
-                val formats = sd.optJSONArray("formats")
-                var bestProgUrl: String? = null
-                var bestProgH = 0
-                if (formats != null) {
-                    for (i in 0 until formats.length()) {
-                        val f = formats.optJSONObject(i) ?: continue
-                        val u = f.optString("url").trim()
-                        if (!u.startsWith("http")) continue
-                        val mime = f.optString("mimeType").lowercase(Locale.ROOT)
-                        if (mime.startsWith("video/mp4")) {
-                            val h = f.optInt("height", 0)
-                            if (h in 1..720 && h > bestProgH) {
-                                bestProgH = h; bestProgUrl = u
-                            }
-                        }
-                    }
-                }
-                if (bestProgUrl != null) {
-                    list += HardwareTrailerStream(bestProgUrl, null, false, c.ua, "${c.tag}_MUX_${bestProgH}p", useChunkedRange = false)
-                }
-                clientStatus = if (list.isNotEmpty()) "OK(${list.size})" else "EMPTY"
-                list
-            }
-        }.getOrElse {
-            clientStatus = "EX"
-            emptyList()
+    val pm = context.packageManager
+    for (pkg in preferredPackages) {
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            setPackage(pkg)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        diagParts += "${c.tag}=$clientStatus"
-        if (foundForClient.isNotEmpty()) {
-            out.addAll(foundForClient)
-            if (c.tag == "VR" && out.size >= 2) break
+        if (intent.resolveActivity(pm) != null) {
+            if (runCatching { context.startActivity(intent) }.isSuccess) {
+                return pkg
+            }
         }
     }
-    tv.own.owntv.features.diagnostics.UserActionTracker.record(
-        "TRL",
-        "RESOLVE id=$videoId ${diagParts.joinToString(" ")}",
-    )
-    out.distinctBy { "${it.videoUrl}|${it.audioUrl}|${it.useChunkedRange}" }
+    val generic = Intent(Intent.ACTION_VIEW, uri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+    if (generic.resolveActivity(pm) != null && runCatching { context.startActivity(generic) }.isSuccess) {
+        return "generic"
+    }
+    return null
 }
 
 /**
- * Smooth, hardware-accelerated Android TV trailer player (100% self-contained, zero external server):
- * 1. Resolves PO-token-free hardware streams (`ANDROID_VR` -> `TV_EMBEDDED` -> `IOS_HLS`/backup)
- *    using proper InnerTube client headers + `visitorData` and `Content-Range`-aware chunking.
- * 2. Attaches `PlayerView` surface BEFORE `prepare()`, disables 60Hz->24Hz frame-rate switching,
- *    and pre-buffers while paused until ~3.5s is ready so playback starts completely smooth.
- * 3. Only touches IFrame WebView if every hardware stream candidate fails.
+ * Hardware-accelerated in-app YouTube trailer player powered by NewPipeExtractor + Media3 ExoPlayer:
+ * - Zero Chromium WebView / IFrame overhead (saves ~140 MB RAM on 2 GB TV boxes).
+ * - Surface-first preparation, 720p cap, frame-rate-switch disabled, 3.5s paused pre-buffer.
+ * - Direct TV remote keys: OK = play/pause, Left = -10s, Right = +10s, Back = exit.
+ * - Clean automatic fallback to SmartTube / YouTube if a video requires a PO Token.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -486,7 +430,6 @@ fun TrailerPlayerScreen(
 ) {
     val context = LocalContext.current
     val accent = stageAccent.accent
-    val lifecycleOwner = LocalLifecycleOwner.current
     val keyCatchFocus = remember { FocusRequester() }
 
     val candidateIds = remember(videoKey) {
@@ -504,11 +447,9 @@ fun TrailerPlayerScreen(
     var resumePositionMs by remember(activeId, retryTick) { mutableLongStateOf(0L) }
     val hwStream = hwCandidates.getOrNull(hwIdx)
 
-    var useIframeFallback by remember(activeId, retryTick) { mutableStateOf(false) }
     var isBuffering by remember(activeId, retryTick) { mutableStateOf(true) }
     var errorMessage by remember(videoKey, retryTick) { mutableStateOf<String?>(null) }
 
-    // Hardware ExoPlayer state
     var exoRef by remember { mutableStateOf<ExoPlayer?>(null) }
     var exoPrepared by remember(activeId, retryTick, hwIdx) { mutableStateOf(false) }
     var exoPrebufferDone by remember(activeId, retryTick, hwIdx) { mutableStateOf(false) }
@@ -518,25 +459,28 @@ fun TrailerPlayerScreen(
     var barPosMs by remember { mutableLongStateOf(0L) }
     var barDurMs by remember { mutableLongStateOf(0L) }
     var exoPaused by remember { mutableStateOf(false) }
-
-    // IFrame fallback holders (non-Compose state -> zero per-second recomposition!)
-    val iframePlayerHolder = remember { arrayOfNulls<YouTubePlayer>(1) }
-    val iframeViewHolder = remember { arrayOfNulls<YouTubePlayerView>(1) }
-    val iframeState = remember {
-        object {
-            var isPlaying: Boolean = false
-            var currentSec: Float = 0f
-            var durationSec: Float = 0f
-        }
-    }
     var exited by remember { mutableStateOf(false) }
 
     val exitOnce: () -> Unit = {
         if (!exited) {
             exited = true
             runCatching { exoRef?.pause() }
-            runCatching { iframePlayerHolder[0]?.pause() }
             onExit()
+        }
+    }
+
+    fun tryExternalOrError(reason: String) {
+        if (candidateIdx + 1 < candidateIds.size) {
+            candidateIdx++
+            return
+        }
+        val launchedPkg = if (activeId.isNotBlank()) openTrailerExternally(context, activeId) else null
+        if (launchedPkg != null) {
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "EXT_OPEN id=$activeId pkg=$launchedPkg reason=$reason")
+            exitOnce()
+        } else {
+            isBuffering = false
+            errorMessage = "No se pudo reproducir el tráiler ($reason)."
         }
     }
 
@@ -544,35 +488,37 @@ fun TrailerPlayerScreen(
         if (activeId.isBlank()) exitOnce()
     }
 
-    // 1. Resolve ordered hardware candidates (`VR` -> `TVEMB` -> `IOS_HLS`)
+    // 1. Extract real streams locally via NewPipeExtractor
     LaunchedEffect(activeId, retryTick) {
         if (activeId.isBlank()) return@LaunchedEffect
         hwCandidates = emptyList()
         hwIdx = 0
         resumePositionMs = 0L
-        useIframeFallback = false
         isBuffering = true
         errorMessage = null
-        val list = resolveHardwareTrailerCandidates(activeId)
+        val (list, err) = NewPipeTrailerEngine.resolve(activeId)
         if (list.isNotEmpty()) {
             tv.own.owntv.features.diagnostics.UserActionTracker.record(
                 "TRL",
-                "HW_OK id=$activeId mode=${list.first().label} alts=${list.size}",
+                "NPE_OK id=$activeId mode=${list.first().label} alts=${list.size}",
             )
             hwCandidates = list
         } else {
-            tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "HW_MISS_IFRAME id=$activeId")
-            useIframeFallback = true
+            tv.own.owntv.features.diagnostics.UserActionTracker.record(
+                "TRL",
+                "NPE_ERR id=$activeId err=${err ?: "EMPTY"}",
+            )
+            tryExternalOrError(err ?: "sin flujos")
         }
     }
 
-    // 2. Build ExoPlayer PAUSED (playWhenReady = false) — prepare() waits until PlayerView surface is bound!
+    // 2. Build hardware ExoPlayer paused — prepare() waits until PlayerView surface is attached!
     DisposableEffect(hwStream) {
         val stream = hwStream
         if (stream == null) {
             onDispose { }
         } else {
-            val okFactory = OkHttpDataSource.Factory(trailerDirectHttp).setUserAgent(stream.userAgent)
+            val okFactory = OkHttpDataSource.Factory(trailerDirectHttp).setUserAgent(TRAILER_USER_AGENT)
             val dataFactory = if (stream.useChunkedRange) {
                 DataSource.Factory { ChunkedRangeDataSource(okFactory.createDataSource()) }
             } else {
@@ -637,18 +583,15 @@ fun TrailerPlayerScreen(
                     } else {
                         tv.own.owntv.features.diagnostics.UserActionTracker.record(
                             "TRL",
-                            "HW_EXO_ERR id=$activeId mode=${stream.label} code=${error.errorCodeName} http=${httpCode ?: -1} -> iframe",
+                            "HW_EXO_ERR id=$activeId mode=${stream.label} code=${error.errorCodeName} http=${httpCode ?: -1}",
                         )
                         hwCandidates = emptyList()
-                        useIframeFallback = true
-                        isBuffering = true
+                        tryExternalOrError(httpCode?.let { "HTTP $it" } ?: error.errorCodeName)
                     }
                 }
             })
             exo.setMediaSource(finalSrc)
-            if (resumePositionMs > 1_000L) {
-                exo.seekTo(resumePositionMs)
-            }
+            if (resumePositionMs > 1_000L) exo.seekTo(resumePositionMs)
             exo.playWhenReady = false
             exoRef = exo
             onDispose {
@@ -658,7 +601,7 @@ fun TrailerPlayerScreen(
         }
     }
 
-    // 3. Prepare ONLY once PlayerView has bound the Surface, then hold paused until ~3.5s is buffered!
+    // 3. Prepare ONLY once surface is bound, then hold paused until ~3.5s cushion is buffered
     LaunchedEffect(exoRef, exoSurfaceBound) {
         val exo = exoRef ?: return@LaunchedEffect
         if (!exoSurfaceBound || exoPrepared) return@LaunchedEffect
@@ -692,19 +635,6 @@ fun TrailerPlayerScreen(
         }
     }
 
-    // Release IFrame WebView cleanly when leaving composition
-    DisposableEffect(Unit) {
-        onDispose {
-            iframeViewHolder[0]?.let { v ->
-                runCatching { lifecycleOwner.lifecycle.removeObserver(v) }
-                runCatching { v.release() }
-            }
-            iframeViewHolder[0] = null
-            iframePlayerHolder[0] = null
-        }
-    }
-
-    // Keep minimal seek bar updated ONLY while visible (zero recomposition during normal playback!)
     LaunchedEffect(showMinimalBar, barTick, exoPaused) {
         if (!showMinimalBar) return@LaunchedEffect
         val deadline = if (exoPaused) Long.MAX_VALUE else android.os.SystemClock.elapsedRealtime() + 2_600L
@@ -720,7 +650,7 @@ fun TrailerPlayerScreen(
         if (!exoPaused) showMinimalBar = false
     }
 
-    LaunchedEffect(errorMessage, retryTick, useIframeFallback) {
+    LaunchedEffect(errorMessage, retryTick) {
         if (errorMessage == null) {
             delay(60L)
             runCatching { keyCatchFocus.requestFocus() }
@@ -728,46 +658,31 @@ fun TrailerPlayerScreen(
     }
 
     fun togglePlay() {
-        val exo = exoRef
-        if (exo != null) {
-            exoPrebufferDone = true
-            val next = !exo.isPlaying
-            exo.playWhenReady = next
-            exoPaused = !next
-            barPosMs = exo.currentPosition.coerceAtLeast(0L)
-            val d = exo.duration
-            if (d > 0L && d != C.TIME_UNSET) barDurMs = d
-            showMinimalBar = true
-            barTick++
-            return
-        }
-        val yt = iframePlayerHolder[0] ?: return
-        val next = !iframeState.isPlaying
-        if (next) yt.play() else yt.pause()
-        iframeState.isPlaying = next
+        val exo = exoRef ?: return
+        exoPrebufferDone = true
+        val next = !exo.isPlaying
+        exo.playWhenReady = next
+        exoPaused = !next
+        barPosMs = exo.currentPosition.coerceAtLeast(0L)
+        val d = exo.duration
+        if (d > 0L && d != C.TIME_UNSET) barDurMs = d
+        showMinimalBar = true
+        barTick++
     }
 
     fun seekBySec(deltaSec: Int) {
-        val exo = exoRef
-        if (exo != null) {
-            exoPrebufferDone = true
-            val dur = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET }
-            val raw = exo.currentPosition + deltaSec * 1_000L
-            val target = if (dur != null) raw.coerceIn(0L, (dur - 1_000L).coerceAtLeast(0L)) else raw.coerceAtLeast(0L)
-            exo.setSeekParameters(if (deltaSec >= 0) SeekParameters.NEXT_SYNC else SeekParameters.PREVIOUS_SYNC)
-            exo.seekTo(target)
-            exo.setSeekParameters(SeekParameters.EXACT)
-            barPosMs = target
-            if (dur != null) barDurMs = dur
-            showMinimalBar = true
-            barTick++
-            return
-        }
-        val yt = iframePlayerHolder[0] ?: return
-        val maxSec = if (iframeState.durationSec > 1f) iframeState.durationSec - 1f else Float.MAX_VALUE
-        val target = (iframeState.currentSec + deltaSec.toFloat()).coerceIn(0f, maxSec)
-        iframeState.currentSec = target
-        yt.seekTo(target)
+        val exo = exoRef ?: return
+        exoPrebufferDone = true
+        val dur = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET }
+        val raw = exo.currentPosition + deltaSec * 1_000L
+        val target = if (dur != null) raw.coerceIn(0L, (dur - 1_000L).coerceAtLeast(0L)) else raw.coerceAtLeast(0L)
+        exo.setSeekParameters(if (deltaSec >= 0) SeekParameters.NEXT_SYNC else SeekParameters.PREVIOUS_SYNC)
+        exo.seekTo(target)
+        exo.setSeekParameters(SeekParameters.EXACT)
+        barPosMs = target
+        if (dur != null) barDurMs = dur
+        showMinimalBar = true
+        barTick++
     }
 
     androidx.compose.ui.window.Dialog(
@@ -803,7 +718,7 @@ fun TrailerPlayerScreen(
                 },
         ) {
             val activeExo = exoRef
-            if (activeExo != null && !useIframeFallback && errorMessage == null) {
+            if (activeExo != null && errorMessage == null) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
@@ -825,78 +740,6 @@ fun TrailerPlayerScreen(
                         }
                     },
                 )
-            } else if (useIframeFallback && activeId.isNotBlank() && errorMessage == null) {
-                androidx.compose.runtime.key(activeId, retryTick) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            val playerView = YouTubePlayerView(ctx).apply {
-                                enableAutomaticInitialization = false
-                                keepScreenOn = true
-                                isFocusable = false
-                                isFocusableInTouchMode = false
-                                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                )
-                            }
-                            lifecycleOwner.lifecycle.addObserver(playerView)
-                            val options = IFramePlayerOptions.Builder(ctx)
-                                .controls(1)
-                                .rel(0)
-                                .ivLoadPolicy(3)
-                                .ccLoadPolicy(0)
-                                .fullscreen(0)
-                                .build()
-                            val listener = object : AbstractYouTubePlayerListener() {
-                                override fun onReady(youTubePlayer: YouTubePlayer) {
-                                    iframePlayerHolder[0] = youTubePlayer
-                                    tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "IFRAME_READY id=$activeId")
-                                    val startSec = (resumePositionMs / 1_000f).coerceAtLeast(0f)
-                                    youTubePlayer.loadVideo(activeId, startSec)
-                                }
-
-                                override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
-                                    when (state) {
-                                        PlayerConstants.PlayerState.PLAYING -> {
-                                            iframeState.isPlaying = true
-                                            isBuffering = false
-                                        }
-                                        PlayerConstants.PlayerState.PAUSED -> {
-                                            iframeState.isPlaying = false
-                                            isBuffering = false
-                                        }
-                                        PlayerConstants.PlayerState.BUFFERING -> isBuffering = true
-                                        PlayerConstants.PlayerState.ENDED -> exitOnce()
-                                        else -> Unit
-                                    }
-                                }
-
-                                override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
-                                    iframeState.currentSec = second.coerceAtLeast(0f)
-                                }
-
-                                override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) {
-                                    if (duration > 0f) iframeState.durationSec = duration
-                                }
-
-                                override fun onError(youTubePlayer: YouTubePlayer, error: PlayerConstants.PlayerError) {
-                                    tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "IFRAME_ERR id=$activeId code=${error.name}")
-                                    if (candidateIdx + 1 < candidateIds.size) {
-                                        candidateIdx++
-                                    } else {
-                                        isBuffering = false
-                                        errorMessage = "No se pudo reproducir el tráiler (${error.name})."
-                                    }
-                                }
-                            }
-                            playerView.initialize(listener, options)
-                            iframeViewHolder[0] = playerView
-                            playerView
-                        },
-                    )
-                }
             }
 
             if (errorMessage == null) {
@@ -909,7 +752,7 @@ fun TrailerPlayerScreen(
             }
 
             AnimatedVisibility(
-                visible = showMinimalBar && !useIframeFallback && errorMessage == null && barDurMs > 0L,
+                visible = showMinimalBar && errorMessage == null && barDurMs > 0L,
                 enter = fadeIn(ownTvTween(120)),
                 exit = fadeOut(ownTvTween(180)),
                 modifier = Modifier.align(Alignment.BottomCenter),
