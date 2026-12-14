@@ -1,7 +1,10 @@
 package tv.own.owntv.features.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.aspectRatio
@@ -13,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -80,6 +85,34 @@ fun TheIntroDbSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) 
         onBack = onBack,
         modifier = modifier,
         rowsFocus = firstFocus,
+        panelTop = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.mpx),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 14.mpx),
+            ) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.theintrodb_logo),
+                    contentDescription = stringResource(R.string.settings_theintrodb),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.height(82.mpx).aspectRatio(THEINTRODB_LOGO_RATIO),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.settings_theintrodb_attribution),
+                        style = stageText(16, 600),
+                        color = StageColors.Text,
+                    )
+                    Text(
+                        stringResource(R.string.settings_theintrodb_contribute),
+                        style = stageText(14.5f, 500),
+                        color = StageColors.Muted,
+                        modifier = Modifier.padding(top = 4.mpx),
+                    )
+                }
+            }
+            Box(Modifier.padding(bottom = 16.mpx).fillMaxWidth().height(1.mpx).background(StageColors.Ink.copy(alpha = 0.1f)))
+        },
     ) {
         StageSettingsHeading(stringResource(R.string.settings_skip_group), null, first = true)
         val partDescription = stringResource(R.string.settings_skip_part_description)
@@ -127,27 +160,6 @@ fun TheIntroDbSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) 
             ),
         )
 
-        // The credit, the way TMDB's is given: TheIntroDB's "Powered by" badge exactly as published
-        // (never tinted or reshaped — its brand rules) and one line.
-        Column(Modifier.padding(start = 22.mpx, top = 28.mpx)) {
-            androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(R.drawable.theintrodb_logo),
-                contentDescription = stringResource(R.string.settings_theintrodb),
-                modifier = Modifier.height(96.mpx).aspectRatio(THEINTRODB_LOGO_RATIO),
-            )
-            Text(
-                stringResource(R.string.settings_theintrodb_attribution),
-                style = stageText(15, 500),
-                color = StageColors.Muted,
-                modifier = Modifier.padding(top = 10.mpx),
-            )
-            Text(
-                stringResource(R.string.settings_theintrodb_contribute),
-                style = stageText(15, 500),
-                color = StageColors.Muted,
-                modifier = Modifier.padding(top = 4.mpx),
-            )
-        }
     }
 
     // Dialogs after the page: composition order is paint order.

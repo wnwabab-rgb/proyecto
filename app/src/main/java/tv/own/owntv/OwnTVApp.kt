@@ -8,7 +8,6 @@ import android.os.Bundle
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
-import coil3.request.allowHardware
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.allowRgb565
@@ -228,7 +227,6 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
             }
             // Opaque poster art doesn't need an alpha channel; RGB_565 halves bitmap memory
             // under the deliberately small memory cap.
-            .allowHardware(false)
             .allowRgb565(true)
             .crossfade(if (lowRam) 0 else 120)
             .build()
