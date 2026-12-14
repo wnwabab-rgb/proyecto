@@ -57,6 +57,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -95,6 +96,7 @@ private data class HardwareTrailerStream(
     val isHls: Boolean,
     val userAgent: String,
     val label: String,
+    val useChunkedRange: Boolean = true,
 )
 
 private val trailerDirectHttp: OkHttpClient by lazy {
@@ -106,13 +108,13 @@ private val trailerDirectHttp: OkHttpClient by lazy {
 }
 
 /**
- * Splits unbounded `googlevideo.com` adaptive requests into 1.8 MB HTTP Range chunks so YouTube
- * does not throttle playback speed (while passing HLS `.m3u8` / `.ts` manifests straight through).
+ * Splits unbounded `googlevideo.com` adaptive requests into 5 MB HTTP Range chunks (matching
+ * SmartTube/NewPipe anti-throttling) while passing HLS manifests and direct requests straight through.
  */
 @OptIn(UnstableApi::class)
 private class ChunkedRangeDataSource(
     private val upstream: DataSource,
-    private val chunkSize: Long = 1_800_000L,
+    private val chunkSize: Long = 5_000_000L,
 ) : DataSource {
     private var rootSpec: DataSpec? = null
     private var chunkedActive = false
@@ -166,7 +168,6 @@ private class ChunkedRangeDataSource(
             if (totalRemaining != C.LENGTH_UNSET.toLong()) totalRemaining = (totalRemaining - n).coerceAtLeast(0L)
             return n
         }
-        // If the previous chunk returned fewer bytes than requested, we reached true EOF
         if (chunkRemaining > 0L) return C.RESULT_END_OF_INPUT
         if (totalRemaining == 0L) return C.RESULT_END_OF_INPUT
         runCatching { upstream.close() }
@@ -192,31 +193,50 @@ private class ChunkedRangeDataSource(
     }
 }
 
-private suspend fun resolveHardwareTrailer(videoId: String): HardwareTrailerStream? = withContext(Dispatchers.IO) {
+/**
+ * Resolves an ordered fallback chain of hardware-playable YouTube streams:
+ * 1. `ANDROID_VR` (Oculus Quest 3) 720p H.264/AAC adaptive — does NOT require PO Token (never 403s at 45s!).
+ * 2. `ANDROID_VR` unchunked direct retry / progressive MP4 fallback (if a CDN node dislikes Range chunks).
+ * 3. `IOS` HLS manifest ONLY (`hlsManifestUrl`) — skips `IOS` adaptive formats which YouTube blocks with HTTP 403 without PO Token.
+ */
+private suspend fun resolveHardwareTrailerCandidates(videoId: String): List<HardwareTrailerStream> = withContext(Dispatchers.IO) {
     data class ClientSpec(
         val name: String,
         val version: String,
         val ua: String,
+        val hlsOnly: Boolean,
         val extra: Map<String, Any>,
     )
     val clients = listOf(
         ClientSpec(
-            name = "IOS",
-            version = "20.10.4",
-            ua = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-            extra = mapOf("deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82"),
-        ),
-        ClientSpec(
             name = "ANDROID_VR",
             version = "1.60.19",
             ua = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            hlsOnly = false,
             extra = mapOf("deviceMake" to "Oculus", "deviceModel" to "Quest 3", "osName" to "Android", "osVersion" to "12L", "androidSdkVersion" to 32),
         ),
+        ClientSpec(
+            name = "ANDROID_VR_ALT",
+            version = "1.56.21",
+            ua = "com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            hlsOnly = false,
+            extra = mapOf("deviceMake" to "Oculus", "deviceModel" to "Quest 2", "osName" to "Android", "osVersion" to "12L", "androidSdkVersion" to 32),
+        ),
+        ClientSpec(
+            name = "IOS",
+            version = "20.10.4",
+            ua = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            hlsOnly = true, // NEVER take IOS adaptive MP4 — YouTube rejects it with HTTP 403 without PO Token!
+            extra = mapOf("deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82"),
+        ),
     )
+
+    val out = ArrayList<HardwareTrailerStream>(4)
     for (c in clients) {
-        val found = runCatching {
+        val realClientName = if (c.name.startsWith("ANDROID_VR")) "ANDROID_VR" else c.name
+        val foundForClient = runCatching {
             val clientObj = JSONObject().apply {
-                put("clientName", c.name)
+                put("clientName", realClientName)
                 put("clientVersion", c.version)
                 put("hl", "es-419")
                 put("gl", "AR")
@@ -236,18 +256,19 @@ private suspend fun resolveHardwareTrailer(videoId: String): HardwareTrailerStre
                 .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
             trailerDirectHttp.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
+                if (!resp.isSuccessful) return@use emptyList<HardwareTrailerStream>()
                 val root = JSONObject(resp.body?.string().orEmpty())
-                if (!root.optJSONObject("playabilityStatus")?.optString("status").equals("OK", true)) return@use null
-                val sd = root.optJSONObject("streamingData") ?: return@use null
+                if (!root.optJSONObject("playabilityStatus")?.optString("status").equals("OK", true)) return@use emptyList()
+                val sd = root.optJSONObject("streamingData") ?: return@use emptyList()
+                val list = ArrayList<HardwareTrailerStream>(3)
 
-                // Prefer HLS on IOS (clean H.264/AAC on Amlogic, single manifest)
                 val hls = sd.optString("hlsManifestUrl").trim().takeIf { it.startsWith("http") }
-                if (hls != null && c.name == "IOS") {
-                    return@use HardwareTrailerStream(hls, null, true, c.ua, "IOS_HLS")
+                if (c.hlsOnly) {
+                    if (hls != null) list += HardwareTrailerStream(hls, null, true, c.ua, "${c.name}_HLS", useChunkedRange = false)
+                    return@use list
                 }
 
-                // Adaptive H.264 MP4 (<=720p) + Original M4A audio (delivered in Range chunks)
+                // 1) Adaptive H.264 MP4 (<=720p) + Original M4A audio
                 val adaptive = sd.optJSONArray("adaptiveFormats")
                 var bestVidUrl: String? = null
                 var bestVidH = 0
@@ -285,24 +306,53 @@ private suspend fun resolveHardwareTrailer(videoId: String): HardwareTrailerStre
                     }
                 }
                 if (bestVidUrl != null && bestAudUrl != null) {
-                    return@use HardwareTrailerStream(bestVidUrl, bestAudUrl, false, c.ua, "${c.name}_${bestVidH}p")
+                    list += HardwareTrailerStream(bestVidUrl, bestAudUrl, false, c.ua, "${c.name}_${bestVidH}p", useChunkedRange = true)
+                    list += HardwareTrailerStream(bestVidUrl, bestAudUrl, false, c.ua, "${c.name}_${bestVidH}p_DIRECT", useChunkedRange = false)
                 }
-                if (hls != null) return@use HardwareTrailerStream(hls, null, true, c.ua, "${c.name}_HLS")
-                null
+
+                // 2) Progressive muxed MP4 fallback (single URL with video+audio)
+                val formats = sd.optJSONArray("formats")
+                var bestProgUrl: String? = null
+                var bestProgH = 0
+                if (formats != null) {
+                    for (i in 0 until formats.length()) {
+                        val f = formats.optJSONObject(i) ?: continue
+                        val u = f.optString("url").trim()
+                        if (!u.startsWith("http")) continue
+                        val mime = f.optString("mimeType").lowercase(Locale.ROOT)
+                        if (mime.startsWith("video/mp4")) {
+                            val h = f.optInt("height", 0)
+                            if (h in 1..720 && h > bestProgH) {
+                                bestProgH = h; bestProgUrl = u
+                            }
+                        }
+                    }
+                }
+                if (bestProgUrl != null) {
+                    list += HardwareTrailerStream(bestProgUrl, null, false, c.ua, "${c.name}_MUX_${bestProgH}p", useChunkedRange = false)
+                }
+                if (hls != null) {
+                    list += HardwareTrailerStream(hls, null, true, c.ua, "${c.name}_HLS", useChunkedRange = false)
+                }
+                list
             }
-        }.getOrNull()
-        if (found != null) return@withContext found
+        }.getOrDefault(emptyList())
+
+        if (foundForClient.isNotEmpty()) {
+            out.addAll(foundForClient)
+            // If primary ANDROID_VR already produced adaptive + direct/mux streams, also grab IOS_HLS only if needed later
+            if (c.name == "ANDROID_VR" && out.isNotEmpty()) break
+        }
     }
-    null
+    out.distinctBy { "${it.videoUrl}|${it.audioUrl}|${it.useChunkedRange}" }
 }
 
 /**
  * Smooth, hardware-accelerated Android TV trailer player (100% self-contained, zero external server):
- * 1. Attaches the PlayerView surface BEFORE `prepare()` and disables 60Hz->24Hz frame-rate switching.
- * 2. Pre-buffers while paused (`playWhenReady = false`) until a solid ~3.5s cushion is buffered,
- *    eliminating the initial freeze -> pause -> resume hiccup on Amlogic TV boxes.
- * 3. Uses Range-chunked HTTP requests on `googlevideo.com` streams to prevent YouTube throttling,
- *    and falls back automatically to embedded IFrame WebView if a video blocks direct extraction.
+ * 1. Uses `ANDROID_VR` 720p H.264/AAC FIRST (no PO Token -> no 45s HTTP 403 cutoff!), stepping
+ *    through multiple hardware candidates automatically before ever touching IFrame WebView.
+ * 2. Attaches `PlayerView` surface BEFORE `prepare()`, disables 60Hz->24Hz frame-rate switching,
+ *    and pre-buffers while paused until ~3.5s is ready so playback starts completely smooth.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -326,16 +376,20 @@ fun TrailerPlayerScreen(
     var retryTick by remember(videoKey) { mutableIntStateOf(0) }
     val activeId = candidateIds.getOrNull(candidateIdx).orEmpty()
 
-    var hwStream by remember(activeId, retryTick) { mutableStateOf<HardwareTrailerStream?>(null) }
+    var hwCandidates by remember(activeId, retryTick) { mutableStateOf<List<HardwareTrailerStream>>(emptyList()) }
+    var hwIdx by remember(activeId, retryTick) { mutableIntStateOf(0) }
+    var resumePositionMs by remember(activeId, retryTick) { mutableLongStateOf(0L) }
+    val hwStream = hwCandidates.getOrNull(hwIdx)
+
     var useIframeFallback by remember(activeId, retryTick) { mutableStateOf(false) }
     var isBuffering by remember(activeId, retryTick) { mutableStateOf(true) }
     var errorMessage by remember(videoKey, retryTick) { mutableStateOf<String?>(null) }
 
     // Hardware ExoPlayer state
     var exoRef by remember { mutableStateOf<ExoPlayer?>(null) }
-    var exoPrepared by remember(activeId, retryTick) { mutableStateOf(false) }
-    var exoPrebufferDone by remember(activeId, retryTick) { mutableStateOf(false) }
-    var exoSurfaceBound by remember(activeId, retryTick) { mutableStateOf(false) }
+    var exoPrepared by remember(activeId, retryTick, hwIdx) { mutableStateOf(false) }
+    var exoPrebufferDone by remember(activeId, retryTick, hwIdx) { mutableStateOf(false) }
+    var exoSurfaceBound by remember(activeId, retryTick, hwIdx) { mutableStateOf(false) }
     var showMinimalBar by remember { mutableStateOf(false) }
     var barTick by remember { mutableIntStateOf(0) }
     var barPosMs by remember { mutableLongStateOf(0L) }
@@ -367,20 +421,22 @@ fun TrailerPlayerScreen(
         if (activeId.isBlank()) exitOnce()
     }
 
-    // 1. Resolve direct 720p hardware stream; fall back seamlessly to IFrame if blocked
+    // 1. Resolve ordered hardware candidates (`ANDROID_VR` first, never `IOS` adaptive!)
     LaunchedEffect(activeId, retryTick) {
         if (activeId.isBlank()) return@LaunchedEffect
-        hwStream = null
+        hwCandidates = emptyList()
+        hwIdx = 0
+        resumePositionMs = 0L
         useIframeFallback = false
         isBuffering = true
         errorMessage = null
-        exoPrepared = false
-        exoPrebufferDone = false
-        exoSurfaceBound = false
-        val resolved = resolveHardwareTrailer(activeId)
-        if (resolved != null) {
-            tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "HW_OK id=$activeId mode=${resolved.label}")
-            hwStream = resolved
+        val list = resolveHardwareTrailerCandidates(activeId)
+        if (list.isNotEmpty()) {
+            tv.own.owntv.features.diagnostics.UserActionTracker.record(
+                "TRL",
+                "HW_OK id=$activeId mode=${list.first().label} alts=${list.size}",
+            )
+            hwCandidates = list
         } else {
             tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "HW_MISS_IFRAME id=$activeId")
             useIframeFallback = true
@@ -394,8 +450,12 @@ fun TrailerPlayerScreen(
             onDispose { }
         } else {
             val okFactory = OkHttpDataSource.Factory(trailerDirectHttp).setUserAgent(stream.userAgent)
-            val chunkedFactory = DataSource.Factory { ChunkedRangeDataSource(okFactory.createDataSource()) }
-            val msFactory = DefaultMediaSourceFactory(chunkedFactory)
+            val dataFactory = if (stream.useChunkedRange) {
+                DataSource.Factory { ChunkedRangeDataSource(okFactory.createDataSource()) }
+            } else {
+                okFactory
+            }
+            val msFactory = DefaultMediaSourceFactory(dataFactory)
             val loadControl = DefaultLoadControl.Builder()
                 .setBufferDurationsMs(15_000, 45_000, 2_500, 3_500)
                 .setPrioritizeTimeOverSizeThresholds(true)
@@ -404,9 +464,7 @@ fun TrailerPlayerScreen(
                 .setMediaSourceFactory(msFactory)
                 .setLoadControl(loadControl)
                 .build().apply {
-                    // Prevent Amlogic 60Hz -> 24Hz panel stall on trailer start
                     setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
-                    // Force 720p cap even on multi-variant HLS so hardware decode starts smoothly
                     trackSelectionParameters = trackSelectionParameters.buildUpon()
                         .setMaxVideoSize(1280, 720)
                         .setMaxVideoBitrate(3_500_000)
@@ -442,13 +500,32 @@ fun TrailerPlayerScreen(
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "HW_EXO_ERR id=$activeId code=${error.errorCodeName} -> iframe")
-                    hwStream = null
-                    useIframeFallback = true
-                    isBuffering = true
+                    val httpCode = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+                    val posNow = exo.currentPosition.coerceAtLeast(0L)
+                    if (posNow > 2_000L) resumePositionMs = posNow
+                    if (hwIdx + 1 < hwCandidates.size) {
+                        val nextLabel = hwCandidates[hwIdx + 1].label
+                        tv.own.owntv.features.diagnostics.UserActionTracker.record(
+                            "TRL",
+                            "HW_RETRY id=$activeId mode=${stream.label} code=${error.errorCodeName} http=${httpCode ?: -1} -> $nextLabel",
+                        )
+                        isBuffering = true
+                        hwIdx++
+                    } else {
+                        tv.own.owntv.features.diagnostics.UserActionTracker.record(
+                            "TRL",
+                            "HW_EXO_ERR id=$activeId mode=${stream.label} code=${error.errorCodeName} http=${httpCode ?: -1} -> iframe",
+                        )
+                        hwCandidates = emptyList()
+                        useIframeFallback = true
+                        isBuffering = true
+                    }
                 }
             })
             exo.setMediaSource(finalSrc)
+            if (resumePositionMs > 1_000L) {
+                exo.seekTo(resumePositionMs)
+            }
             exo.playWhenReady = false
             exoRef = exo
             onDispose {
@@ -471,9 +548,10 @@ fun TrailerPlayerScreen(
             val now = android.os.SystemClock.elapsedRealtime()
             if (st == Player.STATE_READY) {
                 if (readyAtWall == 0L) readyAtWall = now
-                val buffered = exo.bufferedPosition.coerceAtLeast(0L)
+                val pos = exo.currentPosition.coerceAtLeast(0L)
+                val bufferedAhead = (exo.bufferedPosition - pos).coerceAtLeast(0L)
                 val dur = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: Long.MAX_VALUE
-                val cushionReady = buffered >= 3_500L || buffered >= dur - 600L || (now - readyAtWall) >= 2_600L
+                val cushionReady = bufferedAhead >= 3_500L || exo.bufferedPosition >= dur - 600L || (now - readyAtWall) >= 2_400L
                 if (cushionReady) {
                     exoPrebufferDone = true
                     isBuffering = false
@@ -652,7 +730,8 @@ fun TrailerPlayerScreen(
                                 override fun onReady(youTubePlayer: YouTubePlayer) {
                                     iframePlayerHolder[0] = youTubePlayer
                                     tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "IFRAME_READY id=$activeId")
-                                    youTubePlayer.loadVideo(activeId, 0f)
+                                    val startSec = (resumePositionMs / 1_000f).coerceAtLeast(0f)
+                                    youTubePlayer.loadVideo(activeId, startSec)
                                 }
 
                                 override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
@@ -697,7 +776,6 @@ fun TrailerPlayerScreen(
                 }
             }
 
-            // Invisible key catcher keeps D-pad focus locked cleanly
             if (errorMessage == null) {
                 Box(
                     Modifier
@@ -707,7 +785,6 @@ fun TrailerPlayerScreen(
                 )
             }
 
-            // Minimal bottom progress strip shown ONLY while paused or seeking in ExoPlayer mode
             AnimatedVisibility(
                 visible = showMinimalBar && !useIframeFallback && errorMessage == null && barDurMs > 0L,
                 enter = fadeIn(ownTvTween(120)),

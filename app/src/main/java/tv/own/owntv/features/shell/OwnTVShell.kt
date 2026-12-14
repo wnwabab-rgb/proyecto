@@ -164,13 +164,15 @@ fun OwnTVShell(
         .collectAsStateWithLifecycle(initialValue = tv.own.owntv.core.metadata.MetadataConfig())
     LaunchedEffect(shellMetadataCfg.enabled, shellMetadataCfg.tmdbApiKey, shellMetadataCfg.language) {
         if (!shellMetadataCfg.enabled || shellMetadataCfg.tmdbApiKey.isBlank()) return@LaunchedEffect
-        kotlinx.coroutines.delay(4_500L)
+        kotlinx.coroutines.delay(10_000L)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 val srcIds = sourceDaoForEnrich.getAllOnce().map { it.id }
                 if (srcIds.isEmpty()) return@runCatching
-                val moviesToFill = movieDaoForEnrich.searchList("", srcIds, 400)
-                val seriesToFill = seriesDaoForEnrich.searchList("", srcIds, 400)
+                val moviesToFill = movieDaoForEnrich.searchList("", srcIds, 250)
+                val seriesToFill = seriesDaoForEnrich.searchList("", srcIds, 250)
+                val pendingMovieBatch = ArrayList<tv.own.owntv.core.database.entity.MovieEntity>(50)
+                val pendingSeriesBatch = ArrayList<tv.own.owntv.core.database.entity.SeriesEntity>(50)
                 metadataRepoForEnrich.enrichCatalogIfOwnKey(
                     movies = moviesToFill,
                     series = seriesToFill,
@@ -183,17 +185,17 @@ fun OwnTVShell(
                         val newRating = m.rating?.takeIf { it > 0.0 } ?: cache.rating
                         val newPlot = m.plot?.takeIf { it.isNotBlank() } ?: cache.overview
                         if (newPoster != m.posterUrl || newBackdrop != m.backdropUrl || newYear != m.year || newRating != m.rating || newPlot != m.plot) {
-                            movieDaoForEnrich.updateAll(
-                                listOf(
-                                    m.copy(
-                                        posterUrl = newPoster,
-                                        backdropUrl = newBackdrop,
-                                        year = newYear,
-                                        rating = newRating,
-                                        plot = newPlot,
-                                    ),
-                                ),
+                            pendingMovieBatch += m.copy(
+                                posterUrl = newPoster,
+                                backdropUrl = newBackdrop,
+                                year = newYear,
+                                rating = newRating,
+                                plot = newPlot,
                             )
+                            if (pendingMovieBatch.size >= 50) {
+                                movieDaoForEnrich.updateAll(pendingMovieBatch.toList())
+                                pendingMovieBatch.clear()
+                            }
                         }
                     },
                     onSeriesEnriched = { s, cache ->
@@ -205,20 +207,22 @@ fun OwnTVShell(
                         val newRating = s.rating?.takeIf { it > 0.0 } ?: cache.rating
                         val newPlot = s.plot?.takeIf { it.isNotBlank() } ?: cache.overview
                         if (newPoster != s.posterUrl || newBackdrop != s.backdropUrl || newYear != s.year || newRating != s.rating || newPlot != s.plot) {
-                            seriesDaoForEnrich.updateSeries(
-                                listOf(
-                                    s.copy(
-                                        posterUrl = newPoster,
-                                        backdropUrl = newBackdrop,
-                                        year = newYear,
-                                        rating = newRating,
-                                        plot = newPlot,
-                                    ),
-                                ),
+                            pendingSeriesBatch += s.copy(
+                                posterUrl = newPoster,
+                                backdropUrl = newBackdrop,
+                                year = newYear,
+                                rating = newRating,
+                                plot = newPlot,
                             )
+                            if (pendingSeriesBatch.size >= 50) {
+                                seriesDaoForEnrich.updateSeries(pendingSeriesBatch.toList())
+                                pendingSeriesBatch.clear()
+                            }
                         }
                     },
                 )
+                if (pendingMovieBatch.isNotEmpty()) movieDaoForEnrich.updateAll(pendingMovieBatch)
+                if (pendingSeriesBatch.isNotEmpty()) seriesDaoForEnrich.updateSeries(pendingSeriesBatch)
             }
         }
     }
