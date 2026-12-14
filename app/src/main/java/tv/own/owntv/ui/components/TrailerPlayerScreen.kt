@@ -1,6 +1,7 @@
 package tv.own.owntv.ui.components
 
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -54,6 +55,9 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -99,6 +103,93 @@ private val trailerDirectHttp: OkHttpClient by lazy {
         .readTimeout(10, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
+}
+
+/**
+ * Splits unbounded `googlevideo.com` adaptive requests into 1.8 MB HTTP Range chunks so YouTube
+ * does not throttle playback speed (while passing HLS `.m3u8` / `.ts` manifests straight through).
+ */
+@OptIn(UnstableApi::class)
+private class ChunkedRangeDataSource(
+    private val upstream: DataSource,
+    private val chunkSize: Long = 1_800_000L,
+) : DataSource {
+    private var rootSpec: DataSpec? = null
+    private var chunkedActive = false
+    private var nextOffset = 0L
+    private var totalRemaining = C.LENGTH_UNSET.toLong()
+    private var chunkRemaining = 0L
+
+    override fun addTransferListener(transferListener: TransferListener) {
+        upstream.addTransferListener(transferListener)
+    }
+
+    override fun open(dataSpec: DataSpec): Long {
+        val host = dataSpec.uri.host.orEmpty().lowercase(Locale.ROOT)
+        val path = dataSpec.uri.path.orEmpty().lowercase(Locale.ROOT)
+        val shouldChunk = host.contains("googlevideo.com") &&
+            !path.contains(".m3u8") &&
+            !path.contains("/playlist") &&
+            (dataSpec.length == C.LENGTH_UNSET.toLong() || dataSpec.length > chunkSize)
+        if (!shouldChunk) {
+            chunkedActive = false
+            rootSpec = null
+            return upstream.open(dataSpec)
+        }
+        chunkedActive = true
+        rootSpec = dataSpec
+        nextOffset = dataSpec.position
+        totalRemaining = dataSpec.length
+        return openNextChunk()
+    }
+
+    private fun openNextChunk(): Long {
+        val base = rootSpec ?: return C.LENGTH_UNSET.toLong()
+        val reqLen = if (totalRemaining == C.LENGTH_UNSET.toLong()) chunkSize else minOf(chunkSize, totalRemaining)
+        if (reqLen <= 0L) return C.RESULT_END_OF_INPUT.toLong()
+        val sub = base.buildUpon()
+            .setPosition(nextOffset)
+            .setLength(reqLen)
+            .build()
+        val opened = upstream.open(sub)
+        chunkRemaining = if (opened == C.LENGTH_UNSET.toLong()) reqLen else opened
+        return if (totalRemaining != C.LENGTH_UNSET.toLong()) totalRemaining else C.LENGTH_UNSET.toLong()
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (!chunkedActive) return upstream.read(buffer, offset, length)
+        if (length == 0) return 0
+        val n = upstream.read(buffer, offset, length)
+        if (n != C.RESULT_END_OF_INPUT) {
+            nextOffset += n
+            if (chunkRemaining > 0L) chunkRemaining = (chunkRemaining - n).coerceAtLeast(0L)
+            if (totalRemaining != C.LENGTH_UNSET.toLong()) totalRemaining = (totalRemaining - n).coerceAtLeast(0L)
+            return n
+        }
+        // If the previous chunk returned fewer bytes than requested, we reached true EOF
+        if (chunkRemaining > 0L) return C.RESULT_END_OF_INPUT
+        if (totalRemaining == 0L) return C.RESULT_END_OF_INPUT
+        runCatching { upstream.close() }
+        val reopened = openNextChunk()
+        if (reopened == C.RESULT_END_OF_INPUT.toLong()) return C.RESULT_END_OF_INPUT
+        val n2 = upstream.read(buffer, offset, length)
+        if (n2 != C.RESULT_END_OF_INPUT) {
+            nextOffset += n2
+            if (chunkRemaining > 0L) chunkRemaining = (chunkRemaining - n2).coerceAtLeast(0L)
+            if (totalRemaining != C.LENGTH_UNSET.toLong()) totalRemaining = (totalRemaining - n2).coerceAtLeast(0L)
+        }
+        return n2
+    }
+
+    override fun getUri(): Uri? = upstream.uri
+
+    override fun getResponseHeaders(): Map<String, List<String>> = upstream.responseHeaders
+
+    override fun close() {
+        chunkedActive = false
+        rootSpec = null
+        upstream.close()
+    }
 }
 
 private suspend fun resolveHardwareTrailer(videoId: String): HardwareTrailerStream? = withContext(Dispatchers.IO) {
@@ -150,13 +241,13 @@ private suspend fun resolveHardwareTrailer(videoId: String): HardwareTrailerStre
                 if (!root.optJSONObject("playabilityStatus")?.optString("status").equals("OK", true)) return@use null
                 val sd = root.optJSONObject("streamingData") ?: return@use null
 
-                // Prefer HLS on IOS (silky smooth hardware H.264/AAC on Amlogic, zero 403, single manifest)
+                // Prefer HLS on IOS (clean H.264/AAC on Amlogic, single manifest)
                 val hls = sd.optString("hlsManifestUrl").trim().takeIf { it.startsWith("http") }
                 if (hls != null && c.name == "IOS") {
                     return@use HardwareTrailerStream(hls, null, true, c.ua, "IOS_HLS")
                 }
 
-                // Adaptive H.264 MP4 (<=1080p) + Original M4A audio
+                // Adaptive H.264 MP4 (<=720p) + Original M4A audio (delivered in Range chunks)
                 val adaptive = sd.optJSONArray("adaptiveFormats")
                 var bestVidUrl: String? = null
                 var bestVidH = 0
@@ -206,11 +297,12 @@ private suspend fun resolveHardwareTrailer(videoId: String): HardwareTrailerStre
 }
 
 /**
- * Smooth, hardware-accelerated Android TV trailer player:
- * 1. Tries native Media3 ExoPlayer (`c2.amlogic` hardware H.264/AAC) for silky 60fps playback with zero stutter.
- * 2. Automatically falls back to the embedded YouTube IFrame WebView (`android-youtube-player`) if a video blocks direct play.
- * 3. Direct TV remote keys: OK = play/pause, Left = -10s, Right = +10s, Back = exit.
- *    Shows ONLY a clean bottom progress strip briefly when paused or seeking — zero top headers or bubbles.
+ * Smooth, hardware-accelerated Android TV trailer player (100% self-contained, zero external server):
+ * 1. Attaches the PlayerView surface BEFORE `prepare()` and disables 60Hz->24Hz frame-rate switching.
+ * 2. Pre-buffers while paused (`playWhenReady = false`) until a solid ~3.5s cushion is buffered,
+ *    eliminating the initial freeze -> pause -> resume hiccup on Amlogic TV boxes.
+ * 3. Uses Range-chunked HTTP requests on `googlevideo.com` streams to prevent YouTube throttling,
+ *    and falls back automatically to embedded IFrame WebView if a video blocks direct extraction.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -239,8 +331,11 @@ fun TrailerPlayerScreen(
     var isBuffering by remember(activeId, retryTick) { mutableStateOf(true) }
     var errorMessage by remember(videoKey, retryTick) { mutableStateOf<String?>(null) }
 
-    // ExoPlayer state (only used in hardware Exo mode)
+    // Hardware ExoPlayer state
     var exoRef by remember { mutableStateOf<ExoPlayer?>(null) }
+    var exoPrepared by remember(activeId, retryTick) { mutableStateOf(false) }
+    var exoPrebufferDone by remember(activeId, retryTick) { mutableStateOf(false) }
+    var exoSurfaceBound by remember(activeId, retryTick) { mutableStateOf(false) }
     var showMinimalBar by remember { mutableStateOf(false) }
     var barTick by remember { mutableIntStateOf(0) }
     var barPosMs by remember { mutableLongStateOf(0L) }
@@ -272,13 +367,16 @@ fun TrailerPlayerScreen(
         if (activeId.isBlank()) exitOnce()
     }
 
-    // 1. Try fast direct hardware resolution first; fall back seamlessly to IFrame if blocked
+    // 1. Resolve direct 720p hardware stream; fall back seamlessly to IFrame if blocked
     LaunchedEffect(activeId, retryTick) {
         if (activeId.isBlank()) return@LaunchedEffect
         hwStream = null
         useIframeFallback = false
         isBuffering = true
         errorMessage = null
+        exoPrepared = false
+        exoPrebufferDone = false
+        exoSurfaceBound = false
         val resolved = resolveHardwareTrailer(activeId)
         if (resolved != null) {
             tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "HW_OK id=$activeId mode=${resolved.label}")
@@ -289,22 +387,26 @@ fun TrailerPlayerScreen(
         }
     }
 
-    // 2. Manage hardware ExoPlayer when direct stream resolved
+    // 2. Build ExoPlayer PAUSED (playWhenReady = false) — prepare() waits until PlayerView surface is bound!
     DisposableEffect(hwStream) {
         val stream = hwStream
         if (stream == null) {
             onDispose { }
         } else {
             val okFactory = OkHttpDataSource.Factory(trailerDirectHttp).setUserAgent(stream.userAgent)
-            val msFactory = DefaultMediaSourceFactory(okFactory)
+            val chunkedFactory = DataSource.Factory { ChunkedRangeDataSource(okFactory.createDataSource()) }
+            val msFactory = DefaultMediaSourceFactory(chunkedFactory)
             val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(18_000, 45_000, 2_500, 3_500)
+                .setBufferDurationsMs(15_000, 45_000, 2_500, 3_500)
+                .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
             val exo = ExoPlayer.Builder(context)
                 .setMediaSourceFactory(msFactory)
                 .setLoadControl(loadControl)
                 .build().apply {
-                    // Force 720p cap even on multi-variant HLS so Amlogic starts smoothly with zero initial pause/stutter
+                    // Prevent Amlogic 60Hz -> 24Hz panel stall on trailer start
+                    setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
+                    // Force 720p cap even on multi-variant HLS so hardware decode starts smoothly
                     trackSelectionParameters = trackSelectionParameters.buildUpon()
                         .setMaxVideoSize(1280, 720)
                         .setMaxVideoBitrate(3_500_000)
@@ -324,9 +426,9 @@ fun TrailerPlayerScreen(
                     when (playbackState) {
                         Player.STATE_BUFFERING -> isBuffering = true
                         Player.STATE_READY -> {
-                            isBuffering = false
                             val d = exo.duration
                             if (d > 0L && d != C.TIME_UNSET) barDurMs = d
+                            if (exoPrebufferDone) isBuffering = false
                         }
                         Player.STATE_ENDED -> exitOnce()
                         else -> Unit
@@ -334,7 +436,9 @@ fun TrailerPlayerScreen(
                 }
 
                 override fun onIsPlayingChanged(playing: Boolean) {
-                    exoPaused = !playing && exo.playbackState == Player.STATE_READY
+                    if (exoPrebufferDone) {
+                        exoPaused = !playing && exo.playbackState == Player.STATE_READY
+                    }
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
@@ -345,13 +449,45 @@ fun TrailerPlayerScreen(
                 }
             })
             exo.setMediaSource(finalSrc)
-            exo.playWhenReady = true
-            exo.prepare()
+            exo.playWhenReady = false
             exoRef = exo
             onDispose {
                 exoRef = null
                 runCatching { exo.release() }
             }
+        }
+    }
+
+    // 3. Prepare ONLY once PlayerView has bound the Surface, then hold paused until ~3.5s is buffered!
+    LaunchedEffect(exoRef, exoSurfaceBound) {
+        val exo = exoRef ?: return@LaunchedEffect
+        if (!exoSurfaceBound || exoPrepared) return@LaunchedEffect
+        exoPrepared = true
+        exo.prepare()
+        val startWall = android.os.SystemClock.elapsedRealtime()
+        var readyAtWall = 0L
+        while (!exited && exoRef === exo && !exoPrebufferDone) {
+            val st = exo.playbackState
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (st == Player.STATE_READY) {
+                if (readyAtWall == 0L) readyAtWall = now
+                val buffered = exo.bufferedPosition.coerceAtLeast(0L)
+                val dur = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: Long.MAX_VALUE
+                val cushionReady = buffered >= 3_500L || buffered >= dur - 600L || (now - readyAtWall) >= 2_600L
+                if (cushionReady) {
+                    exoPrebufferDone = true
+                    isBuffering = false
+                    exo.playWhenReady = true
+                    break
+                }
+            }
+            if (now - startWall > 9_000L) {
+                exoPrebufferDone = true
+                isBuffering = false
+                exo.playWhenReady = true
+                break
+            }
+            delay(80L)
         }
     }
 
@@ -393,6 +529,7 @@ fun TrailerPlayerScreen(
     fun togglePlay() {
         val exo = exoRef
         if (exo != null) {
+            exoPrebufferDone = true
             val next = !exo.isPlaying
             exo.playWhenReady = next
             exoPaused = !next
@@ -412,6 +549,7 @@ fun TrailerPlayerScreen(
     fun seekBySec(deltaSec: Int) {
         val exo = exoRef
         if (exo != null) {
+            exoPrebufferDone = true
             val dur = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET }
             val raw = exo.currentPosition + deltaSec * 1_000L
             val target = if (dur != null) raw.coerceIn(0L, (dur - 1_000L).coerceAtLeast(0L)) else raw.coerceAtLeast(0L)
@@ -476,10 +614,14 @@ fun TrailerPlayerScreen(
                             isFocusable = false
                             isFocusableInTouchMode = false
                             player = activeExo
+                            post { exoSurfaceBound = true }
                         }
                     },
                     update = { view ->
-                        if (view.player !== activeExo) view.player = activeExo
+                        if (view.player !== activeExo) {
+                            view.player = activeExo
+                            view.post { exoSurfaceBound = true }
+                        }
                     },
                 )
             } else if (useIframeFallback && activeId.isNotBlank() && errorMessage == null) {

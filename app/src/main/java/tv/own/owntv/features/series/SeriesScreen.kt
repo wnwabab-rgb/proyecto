@@ -351,8 +351,16 @@ private fun SeriesGrid(
     }
     // The List view scrolls a LazyListState, the grids (Cinematic and Separate) a LazyGridState.
     val usesList = viewMode == SettingsRepository.VodViewMode.LIST
+    fun isIndexVisible(i: Int): Boolean = if (usesList) {
+        effectiveListState.layoutInfo.visibleItemsInfo.any { it.index == i }
+    } else {
+        effectiveGridState.layoutInfo.visibleItemsInfo.any { it.index == i }
+    }
     suspend fun scrollToIndex(i: Int) {
         runCatching { if (usesList) effectiveListState.scrollToItem(i) else effectiveGridState.scrollToItem(i) }
+    }
+    suspend fun scrollToIndexIfOffscreen(i: Int) {
+        if (!isIndexVisible(i)) scrollToIndex(i)
     }
     val stepper = remember { VodStepper(scope) { effectiveListState } }
     val playlistMarks by vm.playlistMarks.collectAsStateWithLifecycle()
@@ -401,28 +409,20 @@ private fun SeriesGrid(
         }
         val show = series.itemSnapshotList.getOrNull(idx)
         if (show != null) {
-            // Scroll the layout that is actually on screen. Scrolling only the grid state left the
-            // LIST view unscrolled, so a show further down was never composed, the focus request
-            // failed, and focus fell out to the category rail instead of the show you came back from.
-            scrollToIndex(idx)
-            // The shell is switching the canvas back from the episodes page at the same time, and its
-            // way in may already have put focus on the first poster and made that the selected show.
-            // Make this show the selected one again (gridSelFocus follows it), then keep taking focus
-            // back to it for about 0.7 s, the first poster standing in only while it is not laid out.
+            // Keep the exact viewport scroll position when the poster is ALREADY visible on screen!
+            scrollToIndexIfOffscreen(idx)
             var landed = false
-            repeat(40) {
+            repeat(24) {
                 if (!landed) {
                     if (selectedSeries?.id != show.id) vm.onSeriesFocused(show)
                     if (rememberSeries) perCategorySeriesIds[selectedKey] = show.id
-                    // A stand-in brings itself into view, scrolling this show out of the layout again.
-                    if (it > 0) scrollToIndex(idx)
+                    if (it > 0) scrollToIndexIfOffscreen(idx)
                 }
                 withFrameNanos { }
                 if (!landed || !gridPaneFocused) {
-                    // Landed only on this show: a stand-in focused meanwhile has made itself the selected
-                    // show, and gridSelFocus then points at it — the next frame selects this one again.
                     landed = runCatching { gridSelFocus.requestFocus() }.getOrDefault(false) && selectedSeries?.id == show.id
-                    if (!landed && !gridPaneFocused) runCatching { firstItemFocus.requestFocus() }
+                    if (landed) return@repeat
+                    if (it >= 10 && !gridPaneFocused) runCatching { firstItemFocus.requestFocus() }
                 }
             }
         } else {
@@ -542,7 +542,14 @@ private fun SeriesGrid(
     val headerLabel = if (selectedItem?.key is LiveKey.Folder || selectedItem?.key is LiveKey.Custom) ProviderTags.parse(selectedLabel).name else selectedLabel
 
     // Back closes the sheet: one level out, to the current show (or the list's way in when a lock emptied it).
-    BackHandler(enabled = !detailOpen && categoriesOpen) { categoriesOpen = false; focusListAfterSheet(scope, ::focusCurrentTitle, { gridPaneFocused }, ::focusTitles) }
+    BackHandler(enabled = !detailOpen && categoriesOpen) {
+        if (series.itemCount > 0 || selectedItem?.sealed == true) {
+            categoriesOpen = false
+            focusListAfterSheet(scope, ::focusCurrentTitle, { gridPaneFocused }, ::focusTitles)
+        } else {
+            categoriesOpen = false
+        }
+    }
     LaunchedEffect(categoriesOpen) {
         if (categoriesOpen) {
             if (vm.categoryQuery.value.isNotEmpty()) vm.setCategoryQuery("")
@@ -575,16 +582,18 @@ private fun SeriesGrid(
             onJumpToIndex = { idx -> catFocusIndex = idx; railFocusRow = idx },
         )
     var pendingFirstForKey by remember { mutableStateOf<LiveKey?>(null) }
-    LaunchedEffect(selectedKey, pendingFirstForKey, series.itemCount, series.itemSnapshotList.items.firstOrNull()?.id) {
+    LaunchedEffect(selectedKey, pendingFirstForKey, categoriesOpen, series.itemCount, series.itemSnapshotList.items.firstOrNull()?.id) {
         val targetKey = pendingFirstForKey ?: return@LaunchedEffect
         if (selectedKey != targetKey || series.itemCount == 0) return@LaunchedEffect
         scrollToIndex(0)
-        withFrameNanos { }
-        if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
-            withFrameNanos { }
-            runCatching { firstItemFocus.requestFocus() }
-        }
         series.peek(0)?.let { vm.onSeriesFocused(it) }
+        if (!categoriesOpen) {
+            withFrameNanos { }
+            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
+                withFrameNanos { }
+                runCatching { firstItemFocus.requestFocus() }
+            }
+        }
         pendingFirstForKey = null
     }
     val onCategorySelect: (Int) -> Unit = { idx ->
@@ -595,8 +604,12 @@ private fun SeriesGrid(
             pendingFirstForKey = item.key
         }
         item?.let { vm.select(it.key) }
-        if (item?.sealed == true) lockVm.open(tv.own.owntv.core.model.MediaType.SERIES, item.key)
-        else if (categoriesOpen) { categoriesOpen = false; focusTitles(resetToFirst = !hasSavedInCat) }
+        if (item?.sealed == true) {
+            lockVm.open(tv.own.owntv.core.model.MediaType.SERIES, item.key)
+        } else if (categoriesOpen) {
+            // Keep Categories open and focus pinned on the selected category while showing the grid behind it!
+            railFocusRow = idx
+        }
     }
     val onCategoryLongSelect: (Int) -> Unit = { idx ->
         railItems.getOrNull(idx)?.let { item ->
@@ -1012,7 +1025,12 @@ private fun SeriesGrid(
                 listState = catListState,
                 onSelect = onCategorySelect,
                 onLongSelect = onCategoryLongSelect,
-                onNavigateRight = { categoriesOpen = false; focusTitles(resetToFirst = searchQuery.isNotBlank()) },
+                onNavigateRight = {
+                    if (series.itemCount > 0 || selectedItem?.sealed == true) {
+                        categoriesOpen = false
+                        focusTitles(resetToFirst = searchQuery.isNotBlank() || pendingFirstForKey != null)
+                    }
+                },
                 focusRequester = railFocus,
                 focusRowIndex = railFocusRow,
                 onRowFocused = { railFocusRow = null },
@@ -1463,6 +1481,7 @@ private fun EpisodeView(
 
     BackHandler { onBeforeClose(); vm.closeSeries() }
     val heroPlayFocus = remember { FocusRequester() }
+    val activeSeasonFocus = remember { FocusRequester() }
     DisposableEffect(onEntryHook) {
         onEntryHook?.invoke {
             runCatching { selFocus.requestFocus() }.getOrDefault(false) ||
@@ -1785,7 +1804,26 @@ private fun EpisodeView(
                     }
                 }
                 Row(
-                    Modifier.padding(top = 14.mpx).focusGroup(),
+                    Modifier
+                        .padding(top = 14.mpx)
+                        .onPreviewKeyEvent { e ->
+                            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
+                                // Pressing DOWN from ANY hero button (including "Agregar a favoritos") ALWAYS lands
+                                // on the active Season tab (or Episode 1 if single-row), never jumping to Episode 2!
+                                val targetTab = if (showRelatedTab && relatedShows.isNotEmpty()) relatedTabFocus else activeSeasonFocus
+                                if (!runCatching { targetTab.requestFocus() }.getOrDefault(false)) {
+                                    if (visibleEpisodes.isNotEmpty()) {
+                                        scope.launch {
+                                            runCatching { scrollEpisodes(0) }
+                                            withFrameNanos { }
+                                            runCatching { firstEpFocus.requestFocus() }
+                                        }
+                                    }
+                                }
+                                true
+                            } else false
+                        }
+                        .focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(12.mpx),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1828,7 +1866,6 @@ private fun EpisodeView(
             }
 
             // Season tabs + "Más como esto" tab (episode layout mode is now controlled globally from Settings).
-            val activeSeasonFocus = remember { FocusRequester() }
             Row(
                 Modifier
                     .padding(top = 14.mpx)

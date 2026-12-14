@@ -114,8 +114,12 @@ class MovieViewModel(
     private val xtreamClient: tv.own.owntv.core.parser.XtreamClient,
 ) : ViewModel() {
     private val xtreamEnrichedMovieIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val xtreamMovieOverrides = java.util.concurrent.ConcurrentHashMap<Long, MovieEntity>()
     private val _xtreamMetaVersion = MutableStateFlow(0)
     val xtreamMetaVersion: StateFlow<Int> = _xtreamMetaVersion.asStateFlow()
+
+    /** Returns the movie merged with any lazily-fetched Xtream `get_vod_info` fields (without invalidating Paging). */
+    fun enrichedMovie(movie: MovieEntity): MovieEntity = xtreamMovieOverrides[movie.id] ?: movie
 
     /** The categories' search text, held here so it survives the player (see LiveViewModel). */
     private val _categoryQuery = kotlinx.coroutines.flow.MutableStateFlow("")
@@ -346,9 +350,10 @@ class MovieViewModel(
         } else if (!pushToBackStack) {
             movieBackStack.clear()
         }
-        _selectedMovie.value = movie
-        _openedMovie.value = movie
-        enrichXtreamMovieIfNeeded(movie)
+        val enriched = enrichedMovie(movie)
+        _selectedMovie.value = enriched
+        _openedMovie.value = enriched
+        enrichXtreamMovieIfNeeded(enriched)
     }
 
     /** Lazily fetches Xtream `get_vod_info` for movies whose panel omitted plot/cast/director/genre/trailer in `get_vod_streams`. */
@@ -387,7 +392,8 @@ class MovieViewModel(
                 rating = movie.rating?.takeIf { it > 0.0 } ?: info.rating,
             )
             if (updated != movie) {
-                runCatching { movieDao.updateAll(listOf(updated)) }
+                if (xtreamMovieOverrides.size > 600) xtreamMovieOverrides.clear()
+                xtreamMovieOverrides[movie.id] = updated
                 if (_openedMovie.value?.id == movie.id) _openedMovie.value = updated
                 if (_selectedMovie.value?.id == movie.id) _selectedMovie.value = updated
             }
@@ -632,6 +638,14 @@ class MovieViewModel(
 
     init {
         viewModelScope.clearWhenSealed(_selectedMovie, sealedCategoryIds) { it.categoryId }
+        // Lazily enrich focused Xtream Codes movies (plot, genre, cast, director, backdrop, tmdb_id)
+        // on focus settle so the Hero shows metadata immediately without opening the detail screen.
+        viewModelScope.launch {
+            _selectedMovie
+                .distinctUntilChanged { a, b -> a?.id == b?.id }
+                .debounce(250L)
+                .collect { m -> if (m != null) enrichXtreamMovieIfNeeded(m) }
+        }
         // Periodically persist resume position for the movie currently playing. This is the crash
         // backstop; the real saves happen on pause (below) and on leaving the player.
         viewModelScope.launch {
@@ -852,7 +866,7 @@ class MovieViewModel(
         }
     }
     fun setSearchQuery(query: String) { _search.value = query }
-    fun onMovieFocused(movie: MovieEntity) { _selectedMovie.value = movie }
+    fun onMovieFocused(movie: MovieEntity) { _selectedMovie.value = enrichedMovie(movie) }
 
     /** Search's "Go to movie": the titles scroll to [reveal] and focus it, then call [revealDone]. */
     private val _reveal = MutableStateFlow<tv.own.owntv.features.search.Reveal?>(null)

@@ -289,8 +289,16 @@ fun MoviesScreen(
     }
     // The List view scrolls a LazyListState, the grids (Cinematic and Separate) a LazyGridState.
     val usesList = viewMode == SettingsRepository.VodViewMode.LIST
+    fun isIndexVisible(i: Int): Boolean = if (usesList) {
+        effectiveListState.layoutInfo.visibleItemsInfo.any { it.index == i }
+    } else {
+        effectiveGridState.layoutInfo.visibleItemsInfo.any { it.index == i }
+    }
     suspend fun scrollToIndex(i: Int) {
         runCatching { if (usesList) effectiveListState.scrollToItem(i) else effectiveGridState.scrollToItem(i) }
+    }
+    suspend fun scrollToIndexIfOffscreen(i: Int) {
+        if (!isIndexVisible(i)) scrollToIndex(i)
     }
     val stepper = remember { VodStepper(scope) { effectiveListState } }
     val playlistMarks by vm.playlistMarks.collectAsStateWithLifecycle()
@@ -444,6 +452,7 @@ fun MoviesScreen(
     // otherwise return to whatever had focus last, such as the search field.
     val movieDetailOpen = openedMovie != null
     var lastOpenedMovieId by remember { mutableStateOf<Long?>(null) }
+    var lastOpenedMovieIndex by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
     LaunchedEffect(openedMovie?.id) {
         val cur = openedMovie
         if (cur != null) {
@@ -451,14 +460,19 @@ fun MoviesScreen(
             vm.onMovieFocused(cur)
         } else if (lastOpenedMovieId != null) {
             val restoreId = lastOpenedMovieId
+            val savedIdx = lastOpenedMovieIndex
             lastOpenedMovieId = null
-            // Wait for MovieDetailOverlay to unmount, then restore focus onto the poster instead of top Inicio button.
+            lastOpenedMovieIndex = -1
+            // Wait for MovieDetailOverlay to unmount, then restore focus directly on the exact poster
+            // WITHOUT yanking the scroll position when it is already visible on screen!
             withFrameNanos { }
-            val idx = movies.itemSnapshotList.items.indexOfFirst { it.id == restoreId }.takeIf { it >= 0 }
-            if (idx != null) scrollToIndex(idx)
-            repeat(12) {
+            val idx = movies.itemSnapshotList.indexOfFirst { it?.id == restoreId }.takeIf { it >= 0 }
+                ?: savedIdx.takeIf { it in 0 until movies.itemCount }
+            if (idx != null) scrollToIndexIfOffscreen(idx)
+            repeat(16) {
                 if (gridPaneFocused) return@LaunchedEffect
-                if (focusCurrentTitle()) return@LaunchedEffect
+                if (runCatching { selFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+                if (it >= 6 && focusCurrentTitle()) return@LaunchedEffect
                 withFrameNanos { }
             }
         }
@@ -483,8 +497,10 @@ fun MoviesScreen(
             movies.peek(0)?.let { vm.onMovieFocused(it) }
         }
     }
-    val selectedMeta = selectedMovieMeta?.takeIf { it.movieId == selectedMovie?.id }?.cache
-    val titleInfo = selectedMovie?.takeUnless { selectedItem?.sealed == true || movies.itemCount == 0 }?.let { movieTitleInfo(it, selectedMeta, metadataMode.tmdbWins) }
+    val xtreamMetaVer by vm.xtreamMetaVersion.collectAsStateWithLifecycle()
+    val effectiveSelectedMovie = remember(selectedMovie, xtreamMetaVer) { selectedMovie?.let { vm.enrichedMovie(it) } }
+    val selectedMeta = selectedMovieMeta?.takeIf { it.movieId == effectiveSelectedMovie?.id }?.cache
+    val titleInfo = effectiveSelectedMovie?.takeUnless { selectedItem?.sealed == true || movies.itemCount == 0 }?.let { movieTitleInfo(it, selectedMeta, metadataMode.tmdbWins) }
     val selectedTrailerKey = selectedMovie?.let { m ->
         tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")?.youtubeVideoId
             ?: if (metadataMode.enrich) selectedMeta?.trailerKey else null
@@ -492,8 +508,15 @@ fun MoviesScreen(
     val (categoryEntries, groupsHeading) = vodCategoryEntries(railItems, railCounts, playlistMarks, series = false)
     val headerLabel = if (selectedItem?.key is LiveKey.Folder || selectedItem?.key is LiveKey.Custom) ProviderTags.parse(selectedLabel).name else selectedLabel
 
-    // Back closes the sheet: one level out, to the current title (or the list's way in when a lock emptied it).
-    BackHandler(enabled = categoriesOpen) { categoriesOpen = false; focusListAfterSheet(scope, ::focusCurrentTitle, { gridPaneFocused }, ::focusTitles) }
+    // Back closes the sheet: move to titles only when there is something focusable (never jump to Inicio on empty category).
+    BackHandler(enabled = categoriesOpen) {
+        if (movies.itemCount > 0 || selectedItem?.sealed == true) {
+            categoriesOpen = false
+            focusListAfterSheet(scope, ::focusCurrentTitle, { gridPaneFocused }, ::focusTitles)
+        } else {
+            categoriesOpen = false
+        }
+    }
     LaunchedEffect(categoriesOpen) {
         if (categoriesOpen) {
             // Re-opening Categories always restores the clean original state (search bar + full category list)
@@ -527,16 +550,19 @@ fun MoviesScreen(
             onJumpToIndex = { idx -> catFocusIndex = idx; railFocusRow = idx },
         )
     var pendingFirstForKey by remember { mutableStateOf<LiveKey?>(null) }
-    LaunchedEffect(selectedKey, pendingFirstForKey, movies.itemCount, movies.itemSnapshotList.items.firstOrNull()?.id) {
+    LaunchedEffect(selectedKey, pendingFirstForKey, categoriesOpen, movies.itemCount, movies.itemSnapshotList.items.firstOrNull()?.id) {
         val targetKey = pendingFirstForKey ?: return@LaunchedEffect
         if (selectedKey != targetKey || movies.itemCount == 0) return@LaunchedEffect
         scrollToIndex(0)
-        withFrameNanos { }
-        if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
-            withFrameNanos { }
-            runCatching { firstItemFocus.requestFocus() }
-        }
         movies.peek(0)?.let { vm.onMovieFocused(it) }
+        // Only pull focus into the grid if the Categories sheet is NOT open (keeps focus on selected category!)
+        if (!categoriesOpen) {
+            withFrameNanos { }
+            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
+                withFrameNanos { }
+                runCatching { firstItemFocus.requestFocus() }
+            }
+        }
         pendingFirstForKey = null
     }
     val onCategorySelect: (Int) -> Unit = { idx ->
@@ -547,8 +573,12 @@ fun MoviesScreen(
             pendingFirstForKey = item.key
         }
         item?.let { vm.select(it.key) }
-        if (item?.sealed == true) lockVm.open(tv.own.owntv.core.model.MediaType.MOVIE, item.key)
-        else if (categoriesOpen) { categoriesOpen = false; focusTitles(resetToFirst = !hasSavedInCat) }
+        if (item?.sealed == true) {
+            lockVm.open(tv.own.owntv.core.model.MediaType.MOVIE, item.key)
+        } else if (categoriesOpen) {
+            // Keep Categories open and focus pinned on the selected category while updating the grid behind it!
+            railFocusRow = idx
+        }
     }
     val onCategoryLongSelect: (Int) -> Unit = { idx ->
         railItems.getOrNull(idx)?.let { item ->
@@ -746,7 +776,7 @@ fun MoviesScreen(
                                         width = posterW, height = posterH,
                                         progress = null,
                                         watched = done,
-                                        onClick = { vm.openMovie(movie) },
+                                        onClick = { lastOpenedMovieIndex = index; vm.openMovie(movie) },
                                         onLongClick = { openMenu(movie, index) },
                                         modifier = Modifier
                                             .gridFocusTarget(
@@ -878,7 +908,7 @@ fun MoviesScreen(
                                     placeholder = OwnTVIcon.MOVIES,
                                     progress = null,
                                     mark = playlistMarks[movie.sourceId],
-                                    onClick = { vm.openMovie(movie) },
+                                    onClick = { lastOpenedMovieIndex = index; vm.openMovie(movie) },
                                     onLongClick = { openMenu(movie, index) },
                                     modifier = Modifier
                                         .gridFocusTarget(
@@ -930,7 +960,7 @@ fun MoviesScreen(
                                     compact = true,
                                     progress = null,
                                     watched = done,
-                                    onClick = { vm.openMovie(movie) },
+                                    onClick = { lastOpenedMovieIndex = index; vm.openMovie(movie) },
                                     onLongClick = { openMenu(movie, index) },
                                     modifier = Modifier
                                         .gridFocusTarget(
@@ -978,7 +1008,12 @@ fun MoviesScreen(
                 listState = catListState,
                 onSelect = onCategorySelect,
                 onLongSelect = onCategoryLongSelect,
-                onNavigateRight = { categoriesOpen = false; focusTitles(resetToFirst = searchQuery.isNotBlank()) },
+                onNavigateRight = {
+                    if (movies.itemCount > 0 || selectedItem?.sealed == true) {
+                        categoriesOpen = false
+                        focusTitles(resetToFirst = searchQuery.isNotBlank() || pendingFirstForKey != null)
+                    }
+                },
                 focusRequester = railFocus,
                 focusRowIndex = railFocusRow,
                 onRowFocused = { railFocusRow = null },
