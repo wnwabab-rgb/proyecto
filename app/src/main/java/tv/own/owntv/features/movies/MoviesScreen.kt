@@ -694,7 +694,12 @@ fun MoviesScreen(
                                     text = "Búsqueda: ${searchQuery.trim()} ✕",
                                     icon = OwnTVIcon.CLOSE,
                                     active = true,
-                                    onClick = { vm.setSearchQuery("") },
+                                    onClick = {
+                                        focusCurrentTitle()
+                                        vm.setCategoryQuery("")
+                                        vm.setSearchQuery("")
+                                        focusTitles(resetToFirst = true)
+                                    },
                                 )
                             }
                             if (!catalogFilter.isEmpty) {
@@ -703,7 +708,11 @@ fun MoviesScreen(
                                     text = "$chipText ✕",
                                     icon = OwnTVIcon.CLOSE,
                                     active = true,
-                                    onClick = { vm.clearCatalogFilter() },
+                                    onClick = {
+                                        focusCurrentTitle()
+                                        vm.clearCatalogFilter()
+                                        focusTitles(resetToFirst = true)
+                                    },
                                 )
                             }
                         }
@@ -735,7 +744,7 @@ fun MoviesScreen(
                                         title = movie.name,
                                         rating = movie.rating?.takeIf { it > 0 }?.let(::vodRating),
                                         width = posterW, height = posterH,
-                                        progress = prog?.takeIf { it.durationMs > 0 }?.let { it.positionMs.toFloat() / it.durationMs },
+                                        progress = null,
                                         watched = done,
                                         onClick = { vm.openMovie(movie) },
                                         onLongClick = { openMenu(movie, index) },
@@ -867,7 +876,7 @@ fun MoviesScreen(
                                     line = vodLine(movie.year, movie.rating, movie.durationSecs),
                                     posterUrl = posterOf(movie),
                                     placeholder = OwnTVIcon.MOVIES,
-                                    progress = if (done || prog == null || prog.durationMs <= 0) null else prog.positionMs.toFloat() / prog.durationMs,
+                                    progress = null,
                                     mark = playlistMarks[movie.sourceId],
                                     onClick = { vm.openMovie(movie) },
                                     onLongClick = { openMenu(movie, index) },
@@ -919,7 +928,7 @@ fun MoviesScreen(
                                     rating = movie.rating?.takeIf { it > 0 }?.let(::vodRating),
                                     width = posterW, height = posterW * 1.5f,
                                     compact = true,
-                                    progress = prog?.takeIf { it.durationMs > 0 }?.let { it.positionMs.toFloat() / it.durationMs },
+                                    progress = null,
                                     watched = done,
                                     onClick = { vm.openMovie(movie) },
                                     onLongClick = { openMenu(movie, index) },

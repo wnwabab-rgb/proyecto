@@ -741,7 +741,12 @@ private fun SeriesGrid(
                                     text = "Búsqueda: ${searchQuery.trim()} ✕",
                                     icon = OwnTVIcon.CLOSE,
                                     active = true,
-                                    onClick = { vm.setSearchQuery("") },
+                                    onClick = {
+                                        focusCurrentTitle()
+                                        vm.setCategoryQuery("")
+                                        vm.setSearchQuery("")
+                                        focusTitles(resetToFirst = true)
+                                    },
                                 )
                             }
                             if (!catalogFilter.isEmpty) {
@@ -750,7 +755,11 @@ private fun SeriesGrid(
                                     text = "$chipText ✕",
                                     icon = OwnTVIcon.CLOSE,
                                     active = true,
-                                    onClick = { vm.clearCatalogFilter() },
+                                    onClick = {
+                                        focusCurrentTitle()
+                                        vm.clearCatalogFilter()
+                                        focusTitles(resetToFirst = true)
+                                    },
                                 )
                             }
                         }
@@ -780,7 +789,7 @@ private fun SeriesGrid(
                                         title = show.name,
                                         rating = show.rating?.takeIf { it > 0 }?.let(::vodRating),
                                         width = posterW, height = posterH,
-                                        progress = seriesProgress[show.id],
+                                        progress = null,
                                         onClick = { onOpenAt(index); vm.openSeries(show) },
                                         onLongClick = { openMenu(show, index) },
                                         modifier = Modifier
@@ -904,7 +913,7 @@ private fun SeriesGrid(
                                     line = vodLine(show.year, show.rating, null),
                                     posterUrl = posterOf(show),
                                     placeholder = OwnTVIcon.SERIES,
-                                    progress = seriesProgress[show.id],
+                                    progress = null,
                                     mark = playlistMarks[show.sourceId],
                                     onClick = { onOpenAt(index); vm.openSeries(show) },
                                     onLongClick = { openMenu(show, index) },
@@ -954,7 +963,7 @@ private fun SeriesGrid(
                                     rating = show.rating?.takeIf { it > 0 }?.let(::vodRating),
                                     width = posterW, height = posterW * 1.5f,
                                     compact = true,
-                                    progress = seriesProgress[show.id],
+                                    progress = null,
                                     onClick = { onOpenAt(index); vm.openSeries(show) },
                                     onLongClick = { openMenu(show, index) },
                                     modifier = Modifier

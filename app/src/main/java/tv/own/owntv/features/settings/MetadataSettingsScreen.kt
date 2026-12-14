@@ -184,10 +184,14 @@ fun MetadataSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         rowsFocus = firstFocus,
         panelTop = if (mode.enrich) {
             {
-                val b = budget
-                SettingPanelHeading(stringResource(R.string.settings_metadata_active_source))
+                SettingPanelHeading("Estado de TMDB")
                 Row(horizontalArrangement = Arrangement.spacedBy(12.mpx), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(metadataTierLabelRes(tier)), style = stageText(22, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val statusLabel = when (tier) {
+                        MetadataConfig.Tier.OWN_KEY -> "Clave API propia activa"
+                        MetadataConfig.Tier.SELF_HOST -> "Servidor propio activo"
+                        MetadataConfig.Tier.DEFAULT_WORKER -> "Falta clave API"
+                    }
+                    Text(statusLabel, style = stageText(22, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val detail = when (tier) {
                         MetadataConfig.Tier.DEFAULT_WORKER -> null
                         MetadataConfig.Tier.OWN_KEY -> maskSecret(storedKey)
@@ -196,33 +200,30 @@ fun MetadataSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     if (detail != null) Text(detail, style = stageText(17, 500), color = StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (tier == MetadataConfig.Tier.DEFAULT_WORKER) {
-                    Text(stringResource(R.string.settings_metadata_shared_worker_description), style = stageText(16, 500), color = StageColors.Muted, modifier = Modifier.padding(top = 8.mpx))
-                    if (b != null) {
-                        val refill = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(b.resetAtMs))
-                        Text(
-                            stringResource(R.string.settings_allowance_day) + dotSeparator() +
-                                pluralStringResource(R.plurals.settings_allowance_value, b.remainingDay, b.remainingDay, b.limitDay) +
-                                dotSeparator() + refill,
-                            style = stageText(16, 600), color = StageColors.Text, modifier = Modifier.padding(top = 6.mpx),
-                        )
-                    }
-                    Text(stringResource(R.string.settings_metadata_fair_share), style = stageText(15, 500), color = StageColors.Muted, modifier = Modifier.padding(top = 6.mpx))
+                    Text(
+                        "Ingresá tu API Key gratuita de TMDB abajo (o en tu lista otv.json con tmdb_api) para completar logos, reparto, dirección, país y tráilers faltantes.",
+                        style = stageText(16, 500),
+                        color = StageColors.Muted,
+                        modifier = Modifier.padding(top = 8.mpx),
+                    )
                 }
                 Box(Modifier.padding(top = 18.mpx, bottom = 18.mpx).fillMaxWidth().height(1.mpx).background(StageColors.Ink.copy(alpha = 0.1f)))
             }
         } else null,
     ) {
         StageSettingsHeading(stringResource(R.string.settings_metadata_library_details), null, first = true)
-        val sourceTitle = stringResource(R.string.settings_metadata_source)
-        val sourceValue = SettingValue.Choice(stringResource(metadataModeLabelRes(mode)))
+        val tmdbOn = mode.enrich
         StageSettingRow(
             icon = OwnTVIcon.MOVIES,
-            title = sourceTitle,
-            desc = stringResource(R.string.settings_line_metadata_source),
-            value = sourceValue,
-            onClick = { showModePicker = true },
-            help = settingHelp(null, sourceTitle, stringResource(R.string.settings_metadata_source_description), sourceValue, choices = modeLabels, pinnable = false)
-                .let { h -> h.copy(hints = listOf(h.hints.first(), back to content)) },
+            title = "Enriquecimiento con TMDB",
+            desc = "Activado completa automáticamente logos, país, dirección, reparto, sinopsis y tráilers faltantes usando tu API Key de TMDB.",
+            value = SettingValue.Switch(tmdbOn),
+            onClick = {
+                val nextMode = if (tmdbOn) tv.own.owntv.core.metadata.MetadataMode.PROVIDER
+                else tv.own.owntv.core.metadata.MetadataMode.PROVIDER_PLUS_TMDB
+                vm.setMetadataMode(nextMode)
+                vm.resetMetadataTest()
+            },
         )
         // The language and the TMDB tier only make sense when TMDB is on (mode != Provider).
         if (mode.enrich) {
@@ -241,7 +242,7 @@ fun MetadataSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             StageSettingsHeading(stringResource(R.string.settings_metadata_connection), null)
             val advTitle = stringResource(R.string.settings_metadata_remote_advanced)
             val advValue = SettingValue.Opens(
-                if (tier == MetadataConfig.Tier.DEFAULT_WORKER) stringResource(R.string.settings_shared) else stringResource(metadataTierLabelRes(tier)),
+                if (tier == MetadataConfig.Tier.DEFAULT_WORKER) "Configurar clave" else stringResource(metadataTierLabelRes(tier)),
             )
             StageSettingRow(
                 icon = OwnTVIcon.GEAR,

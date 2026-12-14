@@ -264,7 +264,7 @@ object UserActionTracker {
                 .lineSequence()
                 .filter { it.isNotBlank() }
                 .toList()
-                .takeLast(120)
+                .takeLast(400)
         }.getOrDefault(emptyList())
         if (inMemoryDiag.isNotEmpty()) {
             inMemoryDiag.forEach { sb.appendLine("  ${sanitize(it)}") }
@@ -275,7 +275,7 @@ object UserActionTracker {
                 File(app.filesDir, "diagnostics.log"),
             ).firstOrNull { it.exists() && it.length() > 0L }
             if (diagFile != null) {
-                val lines = runCatching { diagFile.readLines(Charsets.UTF_8).takeLast(120) }.getOrDefault(emptyList())
+                val lines = runCatching { diagFile.readLines(Charsets.UTF_8).takeLast(400) }.getOrDefault(emptyList())
                 lines.forEach { sb.appendLine("  ${sanitize(it)}") }
             } else {
                 sb.appendLine("  (sin trazas registradas todavía)")

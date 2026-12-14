@@ -1,7 +1,12 @@
 package tv.own.owntv.ui.components
 
+import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
+import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -9,7 +14,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -19,6 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,42 +36,190 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 import tv.own.owntv.core.metadata.TrailerKeys
 import tv.own.owntv.ui.stage.StageButton
 import tv.own.owntv.ui.theme.mpx
+import tv.own.owntv.ui.theme.ownTvTween
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+private data class HardwareTrailerStream(
+    val videoUrl: String,
+    val audioUrl: String?,
+    val isHls: Boolean,
+    val userAgent: String,
+    val label: String,
+)
+
+private val trailerDirectHttp: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+        .connectTimeout(7, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+}
+
+private suspend fun resolveHardwareTrailer(videoId: String): HardwareTrailerStream? = withContext(Dispatchers.IO) {
+    data class ClientSpec(
+        val name: String,
+        val version: String,
+        val ua: String,
+        val extra: Map<String, Any>,
+    )
+    val clients = listOf(
+        ClientSpec(
+            name = "IOS",
+            version = "20.10.4",
+            ua = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            extra = mapOf("deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82"),
+        ),
+        ClientSpec(
+            name = "ANDROID_VR",
+            version = "1.60.19",
+            ua = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            extra = mapOf("deviceMake" to "Oculus", "deviceModel" to "Quest 3", "osName" to "Android", "osVersion" to "12L", "androidSdkVersion" to 32),
+        ),
+    )
+    for (c in clients) {
+        val found = runCatching {
+            val clientObj = JSONObject().apply {
+                put("clientName", c.name)
+                put("clientVersion", c.version)
+                put("hl", "es-419")
+                put("gl", "AR")
+                for ((k, v) in c.extra) put(k, v)
+            }
+            val payload = JSONObject().apply {
+                put("videoId", videoId)
+                put("context", JSONObject().apply { put("client", clientObj) })
+                put("contentCheckOk", true)
+                put("racyCheckOk", true)
+            }.toString()
+            val req = Request.Builder()
+                .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+                .header("User-Agent", c.ua)
+                .header("Content-Type", "application/json")
+                .header("Origin", "https://www.youtube.com")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            trailerDirectHttp.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val root = JSONObject(resp.body?.string().orEmpty())
+                if (!root.optJSONObject("playabilityStatus")?.optString("status").equals("OK", true)) return@use null
+                val sd = root.optJSONObject("streamingData") ?: return@use null
+
+                // Prefer HLS on IOS (silky smooth hardware H.264/AAC on Amlogic, zero 403, single manifest)
+                val hls = sd.optString("hlsManifestUrl").trim().takeIf { it.startsWith("http") }
+                if (hls != null && c.name == "IOS") {
+                    return@use HardwareTrailerStream(hls, null, true, c.ua, "IOS_HLS")
+                }
+
+                // Adaptive H.264 MP4 (<=1080p) + Original M4A audio
+                val adaptive = sd.optJSONArray("adaptiveFormats")
+                var bestVidUrl: String? = null
+                var bestVidH = 0
+                var bestVidBr = 0
+                var bestAudUrl: String? = null
+                var bestAudRank = Int.MAX_VALUE
+                var bestAudBr = 0
+                if (adaptive != null) {
+                    for (i in 0 until adaptive.length()) {
+                        val f = adaptive.optJSONObject(i) ?: continue
+                        val u = f.optString("url").trim()
+                        if (!u.startsWith("http")) continue
+                        val mime = f.optString("mimeType").lowercase(Locale.ROOT)
+                        val br = f.optInt("bitrate", 0)
+                        if (mime.startsWith("video/mp4") && ("avc1" in mime || "h264" in mime)) {
+                            val h = f.optInt("height", 0)
+                            if (h in 1..1080 && (h > bestVidH || (h == bestVidH && br > bestVidBr))) {
+                                bestVidH = h; bestVidBr = br; bestVidUrl = u
+                            }
+                        } else if (mime.startsWith("audio/mp4")) {
+                            val tr = f.optJSONObject("audioTrack")
+                            val dn = tr?.optString("displayName").orEmpty().lowercase(Locale.ROOT)
+                            val isOrig = "original" in dn || (tr?.optBoolean("audioIsDefault", false) == true && "auto" !in dn)
+                            val isDub = "auto" in dn || "dub" in dn || "doblaje" in dn
+                            val rank = when {
+                                isOrig -> 0
+                                tr == null -> 1
+                                !isDub -> 2
+                                else -> 3
+                            }
+                            if (rank < bestAudRank || (rank == bestAudRank && br > bestAudBr)) {
+                                bestAudRank = rank; bestAudBr = br; bestAudUrl = u
+                            }
+                        }
+                    }
+                }
+                if (bestVidUrl != null && bestAudUrl != null) {
+                    return@use HardwareTrailerStream(bestVidUrl, bestAudUrl, false, c.ua, "${c.name}_${bestVidH}p")
+                }
+                if (hls != null) return@use HardwareTrailerStream(hls, null, true, c.ua, "${c.name}_HLS")
+                null
+            }
+        }.getOrNull()
+        if (found != null) return@withContext found
+    }
+    null
+}
 
 /**
- * Clean, lag-free fullscreen YouTube IFrame WebView trailer player (`android-youtube-player`):
- * - Renders the full YouTube embed natively with ZERO Compose HUD redraws, ZERO top title bar,
- *   and ZERO OSD bubbles during playback (keeping Amlogic GPU/CPU completely free for smooth video).
- * - Direct remote keys: OK = play/pause, Left = -10s, Right = +10s, Back = immediate exit.
- * - Automatically steps through backup keys from [TrailerKeys.split] if an embed is blocked.
+ * Smooth, hardware-accelerated Android TV trailer player:
+ * 1. Tries native Media3 ExoPlayer (`c2.amlogic` hardware H.264/AAC) for silky 60fps playback with zero stutter.
+ * 2. Automatically falls back to the embedded YouTube IFrame WebView (`android-youtube-player`) if a video blocks direct play.
+ * 3. Direct TV remote keys: OK = play/pause, Left = -10s, Right = +10s, Back = exit.
+ *    Shows ONLY a clean bottom progress strip briefly when paused or seeking — zero top headers or bubbles.
  */
+@OptIn(UnstableApi::class)
 @Composable
 fun TrailerPlayerScreen(
     videoKey: String,
     title: String? = null,
     onExit: () -> Unit,
 ) {
+    val context = LocalContext.current
     val accent = stageAccent.accent
     val lifecycleOwner = LocalLifecycleOwner.current
     val keyCatchFocus = remember { FocusRequester() }
@@ -77,24 +234,36 @@ fun TrailerPlayerScreen(
     var retryTick by remember(videoKey) { mutableIntStateOf(0) }
     val activeId = candidateIds.getOrNull(candidateIdx).orEmpty()
 
-    // Non-Compose mutable holders so per-second progress callbacks NEVER trigger Compose recomposition!
-    val playerHolder = remember { arrayOfNulls<YouTubePlayer>(1) }
-    val viewHolder = remember { arrayOfNulls<YouTubePlayerView>(1) }
-    val playbackState = remember {
+    var hwStream by remember(activeId, retryTick) { mutableStateOf<HardwareTrailerStream?>(null) }
+    var useIframeFallback by remember(activeId, retryTick) { mutableStateOf(false) }
+    var isBuffering by remember(activeId, retryTick) { mutableStateOf(true) }
+    var errorMessage by remember(videoKey, retryTick) { mutableStateOf<String?>(null) }
+
+    // ExoPlayer state (only used in hardware Exo mode)
+    var exoRef by remember { mutableStateOf<ExoPlayer?>(null) }
+    var showMinimalBar by remember { mutableStateOf(false) }
+    var barTick by remember { mutableIntStateOf(0) }
+    var barPosMs by remember { mutableLongStateOf(0L) }
+    var barDurMs by remember { mutableLongStateOf(0L) }
+    var exoPaused by remember { mutableStateOf(false) }
+
+    // IFrame fallback holders (non-Compose state -> zero per-second recomposition!)
+    val iframePlayerHolder = remember { arrayOfNulls<YouTubePlayer>(1) }
+    val iframeViewHolder = remember { arrayOfNulls<YouTubePlayerView>(1) }
+    val iframeState = remember {
         object {
             var isPlaying: Boolean = false
             var currentSec: Float = 0f
             var durationSec: Float = 0f
         }
     }
-    var isBuffering by remember(videoKey, retryTick) { mutableStateOf(true) }
-    var errorMessage by remember(videoKey, retryTick) { mutableStateOf<String?>(null) }
     var exited by remember { mutableStateOf(false) }
 
     val exitOnce: () -> Unit = {
         if (!exited) {
             exited = true
-            runCatching { playerHolder[0]?.pause() }
+            runCatching { exoRef?.pause() }
+            runCatching { iframePlayerHolder[0]?.pause() }
             onExit()
         }
     }
@@ -103,28 +272,112 @@ fun TrailerPlayerScreen(
         if (activeId.isBlank()) exitOnce()
     }
 
-    LaunchedEffect(activeId, candidateIdx) {
-        val p = playerHolder[0] ?: return@LaunchedEffect
-        if (activeId.isNotBlank() && errorMessage == null && candidateIdx > 0) {
-            isBuffering = true
-            playbackState.currentSec = 0f
-            playbackState.durationSec = 0f
-            p.loadVideo(activeId, 0f)
+    // 1. Try fast direct hardware resolution first; fall back seamlessly to IFrame if blocked
+    LaunchedEffect(activeId, retryTick) {
+        if (activeId.isBlank()) return@LaunchedEffect
+        hwStream = null
+        useIframeFallback = false
+        isBuffering = true
+        errorMessage = null
+        val resolved = resolveHardwareTrailer(activeId)
+        if (resolved != null) {
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "HW_OK id=$activeId mode=${resolved.label}")
+            hwStream = resolved
+        } else {
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "HW_MISS_IFRAME id=$activeId")
+            useIframeFallback = true
         }
     }
 
+    // 2. Manage hardware ExoPlayer when direct stream resolved
+    DisposableEffect(hwStream) {
+        val stream = hwStream
+        if (stream == null) {
+            onDispose { }
+        } else {
+            val okFactory = OkHttpDataSource.Factory(trailerDirectHttp).setUserAgent(stream.userAgent)
+            val msFactory = DefaultMediaSourceFactory(okFactory)
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(15_000, 45_000, 1_500, 2_500)
+                .build()
+            val exo = ExoPlayer.Builder(context)
+                .setMediaSourceFactory(msFactory)
+                .setLoadControl(loadControl)
+                .build()
+            val vidItem = MediaItem.Builder()
+                .setUri(stream.videoUrl)
+                .apply { if (stream.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }
+                .build()
+            val vidSrc = msFactory.createMediaSource(vidItem)
+            val finalSrc = if (stream.audioUrl != null) {
+                MergingMediaSource(vidSrc, msFactory.createMediaSource(MediaItem.fromUri(stream.audioUrl)))
+            } else vidSrc
+
+            exo.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    when (playbackState) {
+                        Player.STATE_BUFFERING -> isBuffering = true
+                        Player.STATE_READY -> {
+                            isBuffering = false
+                            val d = exo.duration
+                            if (d > 0L && d != C.TIME_UNSET) barDurMs = d
+                        }
+                        Player.STATE_ENDED -> exitOnce()
+                        else -> Unit
+                    }
+                }
+
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    exoPaused = !playing && exo.playbackState == Player.STATE_READY
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "HW_EXO_ERR id=$activeId code=${error.errorCodeName} -> iframe")
+                    hwStream = null
+                    useIframeFallback = true
+                    isBuffering = true
+                }
+            })
+            exo.setMediaSource(finalSrc)
+            exo.playWhenReady = true
+            exo.prepare()
+            exoRef = exo
+            onDispose {
+                exoRef = null
+                runCatching { exo.release() }
+            }
+        }
+    }
+
+    // Release IFrame WebView cleanly when leaving composition
     DisposableEffect(Unit) {
         onDispose {
-            viewHolder[0]?.let { v ->
+            iframeViewHolder[0]?.let { v ->
                 runCatching { lifecycleOwner.lifecycle.removeObserver(v) }
                 runCatching { v.release() }
             }
-            viewHolder[0] = null
-            playerHolder[0] = null
+            iframeViewHolder[0] = null
+            iframePlayerHolder[0] = null
         }
     }
 
-    LaunchedEffect(errorMessage, retryTick) {
+    // Keep minimal seek bar updated ONLY while visible (zero recomposition during normal playback!)
+    LaunchedEffect(showMinimalBar, barTick, exoPaused) {
+        if (!showMinimalBar) return@LaunchedEffect
+        val deadline = if (exoPaused) Long.MAX_VALUE else android.os.SystemClock.elapsedRealtime() + 2_600L
+        while (showMinimalBar && (exoPaused || android.os.SystemClock.elapsedRealtime() < deadline)) {
+            exoRef?.let { p ->
+                val pos = p.currentPosition
+                val dur = p.duration
+                if (pos >= 0L) barPosMs = pos
+                if (dur > 0L && dur != C.TIME_UNSET) barDurMs = dur
+            }
+            delay(250L)
+        }
+        if (!exoPaused) showMinimalBar = false
+    }
+
+    LaunchedEffect(errorMessage, retryTick, useIframeFallback) {
         if (errorMessage == null) {
             delay(60L)
             runCatching { keyCatchFocus.requestFocus() }
@@ -132,18 +385,44 @@ fun TrailerPlayerScreen(
     }
 
     fun togglePlay() {
-        val p = playerHolder[0] ?: return
-        val next = !playbackState.isPlaying
-        if (next) p.play() else p.pause()
-        playbackState.isPlaying = next
+        val exo = exoRef
+        if (exo != null) {
+            val next = !exo.isPlaying
+            exo.playWhenReady = next
+            exoPaused = !next
+            barPosMs = exo.currentPosition.coerceAtLeast(0L)
+            val d = exo.duration
+            if (d > 0L && d != C.TIME_UNSET) barDurMs = d
+            showMinimalBar = true
+            barTick++
+            return
+        }
+        val yt = iframePlayerHolder[0] ?: return
+        val next = !iframeState.isPlaying
+        if (next) yt.play() else yt.pause()
+        iframeState.isPlaying = next
     }
 
-    fun seekBySec(deltaSec: Float) {
-        val p = playerHolder[0] ?: return
-        val maxSec = if (playbackState.durationSec > 1f) playbackState.durationSec - 1f else Float.MAX_VALUE
-        val target = (playbackState.currentSec + deltaSec).coerceIn(0f, maxSec)
-        playbackState.currentSec = target
-        p.seekTo(target)
+    fun seekBySec(deltaSec: Int) {
+        val exo = exoRef
+        if (exo != null) {
+            val dur = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET }
+            val raw = exo.currentPosition + deltaSec * 1_000L
+            val target = if (dur != null) raw.coerceIn(0L, (dur - 1_000L).coerceAtLeast(0L)) else raw.coerceAtLeast(0L)
+            exo.setSeekParameters(if (deltaSec >= 0) SeekParameters.NEXT_SYNC else SeekParameters.PREVIOUS_SYNC)
+            exo.seekTo(target)
+            exo.setSeekParameters(SeekParameters.EXACT)
+            barPosMs = target
+            if (dur != null) barDurMs = dur
+            showMinimalBar = true
+            barTick++
+            return
+        }
+        val yt = iframePlayerHolder[0] ?: return
+        val maxSec = if (iframeState.durationSec > 1f) iframeState.durationSec - 1f else Float.MAX_VALUE
+        val target = (iframeState.currentSec + deltaSec.toFloat()).coerceIn(0f, maxSec)
+        iframeState.currentSec = target
+        yt.seekTo(target)
     }
 
     androidx.compose.ui.window.Dialog(
@@ -167,19 +446,38 @@ fun TrailerPlayerScreen(
                             true
                         }
                         Key.DirectionLeft, Key.MediaRewind -> {
-                            seekBySec(-10f)
+                            seekBySec(-10)
                             true
                         }
                         Key.DirectionRight, Key.MediaFastForward -> {
-                            seekBySec(10f)
+                            seekBySec(10)
                             true
                         }
                         else -> false
                     }
                 },
         ) {
-            if (activeId.isNotBlank() && errorMessage == null) {
-                androidx.compose.runtime.key(retryTick) {
+            val activeExo = exoRef
+            if (activeExo != null && !useIframeFallback && errorMessage == null) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            useController = false
+                            keepScreenOn = true
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            setShutterBackgroundColor(AndroidColor.BLACK)
+                            isFocusable = false
+                            isFocusableInTouchMode = false
+                            player = activeExo
+                        }
+                    },
+                    update = { view ->
+                        if (view.player !== activeExo) view.player = activeExo
+                    },
+                )
+            } else if (useIframeFallback && activeId.isNotBlank() && errorMessage == null) {
+                androidx.compose.runtime.key(activeId, retryTick) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
@@ -204,52 +502,37 @@ fun TrailerPlayerScreen(
                                 .build()
                             val listener = object : AbstractYouTubePlayerListener() {
                                 override fun onReady(youTubePlayer: YouTubePlayer) {
-                                    playerHolder[0] = youTubePlayer
+                                    iframePlayerHolder[0] = youTubePlayer
                                     tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "IFRAME_READY id=$activeId")
-                                    if (activeId.isNotBlank()) {
-                                        youTubePlayer.loadVideo(activeId, 0f)
-                                    }
+                                    youTubePlayer.loadVideo(activeId, 0f)
                                 }
 
-                                override fun onStateChange(
-                                    youTubePlayer: YouTubePlayer,
-                                    state: PlayerConstants.PlayerState,
-                                ) {
+                                override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
                                     when (state) {
                                         PlayerConstants.PlayerState.PLAYING -> {
-                                            playbackState.isPlaying = true
+                                            iframeState.isPlaying = true
                                             isBuffering = false
                                         }
                                         PlayerConstants.PlayerState.PAUSED -> {
-                                            playbackState.isPlaying = false
+                                            iframeState.isPlaying = false
                                             isBuffering = false
                                         }
-                                        PlayerConstants.PlayerState.BUFFERING -> {
-                                            isBuffering = true
-                                        }
-                                        PlayerConstants.PlayerState.ENDED -> {
-                                            exitOnce()
-                                        }
+                                        PlayerConstants.PlayerState.BUFFERING -> isBuffering = true
+                                        PlayerConstants.PlayerState.ENDED -> exitOnce()
                                         else -> Unit
                                     }
                                 }
 
                                 override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
-                                    playbackState.currentSec = second.coerceAtLeast(0f)
+                                    iframeState.currentSec = second.coerceAtLeast(0f)
                                 }
 
                                 override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) {
-                                    if (duration > 0f) playbackState.durationSec = duration
+                                    if (duration > 0f) iframeState.durationSec = duration
                                 }
 
-                                override fun onError(
-                                    youTubePlayer: YouTubePlayer,
-                                    error: PlayerConstants.PlayerError,
-                                ) {
-                                    tv.own.owntv.features.diagnostics.UserActionTracker.record(
-                                        "TRL",
-                                        "IFRAME_ERR id=$activeId code=${error.name}",
-                                    )
+                                override fun onError(youTubePlayer: YouTubePlayer, error: PlayerConstants.PlayerError) {
+                                    tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "IFRAME_ERR id=$activeId code=${error.name}")
                                     if (candidateIdx + 1 < candidateIds.size) {
                                         candidateIdx++
                                     } else {
@@ -259,14 +542,14 @@ fun TrailerPlayerScreen(
                                 }
                             }
                             playerView.initialize(listener, options)
-                            viewHolder[0] = playerView
+                            iframeViewHolder[0] = playerView
                             playerView
                         },
                     )
                 }
             }
 
-            // Invisible key catcher keeps focus out of WebView so remote keys always respond cleanly
+            // Invisible key catcher keeps D-pad focus locked cleanly
             if (errorMessage == null) {
                 Box(
                     Modifier
@@ -276,17 +559,67 @@ fun TrailerPlayerScreen(
                 )
             }
 
-            // Brief initial spinner until video begins playing
-            if (isBuffering && errorMessage == null) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
+            // Minimal bottom progress strip shown ONLY while paused or seeking in ExoPlayer mode
+            AnimatedVisibility(
+                visible = showMinimalBar && !useIframeFallback && errorMessage == null && barDurMs > 0L,
+                enter = fadeIn(ownTvTween(120)),
+                exit = fadeOut(ownTvTween(180)),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                val frac = (barPosMs.toFloat() / barDurMs.toFloat()).coerceIn(0f, 1f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                1f to Color.Black.copy(alpha = 0.78f),
+                            ),
+                        )
+                        .padding(horizontal = 40.dp, vertical = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    OwnTVIcon(
+                        if (exoPaused) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
+                        tint = accent,
+                        filled = true,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Text(
+                        text = formatTrailerTimeMs(barPosMs),
+                        style = stageText(16, 700),
+                        color = Color.White,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.22f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(frac)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(accent),
+                        )
+                    }
+                    Text(
+                        text = formatTrailerTimeMs(barDurMs),
+                        style = stageText(16, 700),
+                        color = Color.White.copy(alpha = 0.78f),
+                    )
+                }
+            }
+
+            if (isBuffering && errorMessage == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     OwnTVSpinner(sizeDp = 44)
                 }
             }
 
-            // Error overlay with Retry & Exit
             errorMessage?.let { err ->
                 val retryFocus = remember { FocusRequester() }
                 LaunchedEffect(err) {
@@ -346,4 +679,11 @@ fun TrailerPlayerScreen(
             }
         }
     }
+}
+
+private fun formatTrailerTimeMs(ms: Long): String {
+    val totalSec = (ms / 1_000L).coerceAtLeast(0L)
+    val m = totalSec / 60L
+    val s = totalSec % 60L
+    return String.format(Locale.ROOT, "%d:%02d", m, s)
 }

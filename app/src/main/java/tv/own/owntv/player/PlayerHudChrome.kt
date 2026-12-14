@@ -263,8 +263,9 @@ private fun CleanBadgeStrip(
     res: String?,
     ultraHdBadge: Boolean,
 ) {
-    val cleanChips = remember(chips) {
-        chips.mapNotNull { simplifyTechChip(it) }.distinct().take(5)
+    val showBitrate by tv.own.owntv.player.PlaybackUiPrefs.showStreamBitrate.collectAsStateWithLifecycle()
+    val cleanChips = remember(chips, showBitrate) {
+        chips.mapNotNull { simplifyTechChip(it, showBitrate) }.distinct().take(5)
     }
     FlowRow(
         maxLines = 1,
@@ -308,11 +309,11 @@ private fun CleanBadgeStrip(
     }
 }
 
-private fun simplifyTechChip(raw: String): String? {
+private fun simplifyTechChip(raw: String, showBitrate: Boolean): String? {
     val t = raw.trim()
     val u = t.uppercase()
     if (u.isEmpty() || u == "EXO" || u == "MPV" || u == "HW" || u == "SW" ||
-        u.contains("HZ") || u.contains("MBPS") || u == "16:9" || u == "4:3" ||
+        u.contains("HZ") || u.contains("FPS") || u == "16:9" || u == "4:3" ||
         u == "STEREO" || u == "MONO" || u == "5.1" || u == "7.1" || u.contains("ATMOS") ||
         u.startsWith("EAC3") || u.startsWith("AC3") || u.startsWith("DTS") ||
         u.startsWith("AAC") || u.startsWith("OPUS") || u.startsWith("TRUEHD") ||
@@ -320,9 +321,10 @@ private fun simplifyTechChip(raw: String): String? {
     ) {
         return null
     }
-    if (u.contains("FPS")) {
-        val num = Regex("""\d+""").find(u)?.value ?: return null
-        return "${num}fps"
+    if (u.contains("MB/S") || u.contains("MBPS") || u.contains("KB/S") || u.contains("KBPS")) {
+        if (!showBitrate) return null
+        val num = Regex("""\d+(?:[.,]\d+)?""").find(t)?.value ?: return null
+        return if (u.contains("KB")) "$num Kb/s" else "$num Mb/s"
     }
     return when {
         u.contains("2160") || u == "4K" || u == "UHD" -> "4K"
@@ -1020,15 +1022,17 @@ private fun RecentChannelsBottomStrip(
                                 val subtitle = when {
                                     progTitle != null && minsLeft != null && minsLeft > 0L -> "$progTitle · ${minsLeft} min"
                                     progTitle != null -> progTitle
-                                    else -> "En vivo"
+                                    else -> null
                                 }
-                                Text(
-                                    subtitle,
-                                    style = tv.own.owntv.ui.theme.stageText(14, 500),
-                                    color = hudInk.copy(alpha = if (focused) 0.85f else 0.65f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                subtitle?.let { sub ->
+                                    Text(
+                                        sub,
+                                        style = tv.own.owntv.ui.theme.stageText(14.5f, 500),
+                                        color = hudInk.copy(alpha = if (focused) 0.90f else 0.72f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                                 if (progress != null) {
                                     Box(
                                         Modifier

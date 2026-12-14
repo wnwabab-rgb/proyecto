@@ -2847,8 +2847,9 @@ private fun CustomPlaybackPreferencesRows() {
     val seriesZoom by tv.own.owntv.player.PlaybackUiPrefs.seriesZoomMode.collectAsStateWithLifecycle()
     val endCardOn by tv.own.owntv.player.PlaybackUiPrefs.endCardEnabled.collectAsStateWithLifecycle()
     val endCardSecs by tv.own.owntv.player.PlaybackUiPrefs.endCardSeconds.collectAsStateWithLifecycle()
+    val showBitrate by tv.own.owntv.player.PlaybackUiPrefs.showStreamBitrate.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Reproductor y códecs", 9, first = true)
+    StageSettingsHeading("Reproductor y códecs", 10, first = true)
 
     val decoderModes = tv.own.owntv.player.AudioDecoderMode.entries
     StageSettingRow(
@@ -2880,6 +2881,18 @@ private fun CustomPlaybackPreferencesRows() {
         desc = "Elige automáticamente audio Español Latino; si solo hay idioma original, activa subtítulos en español (o forzados si hay doblaje).",
         value = SettingValue.Switch(smartLatam),
         onClick = { tv.own.owntv.player.PlaybackUiPrefs.setSmartLatamAudioSubs(context, !smartLatam) },
+    )
+
+    StageSettingRow(
+        icon = OwnTVIcon.VIDEO,
+        title = "Mostrar velocidad de bits (Mb/s)",
+        desc = "Muestra la tasa de bits del video en tiempo real en la barra del reproductor (estilo OTT Navigator).",
+        value = SettingValue.Switch(showBitrate),
+        onClick = {
+            val next = !showBitrate
+            tv.own.owntv.player.PlaybackUiPrefs.setShowStreamBitrate(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "SHOW_BITRATE=$next")
+        },
     )
 
     val barPositions = tv.own.owntv.player.LiveBarPosition.entries

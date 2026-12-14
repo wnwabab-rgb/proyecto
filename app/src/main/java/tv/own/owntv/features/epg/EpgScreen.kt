@@ -773,24 +773,26 @@ fun EpgScreen(
                         modifier = Modifier.focusRequester(dayTool),
                     )
                     StageTool(text = "Ahora", icon = OwnTVIcon.NOW, onClick = { val t = System.currentTimeMillis(); cursorTime = t; showTime(t) })
-                    StageTool(
-                        text = null, icon = OwnTVIcon.LIST, value = categoryLabel, valueAccent = true, trailingIcon = OwnTVIcon.CHEVRON_DOWN,
-                        onClick = { sheetOpen = true },
-                        modifier = Modifier.focusRequester(categoryTool).widthIn(max = 220.mpx),
-                    )
-                    StageTool(
-                        text = null, icon = OwnTVIcon.SORT, value = guideSortLabel(sortGuide), trailingIcon = OwnTVIcon.CHEVRON_DOWN,
-                        onClick = { returnTo = { runCatching { orderTool.requestFocus() } }; orderOpen = true },
-                        modifier = Modifier.focusRequester(orderTool),
-                    )
-                    StageTool(
-                        text = null,
-                        icon = if (epgViewMode == tv.own.owntv.player.EpgViewMode.AGENDA) OwnTVIcon.GRID else OwnTVIcon.LIST,
-                        value = epgViewMode.displayName,
-                        valueAccent = true,
-                        onClick = { tv.own.owntv.player.PlaybackUiPrefs.setEpgViewMode(context, epgViewMode.next()) },
-                    )
-                    if (advancedMode) {
+                    if (!transparentOverlay) {
+                        StageTool(
+                            text = null, icon = OwnTVIcon.LIST, value = categoryLabel, valueAccent = true, trailingIcon = OwnTVIcon.CHEVRON_DOWN,
+                            onClick = { sheetOpen = true },
+                            modifier = Modifier.focusRequester(categoryTool).widthIn(max = 220.mpx),
+                        )
+                        StageTool(
+                            text = null, icon = OwnTVIcon.SORT, value = guideSortLabel(sortGuide), trailingIcon = OwnTVIcon.CHEVRON_DOWN,
+                            onClick = { returnTo = { runCatching { orderTool.requestFocus() } }; orderOpen = true },
+                            modifier = Modifier.focusRequester(orderTool),
+                        )
+                        StageTool(
+                            text = null,
+                            icon = if (epgViewMode == tv.own.owntv.player.EpgViewMode.AGENDA) OwnTVIcon.GRID else OwnTVIcon.LIST,
+                            value = epgViewMode.displayName,
+                            valueAccent = true,
+                            onClick = { tv.own.owntv.player.PlaybackUiPrefs.setEpgViewMode(context, epgViewMode.next()) },
+                        )
+                    }
+                    if (advancedMode && !transparentOverlay) {
                         StageTool(
                             text = null,
                             icon = OwnTVIcon.LIST_GRID,

@@ -1766,13 +1766,15 @@ private fun LiveRecentChannelsCarousel(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                text = progTitle ?: "En vivo",
-                                style = tv.own.owntv.ui.theme.stageText(13.5f, 500),
-                                color = if (focused) tv.own.owntv.ui.theme.StageColors.FxText.copy(alpha = 0.85f) else tv.own.owntv.ui.theme.StageColors.Muted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            progTitle?.takeIf { it.isNotBlank() }?.let { prog ->
+                                Text(
+                                    text = prog,
+                                    style = tv.own.owntv.ui.theme.stageText(14.5f, 500),
+                                    color = if (focused) tv.own.owntv.ui.theme.StageColors.FxText.copy(alpha = 0.92f) else tv.own.owntv.ui.theme.StageColors.Text.copy(alpha = 0.80f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             if (progress != null) {
                                 Box(
                                     Modifier

@@ -164,7 +164,7 @@ internal fun LiveStageRow(
             .border(1.mpx, Color.White.copy(alpha = 0.09f), rowShape),
         modifier = modifier
             .fillMaxWidth()
-            .height(96.mpx)
+            .height(106.mpx)
             .onFocusChanged { if (it.hasFocus) onFocus() },
         contentAlignment = Alignment.CenterStart,
     ) { focused ->
@@ -194,16 +194,18 @@ internal fun LiveStageRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val title = now?.title ?: nowTitle
-                if (title != null) {
+                if (!title.isNullOrBlank()) {
                     val left = now?.let { timeLeftText(minutesLeft(it, nowMs)) }
+                    val epgColor = if (focused) StageColors.FxText else StageColors.Text.copy(alpha = 0.90f)
+                    val leftColor = if (focused) StageColors.FxLine else StageColors.Muted
                     Spacer(Modifier.height(3.mpx))
                     Text(
                         buildAnnotatedString {
                             append(title)
-                            if (left != null) withStyle(SpanStyle(color = (if (focused) StageColors.FxLine else StageColors.Muted).copy(alpha = 0.65f))) { append(" · $left") }
+                            if (left != null) withStyle(SpanStyle(color = leftColor)) { append(" · $left") }
                         },
-                        style = stageText(18.5f, 400),
-                        color = if (focused) StageColors.FxLine else StageColors.Muted,
+                        style = stageText(24, 600),
+                        color = epgColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
