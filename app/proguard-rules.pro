@@ -34,3 +34,8 @@
 -dontwarn javax.annotation.**
 -dontwarn org.slf4j.**
 -dontwarn com.google.errorprone.**
+
+# --- Short-lived BotGuard PoToken JS bridge for YouTube Kids trailers ---
+-keepclassmembers class tv.own.owntv.ui.components.PoTokenJsBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}

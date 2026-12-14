@@ -12,17 +12,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -50,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -85,7 +89,17 @@ import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import tv.own.owntv.core.metadata.TrailerKeys
+import tv.own.owntv.player.CircleButton
+import tv.own.owntv.player.Dock
+import tv.own.owntv.player.PlayerClock
+import tv.own.owntv.player.PlayerHudStyle
+import tv.own.owntv.player.PlayerStylePrefs
+import tv.own.owntv.player.SeekBar
+import tv.own.owntv.player.TimeCap
+import tv.own.owntv.player.formatTime
 import tv.own.owntv.ui.stage.StageButton
+import tv.own.owntv.ui.theme.hudAccent
+import tv.own.owntv.ui.theme.hudInk
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.ownTvTween
 import tv.own.owntv.ui.theme.stageAccent
@@ -102,6 +116,8 @@ private data class HardwareTrailerStream(
     val audioUrl: String?,
     val isHls: Boolean,
     val label: String,
+    val qualityBadge: String,
+    val userAgent: String = TRAILER_USER_AGENT,
     val useChunkedRange: Boolean = true,
 )
 
@@ -152,10 +168,11 @@ private class OkHttpNewPipeDownloader(
                 ByteArray(0).toRequestBody(null)
             else -> null
         }
+        val activeUa = NewPipePoTokenBridge.activeUserAgent(TRAILER_USER_AGENT)
         val builder = Request.Builder()
             .method(method, body)
             .url(url)
-            .header("User-Agent", TRAILER_USER_AGENT)
+            .header("User-Agent", activeUa)
             .header("Accept-Language", acceptLanguage)
 
         var hasCookie = false
@@ -203,6 +220,7 @@ private object NewPipeTrailerEngine {
                     Localization(lang, country),
                     ContentCountry(country),
                 )
+                NewPipePoTokenBridge.ensureInstalled()
                 tv.own.owntv.features.diagnostics.UserActionTracker.record(
                     "TRL",
                     "NPE_INIT lang=$lang country=$country",
@@ -215,9 +233,15 @@ private object NewPipeTrailerEngine {
     private fun parseHeight(resolution: String?): Int =
         Regex("\\d+").find(resolution.orEmpty())?.value?.toIntOrNull() ?: 0
 
-    suspend fun resolve(videoId: String): Pair<List<HardwareTrailerStream>, String?> = withContext(Dispatchers.IO) {
+    suspend fun resolve(
+        videoId: String,
+        usePoToken: Boolean,
+    ): Pair<List<HardwareTrailerStream>, String?> = withContext(Dispatchers.IO) {
         try {
             ensureInit()
+            NewPipePoTokenBridge.setActive(usePoToken && NewPipePoTokenBridge.currentFreshToken() != null)
+            val effectiveUa = NewPipePoTokenBridge.activeUserAgent(TRAILER_USER_AGENT)
+            val tagPrefix = if (usePoToken) "NPE_POT" else "NPE"
             val watchUrl = "https://www.youtube.com/watch?v=$videoId"
             val info = StreamInfo.getInfo(ServiceList.YouTube, watchUrl)
             val list = ArrayList<HardwareTrailerStream>(5)
@@ -225,7 +249,15 @@ private object NewPipeTrailerEngine {
             // 1. HLS manifest (best single-stream H.264/AAC on Amlogic when available)
             val hls = info.hlsUrl?.trim()?.takeIf { it.startsWith("http") }
             if (hls != null) {
-                list += HardwareTrailerStream(hls, null, isHls = true, label = "NPE_HLS", useChunkedRange = false)
+                list += HardwareTrailerStream(
+                    videoUrl = hls,
+                    audioUrl = null,
+                    isHls = true,
+                    label = "${tagPrefix}_HLS",
+                    qualityBadge = "HD",
+                    userAgent = effectiveUa,
+                    useChunkedRange = false,
+                )
             }
 
             // 2. Adaptive video-only (<=720p, prefer H.264 MP4 then VP9 WebM) + best original audio
@@ -274,14 +306,18 @@ private object NewPipeTrailerEngine {
                     videoUrl = chosenVideo.content,
                     audioUrl = bestAudio.content,
                     isHls = false,
-                    label = "NPE_${h}p",
+                    label = "${tagPrefix}_${h}p",
+                    qualityBadge = "${h}p",
+                    userAgent = effectiveUa,
                     useChunkedRange = true,
                 )
                 list += HardwareTrailerStream(
                     videoUrl = chosenVideo.content,
                     audioUrl = bestAudio.content,
                     isHls = false,
-                    label = "NPE_${h}p_DIRECT",
+                    label = "${tagPrefix}_${h}p_DIRECT",
+                    qualityBadge = "${h}p",
+                    userAgent = effectiveUa,
                     useChunkedRange = false,
                 )
             }
@@ -299,7 +335,9 @@ private object NewPipeTrailerEngine {
                     videoUrl = muxed.content,
                     audioUrl = null,
                     isHls = false,
-                    label = "NPE_MUX_${h}p",
+                    label = "${tagPrefix}_MUX_${h}p",
+                    qualityBadge = "${h}p",
+                    userAgent = effectiveUa,
                     useChunkedRange = false,
                 )
             }
@@ -307,6 +345,8 @@ private object NewPipeTrailerEngine {
             list.distinctBy { "${it.videoUrl}|${it.audioUrl}|${it.useChunkedRange}" } to null
         } catch (t: Throwable) {
             emptyList<HardwareTrailerStream>() to (t.javaClass.simpleName + ": " + (t.message ?: "").take(80))
+        } finally {
+            NewPipePoTokenBridge.setActive(false)
         }
     }
 }
@@ -472,13 +512,19 @@ private fun friendlyTrailerError(reason: String): String = when {
     else -> "No se pudo reproducir el tráiler ($reason)."
 }
 
+private fun isPoTokenRecoverableError(reason: String): Boolean =
+    reason.contains("UNPLAYABLE", ignoreCase = true) ||
+        reason.contains("ContentNotAvailableException", ignoreCase = true) ||
+        reason.contains("403", ignoreCase = true) ||
+        reason.contains("Sign in", ignoreCase = true)
+
 /**
- * Hardware-accelerated in-app YouTube trailer player powered by NewPipeExtractor + Media3 ExoPlayer:
- * - Auto-detects the device's country and language via ICU TimeZone / Locale (never hardcoded GB/AR).
- * - Zero Chromium WebView / IFrame overhead (saves ~140 MB RAM on 2 GB TV boxes).
- * - Surface-first preparation, 720p cap, frame-rate-switch disabled, 3.5s paused pre-buffer.
- * - Direct TV remote keys: OK = play/pause, Left = -10s, Right = +10s, Back = exit.
- * - Stays strictly inside OwnTV on errors (external YouTube is only offered as a manual button).
+ * Hardware-accelerated in-app YouTube trailer player powered by NewPipeExtractor + Media3 ExoPlayer
+ * styled with OwnTV's native player HUD (Dock, SeekBar, TimeCap, PlayerClock, CircleButton):
+ * - Fast path (normal trailers): zero WebView, auto-detected device country/language, ~0.5s resolve.
+ * - PoToken path (YouTube Kids / UNPLAYABLE): short-lived hidden WebView harvests a live BotGuard
+ *   PO Token with 0 bytes of video decoded, destroys WebView immediately, and replays via ExoPlayer.
+ * - Native OwnTV look with zero blur and zero recomposition while HUD is hidden.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -489,7 +535,12 @@ fun TrailerPlayerScreen(
 ) {
     val context = LocalContext.current
     val accent = stageAccent.accent
+    remember(context) { PlayerStylePrefs.init(context) }
+    val hudStyle by PlayerStylePrefs.playerStyle.collectAsStateWithLifecycle()
+
     val keyCatchFocus = remember { FocusRequester() }
+    val playButtonFocus = remember { FocusRequester() }
+    val seekBarFocus = remember { FocusRequester() }
 
     val candidateIds = remember(videoKey) {
         TrailerKeys.split(videoKey)
@@ -506,6 +557,13 @@ fun TrailerPlayerScreen(
     var resumePositionMs by remember(activeId, retryTick) { mutableLongStateOf(0L) }
     val hwStream = hwCandidates.getOrNull(hwIdx)
 
+    // Two-pass PoToken state (harvesting only triggers on UNPLAYABLE / 403 videos!)
+    var poTokenAttempted by remember(activeId, retryTick) { mutableStateOf(false) }
+    var harvestingPoToken by remember(activeId, retryTick) { mutableStateOf(false) }
+    var harvestedTokenForRetry by remember(activeId, retryTick) { mutableStateOf<HarvestedPoToken?>(null) }
+    var poRetryTick by remember(activeId, retryTick) { mutableIntStateOf(0) }
+    var pendingFailureReason by remember(activeId, retryTick) { mutableStateOf<String?>(null) }
+
     var isBuffering by remember(activeId, retryTick) { mutableStateOf(true) }
     var errorMessage by remember(videoKey, retryTick) { mutableStateOf<String?>(null) }
 
@@ -513,9 +571,12 @@ fun TrailerPlayerScreen(
     var exoPrepared by remember(activeId, retryTick, hwIdx) { mutableStateOf(false) }
     var exoPrebufferDone by remember(activeId, retryTick, hwIdx) { mutableStateOf(false) }
     var exoSurfaceBound by remember(activeId, retryTick, hwIdx) { mutableStateOf(false) }
-    var showMinimalBar by remember { mutableStateOf(false) }
-    var barTick by remember { mutableIntStateOf(0) }
+
+    // OwnTV HUD visibility & live timeline state (only polled while HUD is visible -> 0 overhead during playback!)
+    var showHud by remember { mutableStateOf(false) }
+    var hudTick by remember { mutableIntStateOf(0) }
     var barPosMs by remember { mutableLongStateOf(0L) }
+    var barBufMs by remember { mutableLongStateOf(0L) }
     var barDurMs by remember { mutableLongStateOf(0L) }
     var exoPaused by remember { mutableStateOf(false) }
     var exited by remember { mutableStateOf(false) }
@@ -523,33 +584,101 @@ fun TrailerPlayerScreen(
     val exitOnce: () -> Unit = {
         if (!exited) {
             exited = true
+            harvestingPoToken = false
             runCatching { exoRef?.pause() }
             onExit()
         }
     }
 
-    fun handleTrailerFailure(reason: String) {
+    fun finalizeFailure(reason: String) {
         if (candidateIdx + 1 < candidateIds.size) {
             candidateIdx++
             return
         }
         isBuffering = false
+        harvestingPoToken = false
         errorMessage = friendlyTrailerError(reason)
+    }
+
+    fun handleTrailerFailure(reason: String) {
+        if (!poTokenAttempted && isPoTokenRecoverableError(reason) && activeId.isNotBlank()) {
+            poTokenAttempted = true
+            pendingFailureReason = reason
+            val cached = NewPipePoTokenBridge.currentFreshToken()
+            if (cached != null) {
+                harvestedTokenForRetry = cached
+                poRetryTick++
+            } else {
+                isBuffering = true
+                harvestingPoToken = true
+            }
+            return
+        }
+        finalizeFailure(reason)
+    }
+
+    fun syncBarFromExo(exo: ExoPlayer) {
+        val pos = exo.currentPosition
+        val buf = exo.bufferedPosition
+        val dur = exo.duration
+        if (pos >= 0L) barPosMs = pos
+        if (buf >= 0L) barBufMs = buf
+        if (dur > 0L && dur != C.TIME_UNSET) barDurMs = dur
+    }
+
+    fun revealHud() {
+        exoRef?.let(::syncBarFromExo)
+        showHud = true
+        hudTick++
+    }
+
+    fun togglePlay() {
+        val exo = exoRef ?: return
+        exoPrebufferDone = true
+        val next = !exo.isPlaying
+        exo.playWhenReady = next
+        exoPaused = !next
+        syncBarFromExo(exo)
+        showHud = true
+        hudTick++
+    }
+
+    fun seekToMs(targetRaw: Long) {
+        val exo = exoRef ?: return
+        exoPrebufferDone = true
+        val dur = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET }
+        val target = if (dur != null) targetRaw.coerceIn(0L, (dur - 1_000L).coerceAtLeast(0L)) else targetRaw.coerceAtLeast(0L)
+        exo.setSeekParameters(if (target >= exo.currentPosition) SeekParameters.NEXT_SYNC else SeekParameters.PREVIOUS_SYNC)
+        exo.seekTo(target)
+        exo.setSeekParameters(SeekParameters.EXACT)
+        barPosMs = target
+        if (dur != null) barDurMs = dur
+        showHud = true
+        hudTick++
+    }
+
+    fun seekByMs(deltaMs: Long) {
+        val exo = exoRef ?: return
+        seekToMs(exo.currentPosition + deltaMs)
     }
 
     LaunchedEffect(activeId) {
         if (activeId.isBlank()) exitOnce()
     }
 
-    // 1. Extract real streams locally via NewPipeExtractor
+    // 1. Pass 1: Fast NewPipeExtractor resolution (zero WebView!)
     LaunchedEffect(activeId, retryTick) {
         if (activeId.isBlank()) return@LaunchedEffect
         hwCandidates = emptyList()
         hwIdx = 0
         resumePositionMs = 0L
+        poTokenAttempted = false
+        harvestingPoToken = false
+        harvestedTokenForRetry = null
+        pendingFailureReason = null
         isBuffering = true
         errorMessage = null
-        val (list, err) = NewPipeTrailerEngine.resolve(activeId)
+        val (list, err) = NewPipeTrailerEngine.resolve(activeId, usePoToken = false)
         if (list.isNotEmpty()) {
             tv.own.owntv.features.diagnostics.UserActionTracker.record(
                 "TRL",
@@ -565,13 +694,63 @@ fun TrailerPlayerScreen(
         }
     }
 
+    // 1b. Pass 2: Retry with harvested BotGuard PoToken (only runs after UNPLAYABLE / 403!)
+    LaunchedEffect(poRetryTick) {
+        if (poRetryTick == 0 || activeId.isBlank()) return@LaunchedEffect
+        val tok = harvestedTokenForRetry
+        if (tok == null) {
+            finalizeFailure(pendingFailureReason ?: "UNPLAYABLE")
+            return@LaunchedEffect
+        }
+        isBuffering = true
+        NewPipePoTokenBridge.updateToken(tok)
+        val (list, err) = NewPipeTrailerEngine.resolve(activeId, usePoToken = true)
+        if (list.isNotEmpty()) {
+            tv.own.owntv.features.diagnostics.UserActionTracker.record(
+                "TRL",
+                "NPE_POT_OK id=$activeId mode=${list.first().label} alts=${list.size}",
+            )
+            hwIdx = 0
+            hwCandidates = list
+        } else {
+            // Bonus hardware fallback: if the harvester captured non-UMP MP4 video+audio URLs, play them directly in ExoPlayer!
+            val dv = tok.directVideoUrl
+            val da = tok.directAudioUrl
+            if (!dv.isNullOrBlank() && !da.isNullOrBlank()) {
+                tv.own.owntv.features.diagnostics.UserActionTracker.record(
+                    "TRL",
+                    "POT_DIRECT_OK id=$activeId npeErr=${err ?: "EMPTY"}",
+                )
+                hwIdx = 0
+                hwCandidates = listOf(
+                    HardwareTrailerStream(
+                        videoUrl = dv,
+                        audioUrl = da,
+                        isHls = false,
+                        label = "POT_DIRECT",
+                        qualityBadge = "HD",
+                        userAgent = tok.userAgent.ifBlank { TRAILER_USER_AGENT },
+                        useChunkedRange = true,
+                    ),
+                )
+            } else {
+                tv.own.owntv.features.diagnostics.UserActionTracker.record(
+                    "TRL",
+                    "NPE_POT_ERR id=$activeId err=${err ?: "EMPTY"}",
+                )
+                NewPipePoTokenBridge.clearToken()
+                finalizeFailure(err ?: pendingFailureReason ?: "UNPLAYABLE")
+            }
+        }
+    }
+
     // 2. Build hardware ExoPlayer paused — prepare() waits until PlayerView surface is attached!
     DisposableEffect(hwStream) {
         val stream = hwStream
         if (stream == null) {
             onDispose { }
         } else {
-            val okFactory = OkHttpDataSource.Factory(trailerDirectHttp).setUserAgent(TRAILER_USER_AGENT)
+            val okFactory = OkHttpDataSource.Factory(trailerDirectHttp).setUserAgent(stream.userAgent)
             val dataFactory = if (stream.useChunkedRange) {
                 DataSource.Factory { ChunkedRangeDataSource(okFactory.createDataSource()) }
             } else {
@@ -688,54 +867,26 @@ fun TrailerPlayerScreen(
         }
     }
 
-    LaunchedEffect(showMinimalBar, barTick, exoPaused) {
-        if (!showMinimalBar) return@LaunchedEffect
-        val deadline = if (exoPaused) Long.MAX_VALUE else android.os.SystemClock.elapsedRealtime() + 2_600L
-        while (showMinimalBar && (exoPaused || android.os.SystemClock.elapsedRealtime() < deadline)) {
-            exoRef?.let { p ->
-                val pos = p.currentPosition
-                val dur = p.duration
-                if (pos >= 0L) barPosMs = pos
-                if (dur > 0L && dur != C.TIME_UNSET) barDurMs = dur
-            }
+    // Auto-hide OwnTV HUD after 3.8s while playing; poll position ONLY while HUD is visible
+    LaunchedEffect(showHud, hudTick, exoPaused) {
+        if (!showHud) return@LaunchedEffect
+        val deadline = if (exoPaused) Long.MAX_VALUE else android.os.SystemClock.elapsedRealtime() + 3_800L
+        while (showHud && (exoPaused || android.os.SystemClock.elapsedRealtime() < deadline)) {
+            exoRef?.let(::syncBarFromExo)
             delay(250L)
         }
-        if (!exoPaused) showMinimalBar = false
+        if (!exoPaused) showHud = false
     }
 
-    LaunchedEffect(errorMessage, retryTick) {
-        if (errorMessage == null) {
-            delay(60L)
+    // Focus routing between hidden key catcher and OwnTV Play/Pause CircleButton
+    LaunchedEffect(showHud, errorMessage, retryTick) {
+        if (errorMessage != null) return@LaunchedEffect
+        delay(50L)
+        if (showHud) {
+            runCatching { playButtonFocus.requestFocus() }
+        } else {
             runCatching { keyCatchFocus.requestFocus() }
         }
-    }
-
-    fun togglePlay() {
-        val exo = exoRef ?: return
-        exoPrebufferDone = true
-        val next = !exo.isPlaying
-        exo.playWhenReady = next
-        exoPaused = !next
-        barPosMs = exo.currentPosition.coerceAtLeast(0L)
-        val d = exo.duration
-        if (d > 0L && d != C.TIME_UNSET) barDurMs = d
-        showMinimalBar = true
-        barTick++
-    }
-
-    fun seekBySec(deltaSec: Int) {
-        val exo = exoRef ?: return
-        exoPrebufferDone = true
-        val dur = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET }
-        val raw = exo.currentPosition + deltaSec * 1_000L
-        val target = if (dur != null) raw.coerceIn(0L, (dur - 1_000L).coerceAtLeast(0L)) else raw.coerceAtLeast(0L)
-        exo.setSeekParameters(if (deltaSec >= 0) SeekParameters.NEXT_SYNC else SeekParameters.PREVIOUS_SYNC)
-        exo.seekTo(target)
-        exo.setSeekParameters(SeekParameters.EXACT)
-        barPosMs = target
-        if (dur != null) barDurMs = dur
-        showMinimalBar = true
-        barTick++
     }
 
     androidx.compose.ui.window.Dialog(
@@ -753,23 +904,61 @@ fun TrailerPlayerScreen(
                 .background(Color.Black)
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown || errorMessage != null) return@onPreviewKeyEvent false
-                    when (e.key) {
-                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.MediaPlayPause, Key.Spacebar -> {
-                            togglePlay()
-                            true
+                    if (showHud) {
+                        hudTick++
+                        when (e.key) {
+                            Key.MediaPlayPause, Key.Spacebar -> {
+                                togglePlay()
+                                true
+                            }
+                            Key.MediaRewind -> {
+                                seekByMs(-10_000L)
+                                true
+                            }
+                            Key.MediaFastForward -> {
+                                seekByMs(10_000L)
+                                true
+                            }
+                            else -> false
                         }
-                        Key.DirectionLeft, Key.MediaRewind -> {
-                            seekBySec(-10)
-                            true
+                    } else {
+                        when (e.key) {
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.MediaPlayPause, Key.Spacebar -> {
+                                togglePlay()
+                                true
+                            }
+                            Key.DirectionLeft, Key.MediaRewind -> {
+                                seekByMs(-10_000L)
+                                true
+                            }
+                            Key.DirectionRight, Key.MediaFastForward -> {
+                                seekByMs(10_000L)
+                                true
+                            }
+                            Key.DirectionUp, Key.DirectionDown -> {
+                                revealHud()
+                                true
+                            }
+                            else -> false
                         }
-                        Key.DirectionRight, Key.MediaFastForward -> {
-                            seekBySec(10)
-                            true
-                        }
-                        else -> false
                     }
                 },
         ) {
+            // Short-lived hidden BotGuard PoToken harvester — mounted behind the opaque video layer ONLY when needed
+            if (harvestingPoToken && activeId.isNotBlank() && errorMessage == null) {
+                HiddenPoTokenHarvester(
+                    videoId = activeId,
+                    onResult = { token ->
+                        harvestingPoToken = false
+                        harvestedTokenForRetry = token
+                        poRetryTick++
+                    },
+                )
+            }
+
+            // Opaque backdrop covering the temporary harvester completely
+            Box(Modifier.fillMaxSize().background(Color.Black))
+
             val activeExo = exoRef
             if (activeExo != null && errorMessage == null) {
                 AndroidView(
@@ -795,7 +984,7 @@ fun TrailerPlayerScreen(
                 )
             }
 
-            if (errorMessage == null) {
+            if (errorMessage == null && !showHud) {
                 Box(
                     Modifier
                         .size(2.dp)
@@ -804,57 +993,147 @@ fun TrailerPlayerScreen(
                 )
             }
 
+            // OwnTV Native HUD Overlay (Top title header + Bottom Dock with SeekBar & CircleButtons — zero blur!)
             AnimatedVisibility(
-                visible = showMinimalBar && errorMessage == null && barDurMs > 0L,
-                enter = fadeIn(ownTvTween(120)),
-                exit = fadeOut(ownTvTween(180)),
-                modifier = Modifier.align(Alignment.BottomCenter),
+                visible = showHud && errorMessage == null && activeExo != null,
+                enter = fadeIn(ownTvTween(140)),
+                exit = fadeOut(ownTvTween(200)),
+                modifier = Modifier.fillMaxSize(),
             ) {
-                val frac = (barPosMs.toFloat() / barDurMs.toFloat()).coerceIn(0f, 1f)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.78f),
-                            ),
-                        )
-                        .padding(horizontal = 40.dp, vertical = 22.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    OwnTVIcon(
-                        if (exoPaused) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
-                        tint = accent,
-                        filled = true,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Text(
-                        text = formatTrailerTimeMs(barPosMs),
-                        style = stageText(16, 700),
-                        color = Color.White,
-                    )
+                Box(Modifier.fillMaxSize()) {
+                    // Subtle top scrim + clean OwnTV title bar
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color.White.copy(alpha = 0.22f)),
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.72f),
+                                    1f to Color.Transparent,
+                                ),
+                            )
+                            .padding(horizontal = 32.dp, vertical = 22.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(frac)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(accent),
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(hudAccent.copy(alpha = 0.22f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = "TRÁILER",
+                                    style = stageText(14, 800),
+                                    color = hudAccent,
+                                )
+                            }
+                            Text(
+                                text = title?.takeIf { it.isNotBlank() } ?: "Tráiler",
+                                style = stageText(26, 800),
+                                color = hudInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            hwStream?.qualityBadge?.takeIf { it.isNotBlank() }?.let { badge ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(hudInk.copy(alpha = 0.14f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = badge,
+                                        style = stageText(14, 700),
+                                        color = hudInk.copy(alpha = 0.86f),
+                                    )
+                                }
+                            }
+                        }
                     }
-                    Text(
-                        text = formatTrailerTimeMs(barDurMs),
-                        style = stageText(16, 700),
-                        color = Color.White.copy(alpha = 0.78f),
-                    )
+
+                    // Bottom OwnTV Dock (exact same style as OwnTV's VOD player!)
+                    val compact = hudStyle == PlayerHudStyle.MINIMAL_COMPACT
+                    val dockContainerMod = if (compact) {
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(0.86f)
+                            .padding(bottom = 20.dp)
+                    } else {
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 28.dp, vertical = 18.dp)
+                    }
+                    val endsAtMs = if (barDurMs > 0L) {
+                        System.currentTimeMillis() + (barDurMs - barPosMs).coerceAtLeast(0L)
+                    } else null
+
+                    Dock(modifier = dockContainerMod, style = hudStyle) {
+                        if (barDurMs > 0L) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TimeCap(formatTime(barPosMs), Alignment.Start)
+                                Spacer(Modifier.width(10.dp))
+                                Box(Modifier.weight(1f)) {
+                                    SeekBar(
+                                        positionMs = barPosMs,
+                                        durationMs = barDurMs,
+                                        bufferedMs = barBufMs,
+                                        stepMs = 10_000L,
+                                        onSeek = { delta -> seekByMs(delta) },
+                                        onSeekTo = { target -> seekToMs(target) },
+                                        focusRequester = seekBarFocus,
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                TimeCap(formatTime(barDurMs), Alignment.End)
+                                Spacer(Modifier.width(14.dp))
+                                PlayerClock(watchingMs = null, endsAtMs = endsAtMs)
+                            }
+                            Spacer(Modifier.height(12.dp))
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusProperties {
+                                    if (barDurMs > 0L) up = seekBarFocus
+                                }
+                                .focusGroup(),
+                        ) {
+                            CircleButton(
+                                icon = OwnTVIcon.SKIP_PREVIOUS,
+                                size = 44,
+                            ) { seekToMs(0L) }
+                            CircleButton(
+                                icon = OwnTVIcon.SEEK_BACK,
+                                size = 44,
+                            ) { seekByMs(-10_000L) }
+                            CircleButton(
+                                icon = if (exoPaused) OwnTVIcon.PLAY else OwnTVIcon.PAUSE,
+                                size = 50,
+                                primary = true,
+                                modifier = Modifier.focusRequester(playButtonFocus),
+                            ) { togglePlay() }
+                            CircleButton(
+                                icon = OwnTVIcon.SEEK_FORWARD,
+                                size = 44,
+                            ) { seekByMs(10_000L) }
+                            Spacer(Modifier.weight(1f))
+                            CircleButton(
+                                icon = OwnTVIcon.CLOSE,
+                                size = 44,
+                            ) { exitOnce() }
+                        }
+                    }
                 }
             }
 
@@ -906,6 +1185,7 @@ fun TrailerPlayerScreen(
                                 tinted = true,
                                 onClick = {
                                     candidateIdx = 0
+                                    NewPipePoTokenBridge.clearToken()
                                     errorMessage = null
                                     isBuffering = true
                                     retryTick++
@@ -939,11 +1219,4 @@ fun TrailerPlayerScreen(
             }
         }
     }
-}
-
-private fun formatTrailerTimeMs(ms: Long): String {
-    val totalSec = (ms / 1_000L).coerceAtLeast(0L)
-    val m = totalSec / 60L
-    val s = totalSec % 60L
-    return String.format(Locale.ROOT, "%d:%02d", m, s)
 }
