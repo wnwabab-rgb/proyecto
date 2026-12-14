@@ -3,6 +3,7 @@ package tv.own.owntv.ui.components
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.icu.util.TimeZone as IcuTimeZone
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -80,6 +81,8 @@ import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request as NpeRequest
 import org.schabi.newpipe.extractor.downloader.Response as NpeResponse
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.localization.ContentCountry
+import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import tv.own.owntv.core.metadata.TrailerKeys
 import tv.own.owntv.ui.stage.StageButton
@@ -88,6 +91,7 @@ import tv.own.owntv.ui.theme.ownTvTween
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 private const val TRAILER_USER_AGENT =
@@ -109,8 +113,34 @@ private val trailerDirectHttp: OkHttpClient by lazy {
         .build()
 }
 
+/**
+ * Auto-detects the device's 2-letter ISO country code without permissions or hardcoded countries:
+ * 1. ICU TimeZone region (e.g. `America/Argentina/Buenos_Aires` -> `AR`, `America/Mexico_City` -> `MX`).
+ * 2. System Locale country (only valid 2-letter ISO codes, skipping `419` / empty).
+ * 3. Safe fallback `US`.
+ */
+private fun detectDeviceCountryCode(): String {
+    val tzRegion = runCatching {
+        IcuTimeZone.getRegion(TimeZone.getDefault().id)
+    }.getOrNull()?.trim()?.uppercase(Locale.ROOT)
+    if (tzRegion != null && tzRegion.length == 2 && tzRegion.all { it in 'A'..'Z' } && tzRegion != "ZZ") {
+        return tzRegion
+    }
+    val locCountry = Locale.getDefault().country.trim().uppercase(Locale.ROOT)
+    if (locCountry.length == 2 && locCountry.all { it in 'A'..'Z' }) {
+        return locCountry
+    }
+    return "US"
+}
+
+private fun detectDeviceLanguageCode(): String {
+    val lang = Locale.getDefault().language.trim().lowercase(Locale.ROOT)
+    return if (lang.length in 2..3 && lang.all { it in 'a'..'z' }) lang else "es"
+}
+
 private class OkHttpNewPipeDownloader(
     private val client: OkHttpClient,
+    private val acceptLanguage: String,
 ) : Downloader() {
     override fun execute(request: NpeRequest): NpeResponse {
         val method = request.httpMethod()
@@ -126,14 +156,21 @@ private class OkHttpNewPipeDownloader(
             .method(method, body)
             .url(url)
             .header("User-Agent", TRAILER_USER_AGENT)
+            .header("Accept-Language", acceptLanguage)
 
+        var hasCookie = false
         for ((headerName, values) in request.headers()) {
             if (values.isEmpty()) continue
+            if (headerName.equals("Cookie", ignoreCase = true)) hasCookie = true
             builder.removeHeader(headerName)
             for (v in values) {
                 builder.addHeader(headerName, v)
             }
         }
+        if (!hasCookie && (url.contains("youtube.com", ignoreCase = true) || url.contains("youtu.be", ignoreCase = true))) {
+            builder.header("Cookie", "SOCS=CAI")
+        }
+
         client.newCall(builder.build()).execute().use { resp ->
             if (resp.code == 429) {
                 throw ReCaptchaException("reCaptcha Challenge requested", url)
@@ -158,7 +195,18 @@ private object NewPipeTrailerEngine {
         if (initialized) return
         synchronized(this) {
             if (!initialized) {
-                NewPipe.init(OkHttpNewPipeDownloader(trailerDirectHttp))
+                val lang = detectDeviceLanguageCode()
+                val country = detectDeviceCountryCode()
+                val acceptLang = "$lang-$country,$lang;q=0.9,en;q=0.8"
+                NewPipe.init(
+                    OkHttpNewPipeDownloader(trailerDirectHttp, acceptLang),
+                    Localization(lang, country),
+                    ContentCountry(country),
+                )
+                tv.own.owntv.features.diagnostics.UserActionTracker.record(
+                    "TRL",
+                    "NPE_INIT lang=$lang country=$country",
+                )
                 initialized = true
             }
         }
@@ -381,9 +429,8 @@ private class ChunkedRangeDataSource(
 }
 
 /**
- * Fallback launcher when YouTube rejects direct playback (e.g. PO Token):
- * Prefers SmartTube (zero ads, instant hardware decode on Android TV), then YouTube TV / YouTube.
- * Pressing Back in the external app returns straight to OwnTV.
+ * Optional manual launcher when the user explicitly taps "Abrir en YouTube" on an unavailable video.
+ * Prefers SmartTube if installed, then YouTube TV / YouTube. Never called automatically.
  */
 private fun openTrailerExternally(context: Context, videoId: String): String? {
     val uri = Uri.parse("https://www.youtube.com/watch?v=$videoId")
@@ -414,12 +461,24 @@ private fun openTrailerExternally(context: Context, videoId: String): String? {
     return null
 }
 
+private fun friendlyTrailerError(reason: String): String = when {
+    reason.contains("UNPLAYABLE", ignoreCase = true) ||
+        reason.contains("ContentNotAvailableException", ignoreCase = true) ->
+        "YouTube bloqueó la reproducción directa de este tráiler."
+    reason.contains("403", ignoreCase = true) ->
+        "YouTube rechazó el acceso directo al video (HTTP 403)."
+    reason.contains("ReCaptcha", ignoreCase = true) || reason.contains("429", ignoreCase = true) ->
+        "YouTube pidió verificación temporal. Probá nuevamente en unos minutos."
+    else -> "No se pudo reproducir el tráiler ($reason)."
+}
+
 /**
  * Hardware-accelerated in-app YouTube trailer player powered by NewPipeExtractor + Media3 ExoPlayer:
+ * - Auto-detects the device's country and language via ICU TimeZone / Locale (never hardcoded GB/AR).
  * - Zero Chromium WebView / IFrame overhead (saves ~140 MB RAM on 2 GB TV boxes).
  * - Surface-first preparation, 720p cap, frame-rate-switch disabled, 3.5s paused pre-buffer.
  * - Direct TV remote keys: OK = play/pause, Left = -10s, Right = +10s, Back = exit.
- * - Clean automatic fallback to SmartTube / YouTube if a video requires a PO Token.
+ * - Stays strictly inside OwnTV on errors (external YouTube is only offered as a manual button).
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -469,19 +528,13 @@ fun TrailerPlayerScreen(
         }
     }
 
-    fun tryExternalOrError(reason: String) {
+    fun handleTrailerFailure(reason: String) {
         if (candidateIdx + 1 < candidateIds.size) {
             candidateIdx++
             return
         }
-        val launchedPkg = if (activeId.isNotBlank()) openTrailerExternally(context, activeId) else null
-        if (launchedPkg != null) {
-            tv.own.owntv.features.diagnostics.UserActionTracker.record("TRL", "EXT_OPEN id=$activeId pkg=$launchedPkg reason=$reason")
-            exitOnce()
-        } else {
-            isBuffering = false
-            errorMessage = "No se pudo reproducir el tráiler ($reason)."
-        }
+        isBuffering = false
+        errorMessage = friendlyTrailerError(reason)
     }
 
     LaunchedEffect(activeId) {
@@ -508,7 +561,7 @@ fun TrailerPlayerScreen(
                 "TRL",
                 "NPE_ERR id=$activeId err=${err ?: "EMPTY"}",
             )
-            tryExternalOrError(err ?: "sin flujos")
+            handleTrailerFailure(err ?: "sin flujos")
         }
     }
 
@@ -586,7 +639,7 @@ fun TrailerPlayerScreen(
                             "HW_EXO_ERR id=$activeId mode=${stream.label} code=${error.errorCodeName} http=${httpCode ?: -1}",
                         )
                         hwCandidates = emptyList()
-                        tryExternalOrError(httpCode?.let { "HTTP $it" } ?: error.errorCodeName)
+                        handleTrailerFailure(httpCode?.let { "HTTP $it" } ?: error.errorCodeName)
                     }
                 }
             })
@@ -827,7 +880,7 @@ fun TrailerPlayerScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(18.mpx),
                         modifier = Modifier
-                            .widthIn(max = 720.mpx)
+                            .widthIn(max = 820.mpx)
                             .clip(RoundedCornerShape(22.mpx))
                             .background(Color(0xF2121722))
                             .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.mpx))
@@ -859,6 +912,22 @@ fun TrailerPlayerScreen(
                                 },
                                 modifier = Modifier.focusRequester(retryFocus),
                             )
+                            if (activeId.isNotBlank()) {
+                                StageButton(
+                                    text = "Abrir en YouTube",
+                                    icon = OwnTVIcon.EXTERNAL,
+                                    onClick = {
+                                        val launched = openTrailerExternally(context, activeId)
+                                        if (launched != null) {
+                                            tv.own.owntv.features.diagnostics.UserActionTracker.record(
+                                                "TRL",
+                                                "EXT_MANUAL id=$activeId pkg=$launched",
+                                            )
+                                            exitOnce()
+                                        }
+                                    },
+                                )
+                            }
                             StageButton(
                                 text = "Salir",
                                 icon = OwnTVIcon.CLOSE,
