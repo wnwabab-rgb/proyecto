@@ -107,9 +107,38 @@ private val trailerDirectHttp: OkHttpClient by lazy {
         .build()
 }
 
+@Volatile private var cachedYoutubeVisitorData: String? = null
+@Volatile private var cachedVisitorFetchedAtMs: Long = 0L
+
+/** Fetches a fresh YouTube `visitorData` token once every 30 minutes (required by ANDROID_VR / IOS InnerTube). */
+private fun fetchYoutubeVisitorData(): String? {
+    val now = android.os.SystemClock.elapsedRealtime()
+    val existing = cachedYoutubeVisitorData
+    if (!existing.isNullOrBlank() && now - cachedVisitorFetchedAtMs < 30 * 60_000L) return existing
+    val fresh = runCatching {
+        val req = Request.Builder()
+            .url("https://www.youtube.com/sw.js_data")
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        trailerDirectHttp.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@use null
+            val text = resp.body?.string().orEmpty()
+            Regex("\"(Cg[A-Za-z0-9_%-]{16,120})\"").find(text)?.groupValues?.getOrNull(1)
+        }
+    }.getOrNull()
+    if (!fresh.isNullOrBlank()) {
+        cachedYoutubeVisitorData = fresh
+        cachedVisitorFetchedAtMs = now
+    }
+    return fresh ?: existing
+}
+
 /**
- * Splits unbounded `googlevideo.com` adaptive requests into 5 MB HTTP Range chunks (matching
- * SmartTube/NewPipe anti-throttling) while passing HLS manifests and direct requests straight through.
+ * Splits unbounded `googlevideo.com` adaptive requests into 5 MB HTTP Range chunks to prevent YouTube
+ * throttling, while parsing `Content-Range` to know the exact total file length so it NEVER requests
+ * past EOF (eliminating HTTP 416 / `ERROR_CODE_IO_BAD_HTTP_STATUS` near the end of trailers).
  */
 @OptIn(UnstableApi::class)
 private class ChunkedRangeDataSource(
@@ -121,6 +150,7 @@ private class ChunkedRangeDataSource(
     private var nextOffset = 0L
     private var totalRemaining = C.LENGTH_UNSET.toLong()
     private var chunkRemaining = 0L
+    private var knownTotalSize = C.LENGTH_UNSET.toLong()
 
     override fun addTransferListener(transferListener: TransferListener) {
         upstream.addTransferListener(transferListener)
@@ -136,26 +166,62 @@ private class ChunkedRangeDataSource(
         if (!shouldChunk) {
             chunkedActive = false
             rootSpec = null
+            knownTotalSize = C.LENGTH_UNSET.toLong()
             return upstream.open(dataSpec)
         }
         chunkedActive = true
         rootSpec = dataSpec
         nextOffset = dataSpec.position
         totalRemaining = dataSpec.length
-        return openNextChunk()
+        knownTotalSize = C.LENGTH_UNSET.toLong()
+        val openedLen = openNextChunk()
+        if (openedLen == C.RESULT_END_OF_INPUT.toLong()) return 0L
+        return if (totalRemaining != C.LENGTH_UNSET.toLong()) totalRemaining
+        else if (knownTotalSize != C.LENGTH_UNSET.toLong()) (knownTotalSize - dataSpec.position).coerceAtLeast(0L)
+        else C.LENGTH_UNSET.toLong()
+    }
+
+    private fun parseTotalSizeFromHeaders(): Long {
+        val headers = upstream.responseHeaders
+        val cr = headers.entries.firstOrNull { it.key.equals("Content-Range", ignoreCase = true) }
+            ?.value?.firstOrNull() ?: return C.LENGTH_UNSET.toLong()
+        val slash = cr.lastIndexOf('/')
+        if (slash < 0 || slash + 1 >= cr.length) return C.LENGTH_UNSET.toLong()
+        return cr.substring(slash + 1).trim().toLongOrNull()?.takeIf { it > 0L } ?: C.LENGTH_UNSET.toLong()
     }
 
     private fun openNextChunk(): Long {
         val base = rootSpec ?: return C.LENGTH_UNSET.toLong()
-        val reqLen = if (totalRemaining == C.LENGTH_UNSET.toLong()) chunkSize else minOf(chunkSize, totalRemaining)
+        if (knownTotalSize != C.LENGTH_UNSET.toLong() && nextOffset >= knownTotalSize) {
+            return C.RESULT_END_OF_INPUT.toLong()
+        }
+        val capByKnown = if (knownTotalSize != C.LENGTH_UNSET.toLong()) (knownTotalSize - nextOffset).coerceAtLeast(0L) else chunkSize
+        val reqLen = when {
+            totalRemaining != C.LENGTH_UNSET.toLong() -> minOf(chunkSize, totalRemaining, capByKnown)
+            else -> minOf(chunkSize, capByKnown)
+        }
         if (reqLen <= 0L) return C.RESULT_END_OF_INPUT.toLong()
         val sub = base.buildUpon()
             .setPosition(nextOffset)
             .setLength(reqLen)
             .build()
-        val opened = upstream.open(sub)
+        val opened = try {
+            upstream.open(sub)
+        } catch (e: HttpDataSource.InvalidResponseCodeException) {
+            if (e.responseCode == 416 && nextOffset > 0L) return C.RESULT_END_OF_INPUT.toLong()
+            throw e
+        }
+        if (knownTotalSize == C.LENGTH_UNSET.toLong()) {
+            val total = parseTotalSizeFromHeaders()
+            if (total > 0L) {
+                knownTotalSize = total
+                if (totalRemaining == C.LENGTH_UNSET.toLong()) {
+                    totalRemaining = (total - nextOffset).coerceAtLeast(0L)
+                }
+            }
+        }
         chunkRemaining = if (opened == C.LENGTH_UNSET.toLong()) reqLen else opened
-        return if (totalRemaining != C.LENGTH_UNSET.toLong()) totalRemaining else C.LENGTH_UNSET.toLong()
+        return opened
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -170,6 +236,7 @@ private class ChunkedRangeDataSource(
         }
         if (chunkRemaining > 0L) return C.RESULT_END_OF_INPUT
         if (totalRemaining == 0L) return C.RESULT_END_OF_INPUT
+        if (knownTotalSize != C.LENGTH_UNSET.toLong() && nextOffset >= knownTotalSize) return C.RESULT_END_OF_INPUT
         runCatching { upstream.close() }
         val reopened = openNextChunk()
         if (reopened == C.RESULT_END_OF_INPUT.toLong()) return C.RESULT_END_OF_INPUT
@@ -189,90 +256,128 @@ private class ChunkedRangeDataSource(
     override fun close() {
         chunkedActive = false
         rootSpec = null
+        knownTotalSize = C.LENGTH_UNSET.toLong()
         upstream.close()
     }
 }
 
 /**
- * Resolves an ordered fallback chain of hardware-playable YouTube streams:
- * 1. `ANDROID_VR` (Oculus Quest 3) 720p H.264/AAC adaptive — does NOT require PO Token (never 403s at 45s!).
- * 2. `ANDROID_VR` unchunked direct retry / progressive MP4 fallback (if a CDN node dislikes Range chunks).
- * 3. `IOS` HLS manifest ONLY (`hlsManifestUrl`) — skips `IOS` adaptive formats which YouTube blocks with HTTP 403 without PO Token.
+ * Resolves an ordered fallback chain of hardware-playable YouTube streams across multiple InnerTube clients:
+ * 1. `ANDROID_VR` 1.65.10 (Oculus Quest 3 — PO-token-free, H.264/VP9 720p + AAC).
+ * 2. `TVHTML5_SIMPLY_EMBEDDED_PLAYER` 2.0 (embedded TV client — PO-token-free).
+ * 3. `IOS` 20.10.4 (prefers `IOS_HLS`, with progressive & adaptive 720p as extra hardware backup before IFrame).
  */
 private suspend fun resolveHardwareTrailerCandidates(videoId: String): List<HardwareTrailerStream> = withContext(Dispatchers.IO) {
     data class ClientSpec(
-        val name: String,
+        val tag: String,
+        val clientName: String,
+        val clientHeaderId: String,
         val version: String,
         val ua: String,
-        val hlsOnly: Boolean,
-        val extra: Map<String, Any>,
+        val isEmbedded: Boolean = false,
+        val extra: Map<String, Any> = emptyMap(),
     )
     val clients = listOf(
         ClientSpec(
-            name = "ANDROID_VR",
-            version = "1.60.19",
-            ua = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-            hlsOnly = false,
+            tag = "VR",
+            clientName = "ANDROID_VR",
+            clientHeaderId = "28",
+            version = "1.65.10",
+            ua = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
             extra = mapOf("deviceMake" to "Oculus", "deviceModel" to "Quest 3", "osName" to "Android", "osVersion" to "12L", "androidSdkVersion" to 32),
         ),
         ClientSpec(
-            name = "ANDROID_VR_ALT",
-            version = "1.56.21",
-            ua = "com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-            hlsOnly = false,
-            extra = mapOf("deviceMake" to "Oculus", "deviceModel" to "Quest 2", "osName" to "Android", "osVersion" to "12L", "androidSdkVersion" to 32),
+            tag = "TVEMB",
+            clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+            clientHeaderId = "85",
+            version = "2.0",
+            ua = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+            isEmbedded = true,
+            extra = mapOf("osName" to "Cobalt"),
         ),
         ClientSpec(
-            name = "IOS",
+            tag = "IOS",
+            clientName = "IOS",
+            clientHeaderId = "5",
             version = "20.10.4",
             ua = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-            hlsOnly = true, // NEVER take IOS adaptive MP4 — YouTube rejects it with HTTP 403 without PO Token!
             extra = mapOf("deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82"),
         ),
     )
 
-    val out = ArrayList<HardwareTrailerStream>(4)
+    val visitorData = fetchYoutubeVisitorData()
+    val out = ArrayList<HardwareTrailerStream>(8)
+    val diagParts = ArrayList<String>(clients.size)
+
     for (c in clients) {
-        val realClientName = if (c.name.startsWith("ANDROID_VR")) "ANDROID_VR" else c.name
+        var clientStatus = "ERR"
         val foundForClient = runCatching {
             val clientObj = JSONObject().apply {
-                put("clientName", realClientName)
+                put("clientName", c.clientName)
                 put("clientVersion", c.version)
+                put("userAgent", c.ua)
                 put("hl", "es-419")
                 put("gl", "AR")
+                if (!visitorData.isNullOrBlank()) put("visitorData", visitorData)
                 for ((k, v) in c.extra) put(k, v)
+            }
+            val contextObj = JSONObject().apply {
+                put("client", clientObj)
+                if (c.isEmbedded) {
+                    put("thirdParty", JSONObject().apply { put("embedUrl", "https://www.youtube.com/") })
+                }
             }
             val payload = JSONObject().apply {
                 put("videoId", videoId)
-                put("context", JSONObject().apply { put("client", clientObj) })
+                put("context", contextObj)
                 put("contentCheckOk", true)
                 put("racyCheckOk", true)
             }.toString()
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
                 .header("User-Agent", c.ua)
                 .header("Content-Type", "application/json")
-                .header("Origin", "https://www.youtube.com")
+                .header("X-YouTube-Client-Name", c.clientHeaderId)
+                .header("X-YouTube-Client-Version", c.version)
                 .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
-            trailerDirectHttp.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use emptyList<HardwareTrailerStream>()
+            if (!visitorData.isNullOrBlank()) {
+                reqBuilder.header("X-Goog-Visitor-Id", visitorData)
+            }
+            if (c.isEmbedded) {
+                reqBuilder.header("Origin", "https://www.youtube.com")
+                reqBuilder.header("Referer", "https://www.youtube.com/")
+            }
+            trailerDirectHttp.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    clientStatus = "HTTP${resp.code}"
+                    return@use emptyList<HardwareTrailerStream>()
+                }
                 val root = JSONObject(resp.body?.string().orEmpty())
-                if (!root.optJSONObject("playabilityStatus")?.optString("status").equals("OK", true)) return@use emptyList()
-                val sd = root.optJSONObject("streamingData") ?: return@use emptyList()
-                val list = ArrayList<HardwareTrailerStream>(3)
+                val status = root.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
+                if (!status.equals("OK", true)) {
+                    clientStatus = status.ifBlank { "NO_STATUS" }
+                    return@use emptyList()
+                }
+                val sd = root.optJSONObject("streamingData") ?: run {
+                    clientStatus = "NO_SD"
+                    return@use emptyList()
+                }
+                val list = ArrayList<HardwareTrailerStream>(4)
 
+                // 0) HLS manifest (best for IOS and live/VOD manifests — single stream, zero PO-token 403)
                 val hls = sd.optString("hlsManifestUrl").trim().takeIf { it.startsWith("http") }
-                if (c.hlsOnly) {
-                    if (hls != null) list += HardwareTrailerStream(hls, null, true, c.ua, "${c.name}_HLS", useChunkedRange = false)
-                    return@use list
+                if (hls != null) {
+                    list += HardwareTrailerStream(hls, null, true, c.ua, "${c.tag}_HLS", useChunkedRange = false)
                 }
 
-                // 1) Adaptive H.264 MP4 (<=720p) + Original M4A audio
+                // 1) Adaptive H.264 MP4 (or VP9 WebM fallback) <=720p + Original M4A audio
                 val adaptive = sd.optJSONArray("adaptiveFormats")
-                var bestVidUrl: String? = null
-                var bestVidH = 0
-                var bestVidBr = 0
+                var bestAvcUrl: String? = null
+                var bestAvcH = 0
+                var bestAvcBr = 0
+                var bestVp9Url: String? = null
+                var bestVp9H = 0
+                var bestVp9Br = 0
                 var bestAudUrl: String? = null
                 var bestAudRank = Int.MAX_VALUE
                 var bestAudBr = 0
@@ -285,8 +390,13 @@ private suspend fun resolveHardwareTrailerCandidates(videoId: String): List<Hard
                         val br = f.optInt("bitrate", 0)
                         if (mime.startsWith("video/mp4") && ("avc1" in mime || "h264" in mime)) {
                             val h = f.optInt("height", 0)
-                            if (h in 1..720 && (h > bestVidH || (h == bestVidH && br > bestVidBr))) {
-                                bestVidH = h; bestVidBr = br; bestVidUrl = u
+                            if (h in 1..720 && (h > bestAvcH || (h == bestAvcH && br > bestAvcBr))) {
+                                bestAvcH = h; bestAvcBr = br; bestAvcUrl = u
+                            }
+                        } else if (mime.startsWith("video/webm") && "vp9" in mime) {
+                            val h = f.optInt("height", 0)
+                            if (h in 1..720 && (h > bestVp9H || (h == bestVp9H && br > bestVp9Br))) {
+                                bestVp9H = h; bestVp9Br = br; bestVp9Url = u
                             }
                         } else if (mime.startsWith("audio/mp4")) {
                             val tr = f.optJSONObject("audioTrack")
@@ -305,9 +415,17 @@ private suspend fun resolveHardwareTrailerCandidates(videoId: String): List<Hard
                         }
                     }
                 }
-                if (bestVidUrl != null && bestAudUrl != null) {
-                    list += HardwareTrailerStream(bestVidUrl, bestAudUrl, false, c.ua, "${c.name}_${bestVidH}p", useChunkedRange = true)
-                    list += HardwareTrailerStream(bestVidUrl, bestAudUrl, false, c.ua, "${c.name}_${bestVidH}p_DIRECT", useChunkedRange = false)
+                val pickedVidUrl = bestAvcUrl ?: bestVp9Url
+                val pickedVidH = if (bestAvcUrl != null) bestAvcH else bestVp9H
+                if (pickedVidUrl != null && bestAudUrl != null) {
+                    val adaptiveChunked = HardwareTrailerStream(pickedVidUrl, bestAudUrl, false, c.ua, "${c.tag}_${pickedVidH}p", useChunkedRange = true)
+                    val adaptiveDirect = HardwareTrailerStream(pickedVidUrl, bestAudUrl, false, c.ua, "${c.tag}_${pickedVidH}p_DIRECT", useChunkedRange = false)
+                    if (c.tag == "IOS") {
+                        list += adaptiveDirect
+                    } else {
+                        list += adaptiveChunked
+                        list += adaptiveDirect
+                    }
                 }
 
                 // 2) Progressive muxed MP4 fallback (single URL with video+audio)
@@ -329,30 +447,35 @@ private suspend fun resolveHardwareTrailerCandidates(videoId: String): List<Hard
                     }
                 }
                 if (bestProgUrl != null) {
-                    list += HardwareTrailerStream(bestProgUrl, null, false, c.ua, "${c.name}_MUX_${bestProgH}p", useChunkedRange = false)
+                    list += HardwareTrailerStream(bestProgUrl, null, false, c.ua, "${c.tag}_MUX_${bestProgH}p", useChunkedRange = false)
                 }
-                if (hls != null) {
-                    list += HardwareTrailerStream(hls, null, true, c.ua, "${c.name}_HLS", useChunkedRange = false)
-                }
+                clientStatus = if (list.isNotEmpty()) "OK(${list.size})" else "EMPTY"
                 list
             }
-        }.getOrDefault(emptyList())
-
+        }.getOrElse {
+            clientStatus = "EX"
+            emptyList()
+        }
+        diagParts += "${c.tag}=$clientStatus"
         if (foundForClient.isNotEmpty()) {
             out.addAll(foundForClient)
-            // If primary ANDROID_VR already produced adaptive + direct/mux streams, also grab IOS_HLS only if needed later
-            if (c.name == "ANDROID_VR" && out.isNotEmpty()) break
+            if (c.tag == "VR" && out.size >= 2) break
         }
     }
+    tv.own.owntv.features.diagnostics.UserActionTracker.record(
+        "TRL",
+        "RESOLVE id=$videoId ${diagParts.joinToString(" ")}",
+    )
     out.distinctBy { "${it.videoUrl}|${it.audioUrl}|${it.useChunkedRange}" }
 }
 
 /**
  * Smooth, hardware-accelerated Android TV trailer player (100% self-contained, zero external server):
- * 1. Uses `ANDROID_VR` 720p H.264/AAC FIRST (no PO Token -> no 45s HTTP 403 cutoff!), stepping
- *    through multiple hardware candidates automatically before ever touching IFrame WebView.
+ * 1. Resolves PO-token-free hardware streams (`ANDROID_VR` -> `TV_EMBEDDED` -> `IOS_HLS`/backup)
+ *    using proper InnerTube client headers + `visitorData` and `Content-Range`-aware chunking.
  * 2. Attaches `PlayerView` surface BEFORE `prepare()`, disables 60Hz->24Hz frame-rate switching,
  *    and pre-buffers while paused until ~3.5s is ready so playback starts completely smooth.
+ * 3. Only touches IFrame WebView if every hardware stream candidate fails.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -368,7 +491,7 @@ fun TrailerPlayerScreen(
 
     val candidateIds = remember(videoKey) {
         TrailerKeys.split(videoKey)
-            .map { it.replace(Regex("""[^A-Za-z0-9_-]"""), "") }
+            .map { it.replace(Regex("[^A-Za-z0-9_-]"), "") }
             .filter { it.isNotBlank() }
             .distinct()
     }
@@ -421,7 +544,7 @@ fun TrailerPlayerScreen(
         if (activeId.isBlank()) exitOnce()
     }
 
-    // 1. Resolve ordered hardware candidates (`ANDROID_VR` first, never `IOS` adaptive!)
+    // 1. Resolve ordered hardware candidates (`VR` -> `TVEMB` -> `IOS_HLS`)
     LaunchedEffect(activeId, retryTick) {
         if (activeId.isBlank()) return@LaunchedEffect
         hwCandidates = emptyList()

@@ -186,22 +186,16 @@ fun MetadataSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             {
                 SettingPanelHeading("Estado de TMDB")
                 Row(horizontalArrangement = Arrangement.spacedBy(12.mpx), verticalAlignment = Alignment.CenterVertically) {
-                    val statusLabel = when (tier) {
-                        MetadataConfig.Tier.OWN_KEY -> "Clave API propia activa"
-                        MetadataConfig.Tier.SELF_HOST -> "Servidor propio activo"
-                        MetadataConfig.Tier.DEFAULT_WORKER -> "Falta clave API"
-                    }
+                    val hasKey = storedKey.isNotBlank()
+                    val statusLabel = if (hasKey) "Clave API activa" else "Falta clave API"
                     Text(statusLabel, style = stageText(22, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val detail = when (tier) {
-                        MetadataConfig.Tier.DEFAULT_WORKER -> null
-                        MetadataConfig.Tier.OWN_KEY -> maskSecret(storedKey)
-                        MetadataConfig.Tier.SELF_HOST -> storedUrl
+                    if (hasKey) {
+                        Text(maskSecret(storedKey), style = stageText(17, 500), color = StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (detail != null) Text(detail, style = stageText(17, 500), color = StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (tier == MetadataConfig.Tier.DEFAULT_WORKER) {
+                if (storedKey.isBlank()) {
                     Text(
-                        "Ingresá tu API Key gratuita de TMDB abajo (o en tu lista otv.json con tmdb_api) para completar logos, reparto, dirección, país y tráilers faltantes.",
+                        "Ingresá tu API Key gratuita de TMDB (v3) abajo o en tu lista otv.json con tmdb_api para completar logos, reparto, dirección, país y tráilers faltantes.",
                         style = stageText(16, 500),
                         color = StageColors.Muted,
                         modifier = Modifier.padding(top = 8.mpx),
@@ -240,18 +234,22 @@ fun MetadataSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             )
 
             StageSettingsHeading(stringResource(R.string.settings_metadata_connection), null)
-            val advTitle = stringResource(R.string.settings_metadata_remote_advanced)
+            val advTitle = "Clave de API de TMDB"
             val advValue = SettingValue.Opens(
-                if (tier == MetadataConfig.Tier.DEFAULT_WORKER) "Configurar clave" else stringResource(metadataTierLabelRes(tier)),
+                if (storedKey.isBlank()) "Configurar clave" else maskSecret(storedKey),
             )
             StageSettingRow(
                 icon = OwnTVIcon.GEAR,
                 title = advTitle,
-                desc = stringResource(R.string.settings_line_metadata_advanced),
+                desc = "Ingresá tu clave gratuita de TMDB (v3) para conectar directamente",
                 value = advValue,
                 onClick = { showAdvanced = true },
                 modifier = Modifier.focusRequester(advancedRowFocus),
-                help = SettingHelp(advTitle, stringResource(R.string.settings_metadata_remote_advanced_description), hints = listOf(stringResource(R.string.common_ok) to stringResource(R.string.settings_key_open), back to content)),
+                help = SettingHelp(
+                    advTitle,
+                    "Ingresá tu propia clave gratuita de API de TMDB (v3). Podés enviarla desde otro dispositivo o incluirla en tu lista otv.json con tmdb_api.",
+                    hints = listOf(stringResource(R.string.common_ok) to stringResource(R.string.settings_key_open), back to content),
+                ),
             )
             val testLabel = stringResource(R.string.settings_metadata_test_connection)
             StageFieldRow(
@@ -288,15 +286,18 @@ fun MetadataSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     // declaring this above it drew the whole settings list on top of the dialog.
     if (showAdvanced) {
         AdvancedMetadataPopup(
-            key = key, url = url,
-            onKeyChange = { key = it }, onUrlChange = { url = it },
+            key = key,
+            onKeyChange = { key = it },
             onRemote = { showAdvanced = false; showRemoteHandover = true },
             onRemove = {
                 showAdvanced = false
                 if (storedKey.isNotBlank() || storedUrl.isNotBlank()) confirmClearAdvanced = true
             },
             onSave = {
-                vm.setTmdbApiKey(key); vm.setMetadataServerUrl(url); vm.resetMetadataTest()
+                url = ""
+                vm.setTmdbApiKey(key.trim())
+                vm.setMetadataServerUrl("")
+                vm.resetMetadataTest()
                 showAdvanced = false
             },
             onDismiss = { showAdvanced = false },
@@ -313,8 +314,8 @@ fun MetadataSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     if (confirmClearAdvanced) {
         ConfirmDialog(
-            title = stringResource(R.string.settings_metadata_clear_advanced_title),
-            message = stringResource(R.string.settings_metadata_clear_advanced_message),
+            title = "¿Quitar la clave de TMDB?",
+            message = "Se eliminará tu clave de API guardada. Podrás volver a ingresarla en cualquier momento.",
             onConfirm = {
                 key = ""
                 url = ""
@@ -421,9 +422,7 @@ internal fun maskSecret(secret: String): String {
 @Composable
 private fun AdvancedMetadataPopup(
     key: String,
-    url: String,
     onKeyChange: (String) -> Unit,
-    onUrlChange: (String) -> Unit,
     onRemote: () -> Unit,
     onRemove: () -> Unit,
     onSave: () -> Unit,
@@ -433,10 +432,10 @@ private fun AdvancedMetadataPopup(
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { firstFocus.requestFocus() } }
     tv.own.owntv.ui.stage.StagePopup(
         onDismiss = onDismiss,
-        title = stringResource(R.string.settings_metadata_remote_advanced),
-        body = stringResource(R.string.settings_metadata_server_description),
+        title = "Clave de API de TMDB",
+        body = "Ingresá tu clave gratuita de API de TMDB (v3) para consultar directamente a TMDB. Podés enviarla desde otro dispositivo o escribirla abajo.",
         buttons = {
-            tv.own.owntv.ui.stage.StageButton(stringResource(R.string.settings_metadata_clear_advanced_title), onClick = onRemove, height = 56.mpx, textSize = 19)
+            tv.own.owntv.ui.stage.StageButton("Quitar clave", onClick = onRemove, height = 56.mpx, textSize = 19)
             tv.own.owntv.ui.stage.StageButton(stringResource(R.string.common_cancel), onClick = onDismiss, height = 56.mpx, textSize = 19)
             tv.own.owntv.ui.stage.StageButton(stringResource(R.string.common_save), onClick = onSave, height = 56.mpx, textSize = 19, tinted = true)
         },
@@ -455,15 +454,7 @@ private fun AdvancedMetadataPopup(
                 value = key,
                 onValueChange = onKeyChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = stringResource(R.string.settings_metadata_optional),
-            )
-            tv.own.owntv.features.settings.StageFieldRow(
-                icon = tv.own.owntv.ui.components.OwnTVIcon.PENCIL,
-                label = stringResource(R.string.settings_worker_server_url),
-                value = url,
-                onValueChange = onUrlChange,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = "https://your-worker.example.workers.dev",
+                placeholder = "Pegá tu clave de API (v3)",
             )
         }
     }
