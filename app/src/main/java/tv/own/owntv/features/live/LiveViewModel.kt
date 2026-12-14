@@ -1432,7 +1432,7 @@ class LiveViewModel(
         val targetKey: LiveKey = when {
             peekKey is LiveKey.Folder || peekKey is LiveKey.Custom -> peekKey
             channel.categoryId != null -> LiveKey.Folder(channel.categoryId!!)
-            else -> peekKey
+            else -> peekKey ?: LiveKey.All
         }
         if (_selected.value != targetKey) {
             _selected.value = targetKey
