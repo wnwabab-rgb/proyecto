@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Launch-window background. Matches DarkBackground (#040E0B) so cold start is seamless. -->
-    <color name="owntv_window_bg">#040e0b</color>
+    <!-- D ONE launch-window & icon background (#070A15) so cold start is seamless. -->
+    <color name="owntv_window_bg">#070A15</color>
+    <color name="d_one_bg">#070A15</color>
 </resources>

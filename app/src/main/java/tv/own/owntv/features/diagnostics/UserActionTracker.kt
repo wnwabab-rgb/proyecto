@@ -206,7 +206,7 @@ object UserActionTracker {
         val sb = StringBuilder(32_768)
 
         sb.appendLine("========================================================")
-        sb.appendLine("OWNTV — REPORTE DETALLADO DE ACTIVIDAD Y DIAGNÓSTICO")
+        sb.appendLine("D ONE — REPORTE DETALLADO DE ACTIVIDAD Y DIAGNÓSTICO")
         sb.appendLine("Generado: $now")
         sb.appendLine("========================================================")
         sb.appendLine()
@@ -332,7 +332,7 @@ private class LocalReportHttpServer(private val context: Context) {
                     append("HTTP/1.1 200 OK\r\n")
                     append("Content-Type: text/plain; charset=utf-8\r\n")
                     if (isDownload) {
-                        append("Content-Disposition: attachment; filename=\"owntv_reporte_$stamp.txt\"\r\n")
+                        append("Content-Disposition: attachment; filename=\"d_one_reporte_$stamp.txt\"\r\n")
                     }
                     append("Content-Length: ${reportBytes.size}\r\n")
                     append("Connection: close\r\n\r\n")
