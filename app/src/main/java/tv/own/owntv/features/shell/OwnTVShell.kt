@@ -1063,6 +1063,7 @@ fun OwnTVShell(
         if (selectedSection != MainSection.SEARCH && selectedSection != searchReturn) searchReturn = null
     }
     val openedSeries by seriesVm.openedSeries.collectAsStateWithLifecycle()
+    val openedMovie by movieVm.openedMovie.collectAsStateWithLifecycle()
     LaunchedEffect(openedSeries == null) {
         if (openedSeries == null && searchReturn == MainSection.SERIES && selectedSection == MainSection.SERIES) returnToSearch()
     }
@@ -1347,6 +1348,8 @@ fun OwnTVShell(
                     settingsStart = null
                     onSelectSection(MainSection.MORE)
                 },
+                preferEntryHookOnDown = (selectedSection == MainSection.MOVIES && openedMovie != null) ||
+                    (selectedSection == MainSection.SERIES && openedSeries != null),
             )
 
             tv.own.owntv.features.shell.components.StageStatusCluster(
@@ -1635,6 +1638,7 @@ fun OwnTVShell(
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },
                             onEntryHook = { vodEntry = it },
+                            onFocusHeader = focusRail,
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1644,6 +1648,7 @@ fun OwnTVShell(
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },
                             onEntryHook = { vodEntry = it },
+                            onFocusHeader = focusRail,
                             modifier = Modifier.fillMaxSize(),
                         )
 

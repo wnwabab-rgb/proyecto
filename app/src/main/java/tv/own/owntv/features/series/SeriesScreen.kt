@@ -176,6 +176,7 @@ fun SeriesScreen(
     lockedKey: LiveKey? = null,
     /** Hands the shell this screen's way in from the rail (Separate: the open category; Cinematic: the title). */
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
+    onFocusHeader: (() -> Unit)? = null,
 ) {
     val vm: SeriesViewModel = koinViewModel()
     // Locking and unlocking are one pair: the pin belongs to this screen's lifetime, not to the view
@@ -229,6 +230,7 @@ fun SeriesScreen(
                 restoreFocus = restoreFocus,
                 onRestored = onRestored,
                 onEntryHook = onEntryHook,
+                onFocusHeader = onFocusHeader,
                 onBeforeClose = { focusSeriesGridNow?.invoke() },
                 modifier = modifier,
             )
@@ -1409,6 +1411,7 @@ private fun EpisodeView(
     restoreFocus: Boolean,
     onRestored: () -> Unit,
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
+    onFocusHeader: (() -> Unit)? = null,
     onBeforeClose: () -> Unit = {},
     modifier: Modifier,
 ) {
@@ -1475,6 +1478,7 @@ private fun EpisodeView(
 
     BackHandler { onBeforeClose(); vm.closeSeries() }
     val heroPlayFocus = remember { FocusRequester() }
+    val plotFocus = remember { FocusRequester() }
     val activeSeasonFocus = remember { FocusRequester() }
     DisposableEffect(onEntryHook) {
         onEntryHook?.invoke {
@@ -1630,7 +1634,21 @@ private fun EpisodeView(
         modifier = modifier
             .fillMaxSize()
             .background(tv.own.owntv.ui.theme.LocalStagePalette.current.page)
-            .onFocusChanged { if (it.hasFocus) onChildFocused() },
+            .onFocusChanged { if (it.hasFocus) onChildFocused() }
+            // Keep D-pad focus strictly inside EpisodeView so directional moves NEVER leak into
+            // the hidden SeriesGrid mounted behind it. Moving up to the top header uses onFocusHeader.
+            .focusProperties {
+                onExit = {
+                    if (requestedFocusDirection == FocusDirection.Up ||
+                        requestedFocusDirection == FocusDirection.Down ||
+                        requestedFocusDirection == FocusDirection.Left ||
+                        requestedFocusDirection == FocusDirection.Right
+                    ) {
+                        cancelFocusChange()
+                    }
+                }
+            }
+            .focusGroup(),
     ) {
         // Horizontal geometry is a fraction of the 1920 design width, so every zoom reflows.
         val screenW = maxWidth
@@ -1768,7 +1786,24 @@ private fun EpisodeView(
                         radius = 14.mpx,
                         focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
                         idle = Modifier,
-                        modifier = Modifier.widthIn(max = 1080.mpx),
+                        modifier = Modifier
+                            .widthIn(max = 1080.mpx)
+                            .focusRequester(plotFocus)
+                            .onPreviewKeyEvent { e ->
+                                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when (e.key) {
+                                    Key.DirectionDown -> {
+                                        runCatching { heroPlayFocus.requestFocus() }
+                                        true
+                                    }
+                                    Key.DirectionUp -> {
+                                        onFocusHeader?.invoke()
+                                        true
+                                    }
+                                    Key.DirectionLeft, Key.DirectionRight -> true
+                                    else -> false
+                                }
+                            },
                     ) { focused ->
                         Column(Modifier.padding(horizontal = 14.mpx, vertical = 9.mpx)) {
                             Text(
@@ -1821,12 +1856,22 @@ private fun EpisodeView(
                                     }
                                 }
                                 true
+                            } else if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
+                                if (seriesPlotClean != null) {
+                                    runCatching { plotFocus.requestFocus() }
+                                } else {
+                                    onFocusHeader?.invoke()
+                                }
+                                true
                             } else false
                         }
                         .focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(12.mpx),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val seriesTrailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", series.name)?.youtubeVideoId
+                        ?: seriesMeta?.trailerKey?.takeIf { it.isNotBlank() }
+                    val hasTrailerBtn = !seriesTrailerKey.isNullOrBlank()
                     if (target != null) {
                         val code = stringResource(R.string.content_season_episode, target.seasonNumber, target.episodeNumber)
                         StageButton(
@@ -1837,15 +1882,14 @@ private fun EpisodeView(
                             modifier = Modifier.focusRequester(heroPlayFocus),
                         )
                     }
-                    val seriesTrailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", series.name)?.youtubeVideoId
-                        ?: seriesMeta?.trailerKey?.takeIf { it.isNotBlank() }
-                    if (!seriesTrailerKey.isNullOrBlank()) {
+                    if (hasTrailerBtn) {
                         StageButton(
                             text = "Ver tráiler",
                             onClick = { trailerVideoKey = seriesTrailerKey },
                             icon = OwnTVIcon.PLAY_CIRCLE,
                             height = 54.mpx,
                             textSize = 19,
+                            modifier = if (target == null) Modifier.focusRequester(heroPlayFocus) else Modifier,
                         )
                     }
                     val favourite = favoriteIds.contains(series.id)
@@ -1853,6 +1897,7 @@ private fun EpisodeView(
                         text = stringResource(if (favourite) R.string.content_favorited else R.string.content_favorite),
                         onClick = { vm.toggleFavorite(series) },
                         icon = OwnTVIcon.FAVORITE, iconFilled = favourite, height = 54.mpx, textSize = 19,
+                        modifier = if (target == null && !hasTrailerBtn) Modifier.focusRequester(heroPlayFocus) else Modifier,
                     )
                 }
             }

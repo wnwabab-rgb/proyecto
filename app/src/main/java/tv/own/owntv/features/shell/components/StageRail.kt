@@ -128,6 +128,7 @@ fun StageRail(
     hasRadio: Boolean = false,
     onSelectExtraTab: (ShellExtraTab) -> Unit = {},
     onOpenSettingsDirect: (() -> Unit)? = null,
+    preferEntryHookOnDown: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     var hasFocus by remember { mutableStateOf(false) }
@@ -160,7 +161,7 @@ fun StageRail(
         val pillIcon = if (compactBar) 19.mpx else 22.mpx
         val pillPadH = if (compactBar) 11.mpx else 15.mpx
         val iconOnlyPadH = if (compactBar) 10.mpx else 13.mpx
-        val useSpatialDown = extraTab == null && (selected == MainSection.MOVIES || selected == MainSection.SERIES || selected == MainSection.EPG)
+        val useSpatialDown = !preferEntryHookOnDown && extraTab == null && (selected == MainSection.MOVIES || selected == MainSection.SERIES || selected == MainSection.EPG)
         Row(
             modifier = Modifier
                 .align(Alignment.CenterStart)
@@ -187,10 +188,9 @@ fun StageRail(
                 .focusProperties {
                     onEnter = {
                         if (requestedFocusDirection != FocusDirection.Left &&
-                            requestedFocusDirection != FocusDirection.Right &&
-                            runCatching { activePillRequester.requestFocus() }.getOrDefault(false)
+                            requestedFocusDirection != FocusDirection.Right
                         ) {
-                            cancelFocusChange()
+                            runCatching { activePillRequester.requestFocus() }
                         }
                     }
                 }

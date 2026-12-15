@@ -157,6 +157,7 @@ fun MoviesScreen(
     lockedKey: LiveKey? = null,
     /** Hands the shell this screen's way in from the rail (Separate: the open category; Cinematic: the title). */
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
+    onFocusHeader: (() -> Unit)? = null,
 ) {
     val vm: MovieViewModel = koinViewModel()
     val lockVm: tv.own.owntv.features.categorylock.CategoryLockViewModel = koinViewModel()
@@ -1316,6 +1317,7 @@ fun MoviesScreen(
                 vm.setFilterPerson(p)
                 closeMovieSmoothly()
             },
+            onFocusHeader = onFocusHeader,
             onBack = closeMovieSmoothly,
         )
     }
@@ -1505,6 +1507,7 @@ private fun MovieDetailOverlay(
     onOpenRelated: (MovieEntity) -> Unit,
     onFilterGenre: (String) -> Unit,
     onFilterPerson: (String) -> Unit,
+    onFocusHeader: (() -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     val selectedMeta by vm.selectedMovieMeta.collectAsStateWithLifecycle()
@@ -1585,10 +1588,25 @@ private fun MovieDetailOverlay(
         }
     }
     val detailScope = rememberCoroutineScope()
+    val plotFocus = remember { FocusRequester() }
     Box(
         Modifier
             .fillMaxSize()
-            .background(tv.own.owntv.ui.theme.LocalStagePalette.current.page),
+            .background(tv.own.owntv.ui.theme.LocalStagePalette.current.page)
+            // Keep D-pad focus strictly inside MovieDetailOverlay so directional moves NEVER leak
+            // into the hidden Movies grid behind it. Moving up to the top header uses onFocusHeader.
+            .focusProperties {
+                onExit = {
+                    if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Up ||
+                        requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Down ||
+                        requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Left ||
+                        requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Right
+                    ) {
+                        cancelFocusChange()
+                    }
+                }
+            }
+            .focusGroup(),
     ) {
         VodCinematicBackdrop(backdropUrl, series = false, Modifier.align(Alignment.TopEnd))
         CompositionLocalProvider(LocalBringIntoViewSpec provides detailBringSpec) {
@@ -1727,7 +1745,24 @@ private fun MovieDetailOverlay(
                                 radius = 14.mpx,
                                 focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
                                 idle = Modifier,
-                                modifier = Modifier.widthIn(max = 1060.mpx),
+                                modifier = Modifier
+                                    .widthIn(max = 1060.mpx)
+                                    .focusRequester(plotFocus)
+                                    .onPreviewKeyEvent { e ->
+                                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                        when (e.key) {
+                                            Key.DirectionDown -> {
+                                                runCatching { playFocus.requestFocus() }
+                                                true
+                                            }
+                                            Key.DirectionUp -> {
+                                                onFocusHeader?.invoke()
+                                                true
+                                            }
+                                            Key.DirectionLeft, Key.DirectionRight -> true
+                                            else -> false
+                                        }
+                                    },
                             ) { focused ->
                                 Column(Modifier.padding(horizontal = 14.mpx, vertical = 10.mpx)) {
                                     Text(
@@ -1753,7 +1788,19 @@ private fun MovieDetailOverlay(
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(10.mpx),
                             verticalArrangement = Arrangement.spacedBy(10.mpx),
-                            modifier = Modifier.fillMaxWidth().focusGroup(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onPreviewKeyEvent { e ->
+                                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
+                                        if (!plot.isNullOrBlank()) {
+                                            runCatching { plotFocus.requestFocus() }
+                                        } else {
+                                            onFocusHeader?.invoke()
+                                        }
+                                        true
+                                    } else false
+                                }
+                                .focusGroup(),
                         ) {
                             tv.own.owntv.ui.stage.StageButton(
                                 text = "Reproducir",
