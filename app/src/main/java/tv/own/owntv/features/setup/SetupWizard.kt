@@ -1,6 +1,5 @@
 package tv.own.owntv.features.setup
 
-import android.icu.text.ListFormatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -44,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,13 +70,9 @@ import tv.own.owntv.ui.components.OwnTVAvatar
 import tv.own.owntv.ui.components.OwnTVAvatars
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.components.StorageBrowser
-import tv.own.owntv.ui.components.detailText
 import tv.own.owntv.ui.components.displayText
 import tv.own.owntv.ui.format.localizedInteger
 import tv.own.owntv.ui.components.primaryText
-import tv.own.owntv.ui.components.remainderText
-import tv.own.owntv.ui.components.summaryText
-import tv.own.owntv.ui.components.warningText
 import tv.own.owntv.ui.stage.stageBackground
 import tv.own.owntv.ui.theme.StageColors
 import tv.own.owntv.ui.theme.mpx
@@ -693,28 +687,14 @@ private fun ImportProgressStep(
             ModernCatalogImportScreen(
                 playlistName = name,
                 progress = progress,
+                completed = false,
             )
         }
         is SourceImporter.ImportState.Success -> {
-            val lines = listOfNotNull(
-                state.counts?.summaryText(includeEpg = true),
-                state.restoredItems?.let { pluralStringResource(R.plurals.setup_restored_items, it, it) },
-                if (state.passwordsOmitted) stringResource(R.string.setup_passwords_omitted) else null,
-                state.needPassword.takeIf { it.isNotEmpty() }?.let {
-                    stringResource(R.string.setup_need_password, ListFormatter.getInstance(LocalConfiguration.current.locales[0]).format(it))
-                },
-                state.skippedSources.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.setup_skipped_sources, it, it) },
-                if (state.invalidLocale) stringResource(R.string.setup_invalid_locale) else null,
-                state.warnings.warningText(),
-                state.remainder.remainderText(),
-            )
-            WizardFrame(
-                step = WizardStep.READY,
-                title = stringResource(R.string.setup_all_set),
-                sub = lines.joinToString("\n"),
-                back = null,
-                next = WizardAction(stringResource(R.string.setup_continue), onContinue, rememberFirstFocus()),
-                onBack = onContinue,
+            ModernCatalogImportScreen(
+                playlistName = name,
+                progress = progress,
+                completed = true,
             )
         }
         is SourceImporter.ImportState.Failed -> WizardFrame(
@@ -735,6 +715,7 @@ private fun ImportProgressStep(
 private fun ModernCatalogImportScreen(
     playlistName: String?,
     progress: tv.own.owntv.core.sync.ImportStage?,
+    completed: Boolean = false,
 ) {
     val accent = stageAccent.accent
     val display = progress?.importProgressDisplay()
@@ -775,15 +756,34 @@ private fun ModernCatalogImportScreen(
                 .padding(horizontal = 72.mpx),
         ) {
             Box(contentAlignment = Alignment.Center) {
+                // Soft horizontal linear glow bar spanning the D ONE emblem (no circular halo)
                 Box(
                     Modifier
-                        .size(164.mpx)
+                        .width(460.mpx)
+                        .height(82.mpx)
                         .background(
-                            Brush.radialGradient(
-                                0f to accent.copy(alpha = pulse),
-                                1f to Color.Transparent,
+                            Brush.horizontalGradient(
+                                0.00f to Color.Transparent,
+                                0.22f to accent.copy(alpha = pulse * 0.55f),
+                                0.50f to accent.copy(alpha = pulse),
+                                0.78f to accent.copy(alpha = pulse * 0.55f),
+                                1.00f to Color.Transparent,
                             ),
-                            CircleShape,
+                            RoundedCornerShape(41.mpx),
+                        ),
+                )
+                Box(
+                    Modifier
+                        .width(340.mpx)
+                        .height(3.mpx)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.horizontalGradient(
+                                0.00f to Color.Transparent,
+                                0.50f to accent.copy(alpha = (pulse * 2.1f).coerceAtMost(0.75f)),
+                                1.00f to Color.Transparent,
+                            ),
+                            RoundedCornerShape(2.mpx),
                         ),
                 )
                 Row(
@@ -808,7 +808,7 @@ private fun ModernCatalogImportScreen(
             Spacer(Modifier.height(26.mpx))
 
             Text(
-                text = playlistName?.takeIf { it.isNotBlank() }?.let { "Preparando $it" } ?: "Preparando tu catálogo",
+                text = if (completed) "¡Todo listo!" else playlistName?.takeIf { it.isNotBlank() }?.let { "Preparando $it" } ?: "Preparando tu catálogo",
                 style = stageText(38, 800),
                 color = StageColors.Text,
                 maxLines = 1,
@@ -818,7 +818,7 @@ private fun ModernCatalogImportScreen(
             Spacer(Modifier.height(10.mpx))
 
             Text(
-                text = display?.primaryText() ?: "Conectando con el servidor y organizando tu contenido…",
+                text = if (completed) "Abriendo D ONE…" else display?.primaryText() ?: "Conectando con el servidor y organizando tu contenido…",
                 style = stageText(20, 500),
                 color = StageColors.Muted,
                 maxLines = 1,
@@ -834,22 +834,31 @@ private fun ModernCatalogImportScreen(
                     .clip(RoundedCornerShape(4.mpx))
                     .background(StageColors.Ink.copy(alpha = 0.10f)),
             ) {
-                val trackW = maxWidth
-                val barW = trackW * 0.34f
-                Box(
-                    modifier = Modifier
-                        .offset(x = trackW * sweep)
-                        .width(barW)
-                        .height(8.mpx)
-                        .background(
-                            Brush.horizontalGradient(
-                                0f to accent.copy(alpha = 0.15f),
-                                0.5f to accent,
-                                1f to accent.copy(alpha = 0.15f),
+                if (completed) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.mpx)
+                            .background(accent, RoundedCornerShape(4.mpx)),
+                    )
+                } else {
+                    val trackW = maxWidth
+                    val barW = trackW * 0.34f
+                    Box(
+                        modifier = Modifier
+                            .offset(x = trackW * sweep)
+                            .width(barW)
+                            .height(8.mpx)
+                            .background(
+                                Brush.horizontalGradient(
+                                    0f to accent.copy(alpha = 0.15f),
+                                    0.5f to accent,
+                                    1f to accent.copy(alpha = 0.15f),
+                                ),
+                                RoundedCornerShape(4.mpx),
                             ),
-                            RoundedCornerShape(4.mpx),
-                        ),
-                )
+                    )
+                }
             }
 
             Spacer(Modifier.height(34.mpx))

@@ -1654,6 +1654,34 @@ private fun EpisodeView(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         EpisodesBackdrop(info.backdropUrl ?: info.posterUrl, Modifier.align(Alignment.TopEnd))
+        // Opción A: suave sombreado envolvente sobre el backdrop detrás de la sinopsis y metadatos
+        val detailWash = StageColors.Wash
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        0.00f to detailWash.copy(alpha = 0.85f),
+                        0.42f to detailWash.copy(alpha = 0.72f),
+                        0.68f to detailWash.copy(alpha = 0.44f),
+                        0.88f to detailWash.copy(alpha = 0.16f),
+                        1.00f to Color.Transparent,
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0.00f to detailWash.copy(alpha = 0.32f),
+                        0.26f to Color.Transparent,
+                        0.56f to detailWash.copy(alpha = 0.40f),
+                        0.84f to detailWash.copy(alpha = 0.84f),
+                        1.00f to detailWash.copy(alpha = 0.95f),
+                    ),
+                ),
+        )
         Column(Modifier.fillMaxSize()) {
             // The crumb: "‹ Series · Category" + Age badge + Airing status
             Row(
