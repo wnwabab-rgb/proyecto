@@ -1525,13 +1525,19 @@ private fun EpisodeView(
         if (!loading && visibleEpisodes.isNotEmpty()) {
             initialFocused = true
             val idx = lastPlayedId?.let { id -> visibleEpisodes.indexOfFirst { it.id == id } } ?: -1
-            delay(80)
+            withFrameNanos { }
             if (idx >= 0) {
                 runCatching { scrollEpisodes(idx) }
-                delay(40)
-                runCatching { selFocus.requestFocus() }
+                withFrameNanos { }
+                if (!runCatching { selFocus.requestFocus() }.getOrDefault(false)) {
+                    withFrameNanos { }
+                    runCatching { selFocus.requestFocus() }
+                }
             } else {
-                runCatching { firstEpFocus.requestFocus() }
+                if (!runCatching { firstEpFocus.requestFocus() }.getOrDefault(false)) {
+                    withFrameNanos { }
+                    runCatching { firstEpFocus.requestFocus() }
+                }
             }
         }
     }

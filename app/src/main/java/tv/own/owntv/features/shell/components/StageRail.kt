@@ -143,6 +143,15 @@ fun StageRail(
     val icon = rememberAppliedIcon()
 
     val railScroll = rememberScrollState()
+    val sectionRequesters = remember { MainSection.entries.associateWith { FocusRequester() } }
+    val myListRequester = remember { FocusRequester() }
+    val radioRequester = remember { FocusRequester() }
+    val activePillRequester: FocusRequester = when {
+        extraTab == ShellExtraTab.MY_LIST -> myListRequester
+        extraTab == ShellExtraTab.RADIO && hasRadio -> radioRequester
+        focusSection != null -> sectionRequesters.getValue(focusSection)
+        else -> sectionRequesters.getValue(MainSection.HOME)
+    }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // Generous, legible top navigation pills using the ample center room on 1080p TVs without clipping the clock.
         val compactBar = maxWidth < 1180.mpx
@@ -174,6 +183,17 @@ fun StageRail(
                         true
                     } else false
                 }
+                .focusRequester(selectedItemFocusRequester)
+                .focusProperties {
+                    onEnter = {
+                        if (requestedFocusDirection != FocusDirection.Left &&
+                            requestedFocusDirection != FocusDirection.Right &&
+                            runCatching { activePillRequester.requestFocus() }.getOrDefault(false)
+                        ) {
+                            cancelFocusChange()
+                        }
+                    }
+                }
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compactBar) 6.mpx else 10.mpx),
@@ -199,7 +219,7 @@ fun StageRail(
                     fontSize = pillFont,
                     iconSize = pillIcon,
                     padH = pillPadH,
-                    modifier = if (section == focusSection) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+                    modifier = Modifier.focusRequester(sectionRequesters.getValue(section)),
                 )
             }
 
@@ -213,7 +233,7 @@ fun StageRail(
                 fontSize = pillFont,
                 iconSize = pillIcon,
                 padH = pillPadH,
-                modifier = if (extraTab == ShellExtraTab.MY_LIST) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+                modifier = Modifier.focusRequester(myListRequester),
             )
 
             // Dedicated Radio tab (automatically visible when M3U contains radio stations)
@@ -227,7 +247,7 @@ fun StageRail(
                     fontSize = pillFont,
                     iconSize = pillIcon,
                     padH = pillPadH,
-                    modifier = if (extraTab == ShellExtraTab.RADIO) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+                    modifier = Modifier.focusRequester(radioRequester),
                 )
             }
 
@@ -242,7 +262,7 @@ fun StageRail(
                     fontSize = pillFont,
                     iconSize = pillIcon,
                     padH = if (compactBar) iconOnlyPadH else pillPadH,
-                    modifier = if (section == focusSection) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+                    modifier = Modifier.focusRequester(sectionRequesters.getValue(section)),
                 )
             }
 
@@ -262,7 +282,7 @@ fun StageRail(
                 fontSize = pillFont,
                 iconSize = pillIcon,
                 padH = iconOnlyPadH,
-                modifier = if (focusSection == MainSection.SEARCH) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+                modifier = Modifier.focusRequester(sectionRequesters.getValue(MainSection.SEARCH)),
             )
 
             // Direct Settings gear icon (skips legacy More sidebar!)
@@ -275,7 +295,7 @@ fun StageRail(
                 fontSize = pillFont,
                 iconSize = pillIcon,
                 padH = iconOnlyPadH,
-                modifier = if (focusSection == MainSection.SETTINGS) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+                modifier = Modifier.focusRequester(sectionRequesters.getValue(MainSection.SETTINGS)),
             )
 
             if (nowPlaying != null) {

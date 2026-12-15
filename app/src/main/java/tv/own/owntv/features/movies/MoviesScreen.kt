@@ -1523,8 +1523,11 @@ private fun MovieDetailOverlay(
     LaunchedEffect(movie.id) {
         runCatching { detailListState.scrollToItem(0, 0) }
         runCatching { relatedRowState.scrollToItem(0, 0) }
-        delay(80)
-        runCatching { playFocus.requestFocus() }
+        withFrameNanos { }
+        if (!runCatching { playFocus.requestFocus() }.getOrDefault(false)) {
+            withFrameNanos { }
+            runCatching { playFocus.requestFocus() }
+        }
     }
     LaunchedEffect(movie.id, related) {
         runCatching { relatedRowState.scrollToItem(0, 0) }

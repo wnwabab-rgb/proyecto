@@ -2,7 +2,6 @@ package tv.own.owntv.features.shell.components
 
 import tv.own.owntv.ui.theme.StageColors
 import tv.own.owntv.features.settings.SettingValue
-import tv.own.owntv.features.settings.menuLabelsSummary
 import tv.own.owntv.features.settings.NavigationPopupHost
 import tv.own.owntv.features.settings.AccentSwatches
 import tv.own.owntv.ui.theme.mpx
@@ -950,7 +949,6 @@ fun SettingsScreen(
             SettingsSearchEntry(stringResource(R.string.settings_group_sources), stringResource(R.string.settings_search_guide_logos), stringResource(R.string.settings_search_keywords_logos), OwnTVIcon.EPG, TileTone.SECONDARY) { open(SettingsTab.EPG) },
             SettingsSearchEntry(stringResource(R.string.settings_group_content_metadata), stringResource(R.string.settings_customize), stringResource(R.string.settings_search_keywords_customize), OwnTVIcon.SORT, TileTone.PRIMARY) { open(SettingsTab.CUSTOMIZE) },
             navigationSearchEntry(settingsVm) { saveScroll(); dialogReturn = searchFieldFocus; showNavigation = true },
-            menuLabelsSearchEntry(settingsVm) { saveScroll(); dialogReturn = searchFieldFocus; showNavigation = true },
             liveLayoutSearchEntry(settingsVm) { saveScroll(); dialogReturn = searchFieldFocus; showLiveLayout = true },
             SettingsSearchEntry(stringResource(R.string.settings_group_layout), stringResource(R.string.settings_live_opens_in), stringResource(R.string.settings_search_keywords_live_opens_in), OwnTVIcon.LIVE_TV, TileTone.PRIMARY) { saveScroll(); dialogReturn = searchFieldFocus; stageSettings.open = StageSettingsDialog.LIVE_OPENS_IN },
             SettingsSearchEntry(stringResource(R.string.settings_group_sources), stringResource(R.string.settings_reminders), stringResource(R.string.settings_search_keywords_reminders), OwnTVIcon.BELL, TileTone.SECONDARY) { saveScroll(); dialogReturn = searchFieldFocus; stageSettings.open = StageSettingsDialog.REMINDERS },
@@ -1444,12 +1442,13 @@ private fun VodLayoutDialog(
 /** The Layout group's Navigation row, built here to keep [SettingsScreen] under the JVM method-size limit. */
 @Composable
 private fun navigationRootRow(settingsVm: SettingsViewModel, focus: FocusRequester, onClick: () -> Unit): RootRow {
-    val style by settingsVm.navStyle.collectAsStateWithLifecycle()
+    val menuMode by settingsVm.navMenuMode.collectAsStateWithLifecycle()
+    val isStatic = menuMode == tv.own.owntv.core.settings.SettingsRepository.NavMenuMode.STATIC
     return RootRow(
         "navigation", TileTone.PRIMARY, OwnTVIcon.MENU,
         title = stringResource(R.string.settings_navigation),
-        desc = stringResource(R.string.settings_navigation_description),
-        chip = navStyleLabel(style),
+        desc = stringResource(R.string.settings_nav_menu_items_desc),
+        chip = stringResource(if (isStatic) R.string.settings_static else R.string.settings_dynamic),
         chipTone = TileTone.PRIMARY,
         focus = focus,
         onClick = onClick,
@@ -1459,27 +1458,13 @@ private fun navigationRootRow(settingsVm: SettingsViewModel, focus: FocusRequest
 /** The Navigation row's settings-search entry (see [navigationRootRow]). */
 @Composable
 private fun navigationSearchEntry(settingsVm: SettingsViewModel, onClick: () -> Unit): SettingsSearchEntry {
-    val style by settingsVm.navStyle.collectAsStateWithLifecycle()
+    val menuMode by settingsVm.navMenuMode.collectAsStateWithLifecycle()
+    val isStatic = menuMode == tv.own.owntv.core.settings.SettingsRepository.NavMenuMode.STATIC
     return SettingsSearchEntry(
         stringResource(R.string.settings_group_layout), stringResource(R.string.settings_navigation),
         stringResource(R.string.settings_search_keywords_navigation), OwnTVIcon.MENU, TileTone.PRIMARY,
-        chip = navStyleLabel(style), chipTone = TileTone.PRIMARY, onClick = onClick,
-    )
-}
-
-/** Menu labels lives in the Navigation popup; its own entry, so "labels" or "names" finds it by name. */
-@Composable
-private fun menuLabelsSearchEntry(settingsVm: SettingsViewModel, onClick: () -> Unit): SettingsSearchEntry {
-    val style by settingsVm.navStyle.collectAsStateWithLifecycle()
-    val size by settingsVm.navSize.collectAsStateWithLifecycle()
-    val widen by settingsVm.navWiden.collectAsStateWithLifecycle()
-    val labels = tv.own.owntv.features.settings.MenuLabels.of(style, size, widen)
-    return SettingsSearchEntry(
-        stringResource(R.string.settings_group_layout), stringResource(R.string.settings_nav_menu_labels),
-        stringResource(R.string.settings_search_keywords_menu_labels), OwnTVIcon.TEXT_SIZE, TileTone.PRIMARY,
-        chip = stringResource(labels.labelRes),
-        chipTone = if (labels == tv.own.owntv.features.settings.MenuLabels.OFF) TileTone.SECONDARY else TileTone.PRIMARY,
-        onClick = onClick,
+        chip = stringResource(if (isStatic) R.string.settings_static else R.string.settings_dynamic),
+        chipTone = TileTone.PRIMARY, onClick = onClick,
     )
 }
 
@@ -1728,15 +1713,6 @@ private fun ReminderLeadDialog(settingsVm: SettingsViewModel, onClose: () -> Uni
         onDismiss = onClose,
     )
 }
-
-/** Chip label for the Navigation row: the chosen rail style. */
-@Composable
-private fun navStyleLabel(style: tv.own.owntv.core.settings.SettingsRepository.NavStyle): String = stringResource(
-    when (style) {
-        tv.own.owntv.core.settings.SettingsRepository.NavStyle.FLOATING -> R.string.settings_nav_floating
-        tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED -> R.string.settings_nav_docked
-    },
-)
 
 /** Chip and option label for the Movies & Series layout choice. */
 private fun vodLayoutLabelRes(layout: tv.own.owntv.core.settings.SettingsRepository.VodLayout): Int =
@@ -2588,9 +2564,7 @@ private fun stageRowExtras(
     val weatherOn by vm.weatherEnabled.collectAsStateWithLifecycle()
     val weatherPlace by vm.weatherLocation.collectAsStateWithLifecycle()
     val fahrenheit by vm.weatherFahrenheit.collectAsStateWithLifecycle()
-    val navStyle by vm.navStyle.collectAsStateWithLifecycle()
-    val navSize by vm.navSize.collectAsStateWithLifecycle()
-    val navWiden by vm.navWiden.collectAsStateWithLifecycle()
+    val navMenuMode by vm.navMenuMode.collectAsStateWithLifecycle()
     val liveLayout by vm.liveLayout.collectAsStateWithLifecycle()
     val liveView by vm.liveView.collectAsStateWithLifecycle()
     val vodLayout by vm.vodLayout.collectAsStateWithLifecycle()
@@ -2674,10 +2648,7 @@ private fun stageRowExtras(
             else listOfNotNull(weatherPlace.ifBlank { null }, stringResource(if (fahrenheit) R.string.settings_degree_fahrenheit else R.string.settings_degree_celsius)).joinToString(sep),
         )),
         "navigation" to RowExtra(
-            SettingValue.Opens(navStyleLabel(navStyle) + sep + menuLabelsSummary(navStyle, navSize, navWiden)),
-            choices = listOf(stringResource(R.string.settings_nav_floating), stringResource(R.string.settings_nav_docked)),
-            chosen = navStyle.ordinal,
-            recommended = 1,
+            SettingValue.Opens(stringResource(if (navMenuMode == tv.own.owntv.core.settings.SettingsRepository.NavMenuMode.STATIC) R.string.settings_static else R.string.settings_dynamic)),
         ),
         "live_layout" to RowExtra(
             SettingValue.Segmented(liveLayouts.map { stringResource(if (it == tv.own.owntv.core.settings.SettingsRepository.LiveLayout.STAGE) R.string.settings_live_layout_stage else R.string.settings_seg_separate) }, liveLayouts.indexOf(liveLayout)),
