@@ -1298,7 +1298,7 @@ fun OwnTVShell(
                     .fillMaxWidth()
                     .background(headerBase)
                     .background(headerAccent.copy(alpha = 0.09f))
-                    .padding(horizontal = 24.mpx, vertical = 9.mpx),
+                    .padding(start = 2.mpx, end = 24.mpx, top = 9.mpx, bottom = 9.mpx),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.mpx),
             ) {

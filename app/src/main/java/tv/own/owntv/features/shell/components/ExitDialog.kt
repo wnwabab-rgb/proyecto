@@ -16,8 +16,8 @@ fun ExitDialog(
     onDismiss: () -> Unit,
 ) {
     StageConfirm(
-        title = stringResource(R.string.content_exit_owntv),
-        body = stringResource(R.string.content_exit_confirmation),
+        title = "¿Salir de la app?",
+        body = null,
         confirm = stringResource(R.string.common_exit),
         onConfirm = onConfirm,
         onCancel = onDismiss,

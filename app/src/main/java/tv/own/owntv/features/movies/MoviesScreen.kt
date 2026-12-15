@@ -1705,8 +1705,8 @@ private fun MovieDetailOverlay(
                                     .widthIn(max = 1060.mpx),
                             ) {
                                 val labelStyle = androidx.compose.ui.text.SpanStyle(
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                    color = StageColors.Muted,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                    color = accent,
                                 )
                                 val valueStyle = androidx.compose.ui.text.SpanStyle(
                                     fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,

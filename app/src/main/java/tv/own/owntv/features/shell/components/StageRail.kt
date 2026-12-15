@@ -199,7 +199,10 @@ fun StageRail(
             horizontalArrangement = Arrangement.spacedBy(if (compactBar) 6.mpx else 10.mpx),
         ) {
           Row(
-              modifier = Modifier.weight(1f).horizontalScroll(railScroll),
+              modifier = Modifier
+                  .weight(1f)
+                  .horizontalScroll(railScroll)
+                  .padding(start = 26.mpx, end = 14.mpx),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(if (compactBar) 4.mpx else 7.mpx),
           ) {

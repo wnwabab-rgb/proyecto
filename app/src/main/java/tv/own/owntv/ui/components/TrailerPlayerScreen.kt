@@ -1080,20 +1080,6 @@ fun TrailerPlayerScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
-                            hwStream?.qualityBadge?.takeIf { it.isNotBlank() }?.let { badge ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(hudInk.copy(alpha = 0.14f))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                ) {
-                                    Text(
-                                        text = badge,
-                                        style = stageText(14, 700),
-                                        color = hudInk.copy(alpha = 0.86f),
-                                    )
-                                }
-                            }
                         }
                     }
 
@@ -1142,7 +1128,7 @@ fun TrailerPlayerScreen(
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusProperties {

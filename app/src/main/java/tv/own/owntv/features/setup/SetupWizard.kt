@@ -3,14 +3,33 @@ package tv.own.owntv.features.setup
 import android.icu.text.ListFormatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -671,32 +690,10 @@ private fun ImportProgressStep(
     when (state) {
         SourceImporter.ImportState.Running, SourceImporter.ImportState.Idle,
         is SourceImporter.ImportState.NeedPassword -> {
-            val display = progress?.importProgressDisplay()
-            WizardFrame(
-                step = WizardStep.PLAYLIST,
-                title = name?.let { stringResource(R.string.setup_importing_title, it) } ?: stringResource(R.string.setup_importing_catalog),
-                sub = stringResource(R.string.setup_watching_during_import),
-                back = WizardAction(stringResource(R.string.common_cancel), onCancel),
-                // Enter the app right away; the import keeps running (VM is activity-scoped) and content
-                // appears as it lands — no need to sit through a big movies/series sync.
-                next = WizardAction(stringResource(R.string.setup_run_in_background), onBackground, rememberFirstFocus()),
-            ) {
-                val liveN = progress?.liveProcessed ?: 0
-                val moviesN = progress?.moviesProcessed ?: 0
-                val seriesN = progress?.seriesProcessed ?: 0
-                val detailedLine = if (liveN > 0 || moviesN > 0 || seriesN > 0) {
-                    "$liveN canales  ·  $moviesN películas  ·  $seriesN series"
-                } else {
-                    display?.detailText() ?: "Conectando con el servidor y leyendo listas…"
-                }
-                StageSettingRow(
-                    icon = OwnTVIcon.DOWNLOADS,
-                    title = display?.primaryText() ?: "Descargando catálogo…",
-                    desc = detailedLine,
-                    value = null,
-                    onClick = {},
-                )
-            }
+            ModernCatalogImportScreen(
+                playlistName = name,
+                progress = progress,
+            )
         }
         is SourceImporter.ImportState.Success -> {
             val lines = listOfNotNull(
@@ -727,5 +724,201 @@ private fun ImportProgressStep(
             back = WizardAction(stringResource(R.string.common_back), onCancel),
             next = WizardAction(stringResource(R.string.setup_try_again_caps), onRetry, rememberFirstFocus()),
         )
+    }
+}
+
+/**
+ * Modern D ONE full-screen catalog loader: centered [D] ONE emblem with soft accent aura,
+ * animated progress bar, live channel/movie/series counters, and no action buttons.
+ */
+@Composable
+private fun ModernCatalogImportScreen(
+    playlistName: String?,
+    progress: tv.own.owntv.core.sync.ImportStage?,
+) {
+    val accent = stageAccent.accent
+    val display = progress?.importProgressDisplay()
+    val liveN = progress?.liveProcessed ?: 0
+    val moviesN = progress?.moviesProcessed ?: 0
+    val seriesN = progress?.seriesProcessed ?: 0
+
+    val infinite = rememberInfiniteTransition(label = "dOneImportSweep")
+    val sweep by infinite.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1550, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "dOneImportBar",
+    )
+    val pulse by infinite.animateFloat(
+        initialValue = 0.14f,
+        targetValue = 0.28f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "dOneImportGlow",
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .stageBackground(accent),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 72.mpx),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(164.mpx)
+                        .background(
+                            Brush.radialGradient(
+                                0f to accent.copy(alpha = pulse),
+                                1f to Color.Transparent,
+                            ),
+                            CircleShape,
+                        ),
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(18.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.d_one_mark),
+                        contentDescription = null,
+                        modifier = Modifier.size(66.mpx),
+                    )
+                    Image(
+                        painter = painterResource(R.drawable.d_one_wordmark),
+                        contentDescription = stringResource(R.string.app_name),
+                        contentScale = ContentScale.Fit,
+                        colorFilter = ColorFilter.tint(StageColors.Text),
+                        modifier = Modifier.height(34.mpx),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(26.mpx))
+
+            Text(
+                text = playlistName?.takeIf { it.isNotBlank() }?.let { "Preparando $it" } ?: "Preparando tu catálogo",
+                style = stageText(38, 800),
+                color = StageColors.Text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Spacer(Modifier.height(10.mpx))
+
+            Text(
+                text = display?.primaryText() ?: "Conectando con el servidor y organizando tu contenido…",
+                style = stageText(20, 500),
+                color = StageColors.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Spacer(Modifier.height(30.mpx))
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .width(640.mpx)
+                    .height(8.mpx)
+                    .clip(RoundedCornerShape(4.mpx))
+                    .background(StageColors.Ink.copy(alpha = 0.10f)),
+            ) {
+                val trackW = maxWidth
+                val barW = trackW * 0.34f
+                Box(
+                    modifier = Modifier
+                        .offset(x = trackW * sweep)
+                        .width(barW)
+                        .height(8.mpx)
+                        .background(
+                            Brush.horizontalGradient(
+                                0f to accent.copy(alpha = 0.15f),
+                                0.5f to accent,
+                                1f to accent.copy(alpha = 0.15f),
+                            ),
+                            RoundedCornerShape(4.mpx),
+                        ),
+                )
+            }
+
+            Spacer(Modifier.height(34.mpx))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(18.mpx),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ImportStatTile(icon = OwnTVIcon.LIVE_TV, label = "Canales", count = liveN, accent = accent)
+                ImportStatTile(icon = OwnTVIcon.MOVIES, label = "Películas", count = moviesN, accent = accent)
+                ImportStatTile(icon = OwnTVIcon.SERIES, label = "Series", count = seriesN, accent = accent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportStatTile(
+    icon: OwnTVIcon,
+    label: String,
+    count: Int,
+    accent: Color,
+) {
+    val active = count > 0
+    val shape = RoundedCornerShape(20.mpx)
+    Row(
+        modifier = Modifier
+            .width(220.mpx)
+            .background(
+                if (active) accent.copy(alpha = 0.10f) else StageColors.Ink.copy(alpha = 0.045f),
+                shape,
+            )
+            .border(
+                1.mpx,
+                if (active) accent.copy(alpha = 0.32f) else StageColors.Ink.copy(alpha = 0.10f),
+                shape,
+            )
+            .padding(horizontal = 20.mpx, vertical = 16.mpx),
+        horizontalArrangement = Arrangement.spacedBy(14.mpx),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.mpx)
+                .background(
+                    if (active) accent.copy(alpha = 0.20f) else StageColors.Ink.copy(alpha = 0.08f),
+                    RoundedCornerShape(12.mpx),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            OwnTVIcon(
+                icon = icon,
+                tint = if (active) accent else StageColors.Muted,
+                modifier = Modifier.size(22.mpx),
+            )
+        }
+        Column {
+            Text(
+                text = localizedInteger(count),
+                style = stageText(26, 800),
+                color = StageColors.Text,
+                maxLines = 1,
+            )
+            Text(
+                text = label,
+                style = stageText(15, 600),
+                color = if (active) accent else StageColors.Muted,
+                maxLines = 1,
+            )
+        }
     }
 }

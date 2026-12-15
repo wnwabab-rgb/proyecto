@@ -1457,7 +1457,7 @@ private fun EpisodeView(
     val firstEpFocus = remember { FocusRequester() }
     val sortFocus = remember { FocusRequester() }
     val moreFocus = remember { FocusRequester() }
-    var initialFocused by remember { mutableStateOf(false) }
+    var initialFocused by remember(series.id) { mutableStateOf(false) }
     var contextEpisode by remember { mutableStateOf<EpisodeEntity?>(null) }
     var detailsEpisode by remember { mutableStateOf<EpisodeEntity?>(null) }
     // Downloaded subtitles for the episode whose options menu is open.
@@ -1523,7 +1523,7 @@ private fun EpisodeView(
     // Opening a show: focus the LAST-WATCHED episode if there is one, else the first. Waits for
     // !loading so the seeded last-watched id/season from the VM is settled. When entering via
     // player-return, mark done WITHOUT focusing — the restore below owns focus.
-    LaunchedEffect(loading, seasonEpisodes.isNotEmpty(), restoreFocus) {
+    LaunchedEffect(series.id, loading, seasonEpisodes.isNotEmpty(), restoreFocus) {
         if (initialFocused) return@LaunchedEffect
         if (restoreFocus) { initialFocused = true; return@LaunchedEffect }
         if (!loading && visibleEpisodes.isNotEmpty()) {
@@ -1699,7 +1699,24 @@ private fun EpisodeView(
                 }
             }
 
-            Column(Modifier.fillMaxWidth().padding(start = fx(84), top = 8.mpx, end = fx(64))) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = fx(84), top = 8.mpx, end = fx(64)),
+                horizontalArrangement = Arrangement.spacedBy(24.mpx),
+                verticalAlignment = Alignment.Top,
+            ) {
+                val seriesPosterUrl = info.posterUrl?.takeIf { it.isNotBlank() }
+                if (seriesPosterUrl != null) {
+                    AsyncImage(
+                        model = seriesPosterUrl,
+                        contentDescription = series.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .width(164.mpx)
+                            .height(246.mpx)
+                            .clip(RoundedCornerShape(16.mpx)),
+                    )
+                }
+                Column(Modifier.weight(1f)) {
                 var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
                 val logo = info.logoUrl?.takeIf { it.isNotBlank() && !logoFailed }
                 if (logo != null) {
@@ -1708,10 +1725,10 @@ private fun EpisodeView(
                         contentDescription = series.name,
                         onFailed = { logoFailed = true },
                         alignment = Alignment.BottomStart,
-                        modifier = Modifier.fillMaxWidth(0.68f).height(146.mpx),
+                        modifier = Modifier.fillMaxWidth(0.72f).height(132.mpx),
                     )
                 } else {
-                    tv.own.owntv.features.shell.components.VodHeroTitle(series.name, Modifier.heightIn(max = 112.mpx))
+                    tv.own.owntv.features.shell.components.VodHeroTitle(series.name, Modifier.heightIn(max = 104.mpx))
                 }
                 val seriesTagsOtv = remember(series.id, series.name) {
                     tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
@@ -1746,8 +1763,8 @@ private fun EpisodeView(
                             .widthIn(max = 1280.mpx),
                     ) {
                         val labelStyle = androidx.compose.ui.text.SpanStyle(
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                            color = StageColors.Muted,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            color = tv.own.owntv.ui.theme.stageAccent.accent,
                         )
                         val valueStyle = androidx.compose.ui.text.SpanStyle(
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
@@ -1899,6 +1916,7 @@ private fun EpisodeView(
                         icon = OwnTVIcon.FAVORITE, iconFilled = favourite, height = 54.mpx, textSize = 19,
                         modifier = if (target == null && !hasTrailerBtn) Modifier.focusRequester(heroPlayFocus) else Modifier,
                     )
+                }
                 }
             }
 
@@ -2091,6 +2109,7 @@ private fun EpisodeView(
                                 width = 186.mpx,
                                 height = 279.mpx,
                                 onClick = {
+                                    runCatching { heroPlayFocus.requestFocus() }
                                     showRelatedTab = false
                                     vm.openSeries(rel, pushToBackStack = true)
                                 },
