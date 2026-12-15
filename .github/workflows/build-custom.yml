@@ -1,4 +1,4 @@
-name: Build & Release OwnTV (OTA)
+name: Build & Release D ONE (OTA)
 
 on:
   workflow_dispatch:
@@ -65,7 +65,7 @@ jobs:
           echo "tag=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
-          echo "Compilando OwnTV v${VERSION_NAME} (code ${VERSION_CODE})"
+          echo "Compilando D ONE v${VERSION_NAME} (code ${VERSION_CODE})"
 
       - name: Preparar keystore de firma
         env:
@@ -186,12 +186,12 @@ jobs:
             ls -la OwnTV/app/build/outputs/apk/standard/release || true
             exit 1
           fi
-          cp "$STD_APK" "release-apks/OwnTV-v${VERSION_NAME}.apk"
+          cp "$STD_APK" "release-apks/D-ONE-v${VERSION_NAME}.apk"
 
           if [ "${{ inputs.build_x86_64 }}" = "true" ]; then
             X86_APK=$(find OwnTV/app/build/outputs/apk/x86_64/release -name "*.apk" ! -name "*unsigned*" | head -n 1)
             if [ -n "$X86_APK" ]; then
-              cp "$X86_APK" "release-apks/OwnTV-x86_64-v${VERSION_NAME}.apk"
+              cp "$X86_APK" "release-apks/D-ONE-x86_64-v${VERSION_NAME}.apk"
             fi
           fi
 
@@ -200,7 +200,7 @@ jobs:
       - name: Subir APKs como Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OwnTV-v${{ steps.version.outputs.name }}
+          name: D-ONE-v${{ steps.version.outputs.name }}
           path: release-apks/*.apk
 
       - name: Publicar Release OTA en GitHub (repo público de releases)
@@ -210,7 +210,7 @@ jobs:
           repository: ${{ inputs.release_repo }}
           token: ${{ secrets.RELEASES_REPO_TOKEN || secrets.CORE_REPO_TOKEN }}
           tag_name: ${{ steps.version.outputs.tag }}
-          name: "OwnTV ${{ steps.version.outputs.tag }}"
+          name: "D ONE ${{ steps.version.outputs.tag }}"
           body: ${{ inputs.release_notes }}
           make_latest: true
           files: |
