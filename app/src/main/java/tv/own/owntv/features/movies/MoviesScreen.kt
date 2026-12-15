@@ -1735,11 +1735,13 @@ private fun MovieDetailOverlay(
                             )
                         }
                         Spacer(Modifier.height(8.mpx))
-                        Row(
+                        val genreText = genreList.takeIf { it.isNotEmpty() }?.joinToString(", ")
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(4.mpx),
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
-                            listOfNotNull(yearText, countryText, durationText).forEachIndexed { idx, part ->
+                            listOfNotNull(yearText, countryText, genreText, durationText).forEachIndexed { idx, part ->
                                 if (idx > 0) Text("•", style = stageText(18, 500), color = StageColors.Dim)
                                 val isHighlight = (yearText != null && part == yearText) || (durationText != null && part == durationText)
                                 Text(
@@ -1747,6 +1749,7 @@ private fun MovieDetailOverlay(
                                     style = stageText(18, if (isHighlight) 700 else 600),
                                     color = if (isHighlight) StageColors.Text else StageColors.Body,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             ratingVal?.let { r ->

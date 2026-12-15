@@ -88,20 +88,12 @@ class ShellViewModel(
                     relock.profileChanged(pid)
                     Log.d(TAG, "activeProfileChanged profile=$pid androidTvHomeEnabled=${settings.androidTvHomeEnabled.first()}")
                     if (pid >= 0) {
-                        runCatching { profiles.ensureDefaultKidsProfile() }
+                        // Clean up any duplicate "Kids" profiles; creating/removing Kids is now an
+                        // explicit opt-in switch in Settings › Profile.
+                        runCatching { profiles.deduplicateKidsProfiles() }
                     }
                     if (pid >= 0 && settings.androidTvHomeEnabled.first()) {
                         runCatching { launcherIntegrationRepository.refreshProfile(pid, allowBrowsableRequest = true) }
-                    }
-                }
-        }
-        // Keep the default Kids profile linked if the user adds their first playlist after profile creation.
-        viewModelScope.launch {
-            settings.activeProfileId
-                .flatMapLatest { pid -> if (pid < 0) flowOf(emptyList()) else sourceRepository.observeSources(pid) }
-                .collect { sources ->
-                    if (sources.isNotEmpty()) {
-                        runCatching { profiles.ensureDefaultKidsProfile() }
                     }
                 }
         }

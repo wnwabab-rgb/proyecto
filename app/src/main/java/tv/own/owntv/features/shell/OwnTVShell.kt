@@ -151,6 +151,7 @@ fun OwnTVShell(
     val shellAppContext = androidx.compose.ui.platform.LocalContext.current
     remember(shellAppContext) {
         tv.own.owntv.core.parser.OtvMetadataStore.init(shellAppContext)
+        tv.own.owntv.core.parser.XtreamAccountCache.init(shellAppContext)
         tv.own.owntv.core.metadata.TmdbExtraStore.init(shellAppContext)
         tv.own.owntv.player.PlaybackUiPrefs.init(shellAppContext)
         tv.own.owntv.features.diagnostics.UserActionTracker.init(shellAppContext)
@@ -164,6 +165,29 @@ fun OwnTVShell(
     }
     val homeFirstRowFocus = remember { FocusRequester() }
     var focusedLayer by remember { mutableStateOf(ShellLayer.SIDEBAR) }
+    var inHub by remember(activeProfileId) { mutableStateOf(true) }
+    var settingsOpenedFromHub by remember { mutableStateOf(false) }
+    val syncTracker = koinInject<tv.own.owntv.core.sync.SyncActivityTracker>()
+    val activeSyncsNow by syncTracker.active.collectAsStateWithLifecycle()
+    val categoryDao = koinInject<tv.own.owntv.core.database.dao.CategoryDao>()
+    val activeLiveSourceIds = remember(playlists, activePlaylistId) {
+        val scoped = if (activePlaylistId > 0L) playlists.filter { it.id == activePlaylistId } else playlists
+        scoped.filter { it.syncLive }.map { it.id }
+    }
+    val liveCategories by remember(activeLiveSourceIds) {
+        if (activeLiveSourceIds.isEmpty()) flowOf(emptyList())
+        else categoryDao.observe(activeLiveSourceIds, tv.own.owntv.core.model.MediaType.LIVE)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val hasKidsLiveTv = remember(liveCategories) {
+        tv.own.owntv.core.content.AdultCategoryClassifier.hasExplicitKidsCategories(liveCategories)
+    }
+    val hideLiveInKids = isKidsProfile && !hasKidsLiveTv
+    val effectiveVisibleSections = remember(visibleSections, isKidsProfile, hideLiveInKids) {
+        var s = visibleSections
+        if (isKidsProfile) s = s - MainSection.SPORTS
+        if (hideLiveInKids) s = s - MainSection.LIVE_TV - MainSection.EPG
+        s
+    }
     var showExit by remember { mutableStateOf(false) }
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showAvatarChooser by remember { mutableStateOf(false) }
@@ -179,6 +203,7 @@ fun OwnTVShell(
         if (PendingShellRequest.addEpg) {
             PendingShellRequest.addEpg = false
             openEpgAdd = true
+            inHub = false
             onSelectSection(MainSection.SETTINGS)
         }
     }
@@ -227,10 +252,17 @@ fun OwnTVShell(
     var searchTakesFocus by remember { mutableStateOf(true) }
     var moreEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
     var extraTab by remember { mutableStateOf<tv.own.owntv.features.shell.components.ShellExtraTab?>(null) }
-    LaunchedEffect(selectedSection, extraTab) {
+    LaunchedEffect(hideLiveInKids, selectedSection) {
+        if (hideLiveInKids && (selectedSection == MainSection.LIVE_TV || selectedSection == MainSection.EPG)) {
+            extraTab = null
+            inHub = true
+            onSelectSection(MainSection.HOME)
+        }
+    }
+    LaunchedEffect(inHub, selectedSection, extraTab) {
         tv.own.owntv.features.diagnostics.UserActionTracker.record(
             "NAV",
-            "SECTION=${extraTab?.name ?: selectedSection.name}",
+            if (inHub) "SECTION=HUB" else "SECTION=${extraTab?.name ?: selectedSection.name}",
         )
     }
     var settingsReturnSection by remember { mutableStateOf(MainSection.HOME) }
@@ -539,6 +571,7 @@ fun OwnTVShell(
                         // from the player.
                         if (toGuide) epgVm.focusPlayingOnLoad = true
                     }
+                    inHub = false
                     onSelectSection(if (toGuide) MainSection.EPG else MainSection.LIVE_TV)
                 }
             }
@@ -861,6 +894,7 @@ fun OwnTVShell(
         Unit
     }
     val openShortcutSection: (MainSection) -> Unit = { section ->
+        inHub = false
         if (playerMode == PlayerMode.FULLSCREEN) dockPlayer()
         if (section == MainSection.SEARCH) {
             searchVm.setQuery("")
@@ -989,13 +1023,14 @@ fun OwnTVShell(
     LaunchedEffect(sidebarFocus) {
         tv.own.owntv.core.util.Perf.stamp("shell-composed")
         withFrameNanos { }
-        focusRail()
+        if (!inHub) focusRail()
     }
 
     LaunchedEffect(pendingDeepLink, activeProfileId) {
         val deepLink = pendingDeepLink ?: return@LaunchedEffect
         val pid = activeProfileId ?: return@LaunchedEffect
         if (pid < 0) return@LaunchedEffect
+        inHub = false
         when (deepLink) {
             LauncherDeepLink.OpenLiveSection -> {
                 onSelectSection(MainSection.LIVE_TV)
@@ -1038,16 +1073,16 @@ fun OwnTVShell(
     // too (but never while fullscreen/mini plays).
     // The preview runs on the ExoPlayer live engine, not mpv: stopping only mpv here (as when the preview
     // was mpv) left it decoding and holding a provider connection after a shortcut or deep link out.
-    LaunchedEffect(selectedSection, extraTab, playerMode) {
-        val inRadio = extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO
+    LaunchedEffect(inHub, selectedSection, extraTab, playerMode) {
+        val inRadio = !inHub && extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO
         if (!inRadio && playerMode == PlayerMode.NONE) liveVm.clearRadioPreviewIfActive()
-        if (selectedSection != MainSection.LIVE_TV && selectedSection != MainSection.EPG && !inRadio && playerMode == PlayerMode.NONE) liveVm.stopPreview()
-        if (selectedSection != MainSection.HOME || playerMode != PlayerMode.NONE) homeVm.stopPreview()
+        if ((inHub || (selectedSection != MainSection.LIVE_TV && selectedSection != MainSection.EPG)) && !inRadio && playerMode == PlayerMode.NONE) liveVm.stopPreview()
+        if (inHub || selectedSection != MainSection.HOME || playerMode != PlayerMode.NONE) homeVm.stopPreview()
     }
 
     val playlistsSyncKey = remember(playlists) { playlists.map { "${it.id}:${it.lastSyncAt}" } }
-    LaunchedEffect(selectedSection, playerMode, activeProfileId, activePlaylistId, playlistsSyncKey) {
-        if (selectedSection == MainSection.HOME && playerMode == PlayerMode.NONE && (activeProfileId?.let { it >= 0 } == true)) {
+    LaunchedEffect(inHub, selectedSection, playerMode, activeProfileId, activePlaylistId, playlistsSyncKey) {
+        if (!inHub && selectedSection == MainSection.HOME && playerMode == PlayerMode.NONE && (activeProfileId?.let { it >= 0 } == true)) {
             homeVm.refresh(activeProfileId)
         }
     }
@@ -1081,11 +1116,27 @@ fun OwnTVShell(
             // the first press: the fallback below simply moved focus to the rail and nothing else
             // happened. Handled here as well so the answer is the same whichever handler fires; a
             // sub-screen of Settings still wins, because its handler is composed deeper than this.
+            inHub -> showExit = true
             extraTab != null && focusedLayer != ShellLayer.SIDEBAR -> focusRail()
-            selectedSection == MainSection.SETTINGS -> { restoreFocus = true; onSelectSection(settingsReturnSection) }
+            selectedSection == MainSection.SETTINGS -> {
+                if (settingsOpenedFromHub) {
+                    settingsOpenedFromHub = false
+                    inHub = true
+                } else {
+                    restoreFocus = true
+                    onSelectSection(settingsReturnSection)
+                }
+            }
+            selectedSection == MainSection.MORE && settingsOpenedFromHub -> {
+                settingsOpenedFromHub = false
+                inHub = true
+            }
             // Reached from a Search result: Back returns to Search once, its query, tab and row kept.
             searchReturn == selectedSection && focusedLayer != ShellLayer.SIDEBAR -> returnToSearch()
-            focusedLayer == ShellLayer.SIDEBAR -> showExit = true
+            focusedLayer == ShellLayer.SIDEBAR -> {
+                extraTab = null
+                inHub = true
+            }
             else -> focusRail()
         }
     }
@@ -1230,6 +1281,79 @@ fun OwnTVShell(
       val safeH = (tvSafeAreaPct * 10).mpx
       val safeV = (tvSafeAreaPct * 6).mpx
       if (playerMode != PlayerMode.FULLSCREEN) {
+        if (inHub && playerMode == PlayerMode.NONE) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = safeH, vertical = safeV)
+                    .focusRequester(shellContentFocus)
+                    .focusGroup(),
+            ) {
+                if (isOffline) OfflineBanner()
+                tv.own.owntv.features.shell.components.DOneHubScreen(
+                    profileName = profileName.ifBlank { stringResource(R.string.common_own_tv_user) },
+                    avatarId = avatarId,
+                    avatarPath = avatarPath,
+                    isKidsProfile = isKidsProfile,
+                    playlists = playlists,
+                    showLiveTv = MainSection.LIVE_TV in effectiveVisibleSections,
+                    showGuide = MainSection.EPG in effectiveVisibleSections,
+                    showSports = MainSection.SPORTS in effectiveVisibleSections,
+                    showRadio = hasRadioStations,
+                    vodSyncing = activeSyncsNow.isNotEmpty(),
+                    weatherInfo = weatherInfo,
+                    weatherFahrenheit = weatherFahrenheit,
+                    clockColors = clockColors,
+                    onOpenLiveTv = {
+                        extraTab = null
+                        settingsOpenedFromHub = false
+                        inHub = false
+                        onSelectSection(MainSection.LIVE_TV)
+                    },
+                    onOpenLibrary = {
+                        extraTab = null
+                        settingsOpenedFromHub = false
+                        inHub = false
+                        onSelectSection(MainSection.HOME)
+                    },
+                    onOpenGuide = {
+                        extraTab = null
+                        settingsOpenedFromHub = false
+                        inHub = false
+                        onSelectSection(MainSection.EPG)
+                    },
+                    onOpenSports = {
+                        extraTab = null
+                        settingsOpenedFromHub = false
+                        inHub = false
+                        onSelectSection(MainSection.SPORTS)
+                    },
+                    onOpenRadio = {
+                        settingsOpenedFromHub = false
+                        extraTab = tv.own.owntv.features.shell.components.ShellExtraTab.RADIO
+                        inHub = false
+                    },
+                    onOpenSearch = {
+                        extraTab = null
+                        settingsOpenedFromHub = false
+                        searchVm.setQuery("")
+                        searchTakesFocus = true
+                        inHub = false
+                        onSelectSection(MainSection.SEARCH)
+                    },
+                    onOpenSettings = {
+                        extraTab = null
+                        settingsStart = null
+                        settingsOpenedFromHub = true
+                        inHub = false
+                        onSelectSection(MainSection.SETTINGS)
+                    },
+                    onSwitchProfile = onSwitchProfile,
+                    onExitApp = { showExit = true },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
+        } else {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = safeH, vertical = safeV)
                 // One group with a restorer: leaving for the mini player and coming back lands on the
@@ -1308,7 +1432,7 @@ fun OwnTVShell(
                 size = railSize,
                 length = tv.own.owntv.core.settings.SettingsRepository.NavLength.FIT,
                 selected = selectedSection,
-                visibleSections = if (isKidsProfile) visibleSections - MainSection.SPORTS else visibleSections,
+                visibleSections = effectiveVisibleSections,
                 onSelect = selectFromNav,
                 count = { section -> railCounts[section]?.takeIf { it > 0 } },
                 detail = { section -> railDetail(section, railDetails) },
@@ -1351,6 +1475,15 @@ fun OwnTVShell(
                 },
                 preferEntryHookOnDown = (selectedSection == MainSection.MOVIES && openedMovie != null) ||
                     (selectedSection == MainSection.SERIES && openedSeries != null),
+                onOpenHub = {
+                    extraTab = null
+                    settingsOpenedFromHub = false
+                    inHub = true
+                },
+                libraryMode = extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.MY_LIST ||
+                    selectedSection == MainSection.HOME ||
+                    selectedSection == MainSection.MOVIES ||
+                    selectedSection == MainSection.SERIES,
             )
 
             tv.own.owntv.features.shell.components.StageStatusCluster(
@@ -1489,7 +1622,15 @@ fun OwnTVShell(
                             onOpenPlaylist = {},
                             // Settings is reached through More now, so Back out of its root goes
                             // back there rather than to the rail — one level out, not two.
-                            onBack = { restoreFocus = true; onSelectSection(settingsReturnSection) },
+                            onBack = {
+                                if (settingsOpenedFromHub) {
+                                    settingsOpenedFromHub = false
+                                    inHub = true
+                                } else {
+                                    restoreFocus = true
+                                    onSelectSection(settingsReturnSection)
+                                }
+                            },
                             openEpgAdd = openEpgAdd,
                             onEpgAddConsumed = { openEpgAdd = false },
                             start = settingsStart,
@@ -1694,6 +1835,7 @@ fun OwnTVShell(
             }
           }
           }
+        }
         }
         // The solid-mode wizard aura is deliberately drawn after the opaque browse surfaces so it
         // remains visible, exactly like the approved concept. It never intercepts input; fullscreen
@@ -2536,9 +2678,7 @@ fun OwnTVShell(
             )
     }
 
-        // Silently refresh Home once background catalog/EPG sync finishes (no duplicate blocking modal).
-        val syncTracker = koinInject<tv.own.owntv.core.sync.SyncActivityTracker>()
-        val activeSyncsNow by syncTracker.active.collectAsStateWithLifecycle()
+        // Silently refresh Home once background catalog/EPG sync finishes (only when Library is open).
         val epgTracker = koinInject<tv.own.owntv.core.sync.EpgActivityTracker>()
         val activeEpgsNow by epgTracker.active.collectAsStateWithLifecycle()
         var hadBackgroundSync by remember { mutableStateOf(false) }
@@ -2547,7 +2687,9 @@ fun OwnTVShell(
                 hadBackgroundSync = true
             } else if (hadBackgroundSync) {
                 hadBackgroundSync = false
-                homeVm.refresh(activeProfileId)
+                if (!inHub && selectedSection == MainSection.HOME) {
+                    homeVm.refresh(activeProfileId)
+                }
             }
         }
 

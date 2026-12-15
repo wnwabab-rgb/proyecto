@@ -129,21 +129,32 @@ fun StageRail(
     onSelectExtraTab: (ShellExtraTab) -> Unit = {},
     onOpenSettingsDirect: (() -> Unit)? = null,
     preferEntryHookOnDown: Boolean = false,
+    onOpenHub: (() -> Unit)? = null,
+    libraryMode: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     var hasFocus by remember { mutableStateOf(false) }
     val advancedMode by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
-    val primaryItems = TopNavPrimary.filter { it in visibleSections }
-    val secondaryItems = if (advancedMode) TopNavSecondary.filter { it in visibleSections } else emptyList()
+    val librarySections = listOf(MainSection.HOME, MainSection.MOVIES, MainSection.SERIES)
+    val liveSections = listOf(MainSection.LIVE_TV, MainSection.EPG, MainSection.SPORTS)
+    val primaryItems = if (onOpenHub != null) {
+        if (libraryMode) librarySections.filter { it == MainSection.HOME || it in visibleSections }
+        else liveSections.filter { it in visibleSections }
+    } else {
+        TopNavPrimary.filter { it in visibleSections }
+    }
+    val secondaryItems = if (onOpenHub == null && advancedMode) TopNavSecondary.filter { it in visibleSections } else emptyList()
     val focusSection = when {
         extraTab != null -> null
         selected == MainSection.SETTINGS || selected == MainSection.MORE -> MainSection.SETTINGS
-        selected == MainSection.SEARCH || selected in visibleSections -> selected
-        else -> primaryItems.firstOrNull() ?: MainSection.HOME
+        selected == MainSection.SEARCH -> MainSection.SEARCH
+        selected in primaryItems -> selected
+        else -> primaryItems.firstOrNull()
     }
     val icon = rememberAppliedIcon()
 
     val railScroll = rememberScrollState()
+    val menuRequester = remember { FocusRequester() }
     val sectionRequesters = remember { MainSection.entries.associateWith { FocusRequester() } }
     val myListRequester = remember { FocusRequester() }
     val radioRequester = remember { FocusRequester() }
@@ -151,6 +162,7 @@ fun StageRail(
         extraTab == ShellExtraTab.MY_LIST -> myListRequester
         extraTab == ShellExtraTab.RADIO && hasRadio -> radioRequester
         focusSection != null -> sectionRequesters.getValue(focusSection)
+        onOpenHub != null -> menuRequester
         else -> sectionRequesters.getValue(MainSection.HOME)
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -206,6 +218,20 @@ fun StageRail(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(if (compactBar) 4.mpx else 7.mpx),
           ) {
+            if (onOpenHub != null) {
+                TopNavPill(
+                    icon = OwnTVIcon.GRID,
+                    label = "Menú",
+                    active = false,
+                    onClick = onOpenHub,
+                    pillHeight = pillH,
+                    fontSize = pillFont,
+                    iconSize = pillIcon,
+                    padH = pillPadH,
+                    modifier = Modifier.focusRequester(menuRequester),
+                )
+            }
+
             primaryItems.forEach { section ->
                 val active = extraTab == null && section == selected
                 val compactLabel = when (section) {
@@ -226,21 +252,23 @@ fun StageRail(
                 )
             }
 
-            // Dedicated Mi Lista tab (Favorites for TV, Movies and Series)
-            TopNavPill(
-                icon = OwnTVIcon.FAVORITE,
-                label = "Mi Lista",
-                active = extraTab == ShellExtraTab.MY_LIST,
-                onClick = { onSelectExtraTab(ShellExtraTab.MY_LIST) },
-                pillHeight = pillH,
-                fontSize = pillFont,
-                iconSize = pillIcon,
-                padH = pillPadH,
-                modifier = Modifier.focusRequester(myListRequester),
-            )
+            // Library mode: clean "Mi Lista" pill beside Inicio · Películas · Series
+            if (onOpenHub == null || libraryMode) {
+                TopNavPill(
+                    icon = OwnTVIcon.FAVORITE,
+                    label = "Mi Lista",
+                    active = extraTab == ShellExtraTab.MY_LIST,
+                    onClick = { onSelectExtraTab(ShellExtraTab.MY_LIST) },
+                    pillHeight = pillH,
+                    fontSize = pillFont,
+                    iconSize = pillIcon,
+                    padH = pillPadH,
+                    modifier = Modifier.focusRequester(myListRequester),
+                )
+            }
 
-            // Dedicated Radio tab (automatically visible when M3U contains radio stations)
-            if (hasRadio) {
+            // Live/Other mode: show Radio (if present) + quick "Biblioteca" jump pill
+            if (hasRadio && (onOpenHub == null || !libraryMode)) {
                 TopNavPill(
                     icon = OwnTVIcon.HEADPHONES,
                     label = "Radio",
@@ -251,6 +279,20 @@ fun StageRail(
                     iconSize = pillIcon,
                     padH = pillPadH,
                     modifier = Modifier.focusRequester(radioRequester),
+                )
+            }
+
+            if (onOpenHub != null && !libraryMode) {
+                TopNavPill(
+                    icon = OwnTVIcon.MOVIES,
+                    label = "Biblioteca",
+                    active = false,
+                    onClick = { onSelect(MainSection.HOME) },
+                    pillHeight = pillH,
+                    fontSize = pillFont,
+                    iconSize = pillIcon,
+                    padH = pillPadH,
+                    modifier = Modifier.focusRequester(sectionRequesters.getValue(MainSection.HOME)),
                 )
             }
 
