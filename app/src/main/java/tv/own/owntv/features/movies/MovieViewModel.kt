@@ -251,10 +251,25 @@ class MovieViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    /** Customizations + resolved hidden-category ids, bundled so the list pipeline takes one flow. */
-    private data class CustState(val cust: SectionCustomizations, val hiddenCats: Set<Long>)
-    private val custResolved: StateFlow<CustState?> = combine(customOnceRead, hiddenCategoryIds) { c, h -> c?.let { CustState(it, h) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val isKidsProfile: StateFlow<Boolean> = ctx
+        .flatMapLatest { c ->
+            if (c.profileId < 0) flowOf(false)
+            else profileDao.observeById(c.profileId).map { it?.isKids == true }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    private val categoryNamesById: StateFlow<Map<Long, String>> = ctx
+        .flatMapLatest { c ->
+            if (c.sourceIds.isEmpty()) flowOf(emptyMap())
+            else categoryDao.observe(c.sourceIds, MediaType.MOVIE).map { cats -> cats.associate { it.id to it.name } }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Customizations + resolved hidden-category ids + Kids state, bundled so the list pipeline takes one flow. */
+    private data class CustState(val cust: SectionCustomizations, val hiddenCats: Set<Long>, val isKids: Boolean)
+    private val custResolved: StateFlow<CustState?> = combine(customOnceRead, hiddenCategoryIds, isKidsProfile) { c, h, k ->
+        c?.let { CustState(it, h, k) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** List ordering for this section (Provider order vs A–Z), persisted in DataStore. */
     val sortMode: StateFlow<SettingsRepository.SortMode> = settings.sortMovies
@@ -731,14 +746,24 @@ class MovieViewModel(
             }.flow.map { paging ->
                 val cust = cs.cust
                 val movedFrom = cust.movedFromOrigin
-                val baseFiltered = if (cust.hiddenItems.isEmpty() && cust.itemNames.isEmpty() && cs.hiddenCats.isEmpty() && movedFrom.isEmpty() && cust.sealedCategories.isEmpty()) paging
+                val catNames = categoryNamesById.value
+                val baseFiltered = if (!cs.isKids && cust.hiddenItems.isEmpty() && cust.itemNames.isEmpty() && cs.hiddenCats.isEmpty() && movedFrom.isEmpty() && cust.sealedCategories.isEmpty()) paging
                 else paging.filter { m ->
-                    CustomizeKeys.movie(m) !in cust.hiddenItems && !cust.seals(args.key) && !cust.sealsItemIn(m.categoryId) &&
+                    val okCust = CustomizeKeys.movie(m) !in cust.hiddenItems && !cust.seals(args.key) && !cust.sealsItemIn(m.categoryId) &&
                         (m.categoryId == null || m.categoryId !in cs.hiddenCats) &&
                         // Moved-out items leave ONLY their origin folder (they stay in All/search).
                         (movedFrom[CustomizeKeys.movie(m)]?.let { origin ->
                             args.key !is LiveKey.Folder || origin != folderContextKeys.value[args.key.id]
                         } ?: true)
+                    if (!okCust) return@filter false
+                    if (!cs.isKids) return@filter true
+                    val otv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")
+                    tv.own.owntv.core.content.AdultCategoryClassifier.isKidsAllowedTitle(
+                        ageRating = otv?.ageRating,
+                        adult = otv?.adult == true,
+                        genres = otv?.genre.orEmpty(),
+                        categoryName = m.categoryId?.let { catNames[it] },
+                    )
                 }.map { m ->
                     // Bulk-renamed titles (Customize items screen) show here like Live TV does.
                     cust.itemNames[CustomizeKeys.movie(m)]?.let { m.copy(name = it) } ?: m
@@ -1422,12 +1447,25 @@ class MovieViewModel(
             override suspend fun load(params: LoadParams<Int>): LoadResult<Int, MovieEntity> {
                 if (params.key != null) return LoadResult.Page(emptyList(), prevKey = null, nextKey = null)
                 val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val kids = isKidsProfile.value
+                    val hiddenCats = hiddenCategoryIds.value
+                    val catNames = categoryNamesById.value
                     val res = runCatching {
                         movieDao.pagingAllDateAdded(ids).load(
-                            LoadParams.Refresh(key = null, loadSize = 120, placeholdersEnabled = false),
+                            LoadParams.Refresh(key = null, loadSize = if (kids) 300 else 120, placeholdersEnabled = false),
                         )
                     }.getOrNull()
-                    val data = (res as? LoadResult.Page)?.data.orEmpty()
+                    val raw = (res as? LoadResult.Page)?.data.orEmpty()
+                    val data = if (!kids) raw else raw.filter { m ->
+                        if (m.categoryId != null && m.categoryId in hiddenCats) return@filter false
+                        val otv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")
+                        tv.own.owntv.core.content.AdultCategoryClassifier.isKidsAllowedTitle(
+                            ageRating = otv?.ageRating,
+                            adult = otv?.adult == true,
+                            genres = otv?.genre.orEmpty(),
+                            categoryName = m.categoryId?.let { catNames[it] },
+                        )
+                    }
                     val cutoffSec = System.currentTimeMillis() / 1000L - 14L * 86_400L
                     val within14d = data.filter { m ->
                         val ts = m.addedAt ?: return@filter false
@@ -1450,12 +1488,24 @@ class MovieViewModel(
                     return@flow
                 }
                 val recentCount = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val kids = isKidsProfile.value
+                    val catNames = categoryNamesById.value
                     val res = runCatching {
                         movieDao.pagingAllDateAdded(ids).load(
-                            androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 120, placeholdersEnabled = false),
+                            androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = if (kids) 300 else 120, placeholdersEnabled = false),
                         )
                     }.getOrNull()
-                    val data = (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+                    val raw = (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+                    val data = if (!kids) raw else raw.filter { m ->
+                        if (m.categoryId != null && m.categoryId in hiddenCats) return@filter false
+                        val otv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")
+                        tv.own.owntv.core.content.AdultCategoryClassifier.isKidsAllowedTitle(
+                            ageRating = otv?.ageRating,
+                            adult = otv?.adult == true,
+                            genres = otv?.genre.orEmpty(),
+                            categoryName = m.categoryId?.let { catNames[it] },
+                        )
+                    }
                     val cutoffSec = System.currentTimeMillis() / 1000L - 14L * 86_400L
                     val within14d = data.count { m ->
                         val ts = m.addedAt ?: return@count false

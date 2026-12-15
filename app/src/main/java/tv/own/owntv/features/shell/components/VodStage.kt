@@ -302,10 +302,11 @@ internal fun VodHero(
         } else {
             VodHeroTitle(info.title, Modifier.padding(bottom = 4.mpx))
         }
+        val runtimeLabel = info.runtimeSecs?.let { vodRuntime(it) }
         VodMeta(
-            parts = listOfNotNull(info.year?.toString(), info.genres.takeIf { it.isNotEmpty() }?.joinToString(", "), info.runtimeSecs?.let { vodRuntime(it) }),
+            parts = listOfNotNull(info.year?.toString(), info.genres.takeIf { it.isNotEmpty() }?.joinToString(", "), runtimeLabel),
             rating = info.rating, tags = info.tags, size = 19,
-            highlightParts = setOfNotNull(info.year?.toString()),
+            highlightParts = setOfNotNull(info.year?.toString(), runtimeLabel),
             modifier = Modifier.padding(top = 4.mpx, bottom = 8.mpx),
         )
         info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
@@ -465,7 +466,14 @@ internal fun VodDetailsCard(info: VodTitleInfo?, hints: List<Pair<String, String
                         HeadlineTitle.of(info.title), style = stageText(24, 800), color = StageColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 18.mpx, bottom = 8.mpx),
                     )
-                    VodMeta(listOfNotNull(info.year?.toString(), info.runtimeSecs?.let { vodRuntime(it) }), info.rating, info.tags, 17)
+                    val cardRuntime = info.runtimeSecs?.let { vodRuntime(it) }
+                    VodMeta(
+                        listOfNotNull(info.year?.toString(), cardRuntime),
+                        info.rating,
+                        info.tags,
+                        17,
+                        highlightParts = setOfNotNull(info.year?.toString(), cardRuntime),
+                    )
                     if (info.genres.isNotEmpty()) {
                         Text(
                             info.genres.joinToString(" · "), style = stageText(16, 700), color = stageAccent.accent,

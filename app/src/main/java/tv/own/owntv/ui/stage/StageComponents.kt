@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
@@ -1049,6 +1050,7 @@ fun StageEpisode(
     width: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
+    styledLine: AnnotatedString? = null,
     plot: String? = null,
     onLongClick: (() -> Unit)? = null,
     artwork: @Composable BoxScope.(ColorFilter?) -> Unit,
@@ -1124,7 +1126,10 @@ fun StageEpisode(
         }
         Spacer(Modifier.height(12.mpx))
         Text(title, style = stageText(19, 700), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (line != null) {
+        if (styledLine != null && styledLine.isNotEmpty()) {
+            Spacer(Modifier.height(3.mpx))
+            Text(styledLine, style = stageText(15.5f, 400), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else if (line != null) {
             Spacer(Modifier.height(3.mpx))
             Text(line, style = stageText(15.5f, 400), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

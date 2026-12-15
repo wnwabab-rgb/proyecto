@@ -1741,11 +1741,11 @@ private fun MovieDetailOverlay(
                         ) {
                             listOfNotNull(yearText, countryText, durationText).forEachIndexed { idx, part ->
                                 if (idx > 0) Text("•", style = stageText(18, 500), color = StageColors.Dim)
-                                val isYear = yearText != null && part == yearText
+                                val isHighlight = (yearText != null && part == yearText) || (durationText != null && part == durationText)
                                 Text(
                                     part,
-                                    style = stageText(18, if (isYear) 700 else 600),
-                                    color = if (isYear) StageColors.Text else StageColors.Body,
+                                    style = stageText(18, if (isHighlight) 700 else 600),
+                                    color = if (isHighlight) StageColors.Text else StageColors.Body,
                                     maxLines = 1,
                                 )
                             }

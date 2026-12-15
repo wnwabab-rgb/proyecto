@@ -2219,9 +2219,11 @@ private fun EpisodeView(
                             val prog = episodeProgress[ep.id]
                             val title = epName(ep, meta)
                             val epPlot = if (metadataMode.tmdbWins) meta?.overview ?: ep.plot else ep.plot?.takeIf { it.isNotBlank() } ?: meta?.overview
+                            val aired = rememberAirDateLabel(ep, meta)
                             StageEpisode(
                                 title = title,
-                                line = episodeLine(rememberAirDateLabel(ep, meta), durationSecs(ep), secondsLeft(ep), watched = false),
+                                line = null,
+                                styledLine = episodeStyledLine(aired, durationSecs(ep), secondsLeft(ep), watched = false),
                                 plot = epPlot,
                                 number = localizedInteger(ep.episodeNumber, grouping = false),
                                 watched = completed,
@@ -2256,9 +2258,11 @@ private fun EpisodeView(
                             val prog = episodeProgress[ep.id]
                             val title = epName(ep, meta)
                             val epPlot = if (metadataMode.tmdbWins) meta?.overview ?: ep.plot else ep.plot?.takeIf { it.isNotBlank() } ?: meta?.overview
+                            val aired = rememberAirDateLabel(ep, meta)
                             StageEpisode(
                                 title = title,
-                                line = episodeLine(rememberAirDateLabel(ep, meta), durationSecs(ep), secondsLeft(ep), watched = false),
+                                line = null,
+                                styledLine = episodeStyledLine(aired, durationSecs(ep), secondsLeft(ep), watched = false),
                                 plot = epPlot,
                                 number = localizedInteger(ep.episodeNumber, grouping = false),
                                 watched = completed,
@@ -2303,7 +2307,7 @@ private fun EpisodeView(
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        episodeLine(rememberAirDateLabel(ep, meta), durationSecs(ep), null, watched = completed),
+                                        episodeStyledLine(rememberAirDateLabel(ep, meta), durationSecs(ep), null, watched = completed),
                                         style = stageText(17, 400), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(top = 4.mpx),
                                     )
@@ -2635,11 +2639,40 @@ private fun EpisodeStill(url: String?, filter: androidx.compose.ui.graphics.Colo
     }
 }
 
-/** "Jan 21, 2024 · 24 min · 12 min left" (grid) or "… · Watched" (list): only the parts that are known. */
+/**
+ * Episode metadata line with duration & time-left highlighted in crisp white (weight 700),
+ * while air date, separator dots and watched label stay muted so the episode title stays primary.
+ */
 @Composable
-private fun episodeLine(aired: String?, durationSecs: Int?, secondsLeft: Int?, watched: Boolean): String = listOfNotNull(
-    aired,
-    durationSecs?.let { vodRuntime(it) },
-    secondsLeft?.let { stringResource(R.string.home_time_left, vodRuntime(it)) },
-    if (watched) stringResource(R.string.content_episode_watched) else null,
-).joinToString(" · ")
+private fun episodeStyledLine(
+    aired: String?,
+    durationSecs: Int?,
+    secondsLeft: Int?,
+    watched: Boolean,
+): androidx.compose.ui.text.AnnotatedString {
+    val durText = durationSecs?.let { vodRuntime(it) }
+    val leftText = secondsLeft?.let { stringResource(R.string.home_time_left, vodRuntime(it)) }
+    val watchedText = if (watched) stringResource(R.string.content_episode_watched) else null
+    val parts = listOfNotNull(
+        aired?.let { it to false },
+        durText?.let { it to true },
+        leftText?.let { it to true },
+        watchedText?.let { it to false },
+    )
+    val timeStyle = androidx.compose.ui.text.SpanStyle(
+        color = StageColors.Text,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+    )
+    return androidx.compose.ui.text.buildAnnotatedString {
+        parts.forEachIndexed { idx, (text, isTime) ->
+            if (idx > 0) append(" · ")
+            if (isTime) {
+                pushStyle(timeStyle)
+                append(text)
+                pop()
+            } else {
+                append(text)
+            }
+        }
+    }
+}

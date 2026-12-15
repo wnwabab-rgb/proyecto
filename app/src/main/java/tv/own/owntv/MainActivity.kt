@@ -296,6 +296,7 @@ open class MainActivity : ComponentActivity() {
             val avatarId by viewModel.avatarId.collectAsStateWithLifecycle()
             val avatarPath by viewModel.avatarPath.collectAsStateWithLifecycle()
             val profileName by viewModel.profileName.collectAsStateWithLifecycle()
+            val isKidsProfile by viewModel.isKidsProfile.collectAsStateWithLifecycle()
             val sourceSummary by viewModel.sourceSummary.collectAsStateWithLifecycle()
             val playlists by viewModel.playlists.collectAsStateWithLifecycle()
             val activePlaylistId by viewModel.activePlaylistId.collectAsStateWithLifecycle()
@@ -487,6 +488,7 @@ open class MainActivity : ComponentActivity() {
                                 onSetCustomAvatar = { file -> viewModel.setCustomAvatar(file) },
                                 onClearCustomAvatar = viewModel::clearCustomAvatar,
                                 profileName = profileName,
+                                isKidsProfile = isKidsProfile,
                                 sourceSummary = sourceSummary,
                                 playlists = playlists,
                                 activePlaylistId = activePlaylistId,

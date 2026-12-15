@@ -864,7 +864,39 @@ class HomeViewModel(
                 (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
             }.getOrDefault(emptyList())
         }
-        BaseCatalog(mDef.await(), sDef.await())
+        val rawMovies = mDef.await()
+        val rawSeries = sDef.await()
+        val isKids = runCatching { profileDao.getById(profileId)?.isKids == true }.getOrDefault(false)
+        if (!isKids) return@coroutineScope BaseCatalog(rawMovies, rawSeries)
+
+        val movieCats = if (movieSources.isEmpty()) emptyList() else runCatching { categoryDao.observe(movieSources, MediaType.MOVIE).first() }.getOrDefault(emptyList())
+        val seriesCats = if (seriesSources.isEmpty()) emptyList() else runCatching { categoryDao.observe(seriesSources, MediaType.SERIES).first() }.getOrDefault(emptyList())
+        val movieCatNames = movieCats.associate { it.id to it.name }
+        val seriesCatNames = seriesCats.associate { it.id to it.name }
+        val hiddenMovieCats = AdultCategoryClassifier.hiddenCategoryIds(movieCats, emptySet(), isKidsProfile = true)
+        val hiddenSeriesCats = AdultCategoryClassifier.hiddenCategoryIds(seriesCats, emptySet(), isKidsProfile = true)
+
+        val kidsMovies = rawMovies.filter { m ->
+            if (m.categoryId != null && m.categoryId in hiddenMovieCats) return@filter false
+            val otv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")
+            AdultCategoryClassifier.isKidsAllowedTitle(
+                ageRating = otv?.ageRating,
+                adult = otv?.adult == true,
+                genres = otv?.genre.orEmpty(),
+                categoryName = m.categoryId?.let { movieCatNames[it] },
+            )
+        }
+        val kidsSeries = rawSeries.filter { s ->
+            if (s.categoryId != null && s.categoryId in hiddenSeriesCats) return@filter false
+            val otv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, s.name, "series")
+            AdultCategoryClassifier.isKidsAllowedTitle(
+                ageRating = otv?.ageRating,
+                adult = otv?.adult == true,
+                genres = otv?.genre.orEmpty(),
+                categoryName = s.categoryId?.let { seriesCatNames[it] },
+            )
+        }
+        BaseCatalog(kidsMovies, kidsSeries)
     }
 
     private suspend fun buildCatalogRecommendations(

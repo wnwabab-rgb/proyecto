@@ -128,6 +128,7 @@ fun OwnTVShell(
     onSetCustomAvatar: (java.io.File) -> Unit = {},
     onClearCustomAvatar: () -> Unit = {},
     profileName: String,
+    isKidsProfile: Boolean = false,
     sourceSummary: String?,
     playlists: List<tv.own.owntv.core.database.entity.SourceEntity> = emptyList(),
     activePlaylistId: Long = -1L,
@@ -413,7 +414,7 @@ fun OwnTVShell(
         ?: if (peekChannels == zapChannels) zapOverlayTitle else builtInListTitle(peekKey)
     val browserRailCounts by liveVm.railCounts.collectAsStateWithLifecycle()
     val previewChannel by liveVm.previewChannel.collectAsStateWithLifecycle()
-    val hasRadioStations = radioChannels.isNotEmpty()
+    val hasRadioStations = !isKidsProfile && radioChannels.isNotEmpty()
     LaunchedEffect(hasRadioStations, extraTab) {
         if (!hasRadioStations && extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO) {
             extraTab = null
@@ -1307,7 +1308,7 @@ fun OwnTVShell(
                 size = railSize,
                 length = tv.own.owntv.core.settings.SettingsRepository.NavLength.FIT,
                 selected = selectedSection,
-                visibleSections = visibleSections,
+                visibleSections = if (isKidsProfile) visibleSections - MainSection.SPORTS else visibleSections,
                 onSelect = selectFromNav,
                 count = { section -> railCounts[section]?.takeIf { it > 0 } },
                 detail = { section -> railDetail(section, railDetails) },

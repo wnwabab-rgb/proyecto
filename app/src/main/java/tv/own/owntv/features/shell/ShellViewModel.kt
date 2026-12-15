@@ -87,8 +87,21 @@ class ShellViewModel(
                     // What the PIN opened belongs to the profile that entered it.
                     relock.profileChanged(pid)
                     Log.d(TAG, "activeProfileChanged profile=$pid androidTvHomeEnabled=${settings.androidTvHomeEnabled.first()}")
+                    if (pid >= 0) {
+                        runCatching { profiles.ensureDefaultKidsProfile() }
+                    }
                     if (pid >= 0 && settings.androidTvHomeEnabled.first()) {
                         runCatching { launcherIntegrationRepository.refreshProfile(pid, allowBrowsableRequest = true) }
+                    }
+                }
+        }
+        // Keep the default Kids profile linked if the user adds their first playlist after profile creation.
+        viewModelScope.launch {
+            settings.activeProfileId
+                .flatMapLatest { pid -> if (pid < 0) flowOf(emptyList()) else sourceRepository.observeSources(pid) }
+                .collect { sources ->
+                    if (sources.isNotEmpty()) {
+                        runCatching { profiles.ensureDefaultKidsProfile() }
                     }
                 }
         }
@@ -203,6 +216,11 @@ class ShellViewModel(
         .flatMapLatest { pid -> if (pid < 0) flowOf("") else profileDao.observeById(pid).map { it?.name ?: "" } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
+    /** Whether the currently active profile is a Kids profile (hides Sports/Radio & filters catalog). */
+    val isKidsProfile: StateFlow<Boolean> = settings.activeProfileId
+        .flatMapLatest { pid -> if (pid < 0) flowOf(false) else profileDao.observeById(pid).map { it?.isKids == true } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     /** The active (default) source's name for the sidebar; null means the profile has none. */
     val sourceSummary: StateFlow<String?> = settings.activeProfileId
         .flatMapLatest { pid -> if (pid < 0) flowOf(emptyList<tv.own.owntv.core.database.entity.SourceEntity>()) else sourceRepository.observeSources(pid) }
@@ -269,8 +287,9 @@ class ShellViewModel(
 
     /** Which browse sections currently show as icons in the rail (v4.3.0 — Nav menu customization).
      *  The rule itself lives in core's [NavVisibility], shared with the mobile app's bottom bar. */
-    val visibleSections: StateFlow<Set<MainSection>> = navVisibility.visibleSections()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MainSection.allBrowse)
+    val visibleSections: StateFlow<Set<MainSection>> = combine(navVisibility.visibleSections(), isKidsProfile) { sections, kids ->
+        if (kids) sections - MainSection.SPORTS else sections
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MainSection.allBrowse)
 
     init {
         // v4.3.0 — if the section the user is viewing becomes hidden (in either mode), jump to the first
