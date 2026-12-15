@@ -39,6 +39,10 @@ class ProfileGateSessionViewModel : ViewModel() {
     var addingProfile by mutableStateOf(false)
         private set
 
+    /** True when "Agregar perfil" already chose "Agregar una lista nueva" (jump straight to Remote QR). */
+    var addProfileDirectToRemote by mutableStateOf(false)
+        private set
+
     /**
      * Set by the sidebar avatar single-click so the "Who's watching?" gate opens even for a single
      * unpinned profile (otherwise switch-profile is a silent no-op with one profile). Resets on
@@ -80,6 +84,14 @@ class ProfileGateSessionViewModel : ViewModel() {
 
     /** Open the add-profile onboarding from the gate. */
     fun startAddingProfile() {
+        addProfileDirectToRemote = false
+        addingProfile = true
+        switchProfileRequested = false
+    }
+
+    /** Open the add-profile onboarding straight on the Remote QR + Profile form (for a brand-new list). */
+    fun startAddingProfileWithNewList() {
+        addProfileDirectToRemote = true
         addingProfile = true
         switchProfileRequested = false
     }
@@ -87,12 +99,14 @@ class ProfileGateSessionViewModel : ViewModel() {
     /** Add-profile onboarding completed: enter the shell as the newly active profile. */
     fun completeAddingProfile(profileId: Long?) {
         addingProfile = false
+        addProfileDirectToRemote = false
         authenticateProfile(profileId)
     }
 
     /** Add-profile onboarding cancelled: back to the gate. */
     fun cancelAddingProfile() {
         addingProfile = false
+        addProfileDirectToRemote = false
     }
 
     /** Back out of a user-requested switch: restore authentication for the unchanged active profile. */

@@ -79,7 +79,7 @@ import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
 
-private enum class Step { WELCOME, DISPLAY_SIZE, DISCLAIMER, SETUP_CHOICE, SYNC_DEVICE, CREATE_PROFILE, ADD_CONTENT, ADD_SOURCE_REMOTE, ADD_SOURCE, IMPORTING, EXISTING, IMPORT_BACKUP_CHOOSER, IMPORT_BACKUP_REMOTE, IMPORT_BACKUP }
+private enum class Step { WELCOME, DISPLAY_SIZE, DISCLAIMER, SETUP_CHOICE, SYNC_DEVICE, ADD_PROFILE_MODE, CREATE_PROFILE, ADD_CONTENT, ADD_SOURCE_REMOTE, ADD_SOURCE, IMPORTING, EXISTING, IMPORT_BACKUP_CHOOSER, IMPORT_BACKUP_REMOTE, IMPORT_BACKUP }
 
 /**
  * Onboarding for one profile. [firstRun] shows language/welcome/disclaimer; otherwise it
@@ -88,14 +88,29 @@ private enum class Step { WELCOME, DISPLAY_SIZE, DISCLAIMER, SETUP_CHOICE, SYNC_
  * reuses the Settings › Add a source pages.
  */
 @Composable
-fun Onboarding(firstRun: Boolean, onDone: (Long?) -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+fun Onboarding(
+    firstRun: Boolean,
+    onDone: (Long?) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+    startDirectToRemote: Boolean = false,
+) {
     val vm: SetupViewModel = koinViewModel()
     val defaultProfileName = stringResource(R.string.setup_default_profile)
     val defaultIptvName = stringResource(R.string.setup_default_iptv)
     val defaultPlaylistName = stringResource(R.string.setup_name_default_playlist)
     val defaultPortalName = stringResource(R.string.setup_default_portal)
-    // On first run, open directly on the phone QR / local server screen (manual entry remains in Settings).
-    var step by rememberSaveable(firstRun) { mutableStateOf(if (firstRun) Step.ADD_SOURCE_REMOTE else Step.CREATE_PROFILE) }
+    // First run OR direct-to-remote add-profile: jump straight to the QR/remote screen (with Profile Name + Avatar).
+    // Adding a profile from ProfileGate: ask cleanly "Usar la misma lista" vs "Agregar una lista nueva".
+    var step by rememberSaveable(firstRun, startDirectToRemote) {
+        mutableStateOf(
+            when {
+                firstRun || startDirectToRemote -> Step.ADD_SOURCE_REMOTE
+                else -> Step.ADD_PROFILE_MODE
+            },
+        )
+    }
+    var showSameListDialog by remember { mutableStateOf(false) }
     val importState by vm.state.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
     var existing by remember { mutableStateOf<List<SourceEntity>>(emptyList()) }
@@ -112,8 +127,8 @@ fun Onboarding(firstRun: Boolean, onDone: (Long?) -> Unit, onCancel: () -> Unit,
     // "Hardware settings from the other device" — asked with the sections, carried like them.
     val restoreDeviceSettings = remember { mutableStateOf(false) }
 
-    // Refresh the "existing playlists" availability whenever we land on the add-content step.
-    LaunchedEffect(step) { if (step == Step.ADD_CONTENT) existing = runCatching { vm.availableExistingSources() }.getOrDefault(emptyList()) }
+    // Refresh existing unlocked playlists availability when entering ADD_CONTENT or ADD_PROFILE_MODE.
+    LaunchedEffect(step) { if (step == Step.ADD_CONTENT || step == Step.ADD_PROFILE_MODE) existing = runCatching { vm.availableExistingSources() }.getOrDefault(emptyList()) }
 
     val accent = stageAccent.accent
     Box(modifier = modifier.fillMaxSize().stageBackground(accent)) {
@@ -152,6 +167,58 @@ fun Onboarding(firstRun: Boolean, onDone: (Long?) -> Unit, onCancel: () -> Unit,
                 }
             }
             Step.SYNC_DEVICE -> { step = Step.SETUP_CHOICE }
+            Step.ADD_PROFILE_MODE -> {
+                val first = rememberFirstFocus()
+                val profilesVm: tv.own.owntv.features.profiles.ProfilesViewModel = koinViewModel()
+                val existingProfiles by profilesVm.profiles.collectAsStateWithLifecycle()
+                WizardFrame(
+                    step = WizardStep.PROFILE,
+                    title = "Agregar perfil",
+                    sub = "¿Querés usar tu lista actual o cargar una lista nueva desde tu celular o PC?",
+                    back = WizardAction(stringResource(R.string.common_back), onCancel),
+                    next = null,
+                    onBack = onCancel,
+                ) {
+                    val cards = buildList {
+                        if (existing.isNotEmpty() || existingProfiles.isNotEmpty()) {
+                            add(
+                                WizardCard(
+                                    OwnTVIcon.PLAYLIST,
+                                    "Usar la misma lista",
+                                    "Crea el perfil al instante compartiendo tus listas actuales (favoritos e historial separados)",
+                                ) { showSameListDialog = true },
+                            )
+                        }
+                        add(
+                            WizardCard(
+                                OwnTVIcon.PHONE,
+                                "Agregar una lista nueva",
+                                "Escaneá el QR desde tu celular o PC para elegir nombre, avatar y cargar la nueva lista",
+                            ) { step = Step.ADD_SOURCE_REMOTE },
+                        )
+                    }
+                    WizardCards(cards, first)
+                }
+                if (showSameListDialog) {
+                    tv.own.owntv.features.profiles.ProfileEditorDialog(
+                        initial = null,
+                        onConfirm = { name, avatarId, isKids, pin, picture ->
+                            showSameListDialog = false
+                            vm.createProfileWithSameList(
+                                name = name,
+                                avatarId = avatarId,
+                                isKids = isKids,
+                                pin = pin,
+                                picture = picture,
+                                fallbackName = defaultProfileName,
+                                onDone = onDone,
+                            )
+                        },
+                        onDismiss = { showSameListDialog = false },
+                        takenNames = existingProfiles.map { it.name.trim().lowercase() }.toSet(),
+                    )
+                }
+            }
             Step.CREATE_PROFILE -> ProfileStep(
                 onCreate = { name, avatar, kids, pin, picture -> vm.createProfile(name.ifBlank { defaultProfileName }, avatar, kids, pin, picture) { step = Step.ADD_CONTENT } },
                 onBack = { if (firstRun) step = Step.SETUP_CHOICE else onCancel() },
@@ -167,50 +234,68 @@ fun Onboarding(firstRun: Boolean, onDone: (Long?) -> Unit, onCancel: () -> Unit,
             Step.ADD_SOURCE_REMOTE -> RemoteSetupScreen(
                 state = vm.remoteState.collectAsStateWithLifecycle().value,
                 payloads = vm.remotePayloads,
-                onStartListener = { port -> vm.startRemoteListener(port) },
+                onStartListener = { port -> vm.startRemoteListener(port, includeProfileFields = true) },
                 onStopListener = { vm.stopRemoteListener() },
-                // Auto-import directly as soon as credentials/URL arrive from phone or PC browser.
+                parents = listOf(if (firstRun) "D ONE" else "Nuevo perfil"),
+                note = "Desde tu celular o PC podés poner el nombre del perfil, elegir tu avatar y cargar la lista IPTV de una sola vez.",
+                // Create profile with remote name + avatar (if provided) and auto-import directly!
                 onPayloadReceived = { payload ->
                     val refresh = tv.own.owntv.core.settings.PlaylistRefresh.parse(payload.autoRefresh)
-                    val started = when (payload.type) {
-                        tv.own.owntv.core.model.SourceType.M3U -> if (payload.server.isNotBlank()) {
-                            importName = payload.name.ifBlank { defaultPlaylistName }
-                            vm.startM3u(importName!!, payload.server, payload.userAgent, payload.epgUrl, refresh)
-                            true
-                        } else false
-                        tv.own.owntv.core.model.SourceType.STALKER -> if (
-                            tv.own.owntv.core.stalker.StalkerClient.isValidPortalUrl(payload.portalUrl) &&
-                            tv.own.owntv.core.stalker.StalkerClient.canonicalizeMac(payload.mac) != null
-                        ) {
-                            importName = payload.name.ifBlank { defaultPortalName }
-                            vm.startStalker(
-                                importName!!, payload.portalUrl, payload.mac, payload.serialNumber,
-                                payload.deviceId, payload.deviceId2, payload.signature, payload.userAgent,
-                                refresh, payload.syncLive, payload.syncMovies, payload.syncSeries,
-                                login = payload.user, password = payload.pass,
-                            )
-                            true
-                        } else false
-                        else -> if (payload.server.isNotBlank() && payload.user.isNotBlank() && payload.pass.isNotBlank()) {
-                            importName = payload.name.ifBlank { defaultIptvName }
-                            vm.startXtream(
-                                importName!!, payload.server, payload.user, payload.pass,
-                                payload.userAgent, payload.epgUrl, refresh,
-                                payload.syncLive, payload.syncMovies, payload.syncSeries,
-                            )
-                            true
-                        } else false
+                    val launchImport: () -> Unit = {
+                        val started = when (payload.type) {
+                            tv.own.owntv.core.model.SourceType.M3U -> if (payload.server.isNotBlank()) {
+                                importName = payload.name.ifBlank { defaultPlaylistName }
+                                vm.startM3u(importName!!, payload.server, payload.userAgent, payload.epgUrl, refresh)
+                                true
+                            } else false
+                            tv.own.owntv.core.model.SourceType.STALKER -> if (
+                                tv.own.owntv.core.stalker.StalkerClient.isValidPortalUrl(payload.portalUrl) &&
+                                tv.own.owntv.core.stalker.StalkerClient.canonicalizeMac(payload.mac) != null
+                            ) {
+                                importName = payload.name.ifBlank { defaultPortalName }
+                                vm.startStalker(
+                                    importName!!, payload.portalUrl, payload.mac, payload.serialNumber,
+                                    payload.deviceId, payload.deviceId2, payload.signature, payload.userAgent,
+                                    refresh, payload.syncLive, payload.syncMovies, payload.syncSeries,
+                                    login = payload.user, password = payload.pass,
+                                )
+                                true
+                            } else false
+                            else -> if (payload.server.isNotBlank() && payload.user.isNotBlank() && payload.pass.isNotBlank()) {
+                                importName = payload.name.ifBlank { defaultIptvName }
+                                vm.startXtream(
+                                    importName!!, payload.server, payload.user, payload.pass,
+                                    payload.userAgent, payload.epgUrl, refresh,
+                                    payload.syncLive, payload.syncMovies, payload.syncSeries,
+                                )
+                                true
+                            } else false
+                        }
+                        if (started) {
+                            vm.consumeRemotePayload()
+                            vm.stopRemoteListener()
+                            importOrigin = Step.ADD_SOURCE_REMOTE
+                            step = Step.IMPORTING
+                        } else {
+                            step = Step.ADD_SOURCE
+                        }
                     }
-                    if (started) {
-                        vm.consumeRemotePayload()
-                        vm.stopRemoteListener()
-                        importOrigin = if (firstRun) Step.ADD_SOURCE_REMOTE else Step.ADD_SOURCE
-                        step = Step.IMPORTING
-                    } else {
-                        step = Step.ADD_SOURCE
+                    val fallbackProfName = payload.name.trim().ifBlank { defaultProfileName }
+                    vm.createProfileForRemoteImport(
+                        profileName = payload.profileName,
+                        avatarId = payload.profileAvatarId,
+                        fallbackName = fallbackProfName,
+                        onReady = launchImport,
+                    )
+                },
+                onBack = {
+                    vm.stopRemoteListener()
+                    when {
+                        firstRun -> vm.finish(onDone)
+                        startDirectToRemote -> onCancel()
+                        else -> step = Step.ADD_PROFILE_MODE
                     }
                 },
-                onBack = { vm.stopRemoteListener(); if (firstRun) vm.finish(onDone) else step = Step.ADD_CONTENT },
             )
             Step.ADD_SOURCE -> AddSourceScreen(
                 onStartXtream = { name, server, user, pass, ua, ref, epg, refresh, live, movies, series, _, preferHls, catchupPreferHls ->

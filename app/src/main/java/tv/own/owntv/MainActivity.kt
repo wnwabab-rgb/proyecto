@@ -445,6 +445,7 @@ open class MainActivity : ComponentActivity() {
                             // Adding a profile from the gate → onboard the new profile.
                             addingProfile -> Onboarding(
                                 firstRun = false,
+                                startDirectToRemote = gateSession.addProfileDirectToRemote,
                                 onDone = { profileId -> gateSession.completeAddingProfile(profileId) },
                                 onCancel = { gateSession.cancelAddingProfile() },
                                 modifier = Modifier.fillMaxSize(),

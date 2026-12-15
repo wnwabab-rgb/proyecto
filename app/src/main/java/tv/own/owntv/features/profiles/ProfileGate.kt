@@ -5,6 +5,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -71,7 +72,8 @@ fun ProfileGate(onEnter: (Long) -> Unit, onAddProfile: () -> Unit, modifier: Mod
             Spacer(Modifier.height(36.dp))
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(28.dp),
-                modifier = Modifier.focusGroup().padding(horizontal = 48.dp),
+                contentPadding = PaddingValues(horizontal = 56.dp, vertical = 32.dp),
+                modifier = Modifier.focusGroup(),
             ) {
                 items(profiles, key = { it.id }) { p ->
                     ProfileTile(

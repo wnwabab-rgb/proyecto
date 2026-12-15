@@ -89,6 +89,7 @@ internal fun ProfileSettingsRows(onOpenBackup: (() -> Unit)? = null) {
 
     var inspecting by remember { mutableStateOf<ProfileEntity?>(null) }
     var editing by remember { mutableStateOf<ProfileEntity?>(null) }
+    var choosingAddMode by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<ProfileEntity?>(null) }
     var kidsBusy by remember { mutableStateOf(false) }
@@ -101,8 +102,8 @@ internal fun ProfileSettingsRows(onOpenBackup: (() -> Unit)? = null) {
     val rowFocus = remember { HashMap<Long, FocusRequester>() }
     val addFocus = remember { FocusRequester() }
     var returnTo by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(inspecting, editing, creating, confirmDelete, pinFirst, profiles) {
-        if (inspecting != null || editing != null || creating || confirmDelete != null || pinFirst != null) return@LaunchedEffect
+    LaunchedEffect(inspecting, editing, choosingAddMode, creating, confirmDelete, pinFirst, profiles) {
+        if (inspecting != null || editing != null || choosingAddMode || creating || confirmDelete != null || pinFirst != null) return@LaunchedEffect
         val id = returnTo ?: return@LaunchedEffect
         withFrameNanos { }
         val target = rowFocus[id].takeIf { profiles.any { it.id == id } } ?: profiles.lastOrNull()?.let { rowFocus[it.id] } ?: addFocus
@@ -198,9 +199,9 @@ internal fun ProfileSettingsRows(onOpenBackup: (() -> Unit)? = null) {
     StageSettingRow(
         icon = OwnTVIcon.SPARKLE,
         title = stringResource(R.string.settings_profile_add),
-        desc = stringResource(R.string.settings_profile_add_line),
+        desc = "Elegí si comparte tu lista actual o carga una nueva desde el remoto",
         value = null,
-        onClick = { returnTo = ADD_ROW; creating = true },
+        onClick = { returnTo = ADD_ROW; choosingAddMode = true },
         help = help,
         modifier = Modifier.focusRequester(addFocus),
     )
@@ -235,6 +236,44 @@ internal fun ProfileSettingsRows(onOpenBackup: (() -> Unit)? = null) {
         )
     }
 
+    if (choosingAddMode) {
+        val sameListFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            runCatching { sameListFocus.requestFocus() }
+        }
+        StagePopup(
+            onDismiss = { choosingAddMode = false },
+            title = "Agregar perfil",
+            eyebrow = "NUEVO PERFIL",
+            body = "¿Querés usar tu lista actual o cargar una lista nueva desde tu celular o PC?",
+            width = 760.mpx,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.mpx)) {
+                StageSettingRow(
+                    icon = OwnTVIcon.PLAYLIST,
+                    title = "Usar la misma lista",
+                    desc = "Crea el perfil al instante compartiendo tus listas actuales",
+                    value = null,
+                    onClick = {
+                        choosingAddMode = false
+                        creating = true
+                    },
+                    modifier = Modifier.focusRequester(sameListFocus),
+                )
+                StageSettingRow(
+                    icon = OwnTVIcon.PHONE,
+                    title = "Agregar una lista nueva (desde el remoto)",
+                    desc = "Abrí el QR para elegir nombre, avatar y cargar la nueva lista",
+                    value = null,
+                    onClick = {
+                        choosingAddMode = false
+                        gateSession.startAddingProfileWithNewList()
+                    },
+                )
+            }
+        }
+    }
     if (creating) {
         ProfileEditorDialog(
             initial = null,

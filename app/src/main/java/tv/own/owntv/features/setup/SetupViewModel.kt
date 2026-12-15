@@ -47,7 +47,7 @@ class SetupViewModel(
     /** Retained last submission, so the Manual form pre-fills even after the Remote screen left. */
     val remotePayload get() = companion.lastPayload
 
-    fun startRemoteListener(port: Int) = companion.start(port)
+    fun startRemoteListener(port: Int, includeProfileFields: Boolean = false) = companion.start(port, includeProfileFields)
     fun stopRemoteListener() = companion.stop()
     fun consumeRemotePayload() = companion.consumePayload()
 
@@ -98,6 +98,44 @@ class SetupViewModel(
             val id = importer.createProfile(name, avatarId, isKids, pin)
             if (picture != null) profileDao.getById(id)?.let { profiles.setCustomAvatar(it, picture) }
             onCreated(id)
+        }
+    }
+
+    /**
+     * Creates a new profile inheriting all existing unlocked playlists immediately (no re-sync wait),
+     * activates it and hands its id to [onDone]. Used by "Usar la misma lista" when adding a profile.
+     */
+    fun createProfileWithSameList(
+        name: String,
+        avatarId: Int,
+        isKids: Boolean,
+        pin: String?,
+        picture: File?,
+        fallbackName: String,
+        onDone: (Long?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val id = profiles.create(name, avatarId, isKids, pin, fallbackName)
+            if (picture != null) profileDao.getById(id)?.let { profiles.setCustomAvatar(it, picture) }
+            profiles.switchTo(id)
+            onDone(id)
+        }
+    }
+
+    /**
+     * Creates the profile with the name & avatar chosen in the Remote web form (before importing its new list).
+     */
+    fun createProfileForRemoteImport(
+        profileName: String,
+        avatarId: Int,
+        fallbackName: String,
+        onReady: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            val finalName = profileName.trim().ifBlank { fallbackName }
+            val finalAvatar = if (avatarId in 0..9) avatarId else 0
+            importer.createProfile(finalName, finalAvatar, isKids = false, pin = null)
+            onReady()
         }
     }
 
