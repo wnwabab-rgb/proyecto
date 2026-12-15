@@ -43,7 +43,6 @@ import tv.own.owntv.features.settings.FirstRunLanguageSelector
 import tv.own.owntv.features.settings.RemoteBackupRestoreScreen
 import tv.own.owntv.features.settings.SectionPickerDialog
 import tv.own.owntv.features.settings.SettingValue
-import tv.own.owntv.features.settings.SetupLocalSyncScreen
 import tv.own.owntv.features.settings.StageFieldRow
 import tv.own.owntv.features.settings.StageSettingRow
 import tv.own.owntv.features.settings.SettingHelp
@@ -134,19 +133,12 @@ fun Onboarding(firstRun: Boolean, onDone: (Long?) -> Unit, onCancel: () -> Unit,
                             WizardCard(OwnTVIcon.DOWNLOADS, stringResource(R.string.setup_restore_a_backup), stringResource(R.string.setup_restore_card_line)) {
                                 backupOrigin = Step.SETUP_CHOICE; step = Step.IMPORT_BACKUP_CHOOSER
                             },
-                            WizardCard(OwnTVIcon.PHONE, stringResource(R.string.setup_sync_device), stringResource(R.string.setup_sync_device_description)) { step = Step.SYNC_DEVICE },
                         ),
                         first,
                     )
                 }
             }
-            // A sync brings whole profiles with it, exactly as a restored backup does, so it finishes
-            // the wizard the same way: hand over with no profile chosen and let MainActivity ask for
-            // the PIN of whichever one the user picks.
-            Step.SYNC_DEVICE -> SetupLocalSyncScreen(
-                onRestored = { onDone(null) },
-                onBack = { step = Step.SETUP_CHOICE },
-            )
+            Step.SYNC_DEVICE -> { step = Step.SETUP_CHOICE }
             Step.CREATE_PROFILE -> ProfileStep(
                 onCreate = { name, avatar, kids, pin, picture -> vm.createProfile(name.ifBlank { defaultProfileName }, avatar, kids, pin, picture) { step = Step.ADD_CONTENT } },
                 onBack = { if (firstRun) step = Step.SETUP_CHOICE else onCancel() },
@@ -504,13 +496,6 @@ private fun ProfileStep(onCreate: (name: String, avatarId: Int, isKids: Boolean,
             onStep = { dir -> avatarId = ids[(at + dir + ids.size) % ids.size] },
         )
         StageSettingRow(
-            icon = OwnTVIcon.IMAGE,
-            title = stringResource(R.string.profiles_avatar_own_picture),
-            desc = null,
-            value = picture?.let { file -> SettingValue.Custom { OwnTVAvatar(avatarId = avatarId, imagePath = file.absolutePath, modifier = Modifier.size(34.mpx)) } },
-            onClick = { choosingPicture = true },
-        )
-        StageSettingRow(
             icon = OwnTVIcon.FAVORITE,
             title = stringResource(R.string.profiles_kids),
             desc = stringResource(R.string.profiles_kids_description),
@@ -520,14 +505,6 @@ private fun ProfileStep(onCreate: (name: String, avatarId: Int, isKids: Boolean,
         StageFieldRow(
             OwnTVIcon.PENCIL, pinLabel, pin, { if (it.length <= 6 && it.all(Char::isDigit)) pin = it }, help = SettingHelp(pinLabel, fieldHelp),
             placeholder = stringResource(R.string.profiles_pin_digits), password = true, keyboardType = KeyboardType.NumberPassword,
-        )
-    }
-    if (choosingPicture) {
-        tv.own.owntv.features.profiles.ProfilePictureChooser(
-            hasImage = picture != null,
-            onPicked = { picture = it; choosingPicture = false },
-            onClear = { picture = null; choosingPicture = false },
-            onDismiss = { choosingPicture = false },
         )
     }
 }

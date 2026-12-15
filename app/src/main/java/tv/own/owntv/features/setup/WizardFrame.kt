@@ -85,7 +85,13 @@ internal fun WizardFrame(
                 contentDescription = null,
                 modifier = Modifier.size(44.mpx),
             )
-            Text(stringResource(R.string.app_name), style = stageText(24, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_wordmark),
+                contentDescription = stringResource(R.string.app_name),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(StageColors.Text),
+                modifier = Modifier.height(23.mpx),
+            )
         }
         StepDots(step, Modifier.align(Alignment.TopEnd).padding(end = 64.mpx, top = 66.mpx))
 

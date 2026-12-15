@@ -160,14 +160,8 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
                 }
             }
         }
-        // Keep startup light in Standard mode on 2 GB TV boxes: only start background Sports & Local Sync in Advanced mode.
-        if (tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.value) {
-            appScope.launch {
-                kotlinx.coroutines.delay(SPORTS_START_DELAY_MS)
-                runCatching { GlobalContext.get().get<tv.own.owntv.core.sports.SportsRepository>().appStarted() }
-            }
-            runCatching { GlobalContext.get().get<tv.own.owntv.core.sync.work.LocalAutoSyncStarter>().start(periodic = false) }
-        }
+        // Startup stays completely idle (no background Sports polling or Local Sync server):
+        // Sports refreshes on-demand when opened, keeping cold start & first-screen navigation fast.
         // NOTE: cold start does ZERO heavy DB work. Index + ANALYZE maintenance is piggy-backed onto the
         // operation that actually changes the data — ImportFinalizer.finalize() for normal re-syncs, the
         // deferred content-index worker after a fresh import, the EpgRepository refresh after every EPG

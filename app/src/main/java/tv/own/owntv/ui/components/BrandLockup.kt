@@ -5,26 +5,26 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.tv.material3.Text
 import tv.own.owntv.R
 import tv.own.owntv.core.brand.AppIcon
 import tv.own.owntv.core.brand.AppIconSwitcher
 import tv.own.owntv.core.brand.PixelMark as CorePixelMark
 import tv.own.owntv.ui.theme.stageAccent
-import tv.own.owntv.ui.theme.stageText
 
 @Composable
 fun rememberAppliedIcon(): AppIcon {
@@ -34,7 +34,6 @@ fun rememberAppliedIcon(): AppIcon {
 
 /**
  * D ONE in-app brand mark (glass D + Play icon tile).
- * Keeps the existing signature so all callers compile unchanged.
  */
 @Composable
 fun BrandMark(icon: AppIcon, size: Dp, modifier: Modifier = Modifier, followAccent: Boolean = true) {
@@ -69,29 +68,19 @@ private val PixelPower = Color(CorePixelMark.POWER)
 val WordmarkCream = Color(0xFFFFF6EE)
 
 /**
- * D ONE clean wordmark rendered in stage typography.
+ * D ONE vector wordmark with the stylized open-left 3-bar E.
  */
 @Composable
 fun Wordmark(width: Dp, modifier: Modifier = Modifier, tv: Color = stageAccent.accent, own: Color = WordmarkCream) {
-    val textSp = (width.value * 0.24f).coerceIn(16f, 36f).toInt()
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            text = "D",
-            style = stageText(textSp, 900, 0.06.em),
-            color = tv,
-            maxLines = 1,
-        )
-        Text(
-            text = "ONE",
-            style = stageText(textSp, 800, 0.14.em),
-            color = own,
-            maxLines = 1,
-        )
-    }
+    Image(
+        painter = painterResource(R.drawable.d_one_wordmark),
+        contentDescription = "D ONE",
+        contentScale = ContentScale.Fit,
+        colorFilter = ColorFilter.tint(own),
+        modifier = modifier
+            .width(width)
+            .height(width * (44f / 196f)),
+    )
 }
 
 @Composable
@@ -104,7 +93,7 @@ fun BrandLockup(
     val parts = @Composable {
         BrandMark(icon, markSize.dp)
         Wordmark(
-            (markSize * 2.75f).dp,
+            (markSize * 2.95f).dp,
             own = if (tv.own.owntv.ui.theme.LocalStagePalette.current.isLight) tv.own.owntv.ui.theme.StageColors.Text else WordmarkCream,
         )
     }
@@ -118,7 +107,7 @@ fun BrandLockup(
         Row(
             modifier = modifier,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy((markSize * 0.23f).dp),
+            horizontalArrangement = Arrangement.spacedBy((markSize * 0.28f).dp),
         ) { parts() }
     }
 }

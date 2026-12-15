@@ -260,20 +260,8 @@ private object NewPipeTrailerEngine {
             val info = StreamInfo.getInfo(ServiceList.YouTube, watchUrl)
             val list = ArrayList<HardwareTrailerStream>(5)
 
-            // 1. HLS manifest (best single-stream H.264/AAC on Amlogic when available)
-            val hls = info.hlsUrl?.trim()?.takeIf { it.startsWith("http") }
-            if (hls != null) {
-                list += HardwareTrailerStream(
-                    videoUrl = hls,
-                    audioUrl = null,
-                    isHls = true,
-                    label = "${tagPrefix}_HLS",
-                    qualityBadge = "HD",
-                    useChunkedRange = false,
-                )
-            }
-
-            // 2. Adaptive video-only (<=720p, prefer H.264 MP4 then VP9 WebM) + best original audio
+            // 1. Adaptive video-only (<=720p, prefer H.264 MP4 then VP9) + ORIGINAL audio track
+            //    Prioritized over HLS so YouTube's AI auto-dubbed audio tracks are never picked automatically!
             val videoOnly = info.videoOnlyStreams.orEmpty().filter { it.isUrl && it.content.startsWith("http") }
             val avc720 = videoOnly
                 .filter { v ->
@@ -299,10 +287,12 @@ private object NewPipeTrailerEngine {
                     compareBy<org.schabi.newpipe.extractor.stream.AudioStream> { a ->
                         val tt = a.audioTrackType?.name.orEmpty().uppercase(Locale.ROOT)
                         val tn = a.audioTrackName.orEmpty().lowercase(Locale.ROOT)
+                        val tid = a.audioTrackId.orEmpty().lowercase(Locale.ROOT)
+                        val isDub = tt == "DUBBED" || "dub" in tn || "doblaje" in tn || "auto" in tn || "ai" in tn || ".10" in tid
                         when {
-                            tt == "ORIGINAL" || "original" in tn -> 0
-                            tt.isEmpty() && "auto" !in tn && "dub" !in tn -> 1
-                            tt != "DUBBED" && "dub" !in tn && "doblaje" !in tn -> 2
+                            (tt == "ORIGINAL" || "original" in tn) && !isDub -> 0
+                            !isDub && tt != "DESCRIPTIVE" && "descriptive" !in tn -> 1
+                            !isDub -> 2
                             else -> 3
                         }
                     }.thenBy { a ->
@@ -319,7 +309,7 @@ private object NewPipeTrailerEngine {
                     videoUrl = chosenVideo.content,
                     audioUrl = bestAudio.content,
                     isHls = false,
-                    label = "${tagPrefix}_${h}p",
+                    label = "${tagPrefix}_${h}p_ORIG",
                     qualityBadge = "${h}p",
                     useChunkedRange = true,
                 )
@@ -329,6 +319,19 @@ private object NewPipeTrailerEngine {
                     isHls = false,
                     label = "${tagPrefix}_${h}p_DIRECT",
                     qualityBadge = "${h}p",
+                    useChunkedRange = false,
+                )
+            }
+
+            // 2. HLS manifest fallback (used only when adaptive video+original audio is unavailable)
+            val hls = info.hlsUrl?.trim()?.takeIf { it.startsWith("http") }
+            if (hls != null) {
+                list += HardwareTrailerStream(
+                    videoUrl = hls,
+                    audioUrl = null,
+                    isHls = true,
+                    label = "${tagPrefix}_HLS",
+                    qualityBadge = "HD",
                     useChunkedRange = false,
                 )
             }
@@ -823,6 +826,7 @@ fun TrailerPlayerScreen(
                     trackSelectionParameters = trackSelectionParameters.buildUpon()
                         .setMaxVideoSize(1280, 720)
                         .setMaxVideoBitrate(3_500_000)
+                        .setPreferredAudioRoleFlags(C.ROLE_FLAG_MAIN)
                         .build()
                 }
             val vidItem = MediaItem.Builder()

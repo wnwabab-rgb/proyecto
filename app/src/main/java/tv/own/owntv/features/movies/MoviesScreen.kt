@@ -1078,14 +1078,6 @@ fun MoviesScreen(
                 if (watched) vm.markMovieUnwatched(m) else vm.markMovieWatched(m)
                 contextMovie = null
             })
-            add(MenuAction("download", stringResource(R.string.content_download), OwnTVIcon.DOWNLOADS, group = VodGroupLibrary) {
-                contextMovie = null
-                // Idempotent: don't re-queue an existing download — nudge to the Downloads menu.
-                if (alreadyDownloaded) toast.show(alreadyDownloadedMessage) else vm.download(m)
-            })
-            add(MenuAction("remove_history", stringResource(R.string.content_remove_history), OwnTVIcon.HISTORY, group = VodGroupLibrary) {
-                vm.removeFromHistory(m.id); contextMovie = null
-            })
             if (canMove) {
                 add(MenuAction("move", stringResource(R.string.content_move), OwnTVIcon.MOVE, group = VodGroupOrganise) {
                     contextMovie = null; vm.enterMoveMode(m, selectedKey)
@@ -1796,16 +1788,6 @@ private fun MovieDetailOverlay(
                                 height = 50.mpx,
                                 textSize = 18,
                             )
-                            val advDownloads by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
-                            if (advDownloads && downloadsAllowed && !isDownloaded) {
-                                tv.own.owntv.ui.stage.StageButton(
-                                    text = "Descargar",
-                                    onClick = onDownload,
-                                    icon = OwnTVIcon.DOWNLOADS,
-                                    height = 50.mpx,
-                                    textSize = 18,
-                                )
-                            }
                         }
                     }
                 }

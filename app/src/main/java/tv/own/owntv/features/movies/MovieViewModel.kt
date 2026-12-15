@@ -1497,7 +1497,6 @@ class MovieViewModel(
             LiveRailItem(LiveKey.All),
             LiveRailItem(RECENT_14_DAYS_LIVE_KEY, title = "Agregados recientemente", icon = OwnTVIcon.SPARKLE),
             LiveRailItem(LiveKey.Favorites, icon = OwnTVIcon.FAVORITE),
-            LiveRailItem(LiveKey.History, icon = OwnTVIcon.HISTORY),
         )
     }
 }

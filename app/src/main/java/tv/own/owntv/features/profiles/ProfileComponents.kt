@@ -175,14 +175,6 @@ internal fun ProfileEditorDialog(
                 }
             }
         }
-        tv.own.owntv.ui.stage.StagePopupOption(
-            title = stringResource(R.string.profiles_avatar_own_picture),
-            onClick = { choosingPicture = true },
-            leading = {
-                if (picturePath.isNotBlank()) OwnTVAvatar(avatarId = avatarId, imagePath = picturePath, modifier = Modifier.size(44.mpx))
-                else tv.own.owntv.ui.stage.StagePopupIcon(tv.own.owntv.ui.components.OwnTVIcon.IMAGE)
-            },
-        )
         tv.own.owntv.ui.stage.StagePopupDivider()
         ToggleRow(label = stringResource(R.string.profiles_kids), desc = stringResource(R.string.profiles_kids_description), checked = isKids) { isKids = it }
         if (initial?.pinHash != null) {
@@ -201,20 +193,6 @@ internal fun ProfileEditorDialog(
                 keyboardType = KeyboardType.NumberPassword,
             )
         }
-    }
-    if (choosingPicture) {
-        ProfilePictureChooser(
-            hasImage = picturePath.isNotBlank(),
-            onPicked = { file ->
-                if (onPickPicture != null) onPickPicture(file) else pendingPicture = file
-                choosingPicture = false
-            },
-            onClear = {
-                if (onClearPicture != null) onClearPicture() else pendingPicture = null
-                choosingPicture = false
-            },
-            onDismiss = { choosingPicture = false },
-        )
     }
 }
 

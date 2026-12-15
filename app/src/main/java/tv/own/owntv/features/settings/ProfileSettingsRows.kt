@@ -46,7 +46,7 @@ internal fun profileCount(): Int {
  * profiles as a whole.
  */
 @Composable
-internal fun ProfileSettingsRows() {
+internal fun ProfileSettingsRows(onOpenBackup: (() -> Unit)? = null) {
     val vm: ProfilesViewModel = koinViewModel()
     val gateSession: ProfileGateSessionViewModel = koinViewModel()
     val profiles by vm.profiles.collectAsStateWithLifecycle()
@@ -125,6 +125,15 @@ internal fun ProfileSettingsRows() {
         help = help,
         modifier = Modifier.focusRequester(addFocus),
     )
+    if (onOpenBackup != null) {
+        StageSettingRow(
+            icon = OwnTVIcon.DOWNLOADS,
+            title = stringResource(R.string.settings_backup_restore),
+            desc = "Exportar o restaurar perfiles, fuentes y configuración",
+            value = SettingValue.Opens(stringResource(R.string.settings_backup_remote)),
+            onClick = onOpenBackup,
+        )
+    }
 
     if (creating) {
         ProfileEditorDialog(

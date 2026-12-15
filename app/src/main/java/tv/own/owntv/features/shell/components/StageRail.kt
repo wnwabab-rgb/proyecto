@@ -86,12 +86,10 @@ private val TopNavPrimary = listOf(
     MainSection.EPG,
     MainSection.MOVIES,
     MainSection.SERIES,
+    MainSection.SPORTS,
 )
 
-private val TopNavSecondary = listOf(
-    MainSection.SPORTS,
-    MainSection.DOWNLOADS,
-)
+private val TopNavSecondary = emptyList<MainSection>()
 
 /** Top floating navigation bar uses zero horizontal side reserve so every screen gets full widescreen width. */
 fun railDockedReserve(size: NavSize) = 0.dp
@@ -133,7 +131,6 @@ fun StageRail(
 ) {
     val scope = rememberCoroutineScope()
     var hasFocus by remember { mutableStateOf(false) }
-    var showProfileMenu by remember { mutableStateOf(false) }
     val advancedMode by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
     val primaryItems = TopNavPrimary.filter { it in visibleSections }
     val secondaryItems = if (advancedMode) TopNavSecondary.filter { it in visibleSections } else emptyList()
@@ -311,8 +308,7 @@ fun StageRail(
 
             val initial = profileName.trim().take(1).uppercase().ifEmpty { "?" }
             StageSurface(
-                onClick = { showProfileMenu = true },
-                onLongClick = onPickAvatar,
+                onClick = onSwitchProfile,
                 radius = pillH / 2f,
                 modifier = Modifier.padding(2.mpx).size(pillH),
                 focusStyle = StageFocus.FILLED,
@@ -324,47 +320,6 @@ fun StageRail(
         }
     }
 
-    if (showProfileMenu) {
-        ProfileHeaderMenu(
-            profileName = profileName,
-            onEditAvatar = { showProfileMenu = false; onPickAvatar() },
-            onSwitchProfile = { showProfileMenu = false; onSwitchProfile() },
-            onDismiss = { showProfileMenu = false },
-        )
-    }
-}
-
-@Composable
-private fun ProfileHeaderMenu(
-    profileName: String,
-    onEditAvatar: () -> Unit,
-    onSwitchProfile: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
-    BackHandler { onDismiss() }
-    OwnTVPopup(onDismissRequest = onDismiss, stageLayout = true) {
-        Box(
-            Modifier.fillMaxSize().background(StageColors.Scrim).padding(top = 80.mpx, end = 48.mpx),
-            contentAlignment = Alignment.TopEnd,
-        ) {
-            StageMenu(Modifier.width(440.mpx).trapAllFocusExit().focusGroup()) {
-                StageMenuHeader(title = profileName, subtitle = null)
-                StageMenuItem(
-                    text = "Editar foto de perfil",
-                    icon = OwnTVIcon.IMAGE,
-                    onClick = onEditAvatar,
-                    modifier = Modifier.focusRequester(firstFocus),
-                )
-                StageMenuItem(
-                    text = "Cambiar o gestionar perfil",
-                    icon = OwnTVIcon.PERSON,
-                    onClick = onSwitchProfile,
-                )
-            }
-        }
-    }
 }
 
 @Composable

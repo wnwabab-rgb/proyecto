@@ -2620,7 +2620,6 @@ class LiveViewModel(
         private const val RAIL_WAIT_MS = 2_000L
         val defaultRail = listOf(
             LiveRailItem(LiveKey.Favorites, icon = OwnTVIcon.FAVORITE),
-            LiveRailItem(LiveKey.History, icon = OwnTVIcon.HISTORY),
             LiveRailItem(LiveKey.All),
         )
 
