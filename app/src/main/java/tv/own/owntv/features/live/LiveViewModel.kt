@@ -2619,19 +2619,16 @@ class LiveViewModel(
          *  folder is used instead — a startup must not hold the list on a slow, large playlist. */
         private const val RAIL_WAIT_MS = 2_000L
         val defaultRail = listOf(
-            LiveRailItem(LiveKey.Favorites, icon = OwnTVIcon.FAVORITE),
             LiveRailItem(LiveKey.All),
+            LiveRailItem(LiveKey.Favorites, icon = OwnTVIcon.FAVORITE),
         )
 
-        /** [defaultRail] with the Catch-up entry inserted before All when [hasCatchup], minus whichever
-         *  of the two the user hid ([builtIns]). */
+        /** [defaultRail] with Catch-up appended after Favorites when [hasCatchup], minus whichever
+         *  built-in entries the user hid ([builtIns]). Order matches Movies & Series: Todos -> Favoritos. */
         fun railWithCatchup(hasCatchup: Boolean, builtIns: LiveBuiltIns = LiveBuiltIns()): List<LiveRailItem> {
             val base =
                 if (!hasCatchup) defaultRail
-                // CATCHUP (a TV with a replay loop), not EPG or a calendar: this rail is the guide-free
-                // route, and a calendar next to Favorites/History would read as "schedule" — the one thing
-                // it deliberately is not.
-                else defaultRail.dropLast(1) + LiveRailItem(LiveKey.Catchup, icon = OwnTVIcon.CATCHUP) + defaultRail.last()
+                else defaultRail + LiveRailItem(LiveKey.Catchup, icon = OwnTVIcon.CATCHUP)
             return if (builtIns == LiveBuiltIns()) base else base.filter { builtIns.shows(it.key) }
         }
 

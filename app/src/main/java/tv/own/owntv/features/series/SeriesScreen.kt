@@ -718,6 +718,33 @@ private fun SeriesGrid(
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 var showSeriesBrowsePlot by remember(titleInfo?.title) { mutableStateOf(false) }
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = true, Modifier.align(Alignment.TopEnd))
+                val browseWash = StageColors.Wash
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                0.00f to browseWash.copy(alpha = 0.78f),
+                                0.38f to browseWash.copy(alpha = 0.58f),
+                                0.64f to browseWash.copy(alpha = 0.28f),
+                                0.86f to browseWash.copy(alpha = 0.08f),
+                                1.00f to Color.Transparent,
+                            ),
+                        ),
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0.00f to browseWash.copy(alpha = 0.24f),
+                                0.26f to Color.Transparent,
+                                0.56f to browseWash.copy(alpha = 0.36f),
+                                0.86f to browseWash.copy(alpha = 0.78f),
+                                1.00f to browseWash.copy(alpha = 0.92f),
+                            ),
+                        ),
+                )
                 titleInfo?.let { info ->
                     VodHero(
                         info = info,
@@ -1767,14 +1794,18 @@ private fun EpisodeView(
                 val seriesCountryLine = seriesTagsOtv?.country.orEmpty().filter { it.isNotBlank() }
                     .ifEmpty { tmdbSeriesExtra?.countries.orEmpty() }
                     .take(2).joinToString(", ").ifBlank { null }
+                val seasonsLabel = seasons.count { it > 0 }.takeIf { it > 0 }?.let {
+                    androidx.compose.ui.res.pluralStringResource(R.plurals.home_trending_seasons, it, it)
+                }
                 VodMeta(
                     parts = listOfNotNull(
                         info.year?.toString(),
                         seriesCountryLine,
                         info.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
-                        seasons.count { it > 0 }.takeIf { it > 0 }?.let { androidx.compose.ui.res.pluralStringResource(R.plurals.home_trending_seasons, it, it) },
+                        seasonsLabel,
                     ),
                     rating = info.rating, tags = info.tags, size = 19,
+                    highlightParts = setOfNotNull(info.year?.toString(), seasonsLabel),
                     modifier = Modifier.padding(top = 6.mpx, bottom = 6.mpx),
                 )
                 val seriesDirectors = seriesTagsOtv?.director.orEmpty().filter { it.isNotBlank() }

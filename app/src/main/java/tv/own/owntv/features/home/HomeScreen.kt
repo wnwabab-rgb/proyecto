@@ -2065,7 +2065,20 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
             val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(960, 540).build() }
             AsyncImage(model = heroReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (!folded) {
-                Box(Modifier.fillMaxSize().backdropLeftWash(0f to 0.78f, 0.32f to 0.40f, 0.62f to 0f, 1f to 0f))
+                val heroWash = StageColors.Wash
+                Box(Modifier.fillMaxSize().backdropLeftWash(0f to 0.84f, 0.38f to 0.56f, 0.66f to 0.18f, 1f to 0f))
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0.00f to heroWash.copy(alpha = 0.22f),
+                                0.28f to Color.Transparent,
+                                0.66f to heroWash.copy(alpha = 0.38f),
+                                1.00f to heroWash.copy(alpha = 0.88f),
+                            ),
+                        ),
+                )
             }
         }
     }
@@ -2199,9 +2212,17 @@ private fun RecentlyAddedHeroCarousel(
             Row(horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
                 val metaStyle = stageText(20, 600)
                 val metaColor = stageTone(Color(0xFFD3DCD8), StageColors.Body)
+                val yearStr = item.year?.toString()
                 meta.forEachIndexed { i, part ->
                     if (i > 0) Text("•", style = metaStyle, color = metaColor.copy(alpha = 0.4f))
-                    Text(part, style = metaStyle, color = metaColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val isYear = yearStr != null && part == yearStr
+                    Text(
+                        part,
+                        style = if (isYear) stageText(20, 700) else metaStyle,
+                        color = if (isYear) StageColors.Text else metaColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 item.rating?.takeIf { it > 0.0 }?.let { r ->
                     if (meta.isNotEmpty()) Text("•", style = metaStyle, color = metaColor.copy(alpha = 0.4f))

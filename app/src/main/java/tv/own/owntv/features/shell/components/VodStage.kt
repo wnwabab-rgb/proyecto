@@ -305,6 +305,7 @@ internal fun VodHero(
         VodMeta(
             parts = listOfNotNull(info.year?.toString(), info.genres.takeIf { it.isNotEmpty() }?.joinToString(", "), info.runtimeSecs?.let { vodRuntime(it) }),
             rating = info.rating, tags = info.tags, size = 19,
+            highlightParts = setOfNotNull(info.year?.toString()),
             modifier = Modifier.padding(top = 4.mpx, bottom = 8.mpx),
         )
         info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
@@ -348,7 +349,14 @@ internal fun VodHeroTitle(title: String, modifier: Modifier = Modifier) {
 /** `metaHtml`: "2026 • Animation, Family • 1 h 42 min • ★ 8.4 [4K] [HDR]", 600 weight, dots at 40%. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun VodMeta(parts: List<String>, rating: Double?, tags: List<String>, size: Int, modifier: Modifier = Modifier) {
+internal fun VodMeta(
+    parts: List<String>,
+    rating: Double?,
+    tags: List<String>,
+    size: Int,
+    modifier: Modifier = Modifier,
+    highlightParts: Set<String> = emptySet(),
+) {
     val text = stageTone(Color(0xFFD3DCD8), StageColors.Body)
     val items = parts + listOfNotNull(rating?.let { "★" })
     FlowRow(
@@ -368,7 +376,14 @@ internal fun VodMeta(parts: List<String>, rating: Double?, tags: List<String>, s
                     style = stageText(size, 600), color = text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             } else {
-                Text(part, style = stageText(size, 600), color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val highlighted = part in highlightParts
+                Text(
+                    part,
+                    style = stageText(size, if (highlighted) 700 else 600),
+                    color = if (highlighted) StageColors.Text else text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         tags.forEach { StageTag(it) }

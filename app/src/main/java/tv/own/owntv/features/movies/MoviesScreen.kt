@@ -686,6 +686,33 @@ fun MoviesScreen(
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 var showBrowsePlotPopup by remember(titleInfo?.title) { mutableStateOf(false) }
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = false, Modifier.align(Alignment.TopEnd))
+                val browseWash = StageColors.Wash
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                0.00f to browseWash.copy(alpha = 0.78f),
+                                0.38f to browseWash.copy(alpha = 0.58f),
+                                0.64f to browseWash.copy(alpha = 0.28f),
+                                0.86f to browseWash.copy(alpha = 0.08f),
+                                1.00f to Color.Transparent,
+                            ),
+                        ),
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0.00f to browseWash.copy(alpha = 0.24f),
+                                0.26f to Color.Transparent,
+                                0.56f to browseWash.copy(alpha = 0.36f),
+                                0.86f to browseWash.copy(alpha = 0.78f),
+                                1.00f to browseWash.copy(alpha = 0.92f),
+                            ),
+                        ),
+                )
                 titleInfo?.let { info ->
                     VodHero(
                         info = info,
@@ -1714,7 +1741,13 @@ private fun MovieDetailOverlay(
                         ) {
                             listOfNotNull(yearText, countryText, durationText).forEachIndexed { idx, part ->
                                 if (idx > 0) Text("•", style = stageText(18, 500), color = StageColors.Dim)
-                                Text(part, style = stageText(18, 600), color = StageColors.Body, maxLines = 1)
+                                val isYear = yearText != null && part == yearText
+                                Text(
+                                    part,
+                                    style = stageText(18, if (isYear) 700 else 600),
+                                    color = if (isYear) StageColors.Text else StageColors.Body,
+                                    maxLines = 1,
+                                )
                             }
                             ratingVal?.let { r ->
                                 Text("•", style = stageText(18, 500), color = StageColors.Dim)

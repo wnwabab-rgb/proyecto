@@ -743,17 +743,9 @@ class MovieViewModel(
                     // Bulk-renamed titles (Customize items screen) show here like Live TV does.
                     cust.itemNames[CustomizeKeys.movie(m)]?.let { m.copy(name = it) } ?: m
                 }
-                val recentFiltered = if (args.key == RECENT_14_DAYS_LIVE_KEY && args.query.isBlank()) {
-                    val cutoffSec = System.currentTimeMillis() / 1000L - 14L * 86_400L
-                    baseFiltered.filter { m ->
-                        val ts = m.addedAt
-                        if (ts == null || ts <= 0L) true
-                        else {
-                            val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
-                            sec >= cutoffSec
-                        }
-                    }
-                } else baseFiltered
+                // RECENT_14_DAYS_LIVE_KEY is already bounded inside recentMoviesPagingSource() so
+                // Paging 3 never walks past maxSize=300 empty pages and evicts page 1 (poster flicker).
+                val recentFiltered = baseFiltered
                 if (catFilter.isEmpty) recentFiltered
                 else recentFiltered.filter { m ->
                     val okYear = catFilter.year == null || m.year == catFilter.year
@@ -1398,7 +1390,7 @@ class MovieViewModel(
             }
             LiveKey.Favorites -> movieDao.pagingFavoritesManual(c.profileId, ContentOrderEntity.FAV_CONTEXT, ids)
             LiveKey.History -> movieDao.pagingHistory(c.profileId, ids)
-            is LiveKey.Custom -> if (key == RECENT_14_DAYS_LIVE_KEY) movieDao.pagingAllDateAdded(ids) else customCategoryDao.pagingMovies(c.profileId, key.id, ids, alpha = !playlist)
+            is LiveKey.Custom -> if (key == RECENT_14_DAYS_LIVE_KEY) recentMoviesPagingSource(ids) else customCategoryDao.pagingMovies(c.profileId, key.id, ids, alpha = !playlist)
             is LiveKey.Folder -> {
                 val ctxKey = folderContextKeys.value[key.id] ?: ""
                 when {
@@ -1423,6 +1415,32 @@ class MovieViewModel(
         }
     }
 
+    /** Bounded single-page source for "Agregados recientemente" so Paging 3 never evicts page 1. */
+    private fun recentMoviesPagingSource(ids: List<Long>): PagingSource<Int, MovieEntity> =
+        object : PagingSource<Int, MovieEntity>() {
+            override fun getRefreshKey(state: androidx.paging.PagingState<Int, MovieEntity>): Int? = null
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, MovieEntity> {
+                if (params.key != null) return LoadResult.Page(emptyList(), prevKey = null, nextKey = null)
+                val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val res = runCatching {
+                        movieDao.pagingAllDateAdded(ids).load(
+                            LoadParams.Refresh(key = null, loadSize = 120, placeholdersEnabled = false),
+                        )
+                    }.getOrNull()
+                    val data = (res as? LoadResult.Page)?.data.orEmpty()
+                    val cutoffSec = System.currentTimeMillis() / 1000L - 14L * 86_400L
+                    val within14d = data.filter { m ->
+                        val ts = m.addedAt ?: return@filter false
+                        if (ts <= 0L) return@filter false
+                        val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
+                        sec >= cutoffSec
+                    }
+                    if (within14d.isNotEmpty()) within14d else data.take(30)
+                }
+                return LoadResult.Page(data = recent, prevKey = null, nextKey = null)
+            }
+        }
+
     private fun countFlow(key: LiveKey, c: Ctx, hiddenCats: Set<Long>, sealedCats: Set<Long>): Flow<Int> =
         if (key == RECENT_14_DAYS_LIVE_KEY) {
             flow {
@@ -1434,7 +1452,7 @@ class MovieViewModel(
                 val recentCount = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val res = runCatching {
                         movieDao.pagingAllDateAdded(ids).load(
-                            androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 60, placeholdersEnabled = false),
+                            androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = 120, placeholdersEnabled = false),
                         )
                     }.getOrNull()
                     val data = (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
