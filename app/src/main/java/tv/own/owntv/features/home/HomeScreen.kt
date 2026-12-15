@@ -486,7 +486,7 @@ fun HomeScreen(
                             activeIndex = activeFeaturedIndex.coerceIn(0, (state.recentFeatured.size - 1).coerceAtLeast(0)),
                             favourite = isFav,
                             folded = false,
-                            heroHeight = if (firstRowIsKeepWatching) 584.mpx else 530.mpx,
+                            heroHeight = if (firstRowIsKeepWatching) 510.mpx else 452.mpx,
                             compactPlot = !firstRowIsKeepWatching,
                             start = contentStart,
                             primaryFocusRequester = featuredHeroFocus,
@@ -2052,44 +2052,21 @@ private fun LibraryLoadingBanner(titles: Int, trendingOn: Boolean, modifier: Mod
 @Composable
 private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifier = Modifier) {
     if (url.isNullOrBlank()) return
-    val pageBg = tv.own.owntv.ui.theme.LocalStagePalette.current.page
-    BoxWithConstraints(modifier.fillMaxWidth(0.84f)) {
-        val height = maxWidth * (if (folded) 540f else 880f) / 1500f
+    BoxWithConstraints(modifier.fillMaxWidth(1500f / 1920f)) {
+        val height = maxWidth * (if (folded) 520f else 820f) / 1500f
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(height)
-                .alpha(if (folded) 0.40f else 1f),
+                .alpha(if (folded) 0.45f else 1f)
+                .dissolveEdges(start = 0.34f, bottom = 0.38f),
         ) {
             val heroCtx = LocalPlatformContext.current
             val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(960, 540).build() }
             AsyncImage(model = heroReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            // Lightweight linear edge blends (zero offscreen GPU compositing layer -> smoother scroll on 2 GB TV boxes)
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        androidx.compose.ui.graphics.Brush.horizontalGradient(
-                            0.00f to pageBg,
-                            0.18f to pageBg.copy(alpha = 0.88f),
-                            0.44f to pageBg.copy(alpha = 0.34f),
-                            0.72f to Color.Transparent,
-                        ),
-                    ),
-            )
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            0.00f to pageBg.copy(alpha = 0.42f),
-                            0.22f to Color.Transparent,
-                            0.62f to Color.Transparent,
-                            0.86f to pageBg.copy(alpha = 0.80f),
-                            1.00f to pageBg,
-                        ),
-                    ),
-            )
+            if (!folded) {
+                Box(Modifier.fillMaxSize().backdropLeftWash(0f to 0.78f, 0.32f to 0.40f, 0.62f to 0f, 1f to 0f))
+            }
         }
     }
 }
@@ -2182,7 +2159,7 @@ private fun RecentlyAddedHeroCarousel(
     ) {
         Column(
             Modifier
-                .padding(start = start, top = 98.mpx, bottom = 10.mpx)
+                .padding(start = start, top = 14.mpx, bottom = 10.mpx)
                 .width(920.mpx),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.mpx), verticalAlignment = Alignment.CenterVertically) {

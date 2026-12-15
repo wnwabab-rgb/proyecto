@@ -79,7 +79,7 @@ fun Wordmark(width: Dp, modifier: Modifier = Modifier, tv: Color = stageAccent.a
         colorFilter = ColorFilter.tint(own),
         modifier = modifier
             .width(width)
-            .height(width * (44f / 196f)),
+            .height(width * (44f / 140f)),
     )
 }
 
@@ -93,7 +93,7 @@ fun BrandLockup(
     val parts = @Composable {
         BrandMark(icon, markSize.dp)
         Wordmark(
-            (markSize * 2.95f).dp,
+            (markSize * 2.15f).dp,
             own = if (tv.own.owntv.ui.theme.LocalStagePalette.current.isLight) tv.own.owntv.ui.theme.StageColors.Text else WordmarkCream,
         )
     }

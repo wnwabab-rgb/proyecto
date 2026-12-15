@@ -1233,25 +1233,15 @@ fun OwnTVShell(
       val safeH = (tvSafeAreaPct * 10).mpx
       val safeV = (tvSafeAreaPct * 6).mpx
       if (playerMode != PlayerMode.FULLSCREEN) {
-        val fullBleedHeader = extraTab == null && selectedSection == MainSection.HOME
-        val contentTopPad = when {
-            fullBleedHeader && !isOffline -> 0.dp
-            fullBleedHeader && isOffline -> 40.mpx
-            isOffline -> 132.mpx
-            else -> 94.mpx
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(shellBase)
-                .stageBackground(tv.own.owntv.ui.theme.stageAccent.accent)
-                .padding(horizontal = safeH, vertical = safeV)
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = safeH, vertical = safeV)
                 // One group with a restorer: leaving for the mini player and coming back lands on the
                 // exact control that was focused, without every screen having to remember its own.
                 .focusRequester(shellContentFocus)
                 .focusRestorer()
                 .focusGroup(),
         ) {
+          if (isOffline) OfflineBanner()
           val selectFromNav: (MainSection) -> Unit = { section ->
               if (trendingSearchActive || section == MainSection.SEARCH) {
                   searchVm.setQuery("")
@@ -1303,31 +1293,17 @@ fun OwnTVShell(
                   )
               }
           } else null
-          val floatingHeader: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            0f to Color(0xCC060910),
-                            0.72f to Color(0x66060910),
-                            1f to Color.Transparent,
-                        ),
-                    ),
-            ) {
-              if (isOffline) OfflineBanner()
-              Row(
-                  modifier = Modifier
-                      .fillMaxWidth()
-                      .padding(horizontal = 14.mpx, vertical = 7.mpx)
-                      .clip(RoundedCornerShape(28.mpx))
-                      .background(Color(0xB80E121C))
-                      .border(1.mpx, Color.White.copy(alpha = 0.15f), RoundedCornerShape(28.mpx))
-                      .padding(horizontal = 14.mpx, vertical = 6.mpx),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(12.mpx),
-              ) {
+          Row(
+              modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 12.mpx, vertical = 6.mpx)
+                  .clip(RoundedCornerShape(28.mpx))
+                  .background(Color(0xEE10131C))
+                  .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.mpx))
+                  .padding(horizontal = 14.mpx, vertical = 7.mpx),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.mpx),
+          ) {
             tv.own.owntv.features.shell.components.StageRail(
                 state = railState,
                 size = railSize,
@@ -1392,15 +1368,19 @@ fun OwnTVShell(
                 onPlaylistPillBounds = { playlistPillBounds = it },
                 modifier = Modifier.onFocusChanged { clusterFocused = it.hasFocus }.focusGroup(),
             )
-              }
-            }
           }
-          Box(Modifier.fillMaxSize().padding(top = contentTopPad)) {
+          Box(Modifier.weight(1f).fillMaxWidth()) {
           Row(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxSize(),
+                    .fillMaxSize()
+                    // Transparent while Glass is on, so the picture or the Stage page shows through the gaps
+                    // between the panels; the page colour otherwise.
+                    .background(shellBase)
+                    // The Stage page, across the whole width — under a docked rail's reserve too.
+                    // Over a picture it draws only the Accent light; the picture shows through.
+                    .stageBackground(tv.own.owntv.ui.theme.stageAccent.accent),
             ) {
                 // Live TV's view (List / Guide), and how a guide — the TV Guide or Live TV's Guide view —
                 // starts a channel or an archive programme: through LiveViewModel, the one live path.
@@ -1717,7 +1697,6 @@ fun OwnTVShell(
             }
           }
           }
-          floatingHeader()
         }
         // The solid-mode wizard aura is deliberately drawn after the opaque browse surfaces so it
         // remains visible, exactly like the approved concept. It never intercepts input; fullscreen

@@ -718,15 +718,7 @@ private fun ImportProgressStep(
                 back = null,
                 next = WizardAction(stringResource(R.string.setup_continue), onContinue, rememberFirstFocus()),
                 onBack = onContinue,
-            ) {
-                StageSettingRow(
-                    icon = OwnTVIcon.EPG,
-                    title = stringResource(R.string.setup_add_guide),
-                    desc = stringResource(R.string.setup_add_guide_line),
-                    value = SettingValue.Opens(null),
-                    onClick = onAddGuide,
-                )
-            }
+            )
         }
         is SourceImporter.ImportState.Failed -> WizardFrame(
             step = WizardStep.PLAYLIST,
