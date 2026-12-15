@@ -87,7 +87,10 @@ import org.schabi.newpipe.extractor.downloader.Response as NpeResponse
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamType
 import tv.own.owntv.core.metadata.TrailerKeys
 import tv.own.owntv.player.CircleButton
 import tv.own.owntv.player.Dock
@@ -117,7 +120,6 @@ private data class HardwareTrailerStream(
     val isHls: Boolean,
     val label: String,
     val qualityBadge: String,
-    val userAgent: String = TRAILER_USER_AGENT,
     val useChunkedRange: Boolean = true,
 )
 
@@ -168,11 +170,10 @@ private class OkHttpNewPipeDownloader(
                 ByteArray(0).toRequestBody(null)
             else -> null
         }
-        val activeUa = NewPipePoTokenBridge.activeUserAgent(TRAILER_USER_AGENT)
         val builder = Request.Builder()
             .method(method, body)
             .url(url)
-            .header("User-Agent", activeUa)
+            .header("User-Agent", TRAILER_USER_AGENT)
             .header("Accept-Language", acceptLanguage)
 
         var hasCookie = false
@@ -207,6 +208,9 @@ private class OkHttpNewPipeDownloader(
 
 private object NewPipeTrailerEngine {
     @Volatile private var initialized = false
+    private val youtubeIdRegex = Regex("""(?:[?&]v=|youtu\.be/|shorts/|embed/)([A-Za-z0-9_-]{11})""")
+    private val trailingYearRegex = Regex("""\s*[\(\[]\s*(?:19|20)\d{2}\s*[\)\]]\s*$""")
+    private val bracketTagRegex = Regex("""\s*\[[^\]]{1,24}\]\s*""")
 
     private fun ensureInit() {
         if (initialized) return
@@ -220,7 +224,6 @@ private object NewPipeTrailerEngine {
                     Localization(lang, country),
                     ContentCountry(country),
                 )
-                NewPipePoTokenBridge.ensureInstalled()
                 tv.own.owntv.features.diagnostics.UserActionTracker.record(
                     "TRL",
                     "NPE_INIT lang=$lang country=$country",
@@ -233,15 +236,26 @@ private object NewPipeTrailerEngine {
     private fun parseHeight(resolution: String?): Int =
         Regex("\\d+").find(resolution.orEmpty())?.value?.toIntOrNull() ?: 0
 
-    suspend fun resolve(
+    private fun extractVideoId(url: String?): String? {
+        if (url.isNullOrBlank()) return null
+        return youtubeIdRegex.find(url)?.groupValues?.getOrNull(1)
+    }
+
+    private fun cleanTitleForSearch(raw: String?): String {
+        val base = raw.orEmpty()
+            .replace(bracketTagRegex, " ")
+            .replace(trailingYearRegex, "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        return base.take(72)
+    }
+
+    private fun resolveBlocking(
         videoId: String,
-        usePoToken: Boolean,
-    ): Pair<List<HardwareTrailerStream>, String?> = withContext(Dispatchers.IO) {
-        try {
+        tagPrefix: String = "NPE",
+    ): Pair<List<HardwareTrailerStream>, String?> {
+        return try {
             ensureInit()
-            NewPipePoTokenBridge.setActive(usePoToken && NewPipePoTokenBridge.currentFreshToken() != null)
-            val effectiveUa = NewPipePoTokenBridge.activeUserAgent(TRAILER_USER_AGENT)
-            val tagPrefix = if (usePoToken) "NPE_POT" else "NPE"
             val watchUrl = "https://www.youtube.com/watch?v=$videoId"
             val info = StreamInfo.getInfo(ServiceList.YouTube, watchUrl)
             val list = ArrayList<HardwareTrailerStream>(5)
@@ -255,7 +269,6 @@ private object NewPipeTrailerEngine {
                     isHls = true,
                     label = "${tagPrefix}_HLS",
                     qualityBadge = "HD",
-                    userAgent = effectiveUa,
                     useChunkedRange = false,
                 )
             }
@@ -308,7 +321,6 @@ private object NewPipeTrailerEngine {
                     isHls = false,
                     label = "${tagPrefix}_${h}p",
                     qualityBadge = "${h}p",
-                    userAgent = effectiveUa,
                     useChunkedRange = true,
                 )
                 list += HardwareTrailerStream(
@@ -317,7 +329,6 @@ private object NewPipeTrailerEngine {
                     isHls = false,
                     label = "${tagPrefix}_${h}p_DIRECT",
                     qualityBadge = "${h}p",
-                    userAgent = effectiveUa,
                     useChunkedRange = false,
                 )
             }
@@ -337,7 +348,6 @@ private object NewPipeTrailerEngine {
                     isHls = false,
                     label = "${tagPrefix}_MUX_${h}p",
                     qualityBadge = "${h}p",
-                    userAgent = effectiveUa,
                     useChunkedRange = false,
                 )
             }
@@ -345,9 +355,103 @@ private object NewPipeTrailerEngine {
             list.distinctBy { "${it.videoUrl}|${it.audioUrl}|${it.useChunkedRange}" } to null
         } catch (t: Throwable) {
             emptyList<HardwareTrailerStream>() to (t.javaClass.simpleName + ": " + (t.message ?: "").take(80))
-        } finally {
-            NewPipePoTokenBridge.setActive(false)
         }
+    }
+
+    suspend fun resolve(videoId: String): Pair<List<HardwareTrailerStream>, String?> = withContext(Dispatchers.IO) {
+        resolveBlocking(videoId, tagPrefix = "NPE")
+    }
+
+    /**
+     * Automatic fallback for YouTube Kids / UNPLAYABLE trailer IDs:
+     * Searches YouTube via NewPipeExtractor for non-Kids uploads of the same title's trailer
+     * (filtering to trailer durations 20s..6m) and returns the first playable ExoPlayer stream.
+     */
+    suspend fun resolveAlternativeByTitle(
+        rawTitle: String?,
+        excludedIds: Set<String>,
+    ): Triple<List<HardwareTrailerStream>, String?, Int> = withContext(Dispatchers.IO) {
+        val cleanTitle = cleanTitleForSearch(rawTitle)
+        if (cleanTitle.length < 2) return@withContext Triple(emptyList(), null, 0)
+        ensureInit()
+
+        val searchQueries = listOf(
+            "$cleanTitle trailer",
+            "$cleanTitle official trailer",
+        )
+        val scoredCandidates = LinkedHashMap<String, Int>()
+        val titleTokens = cleanTitle.lowercase(Locale.ROOT)
+            .split(Regex("""[^\p{L}\p{N}]+"""))
+            .filter { it.length >= 3 }
+
+        for (q in searchQueries) {
+            if (scoredCandidates.size >= 4) break
+            val items = runCatching {
+                val qhFactory = ServiceList.YouTube.searchQHFactory
+                val qh = runCatching { qhFactory.fromQuery(q, listOf("videos"), "") }
+                    .getOrElse { qhFactory.fromQuery(q) }
+                SearchInfo.getInfo(ServiceList.YouTube, qh).relatedItems.orEmpty()
+            }.getOrDefault(emptyList())
+
+            for (raw in items) {
+                val item = raw as? StreamInfoItem ?: continue
+                if (item.streamType != StreamType.VIDEO_STREAM) continue
+                val dur = item.duration
+                if (dur < 20L || dur > 360L) continue
+                val id = extractVideoId(item.url) ?: continue
+                if (id in excludedIds || id in scoredCandidates) continue
+
+                val nameLower = item.name.orEmpty().lowercase(Locale.ROOT)
+                val uploaderLower = item.uploaderName.orEmpty().lowercase(Locale.ROOT)
+                val isTrailerText = "trailer" in nameLower || "tráiler" in nameLower ||
+                    "avance" in nameLower || "teaser" in nameLower
+                val isBadText = "reaction" in nameLower || "reacción" in nameLower ||
+                    "review" in nameLower || "reseña" in nameLower ||
+                    "explained" in nameLower || "ending" in nameLower ||
+                    "gameplay" in nameLower || "full episode" in nameLower ||
+                    "episodio completo" in nameLower
+                if (isBadText && !isTrailerText) continue
+
+                val matchedTokens = titleTokens.count { it in nameLower }
+                if (titleTokens.isNotEmpty() && matchedTokens == 0) continue
+
+                var score = 0
+                if (isTrailerText) score += 50
+                if ("official" in nameLower || "oficial" in nameLower) score += 15
+                if (dur in 45L..210L) score += 15
+                score += matchedTokens * 8
+                if ("kids" in uploaderLower || "jr" in uploaderLower) score -= 20
+                if ("trailers" in uploaderLower || "netflix" in uploaderLower ||
+                    "disney" in uploaderLower || "warner" in uploaderLower ||
+                    "universal" in uploaderLower || "sony" in uploaderLower ||
+                    "paramount" in uploaderLower || "ign" in uploaderLower ||
+                    "rotten tomatoes" in uploaderLower
+                ) {
+                    score += 12
+                }
+                scoredCandidates[id] = score
+            }
+        }
+
+        val orderedIds = scoredCandidates.entries
+            .sortedByDescending { it.value }
+            .map { it.key }
+            .take(4)
+
+        tv.own.owntv.features.diagnostics.UserActionTracker.record(
+            "TRL",
+            "NPE_ALT_SEARCH title=${cleanTitle.take(36)} found=${orderedIds.size}",
+        )
+
+        var tried = 0
+        for (altId in orderedIds) {
+            tried++
+            val (streams, _) = resolveBlocking(altId, tagPrefix = "NPE_ALT")
+            if (streams.isNotEmpty()) {
+                return@withContext Triple(streams, altId, tried)
+            }
+        }
+        Triple(emptyList(), null, tried)
     }
 }
 
@@ -504,7 +608,7 @@ private fun openTrailerExternally(context: Context, videoId: String): String? {
 private fun friendlyTrailerError(reason: String): String = when {
     reason.contains("UNPLAYABLE", ignoreCase = true) ||
         reason.contains("ContentNotAvailableException", ignoreCase = true) ->
-        "YouTube bloqueó la reproducción directa de este tráiler."
+        "YouTube restringió este tráiler (contenido infantil o bloqueado)."
     reason.contains("403", ignoreCase = true) ->
         "YouTube rechazó el acceso directo al video (HTTP 403)."
     reason.contains("ReCaptcha", ignoreCase = true) || reason.contains("429", ignoreCase = true) ->
@@ -512,19 +616,13 @@ private fun friendlyTrailerError(reason: String): String = when {
     else -> "No se pudo reproducir el tráiler ($reason)."
 }
 
-private fun isPoTokenRecoverableError(reason: String): Boolean =
-    reason.contains("UNPLAYABLE", ignoreCase = true) ||
-        reason.contains("ContentNotAvailableException", ignoreCase = true) ||
-        reason.contains("403", ignoreCase = true) ||
-        reason.contains("Sign in", ignoreCase = true)
-
 /**
  * Hardware-accelerated in-app YouTube trailer player powered by NewPipeExtractor + Media3 ExoPlayer
  * styled with OwnTV's native player HUD (Dock, SeekBar, TimeCap, PlayerClock, CircleButton):
- * - Fast path (normal trailers): zero WebView, auto-detected device country/language, ~0.5s resolve.
- * - PoToken path (YouTube Kids / UNPLAYABLE): short-lived hidden WebView harvests a live BotGuard
- *   PO Token with 0 bytes of video decoded, destroys WebView immediately, and replays via ExoPlayer.
- * - Native OwnTV look with zero blur and zero recomposition while HUD is hidden.
+ * - 100% native hardware decode (~630 MB RAM free on 2 GB TV boxes).
+ * - Auto-detects device country/language for NewPipeExtractor.
+ * - Automatic NewPipeExtractor SearchInfo fallback when a trailer ID is blocked (e.g. YouTube Kids).
+ * - Clean D-pad TV navigation: Back exits directly (no redundant close button in the Dock).
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -555,14 +653,10 @@ fun TrailerPlayerScreen(
     var hwCandidates by remember(activeId, retryTick) { mutableStateOf<List<HardwareTrailerStream>>(emptyList()) }
     var hwIdx by remember(activeId, retryTick) { mutableIntStateOf(0) }
     var resumePositionMs by remember(activeId, retryTick) { mutableLongStateOf(0L) }
+    var altSearchAttempted by remember(videoKey, retryTick) { mutableStateOf(false) }
+    var altSearchTick by remember(videoKey, retryTick) { mutableIntStateOf(0) }
+    var lastFailureReason by remember(videoKey, retryTick) { mutableStateOf<String?>(null) }
     val hwStream = hwCandidates.getOrNull(hwIdx)
-
-    // Two-pass PoToken state (harvesting only triggers on UNPLAYABLE / 403 videos!)
-    var poTokenAttempted by remember(activeId, retryTick) { mutableStateOf(false) }
-    var harvestingPoToken by remember(activeId, retryTick) { mutableStateOf(false) }
-    var harvestedTokenForRetry by remember(activeId, retryTick) { mutableStateOf<HarvestedPoToken?>(null) }
-    var poRetryTick by remember(activeId, retryTick) { mutableIntStateOf(0) }
-    var pendingFailureReason by remember(activeId, retryTick) { mutableStateOf<String?>(null) }
 
     var isBuffering by remember(activeId, retryTick) { mutableStateOf(true) }
     var errorMessage by remember(videoKey, retryTick) { mutableStateOf<String?>(null) }
@@ -584,37 +678,26 @@ fun TrailerPlayerScreen(
     val exitOnce: () -> Unit = {
         if (!exited) {
             exited = true
-            harvestingPoToken = false
             runCatching { exoRef?.pause() }
             onExit()
         }
     }
 
-    fun finalizeFailure(reason: String) {
+    fun handleTrailerFailure(reason: String) {
         if (candidateIdx + 1 < candidateIds.size) {
             candidateIdx++
             return
         }
-        isBuffering = false
-        harvestingPoToken = false
-        errorMessage = friendlyTrailerError(reason)
-    }
-
-    fun handleTrailerFailure(reason: String) {
-        if (!poTokenAttempted && isPoTokenRecoverableError(reason) && activeId.isNotBlank()) {
-            poTokenAttempted = true
-            pendingFailureReason = reason
-            val cached = NewPipePoTokenBridge.currentFreshToken()
-            if (cached != null) {
-                harvestedTokenForRetry = cached
-                poRetryTick++
-            } else {
-                isBuffering = true
-                harvestingPoToken = true
-            }
+        // Before giving up, automatically search YouTube for a non-Kids upload of this title's trailer
+        if (!altSearchAttempted && !title.isNullOrBlank()) {
+            altSearchAttempted = true
+            lastFailureReason = reason
+            isBuffering = true
+            altSearchTick++
             return
         }
-        finalizeFailure(reason)
+        isBuffering = false
+        errorMessage = friendlyTrailerError(reason)
     }
 
     fun syncBarFromExo(exo: ExoPlayer) {
@@ -666,19 +749,15 @@ fun TrailerPlayerScreen(
         if (activeId.isBlank()) exitOnce()
     }
 
-    // 1. Pass 1: Fast NewPipeExtractor resolution (zero WebView!)
+    // 1. Primary resolution via NewPipeExtractor
     LaunchedEffect(activeId, retryTick) {
         if (activeId.isBlank()) return@LaunchedEffect
         hwCandidates = emptyList()
         hwIdx = 0
         resumePositionMs = 0L
-        poTokenAttempted = false
-        harvestingPoToken = false
-        harvestedTokenForRetry = null
-        pendingFailureReason = null
         isBuffering = true
         errorMessage = null
-        val (list, err) = NewPipeTrailerEngine.resolve(activeId, usePoToken = false)
+        val (list, err) = NewPipeTrailerEngine.resolve(activeId)
         if (list.isNotEmpty()) {
             tv.own.owntv.features.diagnostics.UserActionTracker.record(
                 "TRL",
@@ -694,53 +773,28 @@ fun TrailerPlayerScreen(
         }
     }
 
-    // 1b. Pass 2: Retry with harvested BotGuard PoToken (only runs after UNPLAYABLE / 403!)
-    LaunchedEffect(poRetryTick) {
-        if (poRetryTick == 0 || activeId.isBlank()) return@LaunchedEffect
-        val tok = harvestedTokenForRetry
-        if (tok == null) {
-            finalizeFailure(pendingFailureReason ?: "UNPLAYABLE")
-            return@LaunchedEffect
-        }
+    // 1b. Automatic SearchInfo fallback when all primary IDs failed (e.g. Made for Kids UNPLAYABLE)
+    LaunchedEffect(altSearchTick) {
+        if (altSearchTick == 0) return@LaunchedEffect
         isBuffering = true
-        NewPipePoTokenBridge.updateToken(tok)
-        val (list, err) = NewPipeTrailerEngine.resolve(activeId, usePoToken = true)
-        if (list.isNotEmpty()) {
+        val (altStreams, altId, tried) = NewPipeTrailerEngine.resolveAlternativeByTitle(
+            rawTitle = title,
+            excludedIds = candidateIds.toSet(),
+        )
+        if (altStreams.isNotEmpty() && altId != null) {
             tv.own.owntv.features.diagnostics.UserActionTracker.record(
                 "TRL",
-                "NPE_POT_OK id=$activeId mode=${list.first().label} alts=${list.size}",
+                "NPE_ALT_OK orig=$activeId alt=$altId mode=${altStreams.first().label} tried=$tried",
             )
             hwIdx = 0
-            hwCandidates = list
+            hwCandidates = altStreams
         } else {
-            // Bonus hardware fallback: if the harvester captured non-UMP MP4 video+audio URLs, play them directly in ExoPlayer!
-            val dv = tok.directVideoUrl
-            val da = tok.directAudioUrl
-            if (!dv.isNullOrBlank() && !da.isNullOrBlank()) {
-                tv.own.owntv.features.diagnostics.UserActionTracker.record(
-                    "TRL",
-                    "POT_DIRECT_OK id=$activeId npeErr=${err ?: "EMPTY"}",
-                )
-                hwIdx = 0
-                hwCandidates = listOf(
-                    HardwareTrailerStream(
-                        videoUrl = dv,
-                        audioUrl = da,
-                        isHls = false,
-                        label = "POT_DIRECT",
-                        qualityBadge = "HD",
-                        userAgent = tok.userAgent.ifBlank { TRAILER_USER_AGENT },
-                        useChunkedRange = true,
-                    ),
-                )
-            } else {
-                tv.own.owntv.features.diagnostics.UserActionTracker.record(
-                    "TRL",
-                    "NPE_POT_ERR id=$activeId err=${err ?: "EMPTY"}",
-                )
-                NewPipePoTokenBridge.clearToken()
-                finalizeFailure(err ?: pendingFailureReason ?: "UNPLAYABLE")
-            }
+            tv.own.owntv.features.diagnostics.UserActionTracker.record(
+                "TRL",
+                "NPE_ALT_NONE orig=$activeId tried=$tried",
+            )
+            isBuffering = false
+            errorMessage = friendlyTrailerError(lastFailureReason ?: "UNPLAYABLE")
         }
     }
 
@@ -750,7 +804,7 @@ fun TrailerPlayerScreen(
         if (stream == null) {
             onDispose { }
         } else {
-            val okFactory = OkHttpDataSource.Factory(trailerDirectHttp).setUserAgent(stream.userAgent)
+            val okFactory = OkHttpDataSource.Factory(trailerDirectHttp).setUserAgent(TRAILER_USER_AGENT)
             val dataFactory = if (stream.useChunkedRange) {
                 DataSource.Factory { ChunkedRangeDataSource(okFactory.createDataSource()) }
             } else {
@@ -944,21 +998,6 @@ fun TrailerPlayerScreen(
                     }
                 },
         ) {
-            // Short-lived hidden BotGuard PoToken harvester — mounted behind the opaque video layer ONLY when needed
-            if (harvestingPoToken && activeId.isNotBlank() && errorMessage == null) {
-                HiddenPoTokenHarvester(
-                    videoId = activeId,
-                    onResult = { token ->
-                        harvestingPoToken = false
-                        harvestedTokenForRetry = token
-                        poRetryTick++
-                    },
-                )
-            }
-
-            // Opaque backdrop covering the temporary harvester completely
-            Box(Modifier.fillMaxSize().background(Color.Black))
-
             val activeExo = exoRef
             if (activeExo != null && errorMessage == null) {
                 AndroidView(
@@ -993,7 +1032,7 @@ fun TrailerPlayerScreen(
                 )
             }
 
-            // OwnTV Native HUD Overlay (Top title header + Bottom Dock with SeekBar & CircleButtons — zero blur!)
+            // OwnTV Native HUD Overlay (Top title header + Bottom Dock with SeekBar & CircleButtons — zero blur, no X button!)
             AnimatedVisibility(
                 visible = showHud && errorMessage == null && activeExo != null,
                 enter = fadeIn(ownTvTween(140)),
@@ -1001,7 +1040,6 @@ fun TrailerPlayerScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    // Subtle top scrim + clean OwnTV title bar
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1055,7 +1093,6 @@ fun TrailerPlayerScreen(
                         }
                     }
 
-                    // Bottom OwnTV Dock (exact same style as OwnTV's VOD player!)
                     val compact = hudStyle == PlayerHudStyle.MINIMAL_COMPACT
                     val dockContainerMod = if (compact) {
                         Modifier
@@ -1127,11 +1164,6 @@ fun TrailerPlayerScreen(
                                 icon = OwnTVIcon.SEEK_FORWARD,
                                 size = 44,
                             ) { seekByMs(10_000L) }
-                            Spacer(Modifier.weight(1f))
-                            CircleButton(
-                                icon = OwnTVIcon.CLOSE,
-                                size = 44,
-                            ) { exitOnce() }
                         }
                     }
                 }
@@ -1185,7 +1217,8 @@ fun TrailerPlayerScreen(
                                 tinted = true,
                                 onClick = {
                                     candidateIdx = 0
-                                    NewPipePoTokenBridge.clearToken()
+                                    altSearchAttempted = false
+                                    lastFailureReason = null
                                     errorMessage = null
                                     isBuffering = true
                                     retryTick++
