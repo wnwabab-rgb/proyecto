@@ -1,7 +1,5 @@
 package tv.own.owntv.features.shell.components
 
-import tv.own.owntv.ui.theme.stageTone
-import tv.own.owntv.ui.theme.LocalStagePalette
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,15 +34,13 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.em
-import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import kotlin.math.roundToInt
 import org.koin.androidx.compose.koinViewModel
 import tv.own.owntv.R
 import tv.own.owntv.core.theme.BackgroundConfig
-import tv.own.owntv.core.theme.BackgroundStyle
-import tv.own.owntv.core.theme.PictureLook
 import tv.own.owntv.features.home.HomeViewModel
 import tv.own.owntv.features.live.LivePlate
 import tv.own.owntv.features.settings.SettingHelp
@@ -54,35 +50,27 @@ import tv.own.owntv.features.settings.StageSettingRow
 import tv.own.owntv.features.settings.StageSettingsHeading
 import tv.own.owntv.features.settings.backdropOf
 import tv.own.owntv.features.settings.dotSeparator
-import tv.own.owntv.ui.components.BackgroundPicture
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.stage.drawInnerRing
 import tv.own.owntv.ui.stage.drawOuterRing
 import tv.own.owntv.ui.stage.stageBackground
 import tv.own.owntv.ui.stage.stageGlass
-import tv.own.owntv.ui.theme.LocalBackground
-import tv.own.owntv.ui.theme.LocalBlurredBackdrop
+import tv.own.owntv.ui.theme.LocalStagePalette
 import tv.own.owntv.ui.theme.StageColors
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
+import tv.own.owntv.ui.theme.stageTone
 
 /**
- * Settings › Appearance › Glass & background: BACKGROUND — Background (Stage / Picture /
- * Plain), Picture, Picture look (Sharp / Soft / Dark), Darken, Blur, Accent light — and GLASS — the switch
- * and Glass opacity — then Reset. Every row's panel carries a live preview of Live TV on the background.
- * Rows that only apply to a picture show "Picture only" / "—" and cannot be focused without one.
+ * Settings › Appearance › Glass & background (D ONE Plain-only mode):
+ * Accent light, Glass switch, Glass opacity, and Reset (Plain, accent light off, glass on 50%).
  */
 @Composable
 internal fun GlassBackgroundPage(
     background: BackgroundConfig,
     glassOn: Boolean,
     alphaPercent: Int,
-    onSetStyle: (BackgroundStyle) -> Unit,
-    onOpenPicture: () -> Unit,
-    onSetLook: (PictureLook) -> Unit,
-    onSetDim: (Int) -> Unit,
-    onSetBlur: (Int) -> Unit,
     onSetAccentLight: (Boolean) -> Unit,
     onToggleGlass: () -> Unit,
     onSetAlpha: (Int) -> Unit,
@@ -92,8 +80,6 @@ internal fun GlassBackgroundPage(
 ) {
     val rowsFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { rowsFocus.requestFocus() } }
-    val pic = background.style == BackgroundStyle.PICTURE
-    val hasFile = background.imagePath.isNotBlank()
     val preview: @Composable () -> Unit = { GlassBackgroundPreview() }
     val change = stringResource(R.string.settings_key_change)
     val back = stringResource(R.string.common_back) to stringResource(R.string.settings_group_appearance)
@@ -103,64 +89,12 @@ internal fun GlassBackgroundPage(
     StageFullPage(
         parents = listOf(stringResource(R.string.settings_group_appearance)),
         title = stringResource(R.string.settings_glass_bg_title),
-        count = pluralStringResource(R.plurals.settings_setting_count, 9, 9),
+        count = pluralStringResource(R.plurals.settings_setting_count, 4, 4),
         onBack = onBack,
         modifier = modifier,
         rowsFocus = rowsFocus,
     ) {
-        StageSettingsHeading(stringResource(R.string.settings_bg_background), 6, first = true)
-
-        val styles = listOf(BackgroundStyle.STAGE, BackgroundStyle.PICTURE, BackgroundStyle.PLAIN)
-        val styleLabels = listOf(stringResource(R.string.settings_bg_stage), stringResource(R.string.settings_bg_picture), stringResource(R.string.settings_bg_plain))
-        val styleIndex = styles.indexOf(background.style)
-        val bgTitle = stringResource(R.string.settings_bg_background)
-        StageSettingRow(
-            icon = OwnTVIcon.PALETTE,
-            title = bgTitle,
-            desc = stringResource(R.string.settings_line_bg_background),
-            value = SettingValue.Segmented(styleLabels, styleIndex),
-            onClick = { onSetStyle(styles[(styleIndex + 1) % styles.size]) },
-            onStep = { d -> onSetStyle(styles[(styleIndex + d).coerceIn(0, styles.lastIndex)]) },
-            help = SettingHelp(bgTitle + dotSeparator() + previewTitle, stringResource(R.string.settings_help_bg_background), styleLabels, styleIndex, hints = stepHints, extra = preview),
-        )
-
-        val picTitle = stringResource(R.string.settings_bg_picture)
-        val picLine = if (hasFile) java.io.File(background.imagePath).name else stringResource(R.string.settings_line_bg_picture_none)
-        StageSettingRow(
-            icon = OwnTVIcon.FOLDER,
-            title = picTitle,
-            desc = picLine,
-            value = if (hasFile) SettingValue.Opens(stringResource(R.string.settings_bg_change)) else dimValue(stringResource(R.string.settings_bg_none)),
-            onClick = onOpenPicture,
-            help = SettingHelp(picTitle, stringResource(R.string.settings_line_bg_picture_none), hints = okHints, extra = preview),
-        )
-
-        val looks = PictureLook.entries
-        val lookLabels = listOf(stringResource(R.string.settings_bg_sharp), stringResource(R.string.settings_bg_soft), stringResource(R.string.settings_bg_dark))
-        val lookDescs = listOf(stringResource(R.string.settings_bg_sharp_desc), stringResource(R.string.settings_bg_soft_desc), stringResource(R.string.settings_bg_dark_desc))
-        val lookIndex = looks.indexOf(background.look)
-        val lookTitle = stringResource(R.string.settings_bg_look)
-        val pictureOnly = stringResource(R.string.settings_bg_picture_only)
-        StageSettingRow(
-            icon = OwnTVIcon.SPARKLE,
-            title = lookTitle,
-            desc = stringResource(R.string.settings_line_bg_look),
-            value = if (pic) SettingValue.Segmented(lookLabels, lookIndex) else dimValue(pictureOnly),
-            enabled = pic,
-            onClick = { onSetLook(looks[(lookIndex + 1) % looks.size]) },
-            onStep = { d -> onSetLook(looks[(lookIndex + d).coerceIn(0, looks.lastIndex)]) },
-            help = SettingHelp(
-                lookTitle + dotSeparator() + previewTitle,
-                stringResource(R.string.settings_help_bg_look),
-                lookLabels.zip(lookDescs) { l, d -> "$l — $d" },
-                chosen = lookIndex,
-                recommended = looks.indexOf(PictureLook.SOFT),
-                hints = stepHints,
-                extra = preview,
-            ),
-        )
-        PercentRow(OwnTVIcon.LAYERS, R.string.settings_bg_darken, R.string.settings_line_bg_darken, background.dimPct, BackgroundConfig.DIM_MAX, 5, pic, onSetDim, stepHints, preview)
-        PercentRow(OwnTVIcon.LAYERS, R.string.settings_bg_blur, R.string.settings_line_bg_blur, background.blurPct, BackgroundConfig.BLUR_MAX, 10, pic, onSetBlur, stepHints, preview)
+        StageSettingsHeading(stringResource(R.string.settings_glass_section), 4, first = true)
 
         val accentTitle = stringResource(R.string.settings_bg_accent_light)
         val accentLine = stringResource(R.string.settings_line_bg_accent_light)
@@ -170,10 +104,9 @@ internal fun GlassBackgroundPage(
             desc = accentLine,
             value = SettingValue.Switch(background.accentLight),
             onClick = { onSetAccentLight(!background.accentLight) },
-            help = SettingHelp(accentTitle, accentLine, hints = okHints, extra = preview),
+            help = SettingHelp(accentTitle + dotSeparator() + previewTitle, accentLine, hints = okHints, extra = preview),
         )
 
-        StageSettingsHeading(stringResource(R.string.settings_glass_section), 2)
         val glassTitle = stringResource(R.string.settings_glass_section)
         val glassHelp = stringResource(R.string.settings_help_glass_chrome)
         StageSettingRow(
@@ -184,6 +117,7 @@ internal fun GlassBackgroundPage(
             onClick = onToggleGlass,
             help = SettingHelp(glassTitle + dotSeparator() + previewTitle, glassHelp, hints = okHints, extra = preview),
         )
+
         val opacityTitle = stringResource(R.string.settings_glass_opacity)
         StageSettingRow(
             icon = OwnTVIcon.LAYERS,
@@ -197,7 +131,8 @@ internal fun GlassBackgroundPage(
         )
 
         val resetTitle = stringResource(tv.own.owntv.R.string.common_reset)
-        val resetLine = stringResource(R.string.settings_line_glass_reset, stringResource(R.string.common_percent, tv.own.owntv.core.settings.SettingsRepository.GLASS_ALPHA_DEFAULT_PCT))
+        val defaultPct = tv.own.owntv.core.settings.SettingsRepository.GLASS_ALPHA_DEFAULT_PCT
+        val resetLine = "Fondo liso, luz de acento desactivada, cristal activado al $defaultPct%"
         StageSettingRow(
             icon = OwnTVIcon.REFRESH,
             title = resetTitle,
@@ -210,22 +145,11 @@ internal fun GlassBackgroundPage(
 }
 
 /**
- * The Appearance row's value: the background ("Stage", "Plain", or the picture's look) and the glass
- * opacity, e.g. "Soft · 56%"; "· Off" with glass off.
+ * The Appearance row's value: Plain background + glass opacity, e.g. "Liso · 50%" or "Liso · Desactivado".
  */
 @Composable
 internal fun glassBackgroundSummary(background: BackgroundConfig, glass: tv.own.owntv.core.theme.GlassConfig): String {
-    val bg = when {
-        background.showsPicture -> stringResource(
-            when (background.look) {
-                PictureLook.SHARP -> R.string.settings_bg_sharp
-                PictureLook.SOFT -> R.string.settings_bg_soft
-                PictureLook.DARK -> R.string.settings_bg_dark
-            },
-        )
-        background.style == BackgroundStyle.PLAIN -> stringResource(R.string.settings_bg_plain)
-        else -> stringResource(R.string.settings_bg_stage)
-    }
+    val bg = stringResource(R.string.settings_bg_plain)
     val g = if (glass.enabled) stringResource(R.string.common_percent, (glass.alpha * 100).roundToInt()) else stringResource(R.string.common_off)
     return bg + dotSeparator() + g
 }
@@ -235,38 +159,9 @@ private fun dimValue(text: String) = SettingValue.Custom {
     Text(text, style = stageText(18, 700), color = StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-/** Darken / Blur: "50%" in a stepper, ◀ ▶ by [step] within 0…[max]; "—" without a picture. */
-@Composable
-private fun PercentRow(
-    icon: OwnTVIcon,
-    titleRes: Int,
-    lineRes: Int,
-    value: Int,
-    max: Int,
-    step: Int,
-    enabled: Boolean,
-    onSet: (Int) -> Unit,
-    hints: List<Pair<String, String>>,
-    preview: @Composable () -> Unit,
-) {
-    val title = stringResource(titleRes)
-    val line = stringResource(lineRes)
-    StageSettingRow(
-        icon = icon,
-        title = title,
-        desc = line,
-        value = if (enabled) SettingValue.Stepper(stringResource(R.string.settings_surface_transparency, value)) else dimValue("—"),
-        enabled = enabled,
-        onClick = { onSet((value + step).let { if (it > max) 0 else it }) },
-        onStep = { d -> onSet((value + d * step).coerceIn(0, max)) },
-        help = SettingHelp(title, line, hints = hints, extra = preview),
-    )
-}
-
 /**
- * The panel's live preview: Live TV at a third of the screen's size, on the current background, with the
- * rail and the list drawn the Stage way and your own recent / favourite channels. Not a second Live TV —
- * nothing focusable, no player — but it follows every change on this page at once.
+ * The panel's live preview: Live TV at a third of the screen's size, on the Plain background with
+ * optional Accent light and current Glass opacity.
  */
 @Composable
 private fun GlassBackgroundPreview() {
@@ -274,8 +169,6 @@ private fun GlassBackgroundPreview() {
     val state by home.uiState.collectAsStateWithLifecycle()
     val channels = remember(state.recentLive, state.favoriteLive) { (state.recentLive + state.favoriteLive).distinctBy { it.id }.take(8) }
     val still = state.trendingItems.firstOrNull()
-    val background = LocalBackground.current
-    val blurred = LocalBlurredBackdrop.current
     val a = stageAccent
     val previewRim = StageColors.Ink.copy(alpha = 0.1f)
     Column(Modifier.padding(top = 16.mpx)) {
@@ -294,9 +187,7 @@ private fun GlassBackgroundPreview() {
                     .requiredSize(1920.mpx, 1080.mpx)
                     .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) },
             ) {
-                if (background.showsPicture) BackgroundPicture(background, blurred, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().stageBackground(a.accent))
-                // The rail at rest: a glass capsule of icons, Live TV lit.
                 Column(
                     Modifier.padding(start = 26.mpx, top = 230.mpx).width(60.mpx).stageGlass(30.mpx).padding(vertical = 18.mpx),
                     verticalArrangement = Arrangement.spacedBy(22.mpx),
@@ -330,7 +221,6 @@ private fun GlassBackgroundPreview() {
                         }
                     }
                 }
-                // The Stage: the picture of a programme (the player itself is not drawn here).
                 Box(
                     Modifier
                         .padding(start = 940.mpx, top = 120.mpx)

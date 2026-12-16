@@ -188,12 +188,7 @@ fun SettingsScreen(
     // Which switch the warning turns on: Live TV's, or films and series'.
     var afrWarningLive by remember { mutableStateOf(false) }
     var showLivePreviewPanelWarning by remember { mutableStateOf(false) }
-    var showBgImageChooser by remember { mutableStateOf(false) }
-    var showBgPicker by remember { mutableStateOf(false) }
-    var showBgRemote by remember { mutableStateOf(false) }
     var showAmbientGlow by remember { mutableStateOf(false) }
-    // Background-image ingest copies a multi-megabyte file; it runs here, off the main thread.
-    val ingestScope = rememberCoroutineScope()
 
     // Settings search + quick toggles. Empty query = normal grouped list; a non-blank
     // query swaps the list for flat results that carry their group context ("Playback › HDR").
@@ -258,13 +253,13 @@ fun SettingsScreen(
         }
         onStartConsumed()
     }
-    val anyDialogOpen = showZoom || showPopupSize || showTheme || showAccent || showUpdate || showCatchupTime || showCatchupSources || showCatchupSourceValue || showEpgOffset || showGuideDays || showAnimations || showStartup || showStartupChannelPicker || showAfrWarning || showLivePreviewPanelWarning || showBgImageChooser || showBgPicker || showAmbientGlow || showFocusHighlight || showBgRemote || showVodLayout || showNavigation || showLiveLayout || stageSettings.open != null || settingsLock.open
+    val anyDialogOpen = showZoom || showPopupSize || showTheme || showAccent || showUpdate || showCatchupTime || showCatchupSources || showCatchupSourceValue || showEpgOffset || showGuideDays || showAnimations || showStartup || showStartupChannelPicker || showAfrWarning || showLivePreviewPanelWarning || showAmbientGlow || showFocusHighlight || showVodLayout || showNavigation || showLiveLayout || stageSettings.open != null || settingsLock.open
     // When a dialog closes, restore focus to the row that opened it. NOTE: this restore crosses
     // INTO the root focus group from outside (the dialog), but onEnter does NOT fire for programmatic
     // requestsFocus (only for directional entry) — so dialogReturn must be cleared HERE, not in onEnter.
     // If it's left set, the next directional entry (e.g. sidebar→here) would re-route to a stale row.
     var dialogReturn by remember { mutableStateOf<FocusRequester?>(null) }
-    LaunchedEffect(showZoom, showPopupSize, showTheme, showAccent, showUpdate, showCatchupTime, showCatchupSources, showCatchupSourceValue, showEpgOffset, showGuideDays, showAnimations, showStartup, showStartupChannelPicker, showAfrWarning, showLivePreviewPanelWarning, showBgImageChooser, showBgPicker, showAmbientGlow, showFocusHighlight, showBgRemote, showVodLayout, showNavigation, showLiveLayout, stageSettings.open, settingsLock.open) {
+    LaunchedEffect(showZoom, showPopupSize, showTheme, showAccent, showUpdate, showCatchupTime, showCatchupSources, showCatchupSourceValue, showEpgOffset, showGuideDays, showAnimations, showStartup, showStartupChannelPicker, showAfrWarning, showLivePreviewPanelWarning, showAmbientGlow, showFocusHighlight, showVodLayout, showNavigation, showLiveLayout, stageSettings.open, settingsLock.open) {
         // Only after a popup really closed: on first composition there is no opener, and holding a stale
         // offset for the settle frames bounced the page.
         if (!anyDialogOpen && dialogReturn != null) {
@@ -301,7 +296,6 @@ fun SettingsScreen(
     val customAccent by settingsVm.customAccent.collectAsStateWithLifecycle()
     val focusHighlight by settingsVm.focusHighlight.collectAsStateWithLifecycle()
     val focusHighlightWidth by settingsVm.focusHighlightWidth.collectAsStateWithLifecycle()
-    val bgImagePath by settingsVm.bgImagePath.collectAsStateWithLifecycle()
     val glassConfig by settingsVm.glassConfig.collectAsStateWithLifecycle()
     val glassOn = glassConfig.enabled
     val animationLevel by settingsVm.animationLevel.collectAsStateWithLifecycle()
@@ -421,7 +415,7 @@ fun SettingsScreen(
             SettingsTab.BROWSING -> tv.own.owntv.features.settings.BrowsingListsSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier)
             SettingsTab.SPORTS -> tv.own.owntv.features.sports.SportsSettingsScreen(onBack = { tab = SettingsTab.ROOT }, onOpenTeam = onOpenSportsTeam, modifier = modifier)
             SettingsTab.FONTS -> tv.own.owntv.features.settings.FontSettingsScreen(
-                current = fontCustomization, onSet = onSetFontCustomization, familyLabel = { fontFamilyLabel(it) },
+                current = fontCustomization, onSet = onSetFontCustomization,
                 onBack = { tab = SettingsTab.ROOT }, modifier = modifier,
             )
             SettingsTab.ROOT -> Unit
@@ -572,7 +566,7 @@ fun SettingsScreen(
         // Glass & background has enough controls to be a page of its own; the root row only summarizes it.
         RootRow(
             tabRowKey(SettingsTab.GLASS_EFFECT), TileTone.PRIMARY, OwnTVIcon.SPARKLE,
-            title = stringResource(R.string.settings_glass_bg_title), desc = stringResource(R.string.settings_line_glass_bg),
+            title = stringResource(R.string.settings_glass_bg_title), desc = "Luz de acento y efecto cristal",
             chip = glassBackgroundSummary(settingsVm.backgroundConfig.collectAsStateWithLifecycle().value, glassConfig),
             chipTone = if (glassOn) TileTone.PRIMARY else TileTone.SECONDARY,
             focus = rowFocus.getValue(SettingsTab.GLASS_EFFECT),
@@ -589,8 +583,8 @@ fun SettingsScreen(
         ) else null,
         RootRow(
             "fonts", TileTone.SECONDARY, OwnTVIcon.TEXT_SIZE,
-            title = stringResource(R.string.settings_font_customization),
-            desc = stringResource(R.string.settings_font_customization_description),
+            title = "Tamaño del texto",
+            desc = "Texto de la interfaz y ventanas emergentes",
             chip = stringResource(R.string.common_percent, fontCustomization.sizePercent),
             chipTone = TileTone.SECONDARY,
             focus = rowFocus.getValue(SettingsTab.FONTS),
@@ -977,7 +971,7 @@ fun SettingsScreen(
                 chip = stringResource(if (ambientGlowEnabled) R.string.common_on else R.string.common_off), chipTone = if (ambientGlowEnabled) TileTone.PRIMARY else TileTone.SECONDARY) { saveScroll(); dialogReturn = searchFieldFocus; showAmbientGlow = true } else null,
         SettingsSearchEntry(
             stringResource(R.string.settings_group_appearance),
-            stringResource(R.string.settings_font_customization),
+            "Tamaño del texto",
                 stringResource(R.string.settings_search_keywords_fonts),
                 OwnTVIcon.TEXT_SIZE,
                 TileTone.SECONDARY,
@@ -1337,60 +1331,7 @@ fun SettingsScreen(
     if (showLivePreviewPanelWarning) {
         LivePreviewPanelHiddenDialog(onDismiss = { showLivePreviewPanelWarning = false })
     }
-    if (showBgImageChooser) {
-        BackgroundImageChooserDialog(
-            hasImage = bgImagePath.isNotBlank(),
-            onPickLocal = { showBgImageChooser = false; showBgPicker = true },
-            onPickRemote = { showBgImageChooser = false; showBgRemote = true },
-            onClear = { settingsVm.setBgImagePath(""); showBgImageChooser = false },
-            onDismiss = { showBgImageChooser = false },
-        )
-    }
-    if (showBgRemote) {
-        val context = LocalContext.current
-        val remoteState by settingsVm.remoteState.collectAsStateWithLifecycle()
-        tv.own.owntv.ui.components.RemoteBackgroundDialog(
-            state = remoteState,
-            images = settingsVm.remoteImages,
-            onStart = settingsVm::startRemoteImageListener,
-            onStop = settingsVm::stopRemoteListener,
-            onImageReceived = { file ->
-                // Same ingest as the local pick: copy into app-private storage, then drop the cache temp.
-                val destDir = File(context.filesDir, "backgrounds")
-                ingestScope.launch {
-                    val path = withContext(Dispatchers.IO) {
-                        runCatching { ingestBackgroundImage(file, destDir) }.getOrNull()
-                            .also { runCatching { file.delete() } }
-                    }
-                    if (path != null) settingsVm.setNewBackgroundPicture(path)
-                }
-                showBgRemote = false
-            },
-            onDismiss = { showBgRemote = false; showBgImageChooser = true }, // back one level
-        )
-    }
-    if (showBgPicker) {
-        val context = LocalContext.current
-        StorageBrowser(
-            title = stringResource(R.string.settings_pick_background_title),
-            mode = BrowseMode.FILE,
-            fileExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp"),
-            onPick = { file ->
-                // Copy into app-private storage so USB unplug / source-folder delete can't blank it.
-                val destDir = File(context.filesDir, "backgrounds")
-                ingestScope.launch {
-                    val path = withContext(Dispatchers.IO) {
-                        runCatching { ingestBackgroundImage(file, destDir) }.getOrNull()
-                    }
-                    if (path != null) settingsVm.setNewBackgroundPicture(path)
-                }
-                showBgPicker = false
-            },
-            // Back goes back one level, to the local/remote/clear chooser this was opened from —
-            // closing both would leave the user on the Glass & background row two steps up.
-            onDismiss = { showBgPicker = false; showBgImageChooser = true },
-        )
-    }
+
     }
 }
 
@@ -2028,19 +1969,6 @@ internal fun ClearHistoryDialog(
     }
 }
 
-@Composable
-internal fun fontFamilyLabel(family: AppFontFamily): String = stringResource(
-    when (family) {
-        AppFontFamily.LORA -> R.string.settings_font_lora
-        AppFontFamily.SYSTEM_SANS -> R.string.settings_font_system_sans
-        AppFontFamily.MONOSPACE -> R.string.settings_font_monospace
-        AppFontFamily.PLAYFAIR_DISPLAY -> R.string.settings_font_playfair_display
-        AppFontFamily.DANCING_SCRIPT -> R.string.settings_font_dancing_script
-        AppFontFamily.POPPINS -> R.string.settings_font_poppins
-        AppFontFamily.PLUS_JAKARTA_SANS -> R.string.settings_font_plus_jakarta_sans
-    },
-)
-
 /** A stepper for shared popup geometry. Changes apply live to this dialog too. */
 @Composable
 private fun PopupSizeDialog(current: Int, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
@@ -2125,31 +2053,16 @@ private fun AmbientGlowDialog(
     tv.own.owntv.ui.stage.StagePopup(onDismiss = onDismiss, title = stringResource(R.string.settings_ambient_glow), body = stringResource(R.string.settings_ambient_glow_dialog_description)) { rows() }
 }
 
-/** The Glass & background page. Background selection stays nested here, so Back returns here. */
+/** The Glass & background page (Plain-only mode: Accent light, Glass, Opacity, Reset). */
 @Composable
 private fun GlassEffectSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val settingsVm: SettingsViewModel = koinViewModel()
     val glassConfig by settingsVm.glassConfig.collectAsStateWithLifecycle()
-    val bgImagePath by settingsVm.bgImagePath.collectAsStateWithLifecycle()
-    var showBackgroundChooser by remember { mutableStateOf(false) }
-    var showLocalPicker by remember { mutableStateOf(false) }
-    var showRemotePicker by remember { mutableStateOf(false) }
-    val ingestScope = rememberCoroutineScope()
-
     val background by settingsVm.backgroundConfig.collectAsStateWithLifecycle()
     GlassBackgroundPage(
         background = background,
         glassOn = glassConfig.enabled,
         alphaPercent = (glassConfig.alpha * 100).roundToInt(),
-        onSetStyle = { style ->
-            // Picture with no picture yet goes straight to the picker.
-            settingsVm.setBackgroundStyle(style)
-            if (style == tv.own.owntv.core.theme.BackgroundStyle.PICTURE && bgImagePath.isBlank()) showBackgroundChooser = true
-        },
-        onOpenPicture = { showBackgroundChooser = true },
-        onSetLook = settingsVm::setPictureLook,
-        onSetDim = settingsVm::setBackgroundDim,
-        onSetBlur = settingsVm::setBackgroundBlur,
         onSetAccentLight = settingsVm::setBackgroundAccentLight,
         onToggleGlass = {
             settingsVm.setGlassScopeBitmask(
@@ -2161,57 +2074,6 @@ private fun GlassEffectSettingsScreen(onBack: () -> Unit, modifier: Modifier = M
         onBack = onBack,
         modifier = modifier,
     )
-
-    if (showBackgroundChooser) {
-        BackgroundImageChooserDialog(
-                hasImage = bgImagePath.isNotBlank(),
-                onPickLocal = { showBackgroundChooser = false; showLocalPicker = true },
-                onPickRemote = { showBackgroundChooser = false; showRemotePicker = true },
-                onClear = { settingsVm.setBgImagePath(""); showBackgroundChooser = false },
-                onDismiss = { showBackgroundChooser = false },
-            )
-    }
-    if (showRemotePicker) {
-        val context = LocalContext.current
-        val remoteState by settingsVm.remoteState.collectAsStateWithLifecycle()
-        tv.own.owntv.ui.components.RemoteBackgroundDialog(
-            state = remoteState,
-            images = settingsVm.remoteImages,
-            onStart = settingsVm::startRemoteImageListener,
-            onStop = settingsVm::stopRemoteListener,
-            onImageReceived = { file ->
-                val destDir = File(context.filesDir, "backgrounds")
-                ingestScope.launch {
-                    val path = withContext(Dispatchers.IO) {
-                        runCatching { ingestBackgroundImage(file, destDir) }.getOrNull()
-                            .also { runCatching { file.delete() } }
-                    }
-                    if (path != null) settingsVm.setNewBackgroundPicture(path)
-                }
-                showRemotePicker = false
-            },
-            onDismiss = { showRemotePicker = false; showBackgroundChooser = true },
-        )
-    }
-    if (showLocalPicker) {
-        val context = LocalContext.current
-        StorageBrowser(
-            title = stringResource(R.string.settings_pick_background_title),
-            mode = BrowseMode.FILE,
-            fileExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp"),
-            onPick = { file ->
-                val destDir = File(context.filesDir, "backgrounds")
-                ingestScope.launch {
-                    val path = withContext(Dispatchers.IO) {
-                        runCatching { ingestBackgroundImage(file, destDir) }.getOrNull()
-                    }
-                    if (path != null) settingsVm.setNewBackgroundPicture(path)
-                }
-                showLocalPicker = false
-            },
-            onDismiss = { showLocalPicker = false; showBackgroundChooser = true },
-        )
-    }
 }
 
 /** Per-playlist catch-up picker keys: follow the global setting, or a UTC offset in minutes. */
@@ -2628,7 +2490,7 @@ private fun stageRowExtras(
             OwnTVIcon(OwnTVIcon.CHEVRON, tv.own.owntv.ui.theme.StageColors.Muted, Modifier.size(20.mpx))
         }),
         "tab_GLASS_EFFECT" to RowExtra(SettingValue.Opens(glassBackgroundSummary(vm.backgroundConfig.collectAsStateWithLifecycle().value, glass))),
-        "fonts" to RowExtra(SettingValue.Opens(fontFamilyLabel(font.mainFamily) + sep + stringResource(R.string.common_percent, font.sizePercent))),
+        "fonts" to RowExtra(SettingValue.Opens(stringResource(R.string.common_percent, font.sizePercent))),
         // The sample popup shows as soon as the row has focus, so ◀ ▶ on the row resize it live.
         "popup_size" to RowExtra(
             SettingValue.Stepper(stringResource(R.string.common_percent, font.popupSizePercent)), onStep = popupStep,

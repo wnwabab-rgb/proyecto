@@ -1722,20 +1722,23 @@ private fun EpisodeView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = fx(84), top = 18.mpx, end = fx(64))
-                    .heightIn(min = 472.mpx),
+                    .padding(start = fx(84), top = 12.mpx, end = fx(64)),
                 horizontalArrangement = Arrangement.spacedBy(24.mpx),
                 verticalAlignment = Alignment.Top,
             ) {
                 val seriesPosterUrl = info.posterUrl?.takeIf { it.isNotBlank() }
                 if (seriesPosterUrl != null) {
+                    val spCtx = coil3.compose.LocalPlatformContext.current
+                    val spReq = remember(seriesPosterUrl, spCtx) {
+                        coil3.request.ImageRequest.Builder(spCtx).data(seriesPosterUrl).size(300, 450).build()
+                    }
                     AsyncImage(
-                        model = seriesPosterUrl,
+                        model = spReq,
                         contentDescription = series.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .width(196.mpx)
-                            .height(294.mpx)
+                            .width(168.mpx)
+                            .height(252.mpx)
                             .clip(RoundedCornerShape(16.mpx)),
                     )
                 }
@@ -1783,10 +1786,10 @@ private fun EpisodeView(
                         contentDescription = series.name,
                         onFailed = { logoFailed = true },
                         alignment = Alignment.BottomStart,
-                        modifier = Modifier.fillMaxWidth(0.72f).height(132.mpx),
+                        modifier = Modifier.fillMaxWidth(0.72f).height(104.mpx),
                     )
                 } else {
-                    tv.own.owntv.features.shell.components.VodHeroTitle(series.name, Modifier.heightIn(max = 104.mpx))
+                    tv.own.owntv.features.shell.components.VodHeroTitle(series.name, Modifier.heightIn(max = 88.mpx))
                 }
                 val seriesTagsOtv = remember(series.id, series.name) {
                     tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
@@ -1809,7 +1812,7 @@ private fun EpisodeView(
                     ),
                     rating = info.rating, tags = info.tags, size = 19,
                     highlightParts = setOfNotNull(info.year?.toString(), seasonsLabel),
-                    modifier = Modifier.padding(top = 6.mpx, bottom = 6.mpx),
+                    modifier = Modifier.padding(top = 4.mpx, bottom = 4.mpx),
                 )
                 val seriesDirectors = seriesTagsOtv?.director.orEmpty().filter { it.isNotBlank() }
                     .ifEmpty { tmdbSeriesExtra?.directors.orEmpty() }
@@ -1963,7 +1966,7 @@ private fun EpisodeView(
                             text = playEpLabel,
                             trailing = secondsLeft(target)?.let { "· " + stringResource(R.string.home_time_left, vodRuntime(it)) },
                             onClick = { startEpisode(target) },
-                            icon = OwnTVIcon.PLAY, iconFilled = true, tinted = true, height = 54.mpx, textSize = 19,
+                            icon = OwnTVIcon.PLAY, iconFilled = true, tinted = true, height = 64.mpx, textSize = 22,
                             modifier = Modifier.focusRequester(heroPlayFocus),
                         )
                     }
@@ -1972,8 +1975,8 @@ private fun EpisodeView(
                         icon = if (favourite) OwnTVIcon.CHECK else OwnTVIcon.ADD,
                         label = if (favourite) "En mi lista" else "Mi lista",
                         onClick = { vm.toggleFavorite(series) },
-                        height = 54.mpx,
-                        textSize = 19,
+                        height = 64.mpx,
+                        textSize = 22,
                         modifier = if (target == null) Modifier.focusRequester(heroPlayFocus) else Modifier,
                     )
                     if (hasTrailerBtn) {
@@ -1981,8 +1984,8 @@ private fun EpisodeView(
                             icon = OwnTVIcon.TRAILER,
                             label = "Tráiler",
                             onClick = { trailerVideoKey = seriesTrailerKey },
-                            height = 54.mpx,
-                            textSize = 19,
+                            height = 64.mpx,
+                            textSize = 22,
                         )
                     }
                 }
@@ -1992,9 +1995,9 @@ private fun EpisodeView(
             // Season tabs + "Más como esto" tab (episode layout mode is now controlled globally from Settings).
             Row(
                 Modifier
-                    .padding(top = 14.mpx)
+                    .padding(top = 8.mpx)
                     .fillMaxWidth()
-                    .height(52.mpx)
+                    .height(46.mpx)
                     .onPreviewKeyEvent { e ->
                         if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
                             if (showRelatedTab && relatedShows.isNotEmpty()) {
@@ -2163,7 +2166,7 @@ private fun EpisodeView(
                     androidx.compose.foundation.lazy.LazyRow(
                         state = relatedRowState,
                         horizontalArrangement = Arrangement.spacedBy(12.mpx),
-                        contentPadding = PaddingValues(start = fx(84), end = fx(64), top = 24.mpx, bottom = 36.mpx),
+                        contentPadding = PaddingValues(start = fx(84), end = fx(64), top = 16.mpx, bottom = 18.mpx),
                         modifier = epArea.onPreviewKeyEvent { e ->
                             if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
                                 runCatching { relatedTabFocus.requestFocus() }
@@ -2220,7 +2223,7 @@ private fun EpisodeView(
                     androidx.compose.foundation.lazy.LazyRow(
                         state = epCarouselState,
                         horizontalArrangement = Arrangement.spacedBy(24.mpx),
-                        contentPadding = PaddingValues(start = fx(84), end = 128.mpx, top = 28.mpx, bottom = 36.mpx),
+                        contentPadding = PaddingValues(start = fx(84), end = 128.mpx, top = 16.mpx, bottom = 18.mpx),
                         modifier = epArea,
                     ) {
                         itemsIndexed(visibleEpisodes, key = { _, ep -> ep.id }) { index, ep ->

@@ -24,8 +24,6 @@ internal val SETTING_LINE: Map<String, Int> = mapOf(
     "catchup" to R.string.settings_line_catchup,
     "catchup_sources" to R.string.settings_line_catchup_sources,
     "accent" to R.string.settings_line_accent,
-    "tab_GLASS_EFFECT" to R.string.settings_line_glass_bg,
-    "fonts" to R.string.settings_line_fonts,
     "popup_size" to R.string.settings_line_popup_size,
     "animations" to R.string.settings_line_animations,
     "tab_WEATHER" to R.string.settings_line_weather,
@@ -111,7 +109,6 @@ internal val SETTING_LINE: Map<String, Int> = mapOf(
 
 /** A row's name where the page words it differently from the app's older screens. */
 internal val SETTING_TITLE: Map<String, Int> = mapOf(
-    "fonts" to R.string.settings_title_fonts,
     "tab_WEATHER" to R.string.settings_title_date_time_weather,
     "vp_reset_live_pins" to R.string.settings_title_saved_live_choices,
     "vp_reset_pins" to R.string.settings_title_saved_choices,
@@ -138,8 +135,6 @@ internal val SETTING_HELP: Map<String, Int> = mapOf(
     "theme" to R.string.settings_help_theme,
     "accent" to R.string.settings_help_accent,
     "focus_highlight" to R.string.settings_help_focus,
-    "tab_GLASS_EFFECT" to R.string.settings_help_bg_background,
-    "fonts" to R.string.settings_help_fonts,
     "popup_size" to R.string.settings_help_popup_size,
     "ui_zoom" to R.string.settings_help_zoom,
     "animations" to R.string.settings_help_animations,

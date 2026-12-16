@@ -2257,7 +2257,8 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         if (enabled) {
             SubStyleRow(stringResource(R.string.settings_subtitle_size),
                 stringResource(R.string.settings_subtitle_size_description), SettingValue.Choice(subSizeName(scaleExo)), sizes.map { it.second }) { editing = SubEdit.SIZE_EXO }
-            val fonts = listOf("" to stringResource(R.string.settings_subtitle_default)) + AppFontFamily.entries.map { it.name to subtitleFontFamilyLabel(it) }
+            val allowedSubFonts = listOf(AppFontFamily.PLUS_JAKARTA_SANS, AppFontFamily.SYSTEM_SANS, AppFontFamily.MONOSPACE)
+            val fonts = listOf("" to stringResource(R.string.settings_subtitle_default)) + allowedSubFonts.map { it.name to subtitleFontFamilyLabel(it) }
             SubStyleRow(stringResource(R.string.settings_subtitle_font), stringResource(R.string.settings_choose_font),
                 SettingValue.Choice(font?.let { subtitleFontFamilyLabel(it) } ?: stringResource(R.string.settings_subtitle_default)), fonts.map { it.second }) { editing = SubEdit.FONT }
             SubStyleRow(stringResource(R.string.settings_subtitle_color_short), stringResource(R.string.settings_subtitle_color_description),
@@ -2300,7 +2301,7 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
             SubEdit.FONT -> PickerDialog(
                 title = stringResource(R.string.settings_subtitle_font),
-                options = listOf("" to stringResource(R.string.settings_subtitle_default)) + AppFontFamily.entries.map { it.name to subtitleFontFamilyLabel(it) },
+                options = listOf("" to stringResource(R.string.settings_subtitle_default)) + listOf(AppFontFamily.PLUS_JAKARTA_SANS, AppFontFamily.SYSTEM_SANS, AppFontFamily.MONOSPACE).map { it.name to subtitleFontFamilyLabel(it) },
                 selected = font?.name.orEmpty(),
                 onSelect = { v -> vm.setSubtitleFont(AppFontFamily.entries.firstOrNull { it.name == v }); close() },
                 onDismiss = close,

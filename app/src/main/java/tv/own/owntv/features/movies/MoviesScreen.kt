@@ -1706,8 +1706,12 @@ private fun MovieDetailOverlay(
                     verticalAlignment = Alignment.Top,
                 ) {
                     if (!posterUrl.isNullOrBlank()) {
+                        val mpCtx = coil3.compose.LocalPlatformContext.current
+                        val mpReq = remember(posterUrl, mpCtx) {
+                            coil3.request.ImageRequest.Builder(mpCtx).data(posterUrl).size(300, 450).build()
+                        }
                         AsyncImage(
-                            model = posterUrl,
+                            model = mpReq,
                             contentDescription = movie.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -1875,9 +1879,9 @@ private fun MovieDetailOverlay(
                             }
                         }
                         Spacer(Modifier.height(16.mpx))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                            verticalArrangement = Arrangement.spacedBy(10.mpx),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onPreviewKeyEvent { e ->
@@ -1899,8 +1903,8 @@ private fun MovieDetailOverlay(
                                 icon = OwnTVIcon.PLAY,
                                 iconFilled = true,
                                 tinted = true,
-                                height = 50.mpx,
-                                textSize = 18,
+                                height = 64.mpx,
+                                textSize = 22,
                                 modifier = Modifier.focusRequester(playFocus),
                             )
                             if (hasResume) {
@@ -1908,24 +1912,24 @@ private fun MovieDetailOverlay(
                                     icon = OwnTVIcon.REFRESH,
                                     label = "Reiniciar",
                                     onClick = onRestart,
-                                    height = 50.mpx,
-                                    textSize = 18,
+                                    height = 64.mpx,
+                                    textSize = 22,
                                 )
                             }
                             tv.own.owntv.ui.stage.StageExpandableIconButton(
                                 icon = if (isFavorite) OwnTVIcon.CHECK else OwnTVIcon.ADD,
                                 label = if (isFavorite) "En mi lista" else "Mi lista",
                                 onClick = onToggleFavorite,
-                                height = 50.mpx,
-                                textSize = 18,
+                                height = 64.mpx,
+                                textSize = 22,
                             )
                             if (!trailerKey.isNullOrBlank()) {
                                 tv.own.owntv.ui.stage.StageExpandableIconButton(
                                     icon = OwnTVIcon.TRAILER,
                                     label = "Tráiler",
                                     onClick = { onTrailer(trailerKey) },
-                                    height = 50.mpx,
-                                    textSize = 18,
+                                    height = 64.mpx,
+                                    textSize = 22,
                                 )
                             }
                             if (variants.size > 1) {
@@ -1933,8 +1937,8 @@ private fun MovieDetailOverlay(
                                     text = "Fuentes (${variants.size})",
                                     onClick = { showVariantsPopup = true },
                                     icon = OwnTVIcon.LAYERS,
-                                    height = 50.mpx,
-                                    textSize = 18,
+                                    height = 64.mpx,
+                                    textSize = 22,
                                 )
                             }
                         }
