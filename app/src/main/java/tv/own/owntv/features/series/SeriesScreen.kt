@@ -1722,8 +1722,9 @@ private fun EpisodeView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = fx(84), top = 12.mpx, end = fx(64)),
-                horizontalArrangement = Arrangement.spacedBy(24.mpx),
+                    .padding(start = fx(84), top = 12.mpx, end = fx(64))
+                    .height(416.mpx),
+                horizontalArrangement = Arrangement.spacedBy(26.mpx),
                 verticalAlignment = Alignment.Top,
             ) {
                 val seriesPosterUrl = info.posterUrl?.takeIf { it.isNotBlank() }
@@ -1737,12 +1738,12 @@ private fun EpisodeView(
                         contentDescription = series.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .width(168.mpx)
-                            .height(252.mpx)
+                            .width(196.mpx)
+                            .height(294.mpx)
                             .clip(RoundedCornerShape(16.mpx)),
                     )
                 }
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.mpx),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1824,7 +1825,7 @@ private fun EpisodeView(
                     Column(
                         verticalArrangement = Arrangement.spacedBy(3.mpx),
                         modifier = Modifier
-                            .padding(bottom = 8.mpx)
+                            .padding(bottom = 6.mpx)
                             .widthIn(max = 1280.mpx),
                     ) {
                         val labelStyle = androidx.compose.ui.text.SpanStyle(
@@ -1887,12 +1888,12 @@ private fun EpisodeView(
                                 }
                             },
                     ) { focused ->
-                        Column(Modifier.padding(horizontal = 14.mpx, vertical = 9.mpx)) {
+                        Column(Modifier.padding(horizontal = 14.mpx, vertical = 7.mpx)) {
                             Text(
                                 seriesPlotClean,
-                                style = stageText(20.5f, 500).copy(lineHeight = 28.mpxSp),
+                                style = stageText(20.5f, 500).copy(lineHeight = 27.mpxSp),
                                 color = if (focused) StageColors.FxText else Color.White.copy(alpha = 0.95f),
-                                maxLines = 3,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 onTextLayout = { res -> plotOverflows = res.hasVisualOverflow },
                             )
@@ -1920,9 +1921,9 @@ private fun EpisodeView(
                         )
                     }
                 }
+                Spacer(Modifier.weight(1f))
                 Row(
                     Modifier
-                        .padding(top = 14.mpx)
                         .onPreviewKeyEvent { e ->
                             if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
                                 // Pressing DOWN from ANY hero button (including "Agregar a favoritos") ALWAYS lands
@@ -1995,7 +1996,7 @@ private fun EpisodeView(
             // Season tabs + "Más como esto" tab (episode layout mode is now controlled globally from Settings).
             Row(
                 Modifier
-                    .padding(top = 8.mpx)
+                    .padding(top = 10.mpx)
                     .fillMaxWidth()
                     .height(46.mpx)
                     .onPreviewKeyEvent { e ->
