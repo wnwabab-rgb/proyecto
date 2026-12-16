@@ -2089,7 +2089,8 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
             Modifier
                 .fillMaxWidth()
                 .height(height)
-                .alpha(if (folded) 0.45f else 1f),
+                .alpha(if (folded) 0.45f else 1f)
+                .dissolveEdges(start = 0.34f, bottom = 0.38f),
         ) {
             val heroCtx = LocalPlatformContext.current
             val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(960, 540).build() }
