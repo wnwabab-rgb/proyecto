@@ -2682,6 +2682,8 @@ fun OwnTVShell(
                 hadBackgroundSync = true
             } else if (hadBackgroundSync) {
                 hadBackgroundSync = false
+                movieVm.refreshCatalog()
+                seriesVm.refreshCatalog()
                 if (!inHub && selectedSection == MainSection.HOME) {
                     homeVm.refresh(activeProfileId)
                 }

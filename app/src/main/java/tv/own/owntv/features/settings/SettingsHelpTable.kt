@@ -71,7 +71,6 @@ internal val SETTING_LINE: Map<String, Int> = mapOf(
     "vp_volume" to R.string.settings_line_volume,
     "vp_reset_volume" to R.string.settings_line_saved_volume,
     "vp_surround" to R.string.settings_line_surround,
-    "vp_passthrough" to R.string.settings_line_passthrough,
     "vp_ffmpeg_audio" to R.string.settings_line_ffmpeg_audio,
     "vp_night_mode" to R.string.settings_line_night_mode,
     "vp_volume_leveling" to R.string.settings_line_leveling,

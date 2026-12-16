@@ -480,12 +480,37 @@ fun HomeScreen(
                         LaunchedEffect(activeFeatured.stableKey) {
                             vm.resolveFeaturedLogo(activeFeatured)
                         }
+                        val featuredMovieResumeMs = (activeFeatured as? HomeFeaturedItem.Movie)?.let { mf ->
+                            state.heroItems.filterIsInstance<HeroItem.MovieHero>()
+                                .firstOrNull { it.movie.id == mf.movie.id }?.positionMs
+                                ?: state.continueMovies.firstOrNull { it.sourceItemId == mf.movie.id }?.positionMs
+                                ?: 0L
+                        } ?: 0L
+                        val featuredSeriesHero = (activeFeatured as? HomeFeaturedItem.Series)?.let { sf ->
+                            state.heroItems.filterIsInstance<HeroItem.SeriesHero>()
+                                .firstOrNull { it.series.id == sf.series.id }
+                        }
+                        val primaryLabel = when (activeFeatured) {
+                            is HomeFeaturedItem.Movie -> if (featuredMovieResumeMs >= 10_000L) "Continuar" else "Ver ahora"
+                            is HomeFeaturedItem.Series -> if (featuredSeriesHero != null) {
+                                val ep = featuredSeriesHero.episode
+                                if (featuredSeriesHero.positionMs >= 10_000L) "Continuar T${ep.seasonNumber} E${ep.episodeNumber}"
+                                else "Ver T${ep.seasonNumber} E${ep.episodeNumber}"
+                            } else {
+                                "Ver T1 E1"
+                            }
+                        }
+                        val secondaryLabel = when (activeFeatured) {
+                            is HomeFeaturedItem.Movie -> "Ir a la película"
+                            is HomeFeaturedItem.Series -> "Ir a la serie"
+                        }
                         RecentlyAddedHeroCarousel(
                             item = activeFeatured,
                             logoUrl = state.featuredLogos[activeFeatured.stableKey],
                             items = state.recentFeatured,
                             activeIndex = activeFeaturedIndex.coerceIn(0, (state.recentFeatured.size - 1).coerceAtLeast(0)),
-                            favourite = isFav,
+                            primaryLabel = primaryLabel,
+                            secondaryLabel = secondaryLabel,
                             folded = false,
                             heroHeight = if (firstRowIsKeepWatching) 510.mpx else 452.mpx,
                             compactPlot = !firstRowIsKeepWatching,
@@ -494,18 +519,22 @@ fun HomeScreen(
                             onNavigate = { activeFeaturedIndex = it },
                             onPlay = { f ->
                                 when (f) {
-                                    is HomeFeaturedItem.Movie -> onPlayMovie(f.movie.id, 0L)
+                                    is HomeFeaturedItem.Movie -> onPlayMovie(f.movie.id, featuredMovieResumeMs)
+                                    is HomeFeaturedItem.Series -> {
+                                        if (featuredSeriesHero != null) {
+                                            onPlayEpisode(f.series.id, featuredSeriesHero.episode.id, featuredSeriesHero.positionMs)
+                                        } else {
+                                            onPlayEpisode(f.series.id, 0L, 0L)
+                                        }
+                                    }
+                                }
+                            },
+                            onOpenDetail = { f ->
+                                when (f) {
+                                    is HomeFeaturedItem.Movie -> onOpenMovie(f.movie)
                                     is HomeFeaturedItem.Series -> onOpenSeries(f.series)
                                 }
                             },
-                            onTrailer = { f ->
-                                f.trailerKey?.let { key ->
-                                    vm.stopPreview()
-                                    trailerTitle = f.title
-                                    trailerVideoKey = key
-                                }
-                            },
-                            onToggleFavourite = { vm.toggleFeaturedFavorite(it) },
                             track = track,
                             onFocusChanged = { focused ->
                                 if (focused) {
@@ -2121,7 +2150,8 @@ private fun RecentlyAddedHeroCarousel(
     logoUrl: String? = null,
     items: List<HomeFeaturedItem>,
     activeIndex: Int,
-    favourite: Boolean,
+    primaryLabel: String,
+    secondaryLabel: String,
     folded: Boolean,
     heroHeight: Dp = 470.mpx,
     compactPlot: Boolean = false,
@@ -2129,8 +2159,7 @@ private fun RecentlyAddedHeroCarousel(
     primaryFocusRequester: FocusRequester,
     onNavigate: (Int) -> Unit,
     onPlay: (HomeFeaturedItem) -> Unit,
-    onTrailer: (HomeFeaturedItem) -> Unit,
-    onToggleFavourite: (HomeFeaturedItem) -> Unit,
+    onOpenDetail: (HomeFeaturedItem) -> Unit,
     track: (FocusRequester) -> Unit,
     onFocusChanged: (Boolean) -> Unit,
 ) {
@@ -2277,27 +2306,17 @@ private fun RecentlyAddedHeroCarousel(
             Spacer(Modifier.height(28.mpx))
             Row(horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
                 StageButton(
-                    text = if (isMovie) "Reproducir" else "Ver episodios",
+                    text = primaryLabel,
                     onClick = { onPlay(item) },
-                    icon = if (isMovie) OwnTVIcon.PLAY else OwnTVIcon.SERIES,
-                    iconFilled = isMovie,
+                    icon = OwnTVIcon.PLAY,
+                    iconFilled = true,
                     tinted = true,
                     modifier = Modifier.focusRequester(primaryFocusRequester).tracked(primaryFocusRequester, track),
                 )
-                if (!item.trailerKey.isNullOrBlank()) {
-                    StageButton(
-                        text = "Ver tráiler",
-                        onClick = { onTrailer(item) },
-                        icon = OwnTVIcon.PLAY_CIRCLE,
-                        modifier = Modifier.tracked(track = track),
-                    )
-                }
                 StageButton(
-                    text = null,
-                    onClick = { onToggleFavourite(item) },
-                    icon = OwnTVIcon.FAVORITE,
-                    iconFilled = favourite,
-                    round = true,
+                    text = secondaryLabel,
+                    onClick = { onOpenDetail(item) },
+                    icon = if (isMovie) OwnTVIcon.MOVIES else OwnTVIcon.SERIES,
                     modifier = Modifier.tracked(track = track),
                 )
             }

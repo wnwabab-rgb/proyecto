@@ -803,23 +803,18 @@ private fun ModernCatalogImportScreen(
     completed: Boolean = false,
 ) {
     val accent = stageAccent.accent
-    val statusText = when {
-        completed -> "Abriendo D ONE…"
-        progress == null -> "Conectando con el servidor…"
-        (progress.liveProcessed + progress.moviesProcessed + progress.seriesProcessed) > 0 -> "Organizando tu contenido…"
-        else -> "Cargando lista…"
+    val rawPct = when {
+        completed -> 100
+        progress != null && progress.progressPct >= 0 -> progress.progressPct.coerceIn(0, 99)
+        progress == null -> 5
+        progress.seriesProcessed > 0 -> 80
+        progress.moviesProcessed > 0 -> 55
+        progress.liveProcessed > 0 -> 25
+        else -> 12
     }
-
-    val infinite = rememberInfiniteTransition(label = "dOneImportSweep")
-    val sweep by infinite.animateFloat(
-        initialValue = -0.35f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1550, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "dOneImportBar",
-    )
+    var highestPct by remember { mutableIntStateOf(0) }
+    val displayPct = if (completed) 100 else maxOf(highestPct, rawPct).also { highestPct = it }
+    val fraction = (displayPct / 100f).coerceIn(0.04f, 1f)
 
     Box(
         modifier = Modifier
@@ -861,44 +856,31 @@ private fun ModernCatalogImportScreen(
                 overflow = TextOverflow.Ellipsis,
             )
 
-            Spacer(Modifier.height(10.mpx))
+            Spacer(Modifier.height(24.mpx))
 
-            Text(
-                text = statusText,
-                style = stageText(20, 500),
-                color = StageColors.Muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            Spacer(Modifier.height(30.mpx))
-
-            BoxWithConstraints(
+            Box(
                 modifier = Modifier
                     .width(640.mpx)
-                    .height(8.mpx)
-                    .clip(RoundedCornerShape(4.mpx))
-                    .background(StageColors.Ink.copy(alpha = 0.12f)),
+                    .height(10.mpx)
+                    .clip(RoundedCornerShape(5.mpx))
+                    .background(StageColors.Ink.copy(alpha = 0.14f)),
             ) {
-                if (completed) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.mpx)
-                            .background(accent, RoundedCornerShape(4.mpx)),
-                    )
-                } else {
-                    val trackW = maxWidth
-                    val barW = trackW * 0.34f
-                    Box(
-                        modifier = Modifier
-                            .offset(x = trackW * sweep)
-                            .width(barW)
-                            .height(8.mpx)
-                            .background(accent, RoundedCornerShape(4.mpx)),
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(10.mpx)
+                        .background(accent, RoundedCornerShape(5.mpx)),
+                )
             }
+
+            Spacer(Modifier.height(14.mpx))
+
+            Text(
+                text = "$displayPct%",
+                style = stageText(22, 700),
+                color = if (completed) accent else StageColors.Muted,
+                maxLines = 1,
+            )
         }
     }
 }

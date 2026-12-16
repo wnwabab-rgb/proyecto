@@ -351,9 +351,7 @@ class SettingsViewModel(
         viewModelScope.launch { settings.setSurroundMode(next) }
     }
 
-    // Passthrough, night mode, volume levelling.
-    val audioPassthrough: StateFlow<Boolean> = settings.audioPassthrough.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-    fun setAudioPassthrough(enabled: Boolean) { viewModelScope.launch { settings.setAudioPassthrough(enabled) } }
+    // Night mode and volume levelling.
     val nightMode: StateFlow<Boolean> = settings.nightMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     fun setNightMode(enabled: Boolean) { viewModelScope.launch { settings.setNightMode(enabled) } }
     val volumeLevelling: StateFlow<Boolean> = settings.volumeLevelling.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)

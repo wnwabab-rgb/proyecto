@@ -295,6 +295,50 @@ fun StageButton(
 }
 
 /**
+ * Compact icon-only action button when idle that reveals its [label] cleanly when focused
+ * (used for Mi lista / En mi lista, Tráiler, and Reiniciar inside Movie & Series detail sheets).
+ */
+@Composable
+fun StageExpandableIconButton(
+    icon: OwnTVIcon,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconFilled: Boolean = false,
+    height: Dp = 54.mpx,
+    textSize: Int = 19,
+) {
+    val a = stageAccent
+    val r = StageRadii.Button
+    StageSurface(
+        onClick = onClick,
+        radius = r,
+        modifier = modifier.height(height).defaultMinSize(minWidth = height),
+        focusStyle = StageFocus.PRIMARY,
+        idle = Modifier.stageGlass(r),
+        contentAlignment = Alignment.Center,
+    ) { focused ->
+        val color = if (focused) a.onAccent else StageColors.Text
+        Row(
+            Modifier.padding(horizontal = if (focused) 22.mpx else 0.mpx),
+            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StageIcon(icon, color, (textSize + 2).mpx, iconFilled)
+            if (focused) {
+                Text(
+                    label,
+                    style = stageText(textSize, 700),
+                    color = color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
  * `.pill` (top-right cluster): 50 high, glass, 18 px type, a 20 px accent icon, an optional small
  * label before the text ("Resume · Toy Story 5"), capped at 470 wide. Focused = FILLED.
  */

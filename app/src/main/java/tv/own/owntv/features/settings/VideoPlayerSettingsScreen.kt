@@ -190,7 +190,6 @@ internal val VIDEO_QUICK_ROWS: List<VideoQuickRef> = listOf(
     VideoQuickRef("vp_volume", SECTION_SOUND, OwnTVIcon.VOLUME_HIGH, R.string.settings_default_volume, R.string.settings_default_volume_description),
     VideoQuickRef("vp_reset_volume", SECTION_SOUND, OwnTVIcon.VOLUME_HIGH, R.string.settings_reset_saved_volume, R.string.settings_reset_saved_volume_description),
     VideoQuickRef("vp_surround", SECTION_SOUND, OwnTVIcon.AUDIO, R.string.settings_surround_sound),
-    VideoQuickRef("vp_passthrough", SECTION_SOUND, OwnTVIcon.AUDIO, R.string.settings_audio_passthrough, R.string.settings_audio_passthrough_description),
     VideoQuickRef("vp_ffmpeg_audio", SECTION_SOUND, OwnTVIcon.AUDIO, R.string.settings_ffmpeg_audio, R.string.settings_ffmpeg_audio_description),
     VideoQuickRef("vp_night_mode", SECTION_SOUND, OwnTVIcon.VOLUME_HIGH, R.string.settings_night_mode, R.string.settings_night_mode_description),
     VideoQuickRef("vp_volume_leveling", SECTION_SOUND, OwnTVIcon.VOLUME_HIGH, R.string.settings_volume_leveling, R.string.settings_volume_leveling_description),
@@ -437,10 +436,6 @@ internal fun videoQuickBinding(key: String, vm: SettingsViewModel): VideoQuickBi
             val mode by vm.surroundMode.collectAsStateWithLifecycle()
             link(surroundModeLabel(mode), mode != SurroundMode.STEREO)
         }
-        "vp_passthrough" -> {
-            val on by vm.audioPassthrough.collectAsStateWithLifecycle()
-            toggle(onOff(on), on) { vm.setAudioPassthrough(!on) }
-        }
         "vp_night_mode" -> {
             val on by vm.nightMode.collectAsStateWithLifecycle()
             toggle(onOff(on), on) { vm.setNightMode(!on) }
@@ -614,7 +609,6 @@ internal fun VideoPlayerGroupRows(
     val multiviewTiles by vm.multiviewTiles.collectAsStateWithLifecycle()
     val multiviewWarningAccepted by vm.multiviewWarningAccepted.collectAsStateWithLifecycle()
     val surroundMode by vm.surroundMode.collectAsStateWithLifecycle()
-    val audioPassthrough by vm.audioPassthrough.collectAsStateWithLifecycle()
     val nightMode by vm.nightMode.collectAsStateWithLifecycle()
     val volumeLevelling by vm.volumeLevelling.collectAsStateWithLifecycle()
     val maxVideoHeight by vm.maxVideoHeight.collectAsStateWithLifecycle()
@@ -1281,14 +1275,6 @@ internal fun VideoPlayerGroupRows(
                 },
             value = SettingValue.Choice(surroundModeLabel(surroundMode)),
             onClick = { savedScroll = scrollState.value; dialog = Dialog.SURROUND },
-        )
-        KeyedSettingRow(
-            quickKey = "vp_passthrough",
-            icon = OwnTVIcon.AUDIO,
-            title = stringResource(R.string.settings_audio_passthrough),
-            desc = stringResource(R.string.settings_audio_passthrough_description),
-            value = SettingValue.Switch(audioPassthrough),
-            onClick = { vm.setAudioPassthrough(!audioPassthrough) },
         )
         // Replaced by instant AudioDecoderMode selector in Reproductor y códecs (no restart required).
         KeyedSettingRow(

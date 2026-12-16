@@ -393,6 +393,7 @@ class SeriesViewModel(
     // the paged snapshot, which breaks focus restore (the stale row disposes under focus).
     private val _listRefresh = MutableStateFlow(0)
     private fun refreshList() { _listRefresh.value++ }
+    fun refreshCatalog() { refreshList() }
 
     private val _search = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _search.asStateFlow()
@@ -1131,16 +1132,17 @@ class SeriesViewModel(
     }
 
     suspend fun playFromHomeAsync(seriesId: Long, episodeId: Long, startPositionMs: Long = 0): Boolean {
-        val episode = seriesDao.getEpisodeById(episodeId) ?: return false
-        val showId = if (seriesId > 0) seriesId else episode.seriesId
+        val existingEp = if (episodeId > 0L) seriesDao.getEpisodeById(episodeId) else null
+        val showId = if (seriesId > 0L) seriesId else (existingEp?.seriesId ?: return false)
         val show = seriesDao.getSeriesById(showId) ?: return false
-        if (episode.seriesId != show.id) return false
+        if (existingEp != null && existingEp.seriesId != show.id) return false
         val pid = currentProfileId() ?: return false
         if (!tv.own.owntv.core.content.AdultCategoryClassifier.allows(pid, show.categoryId, profileDao, categoryDao) || customize.sealsCategory(pid, show.categoryId)) return false
         seriesRepository.loadEpisodes(show)
         val queue = seriesDao.episodesBySeries(show.id).first().sortedWith(tv.own.owntv.core.content.EpisodeOrder.episodes)
         if (queue.isEmpty()) return false
-        playEpisodeQueue(show, queue, episode, startPositionMs)
+        val targetEpisode = existingEp ?: queue.first()
+        playEpisodeQueue(show, queue, targetEpisode, if (existingEp != null) startPositionMs else 0L)
         return true
     }
 

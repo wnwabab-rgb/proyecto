@@ -1954,32 +1954,34 @@ private fun EpisodeView(
                         ?: seriesMeta?.trailerKey?.takeIf { it.isNotBlank() }
                     val hasTrailerBtn = !seriesTrailerKey.isNullOrBlank()
                     if (target != null) {
-                        val code = stringResource(R.string.content_season_episode, target.seasonNumber, target.episodeNumber)
+                        val epCode = "T${target.seasonNumber} E${target.episodeNumber}"
+                        val resumeEp = targetProgress != null && targetProgress.positionMs >= 10_000L
                         StageButton(
-                            text = stringResource(if (targetProgress != null) R.string.content_resume_episode else R.string.content_play_episode, code),
+                            text = if (resumeEp) "Continuar $epCode" else "Ver $epCode",
                             trailing = secondsLeft(target)?.let { "· " + stringResource(R.string.home_time_left, vodRuntime(it)) },
                             onClick = { startEpisode(target) },
                             icon = OwnTVIcon.PLAY, iconFilled = true, tinted = true, height = 54.mpx, textSize = 19,
                             modifier = Modifier.focusRequester(heroPlayFocus),
                         )
                     }
+                    val favourite = favoriteIds.contains(series.id)
+                    tv.own.owntv.ui.stage.StageExpandableIconButton(
+                        icon = if (favourite) OwnTVIcon.CHECK else OwnTVIcon.ADD,
+                        label = if (favourite) "En mi lista" else "Mi lista",
+                        onClick = { vm.toggleFavorite(series) },
+                        height = 54.mpx,
+                        textSize = 19,
+                        modifier = if (target == null) Modifier.focusRequester(heroPlayFocus) else Modifier,
+                    )
                     if (hasTrailerBtn) {
-                        StageButton(
-                            text = "Ver tráiler",
-                            onClick = { trailerVideoKey = seriesTrailerKey },
+                        tv.own.owntv.ui.stage.StageExpandableIconButton(
                             icon = OwnTVIcon.PLAY_CIRCLE,
+                            label = "Tráiler",
+                            onClick = { trailerVideoKey = seriesTrailerKey },
                             height = 54.mpx,
                             textSize = 19,
-                            modifier = if (target == null) Modifier.focusRequester(heroPlayFocus) else Modifier,
                         )
                     }
-                    val favourite = favoriteIds.contains(series.id)
-                    StageButton(
-                        text = stringResource(if (favourite) R.string.content_favorited else R.string.content_favorite),
-                        onClick = { vm.toggleFavorite(series) },
-                        icon = OwnTVIcon.FAVORITE, iconFilled = favourite, height = 54.mpx, textSize = 19,
-                        modifier = if (target == null && !hasTrailerBtn) Modifier.focusRequester(heroPlayFocus) else Modifier,
-                    )
                 }
                 }
             }

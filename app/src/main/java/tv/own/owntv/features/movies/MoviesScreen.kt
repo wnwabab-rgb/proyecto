@@ -1326,6 +1326,9 @@ fun MoviesScreen(
             focusCurrentTitle()
             vm.closeMovie()
         }
+        val detailProgressMs = movieProgress[movie.id]?.let { prog ->
+            if (!vm.isMovieCompleted(prog) && prog.positionMs >= 10_000L) prog.positionMs else 0L
+        } ?: 0L
         MovieDetailOverlay(
             movie = movie,
             playFocus = detailPlayFocus,
@@ -1333,7 +1336,20 @@ fun MoviesScreen(
             isFavorite = movie.id in favoriteIds,
             downloadsAllowed = true,
             isDownloaded = downloadStates[movie.id] != null,
-            onPlay = { startMovie(movie) },
+            progressMs = detailProgressMs,
+            onPlay = {
+                if (detailProgressMs >= 10_000L) {
+                    vm.play(movie, detailProgressMs)
+                    goFullscreen()
+                } else {
+                    vm.play(movie, 0L)
+                    goFullscreen()
+                }
+            },
+            onRestart = {
+                vm.play(movie, 0L)
+                goFullscreen()
+            },
             onPlayVariant = { variant ->
                 vm.playVariant(movie, variant, 0L)
                 if (!vm.externalPlayerOn.value) onFullscreen()
@@ -1534,7 +1550,9 @@ private fun MovieDetailOverlay(
     isFavorite: Boolean,
     downloadsAllowed: Boolean,
     isDownloaded: Boolean,
+    progressMs: Long = 0L,
     onPlay: () -> Unit,
+    onRestart: () -> Unit = onPlay,
     onPlayVariant: (tv.own.owntv.core.parser.OtvVideoVariant) -> Unit,
     onTrailer: (String) -> Unit,
     onToggleFavorite: () -> Unit,
@@ -1872,8 +1890,9 @@ private fun MovieDetailOverlay(
                                 }
                                 .focusGroup(),
                         ) {
+                            val hasResume = progressMs >= 10_000L
                             tv.own.owntv.ui.stage.StageButton(
-                                text = "Reproducir",
+                                text = if (hasResume) "Continuar" else "Ver ahora",
                                 onClick = onPlay,
                                 icon = OwnTVIcon.PLAY,
                                 iconFilled = true,
@@ -1882,6 +1901,31 @@ private fun MovieDetailOverlay(
                                 textSize = 18,
                                 modifier = Modifier.focusRequester(playFocus),
                             )
+                            if (hasResume) {
+                                tv.own.owntv.ui.stage.StageExpandableIconButton(
+                                    icon = OwnTVIcon.REFRESH,
+                                    label = "Reiniciar",
+                                    onClick = onRestart,
+                                    height = 50.mpx,
+                                    textSize = 18,
+                                )
+                            }
+                            tv.own.owntv.ui.stage.StageExpandableIconButton(
+                                icon = if (isFavorite) OwnTVIcon.CHECK else OwnTVIcon.ADD,
+                                label = if (isFavorite) "En mi lista" else "Mi lista",
+                                onClick = onToggleFavorite,
+                                height = 50.mpx,
+                                textSize = 18,
+                            )
+                            if (!trailerKey.isNullOrBlank()) {
+                                tv.own.owntv.ui.stage.StageExpandableIconButton(
+                                    icon = OwnTVIcon.PLAY_CIRCLE,
+                                    label = "Tráiler",
+                                    onClick = { onTrailer(trailerKey) },
+                                    height = 50.mpx,
+                                    textSize = 18,
+                                )
+                            }
                             if (variants.size > 1) {
                                 tv.own.owntv.ui.stage.StageButton(
                                     text = "Fuentes (${variants.size})",
@@ -1891,23 +1935,6 @@ private fun MovieDetailOverlay(
                                     textSize = 18,
                                 )
                             }
-                            if (!trailerKey.isNullOrBlank()) {
-                                tv.own.owntv.ui.stage.StageButton(
-                                    text = "Ver tráiler",
-                                    onClick = { onTrailer(trailerKey) },
-                                    icon = OwnTVIcon.PLAY_CIRCLE,
-                                    height = 50.mpx,
-                                    textSize = 18,
-                                )
-                            }
-                            tv.own.owntv.ui.stage.StageButton(
-                                text = if (isFavorite) "En favoritos" else "Agregar a favoritos",
-                                onClick = onToggleFavorite,
-                                icon = OwnTVIcon.FAVORITE,
-                                iconFilled = isFavorite,
-                                height = 50.mpx,
-                                textSize = 18,
-                            )
                         }
                     }
                 }

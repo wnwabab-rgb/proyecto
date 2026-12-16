@@ -315,6 +315,7 @@ class MovieViewModel(
     // disposes under focus). Behaviour is intermittent because Room's invalidation timing varies.
     private val _listRefresh = MutableStateFlow(0)
     private fun refreshList() { _listRefresh.value++ }
+    fun refreshCatalog() { refreshList() }
 
     private val _search = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _search.asStateFlow()
