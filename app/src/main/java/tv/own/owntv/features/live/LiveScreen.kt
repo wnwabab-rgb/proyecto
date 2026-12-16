@@ -170,11 +170,7 @@ fun LiveScreen(
     // used to re-query every loaded channel on every append and again every 60 seconds, which deep
     // in a large category was a dozen chunked queries a minute to learn nothing new.
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
-    val recentLiveChannels by vm.recentlyWatched.collectAsStateWithLifecycle()
-    val recentStripFocus = remember { FocusRequester() }
-    LaunchedEffect(recentLiveChannels) {
-        if (recentLiveChannels.isNotEmpty()) vm.ensureNowPlaying(recentLiveChannels)
-    }
+    // "Seguir viendo" now lives cleanly inside Live TV Categories (LiveKey.History) instead of an extra top strip.
     val loadedChannels = channels.itemSnapshotList.items.filterNotNull()
     LaunchedEffect(loadedChannels.size, loadedChannels.firstOrNull()?.id, loadedChannels.lastOrNull()?.id) {
         vm.ensureNowPlaying(loadedChannels)
@@ -716,9 +712,7 @@ fun LiveScreen(
         }
         val targetChannelId by targetChannelIdState
 
-        val showLiveRecentPref by tv.own.owntv.player.PlaybackUiPrefs.showLiveRecentCarousel.collectAsStateWithLifecycle()
-        val showRecentStrip = lockedKey == null && showLiveRecentPref && recentLiveChannels.isNotEmpty()
-        val mainTopOffset = if (showRecentStrip) 128.mpx else 12.mpx
+        val mainTopOffset = 12.mpx
 
         // The list side, dimmed to 40% while the sheet is over it.
         Box(
@@ -726,37 +720,6 @@ fun LiveScreen(
                 .fillMaxSize()
                 .then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.4f } else Modifier),
         ) {
-            if (showRecentStrip) {
-                Column(
-                    modifier = Modifier
-                        .padding(start = listX, end = margin, top = 4.mpx)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.mpx),
-                ) {
-                    Text(
-                        text = "Seguir viendo",
-                        style = tv.own.owntv.ui.theme.stageText(15, 700),
-                        color = tv.own.owntv.ui.theme.StageColors.Muted,
-                        modifier = Modifier.padding(start = 4.mpx),
-                    )
-                    LiveRecentChannelsCarousel(
-                        channels = recentLiveChannels.take(12),
-                        nowProgrammes = nowProgrammes,
-                        nowPlaying = nowPlaying,
-                        nowMs = rowClockMs,
-                        firstItemFocus = recentStripFocus,
-                        onFocusChannel = { ch -> vm.onChannelFocused(ch) },
-                        onWatchChannel = { ch ->
-                            vm.watchFullscreen(ch, channels.itemSnapshotList.items.filterNotNull())
-                            if (!externalPlayerOn) onFullscreen()
-                        },
-                        onMoveDown = { focusCurrentRow() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(92.mpx),
-                    )
-                }
-            }
             // Clean Live TV list: omit redundant title/toolbar since ◀ opens categories & search and Guía is in top bar.
             Column(
                 modifier = Modifier
@@ -931,8 +894,6 @@ fun LiveScreen(
                                                 if (from > 0) {
                                                     stepTo(from - 1)
                                                     true
-                                                } else if (showRecentStrip) {
-                                                    runCatching { recentStripFocus.requestFocus() }.getOrDefault(false)
                                                 } else {
                                                     false
                                                 }

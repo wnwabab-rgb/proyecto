@@ -2632,6 +2632,7 @@ class LiveViewModel(
         val defaultRail = listOf(
             LiveRailItem(LiveKey.All),
             LiveRailItem(LiveKey.Favorites, icon = OwnTVIcon.FAVORITE),
+            LiveRailItem(LiveKey.History, icon = OwnTVIcon.HISTORY),
         )
 
         /** [defaultRail] with Catch-up appended after Favorites when [hasCatchup], minus whichever

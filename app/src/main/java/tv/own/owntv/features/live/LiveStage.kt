@@ -480,9 +480,8 @@ internal data class LiveCategoryEntry(
  */
 @Composable
 internal fun liveCategoryEntries(railItems: List<LiveRailItem>, railCounts: Map<tv.own.owntv.core.live.LiveKey, Int>): Pair<List<LiveCategoryEntry>, String> {
-    val recentLabel = stringResource(R.string.content_category_recently_watched)
     val entries = railItems.map { item ->
-        val label = if (item.key == tv.own.owntv.core.live.LiveKey.History) recentLabel else item.displayLabel()
+        val label = if (item.key == tv.own.owntv.core.live.LiveKey.History) "Seguir viendo" else item.displayLabel()
         val parsed = if (item.key is tv.own.owntv.core.live.LiveKey.Folder || item.key is tv.own.owntv.core.live.LiveKey.Custom) ProviderTags.parse(label) else null
         LiveCategoryEntry(
             item = item,

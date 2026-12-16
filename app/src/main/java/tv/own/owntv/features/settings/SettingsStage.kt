@@ -205,8 +205,7 @@ fun settingHints(value: SettingValue?, pinnable: Boolean = true): List<Pair<Stri
         is SettingValue.Opens, null -> listOf(ok to stringResource(R.string.settings_key_open))
         else -> listOf(ok to change)
     }
-    return keys + listOfNotNull(
-        if (pinnable) stringResource(R.string.content_key_hold_ok) to stringResource(R.string.settings_row_menu_pin) else null,
+    return keys + listOf(
         stringResource(R.string.common_back) to stringResource(R.string.common_nav_settings),
     )
 }

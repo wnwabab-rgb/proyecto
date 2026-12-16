@@ -59,6 +59,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -250,50 +252,73 @@ private object NewPipeTrailerEngine {
         return base.take(72)
     }
 
+    private fun isDubbedAudio(a: org.schabi.newpipe.extractor.stream.AudioStream): Boolean {
+        val tt = a.audioTrackType?.name.orEmpty().uppercase(Locale.ROOT)
+        val tn = a.audioTrackName.orEmpty().lowercase(Locale.ROOT)
+        val tid = a.audioTrackId.orEmpty().lowercase(Locale.ROOT)
+        return tt == "DUBBED" ||
+            tt == "DESCRIPTIVE" ||
+            "dub" in tn ||
+            "doblaj" in tn ||
+            "doblad" in tn ||
+            "autodub" in tn ||
+            "auto-dub" in tn ||
+            "auto" in tn ||
+            "ai" in tn ||
+            "traduc" in tn ||
+            "translat" in tn ||
+            "descriptive" in tn ||
+            "descriptiv" in tn ||
+            ".10" in tid ||
+            tid.endsWith(".2")
+    }
+
     private fun resolveBlocking(
         videoId: String,
+        maxHeight: Int = 1080,
         tagPrefix: String = "NPE",
     ): Pair<List<HardwareTrailerStream>, String?> {
         return try {
             ensureInit()
+            val capHeight = if (maxHeight <= 720) 720 else 1080
             val watchUrl = "https://www.youtube.com/watch?v=$videoId"
             val info = StreamInfo.getInfo(ServiceList.YouTube, watchUrl)
             val list = ArrayList<HardwareTrailerStream>(5)
 
-            // 1. Adaptive video-only (<=720p, prefer H.264 MP4 then VP9) + ORIGINAL audio track
-            //    Prioritized over HLS so YouTube's AI auto-dubbed audio tracks are never picked automatically!
+            // 1. Adaptive video-only (<=capHeight, prefer H.264 MP4 then VP9, skip AV1) + ORIGINAL audio track
+            //    Strictly excludes dubbed / AI auto-dubbed tracks so trailers always play in original audio.
             val videoOnly = info.videoOnlyStreams.orEmpty().filter { it.isUrl && it.content.startsWith("http") }
-            val avc720 = videoOnly
+            val avcBest = videoOnly
                 .filter { v ->
                     val mime = v.format?.mimeType.orEmpty().lowercase(Locale.ROOT)
                     val codec = v.codec.orEmpty().lowercase(Locale.ROOT)
                     val h = parseHeight(v.resolution)
-                    h in 1..720 && mime.startsWith("video/mp4") && (codec.isEmpty() || "avc" in codec || "h264" in codec)
+                    h in 1..capHeight && mime.startsWith("video/mp4") && (codec.isEmpty() || "avc" in codec || "h264" in codec)
                 }
                 .maxWithOrNull(compareBy<org.schabi.newpipe.extractor.stream.VideoStream> { parseHeight(it.resolution) }.thenBy { it.bitrate })
-            val vp9720 = if (avc720 == null) {
+            val vp9Best = if (avcBest == null) {
                 videoOnly
                     .filter { v ->
                         val h = parseHeight(v.resolution)
                         val codec = v.codec.orEmpty().lowercase(Locale.ROOT)
-                        h in 1..720 && !codec.startsWith("av01")
+                        h in 1..capHeight && !codec.startsWith("av01")
                     }
                     .maxWithOrNull(compareBy<org.schabi.newpipe.extractor.stream.VideoStream> { parseHeight(it.resolution) }.thenBy { it.bitrate })
             } else null
 
             val audioStreams = info.audioStreams.orEmpty().filter { it.isUrl && it.content.startsWith("http") }
-            val bestAudio = audioStreams
+            val nonDubAudio = audioStreams.filterNot(::isDubbedAudio)
+            val audioPool = nonDubAudio.ifEmpty { audioStreams }
+            val bestAudio = audioPool
                 .sortedWith(
                     compareBy<org.schabi.newpipe.extractor.stream.AudioStream> { a ->
                         val tt = a.audioTrackType?.name.orEmpty().uppercase(Locale.ROOT)
                         val tn = a.audioTrackName.orEmpty().lowercase(Locale.ROOT)
                         val tid = a.audioTrackId.orEmpty().lowercase(Locale.ROOT)
-                        val isDub = tt == "DUBBED" || "dub" in tn || "doblaje" in tn || "auto" in tn || "ai" in tn || ".10" in tid
                         when {
-                            (tt == "ORIGINAL" || "original" in tn) && !isDub -> 0
-                            !isDub && tt != "DESCRIPTIVE" && "descriptive" !in tn -> 1
-                            !isDub -> 2
-                            else -> 3
+                            tt == "ORIGINAL" || "original" in tn || tid.endsWith(".4") -> 0
+                            tt.isEmpty() && tid.isEmpty() -> 1
+                            else -> 2
                         }
                     }.thenBy { a ->
                         val mime = a.format?.mimeType.orEmpty().lowercase(Locale.ROOT)
@@ -302,9 +327,9 @@ private object NewPipeTrailerEngine {
                 )
                 .firstOrNull()
 
-            val chosenVideo = avc720 ?: vp9720
+            val chosenVideo = avcBest ?: vp9Best
             if (chosenVideo != null && bestAudio != null) {
-                val h = parseHeight(chosenVideo.resolution).takeIf { it > 0 } ?: 720
+                val h = parseHeight(chosenVideo.resolution).takeIf { it > 0 } ?: capHeight
                 list += HardwareTrailerStream(
                     videoUrl = chosenVideo.content,
                     audioUrl = bestAudio.content,
@@ -331,7 +356,7 @@ private object NewPipeTrailerEngine {
                     audioUrl = null,
                     isHls = true,
                     label = "${tagPrefix}_HLS",
-                    qualityBadge = "HD",
+                    qualityBadge = "${capHeight}p",
                     useChunkedRange = false,
                 )
             }
@@ -340,7 +365,7 @@ private object NewPipeTrailerEngine {
             val muxed = info.videoStreams.orEmpty()
                 .filter { v ->
                     val h = parseHeight(v.resolution)
-                    v.isUrl && v.content.startsWith("http") && h in 1..720
+                    v.isUrl && v.content.startsWith("http") && h in 1..capHeight
                 }
                 .maxByOrNull { parseHeight(it.resolution) }
             if (muxed != null) {
@@ -361,8 +386,8 @@ private object NewPipeTrailerEngine {
         }
     }
 
-    suspend fun resolve(videoId: String): Pair<List<HardwareTrailerStream>, String?> = withContext(Dispatchers.IO) {
-        resolveBlocking(videoId, tagPrefix = "NPE")
+    suspend fun resolve(videoId: String, maxHeight: Int = 1080): Pair<List<HardwareTrailerStream>, String?> = withContext(Dispatchers.IO) {
+        resolveBlocking(videoId, maxHeight = maxHeight, tagPrefix = "NPE")
     }
 
     /**
@@ -373,6 +398,7 @@ private object NewPipeTrailerEngine {
     suspend fun resolveAlternativeByTitle(
         rawTitle: String?,
         excludedIds: Set<String>,
+        maxHeight: Int = 1080,
     ): Triple<List<HardwareTrailerStream>, String?, Int> = withContext(Dispatchers.IO) {
         val cleanTitle = cleanTitleForSearch(rawTitle)
         if (cleanTitle.length < 2) return@withContext Triple(emptyList(), null, 0)
@@ -449,7 +475,7 @@ private object NewPipeTrailerEngine {
         var tried = 0
         for (altId in orderedIds) {
             tried++
-            val (streams, _) = resolveBlocking(altId, tagPrefix = "NPE_ALT")
+            val (streams, _) = resolveBlocking(altId, maxHeight = maxHeight, tagPrefix = "NPE_ALT")
             if (streams.isNotEmpty()) {
                 return@withContext Triple(streams, altId, tried)
             }
@@ -636,8 +662,12 @@ fun TrailerPlayerScreen(
 ) {
     val context = LocalContext.current
     val accent = stageAccent.accent
-    remember(context) { PlayerStylePrefs.init(context) }
+    remember(context) {
+        PlayerStylePrefs.init(context)
+        tv.own.owntv.player.PlaybackUiPrefs.init(context)
+    }
     val hudStyle by PlayerStylePrefs.playerStyle.collectAsStateWithLifecycle()
+    val trailerMaxHeight by tv.own.owntv.player.PlaybackUiPrefs.trailerMaxHeight.collectAsStateWithLifecycle()
 
     val keyCatchFocus = remember { FocusRequester() }
     val playButtonFocus = remember { FocusRequester() }
@@ -753,14 +783,14 @@ fun TrailerPlayerScreen(
     }
 
     // 1. Primary resolution via NewPipeExtractor
-    LaunchedEffect(activeId, retryTick) {
+    LaunchedEffect(activeId, retryTick, trailerMaxHeight) {
         if (activeId.isBlank()) return@LaunchedEffect
         hwCandidates = emptyList()
         hwIdx = 0
         resumePositionMs = 0L
         isBuffering = true
         errorMessage = null
-        val (list, err) = NewPipeTrailerEngine.resolve(activeId)
+        val (list, err) = NewPipeTrailerEngine.resolve(activeId, maxHeight = trailerMaxHeight)
         if (list.isNotEmpty()) {
             tv.own.owntv.features.diagnostics.UserActionTracker.record(
                 "TRL",
@@ -783,6 +813,7 @@ fun TrailerPlayerScreen(
         val (altStreams, altId, tried) = NewPipeTrailerEngine.resolveAlternativeByTitle(
             rawTitle = title,
             excludedIds = candidateIds.toSet(),
+            maxHeight = trailerMaxHeight,
         )
         if (altStreams.isNotEmpty() && altId != null) {
             tv.own.owntv.features.diagnostics.UserActionTracker.record(
@@ -823,9 +854,12 @@ fun TrailerPlayerScreen(
                 .setLoadControl(loadControl)
                 .build().apply {
                     setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
+                    val capW = if (trailerMaxHeight >= 1080) 1920 else 1280
+                    val capH = if (trailerMaxHeight >= 1080) 1080 else 720
+                    val capBitrate = if (trailerMaxHeight >= 1080) 8_000_000 else 3_500_000
                     trackSelectionParameters = trackSelectionParameters.buildUpon()
-                        .setMaxVideoSize(1280, 720)
-                        .setMaxVideoBitrate(3_500_000)
+                        .setMaxVideoSize(capW, capH)
+                        .setMaxVideoBitrate(capBitrate)
                         .setPreferredAudioRoleFlags(C.ROLE_FLAG_MAIN)
                         .build()
                 }
@@ -838,7 +872,52 @@ fun TrailerPlayerScreen(
                 MergingMediaSource(vidSrc, msFactory.createMediaSource(MediaItem.fromUri(stream.audioUrl)))
             } else vidSrc
 
+            var enforcedOriginalAudio = false
             exo.addListener(object : Player.Listener {
+                override fun onTracksChanged(tracks: Tracks) {
+                    if (enforcedOriginalAudio || !stream.isHls) return
+                    val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                    if (audioGroups.isEmpty()) return
+                    fun isDubFormat(fmt: androidx.media3.common.Format): Boolean {
+                        val lbl = fmt.label.orEmpty().lowercase(Locale.ROOT)
+                        val id = fmt.id.orEmpty().lowercase(Locale.ROOT)
+                        return (fmt.roleFlags and (C.ROLE_FLAG_DUB or C.ROLE_FLAG_DESCRIBES_VIDEO)) != 0 ||
+                            "dub" in lbl || "doblaj" in lbl || "doblad" in lbl || "auto" in lbl || "ai" in lbl || ".10" in id
+                    }
+                    val selectedIsDub = audioGroups.any { g ->
+                        (0 until g.length).any { idx -> g.isTrackSelected(idx) && isDubFormat(g.getTrackFormat(idx)) }
+                    }
+                    if (!selectedIsDub) return
+                    var bestGroup: Tracks.Group? = null
+                    var bestTrackIdx = -1
+                    var bestScore = Int.MAX_VALUE
+                    for (g in audioGroups) {
+                        for (idx in 0 until g.length) {
+                            if (!g.isTrackSupported(idx)) continue
+                            val fmt = g.getTrackFormat(idx)
+                            if (isDubFormat(fmt)) continue
+                            val lbl = fmt.label.orEmpty().lowercase(Locale.ROOT)
+                            val id = fmt.id.orEmpty().lowercase(Locale.ROOT)
+                            val score = when {
+                                "original" in lbl || id.endsWith(".4") -> 0
+                                (fmt.roleFlags and C.ROLE_FLAG_MAIN) != 0 -> 1
+                                else -> 2
+                            }
+                            if (score < bestScore) {
+                                bestScore = score
+                                bestGroup = g
+                                bestTrackIdx = idx
+                            }
+                        }
+                    }
+                    if (bestGroup != null && bestTrackIdx >= 0) {
+                        enforcedOriginalAudio = true
+                        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                            .setOverrideForType(TrackSelectionOverride(bestGroup.mediaTrackGroup, bestTrackIdx))
+                            .build()
+                    }
+                }
+
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     when (playbackState) {
                         Player.STATE_BUFFERING -> isBuffering = true

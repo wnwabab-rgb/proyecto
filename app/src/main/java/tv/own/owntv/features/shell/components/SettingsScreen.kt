@@ -2769,8 +2769,9 @@ private fun CustomPlaybackPreferencesRows() {
     val endCardOn by tv.own.owntv.player.PlaybackUiPrefs.endCardEnabled.collectAsStateWithLifecycle()
     val endCardSecs by tv.own.owntv.player.PlaybackUiPrefs.endCardSeconds.collectAsStateWithLifecycle()
     val showBitrate by tv.own.owntv.player.PlaybackUiPrefs.showStreamBitrate.collectAsStateWithLifecycle()
+    val trailerHeight by tv.own.owntv.player.PlaybackUiPrefs.trailerMaxHeight.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Reproductor y códecs", 10, first = true)
+    StageSettingsHeading("Reproductor y códecs", 11, first = true)
 
     val decoderModes = tv.own.owntv.player.AudioDecoderMode.entries
     StageSettingRow(
@@ -2802,6 +2803,26 @@ private fun CustomPlaybackPreferencesRows() {
         desc = "Elige automáticamente audio Español Latino; si solo hay idioma original, activa subtítulos en español (o forzados si hay doblaje).",
         value = SettingValue.Switch(smartLatam),
         onClick = { tv.own.owntv.player.PlaybackUiPrefs.setSmartLatamAudioSubs(context, !smartLatam) },
+    )
+
+    StageSettingRow(
+        icon = OwnTVIcon.PLAY_CIRCLE,
+        title = "Resolución de tráilers",
+        desc = "Calidad máxima al reproducir tráilers en audio original sin doblajes (1080p por defecto; 720p si la conexión es lenta).",
+        value = SettingValue.Segmented(
+            listOf("720p", "1080p"),
+            if (trailerHeight <= 720) 0 else 1,
+        ),
+        onClick = {
+            val next = if (trailerHeight <= 720) 1080 else 720
+            tv.own.owntv.player.PlaybackUiPrefs.setTrailerMaxHeight(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "TRAILER_RES=${next}p")
+        },
+        onStep = { d ->
+            val next = if (d < 0) 720 else 1080
+            tv.own.owntv.player.PlaybackUiPrefs.setTrailerMaxHeight(context, next)
+            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "TRAILER_RES=${next}p")
+        },
     )
 
     StageSettingRow(
@@ -2996,9 +3017,8 @@ private fun TvSafeAreaSettingsRow() {
     val showPosterTitles by tv.own.owntv.player.PlaybackUiPrefs.showPosterTitles.collectAsStateWithLifecycle()
     val showFocusedPosterTitle by tv.own.owntv.player.PlaybackUiPrefs.showFocusedPosterTitle.collectAsStateWithLifecycle()
     val epLayout by tv.own.owntv.player.PlaybackUiPrefs.episodeLayoutMode.collectAsStateWithLifecycle()
-    val showLiveRecent by tv.own.owntv.player.PlaybackUiPrefs.showLiveRecentCarousel.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Pósters y encuadre", 5, first = false)
+    StageSettingsHeading("Pósters y encuadre", 4, first = false)
     StageSettingRow(
         icon = OwnTVIcon.GRID,
         title = "Títulos debajo de los pósters",
@@ -3039,17 +3059,6 @@ private fun TvSafeAreaSettingsRow() {
             val next = vals[(epLayout.ordinal + d).mod(vals.size)]
             tv.own.owntv.player.PlaybackUiPrefs.setEpisodeLayoutMode(context, next)
             tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "EPISODE_LAYOUT=${next.key}")
-        },
-    )
-    StageSettingRow(
-        icon = OwnTVIcon.LIVE_TV,
-        title = "Mostrar \"Seguir viendo\" en TV",
-        desc = "Muestra u oculta el carrusel horizontal de canales vistos recientemente arriba de la lista en TV en vivo.",
-        value = SettingValue.Switch(showLiveRecent),
-        onClick = {
-            val next = !showLiveRecent
-            tv.own.owntv.player.PlaybackUiPrefs.setShowLiveRecentCarousel(context, next)
-            tv.own.owntv.features.diagnostics.UserActionTracker.record("CFG", "LIVE_RECENT_STRIP=$next")
         },
     )
     StageSettingRow(

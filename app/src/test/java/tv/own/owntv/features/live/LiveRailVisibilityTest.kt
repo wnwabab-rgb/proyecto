@@ -15,13 +15,13 @@ class LiveRailVisibilityTest {
     fun `defaults without catch-up are today's rail`() {
         val rail = LiveViewModel.railWithCatchup(false)
         assertSame(LiveViewModel.defaultRail, rail)
-        assertEquals(listOf(LiveKey.Favorites, LiveKey.History, LiveKey.All), rail.map { it.key })
+        assertEquals(listOf(LiveKey.All, LiveKey.Favorites, LiveKey.History), rail.map { it.key })
     }
 
     @Test
     fun `defaults with catch-up insert Catchup before All`() {
         assertEquals(
-            listOf(LiveKey.Favorites, LiveKey.History, LiveKey.Catchup, LiveKey.All),
+            listOf(LiveKey.All, LiveKey.Favorites, LiveKey.History, LiveKey.Catchup),
             keys(true),
         )
     }
@@ -38,7 +38,7 @@ class LiveRailVisibilityTest {
     @Test
     fun `showCatchup false drops Catchup only even when hasCatchup`() {
         assertEquals(
-            listOf(LiveKey.Favorites, LiveKey.History, LiveKey.All),
+            listOf(LiveKey.All, LiveKey.Favorites, LiveKey.History),
             keys(true, showCatchup = false),
         )
     }

@@ -803,10 +803,12 @@ private fun ModernCatalogImportScreen(
     completed: Boolean = false,
 ) {
     val accent = stageAccent.accent
-    val display = progress?.importProgressDisplay()
-    val liveN = progress?.liveProcessed ?: 0
-    val moviesN = progress?.moviesProcessed ?: 0
-    val seriesN = progress?.seriesProcessed ?: 0
+    val statusText = when {
+        completed -> "Abriendo D ONE…"
+        progress == null -> "Conectando con el servidor…"
+        (progress.liveProcessed + progress.moviesProcessed + progress.seriesProcessed) > 0 -> "Organizando tu contenido…"
+        else -> "Cargando lista…"
+    }
 
     val infinite = rememberInfiniteTransition(label = "dOneImportSweep")
     val sweep by infinite.animateFloat(
@@ -818,20 +820,11 @@ private fun ModernCatalogImportScreen(
         ),
         label = "dOneImportBar",
     )
-    val pulse by infinite.animateFloat(
-        initialValue = 0.14f,
-        targetValue = 0.28f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "dOneImportGlow",
-    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .stageBackground(accent),
+            .background(tv.own.owntv.ui.theme.LocalStagePalette.current.page),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -840,61 +833,29 @@ private fun ModernCatalogImportScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 72.mpx),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                // Soft horizontal linear glow bar spanning the D ONE emblem (no circular halo)
-                Box(
-                    Modifier
-                        .width(460.mpx)
-                        .height(82.mpx)
-                        .background(
-                            Brush.horizontalGradient(
-                                0.00f to Color.Transparent,
-                                0.22f to accent.copy(alpha = pulse * 0.55f),
-                                0.50f to accent.copy(alpha = pulse),
-                                0.78f to accent.copy(alpha = pulse * 0.55f),
-                                1.00f to Color.Transparent,
-                            ),
-                            RoundedCornerShape(41.mpx),
-                        ),
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(18.mpx),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.d_one_mark),
+                    contentDescription = null,
+                    modifier = Modifier.size(66.mpx),
                 )
-                Box(
-                    Modifier
-                        .width(340.mpx)
-                        .height(3.mpx)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.horizontalGradient(
-                                0.00f to Color.Transparent,
-                                0.50f to accent.copy(alpha = (pulse * 2.1f).coerceAtMost(0.75f)),
-                                1.00f to Color.Transparent,
-                            ),
-                            RoundedCornerShape(2.mpx),
-                        ),
+                Image(
+                    painter = painterResource(R.drawable.d_one_wordmark),
+                    contentDescription = stringResource(R.string.app_name),
+                    contentScale = ContentScale.Fit,
+                    colorFilter = ColorFilter.tint(StageColors.Text),
+                    modifier = Modifier.height(34.mpx),
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(18.mpx),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.d_one_mark),
-                        contentDescription = null,
-                        modifier = Modifier.size(66.mpx),
-                    )
-                    Image(
-                        painter = painterResource(R.drawable.d_one_wordmark),
-                        contentDescription = stringResource(R.string.app_name),
-                        contentScale = ContentScale.Fit,
-                        colorFilter = ColorFilter.tint(StageColors.Text),
-                        modifier = Modifier.height(34.mpx),
-                    )
-                }
             }
 
-            Spacer(Modifier.height(26.mpx))
+            Spacer(Modifier.height(28.mpx))
 
             Text(
                 text = if (completed) "¡Todo listo!" else playlistName?.takeIf { it.isNotBlank() }?.let { "Preparando $it" } ?: "Preparando tu catálogo",
-                style = stageText(38, 800),
+                style = stageText(36, 800),
                 color = StageColors.Text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -903,7 +864,7 @@ private fun ModernCatalogImportScreen(
             Spacer(Modifier.height(10.mpx))
 
             Text(
-                text = if (completed) "Abriendo D ONE…" else display?.primaryText() ?: "Conectando con el servidor y organizando tu contenido…",
+                text = statusText,
                 style = stageText(20, 500),
                 color = StageColors.Muted,
                 maxLines = 1,
@@ -917,7 +878,7 @@ private fun ModernCatalogImportScreen(
                     .width(640.mpx)
                     .height(8.mpx)
                     .clip(RoundedCornerShape(4.mpx))
-                    .background(StageColors.Ink.copy(alpha = 0.10f)),
+                    .background(StageColors.Ink.copy(alpha = 0.12f)),
             ) {
                 if (completed) {
                     Box(
@@ -934,27 +895,9 @@ private fun ModernCatalogImportScreen(
                             .offset(x = trackW * sweep)
                             .width(barW)
                             .height(8.mpx)
-                            .background(
-                                Brush.horizontalGradient(
-                                    0f to accent.copy(alpha = 0.15f),
-                                    0.5f to accent,
-                                    1f to accent.copy(alpha = 0.15f),
-                                ),
-                                RoundedCornerShape(4.mpx),
-                            ),
+                            .background(accent, RoundedCornerShape(4.mpx)),
                     )
                 }
-            }
-
-            Spacer(Modifier.height(34.mpx))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(18.mpx),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ImportStatTile(icon = OwnTVIcon.LIVE_TV, label = "Canales", count = liveN, accent = accent)
-                ImportStatTile(icon = OwnTVIcon.MOVIES, label = "Películas", count = moviesN, accent = accent)
-                ImportStatTile(icon = OwnTVIcon.SERIES, label = "Series", count = seriesN, accent = accent)
             }
         }
     }
