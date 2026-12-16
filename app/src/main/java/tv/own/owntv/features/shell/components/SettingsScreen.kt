@@ -236,8 +236,9 @@ fun SettingsScreen(
     // These belong to the two-pane Settings root, but stay remembered while a detail screen replaces
     // it. Otherwise Back briefly rebuilds Quick at row zero before restoring the real group/row.
     // Start on the card More opened, not Quick: waiting for the start effect drew Quick for a few frames first.
-    var selectedGroup by rememberSaveable { mutableIntStateOf(start?.group ?: 0) }
-    var displayedGroup by rememberSaveable { mutableIntStateOf(start?.group ?: 0) }
+    val initialGroup = (start?.group ?: SettingsGroup.PROFILE.ordinal).let { if (it == SettingsGroup.QUICK.ordinal) SettingsGroup.PROFILE.ordinal else it }
+    var selectedGroup by rememberSaveable { mutableIntStateOf(initialGroup) }
+    var displayedGroup by rememberSaveable { mutableIntStateOf(initialGroup) }
     var savedScrollPx by remember { mutableIntStateOf(0) }
     val saveScroll = { savedScrollPx = pageScroll.value }
     // The rows column: fresh entry and a lost focus land here, on the page's first row.
@@ -1135,7 +1136,7 @@ fun SettingsScreen(
         if (searchFromMore) { searchFromMore = false; onBack?.invoke() }
     }
     val group = SettingsGroup.entries[selectedGroup.coerceIn(0, SettingsGroup.entries.size - 1)]
-    val inQuick = group == SettingsGroup.QUICK
+    val inQuick = false
     val pageCount = when {
         searching && searchQuery.isBlank() -> ""
         searching -> pluralStringResource(R.plurals.settings_match_count, searchResults.size, searchResults.size)
@@ -1208,8 +1209,8 @@ fun SettingsScreen(
                         RootRowStage(
                             row,
                             // Inside Quick every row is pinned by definition — the dot would say nothing.
-                            pinned = !inQuick && row.key in quickPinned,
-                            inQuick = inQuick,
+                            pinned = false,
+                            inQuick = false,
                             extra = extras[row.key],
                             onLongClick = { menuRow = row },
                             focus = if (row.key == menuReturnKey) menuReturnFocus else null,

@@ -591,9 +591,18 @@ fun MoviesScreen(
     }
     val targetMovieId = (if (rememberMovies) perCategoryMovieIds[selectedKey] else null) ?: selectedMovie?.id
     val openMenu: (MovieEntity, Int) -> Unit = { movie, index -> contextMovie = movie; contextMovieId = movie.id; contextMovieIndex = index }
+    var focusDebounceJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val onMovieFocus: (MovieEntity) -> Unit = { movie ->
-        vm.onMovieFocused(movie)
         if (rememberMovies) perCategoryMovieIds[selectedKey] = movie.id
+        focusDebounceJob?.cancel()
+        if (selectedMovie == null) {
+            vm.onMovieFocused(movie)
+        } else {
+            focusDebounceJob = scope.launch {
+                kotlinx.coroutines.delay(180L)
+                vm.onMovieFocused(movie)
+            }
+        }
     }
     val posterOf: (MovieEntity) -> String? = { it.posterUrl?.takeIf { u -> u.isNotBlank() } ?: cachedPosters[it.id] }
     val playHint = stringResource(R.string.common_ok) to stringResource(R.string.content_play)

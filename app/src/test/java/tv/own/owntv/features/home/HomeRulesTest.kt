@@ -15,7 +15,7 @@ class HomeRulesTest {
     fun providerBackdropWhenNoTmdb() = assertEquals(HomeStill.Picture("prov"), homeStill(null, "prov", "poster", null))
 
     @Test
-    fun posterIsCroppedWhenNoBackdrop() = assertEquals(HomeStill.Picture("poster"), homeStill(" ", null, "poster", null))
+    fun posterIsCroppedWhenNoBackdrop() = assertEquals(HomeStill.Poster("poster"), homeStill(" ", null, "poster", null))
 
     @Test
     fun channelShowsItsLogo() = assertEquals(HomeStill.Logo("logo"), homeStill(null, null, null, "logo"))

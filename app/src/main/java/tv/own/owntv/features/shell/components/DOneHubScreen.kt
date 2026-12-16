@@ -84,6 +84,7 @@ fun DOneHubScreen(
     onOpenLiveTv: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenGuide: () -> Unit,
+    onOpenMyList: () -> Unit,
     onOpenSports: () -> Unit,
     onOpenRadio: () -> Unit,
     onOpenSearch: () -> Unit,
@@ -146,14 +147,14 @@ fun DOneHubScreen(
                 Image(
                     painter = painterResource(R.drawable.d_one_mark),
                     contentDescription = null,
-                    modifier = Modifier.size(46.mpx),
+                    modifier = Modifier.size(52.mpx),
                 )
                 Image(
                     painter = painterResource(R.drawable.d_one_wordmark),
                     contentDescription = stringResource(R.string.app_name),
                     contentScale = ContentScale.Fit,
                     colorFilter = ColorFilter.tint(StageColors.Text),
-                    modifier = Modifier.height(24.mpx),
+                    modifier = Modifier.height(26.mpx),
                 )
                 if (isKidsProfile) {
                     Spacer(Modifier.width(6.mpx))
@@ -199,7 +200,7 @@ fun DOneHubScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(28.mpx, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(34.mpx, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .focusProperties {
@@ -212,7 +213,6 @@ fun DOneHubScreen(
                     HubPrimaryCard(
                         icon = OwnTVIcon.LIVE_TV,
                         title = "Emisión en directo",
-                        subtitle = "Canales de TV en vivo",
                         badge = null,
                         accent = accent,
                         onClick = onOpenLiveTv,
@@ -222,7 +222,6 @@ fun DOneHubScreen(
                 HubPrimaryCard(
                     icon = OwnTVIcon.MOVIES,
                     title = "Biblioteca multimedia",
-                    subtitle = "Inicio · Películas · Series · Mi Lista",
                     badge = if (vodSyncing) "Actualizando catálogo…" else null,
                     accent = accent,
                     onClick = onOpenLibrary,
@@ -230,10 +229,11 @@ fun DOneHubScreen(
                 )
             }
 
-            Spacer(Modifier.height(44.mpx))
+            Spacer(Modifier.height(48.mpx))
 
             val quickActions = buildList {
                 if (showGuide) add(HubQuickAction(OwnTVIcon.EPG, "Guía TV", onOpenGuide))
+                add(HubQuickAction(OwnTVIcon.FAVORITE, "Mi Lista", onOpenMyList))
                 if (showSports) add(HubQuickAction(OwnTVIcon.SPORTS, "Deportes", onOpenSports))
                 if (showRadio) add(HubQuickAction(OwnTVIcon.HEADPHONES, "Radio", onOpenRadio))
                 add(HubQuickAction(OwnTVIcon.SEARCH, "Buscar", onOpenSearch))
@@ -241,7 +241,7 @@ fun DOneHubScreen(
                 add(HubQuickAction(OwnTVIcon.POWER, "Salir", onExitApp))
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(18.mpx, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(20.mpx, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .focusProperties { up = primaryFocus }
@@ -310,16 +310,15 @@ private data class HubQuickAction(
 private fun HubPrimaryCard(
     icon: OwnTVIcon,
     title: String,
-    subtitle: String,
     badge: String?,
     accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(28.mpx)
+    val shape = RoundedCornerShape(30.mpx)
     StageSurface(
         onClick = onClick,
-        radius = 28.mpx,
+        radius = 30.mpx,
         focusStyle = StageFocus.FX,
         idle = Modifier
             .background(
@@ -329,56 +328,54 @@ private fun HubPrimaryCard(
                 ),
                 shape,
             )
-            .border(1.mpx, Color.White.copy(alpha = 0.12f), shape),
+            .border(1.2.mpx, Color.White.copy(alpha = 0.12f), shape),
         modifier = modifier
-            .width(356.mpx)
-            .height(232.mpx),
+            .width(460.mpx)
+            .height(276.mpx),
         contentAlignment = Alignment.Center,
     ) { focused ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 26.mpx, vertical = 22.mpx),
+                .padding(horizontal = 28.mpx, vertical = 26.mpx),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(72.mpx)
+                    .size(92.mpx)
                     .background(
                         if (focused) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
-                        RoundedCornerShape(20.mpx),
+                        RoundedCornerShape(24.mpx),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
                 OwnTVIcon(
                     icon = icon,
                     tint = if (focused) accent else StageColors.Text,
-                    modifier = Modifier.size(38.mpx),
+                    modifier = Modifier.size(48.mpx),
                 )
             }
-            Spacer(Modifier.height(18.mpx))
+            Spacer(Modifier.height(22.mpx))
             Text(
                 text = title,
-                style = stageText(26, 800),
+                style = stageText(30, 800),
                 color = if (focused) StageColors.FxText else StageColors.Text,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(6.mpx))
-            Text(
-                text = badge ?: subtitle,
-                style = stageText(15, if (badge != null) 700 else 500),
-                color = when {
-                    badge != null -> accent
-                    focused -> StageColors.FxText.copy(alpha = 0.85f)
-                    else -> StageColors.Muted
-                },
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (badge != null) {
+                Spacer(Modifier.height(10.mpx))
+                Text(
+                    text = badge,
+                    style = stageText(16, 700),
+                    color = accent,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -391,33 +388,33 @@ private fun HubSecondaryTile(
     modifier: Modifier = Modifier,
 ) {
     val accent = stageAccent.accent
-    val shape = RoundedCornerShape(20.mpx)
+    val shape = RoundedCornerShape(22.mpx)
     StageSurface(
         onClick = onClick,
-        radius = 20.mpx,
+        radius = 22.mpx,
         focusStyle = StageFocus.FX,
         idle = Modifier
             .background(Color(0xB8121621), shape)
             .border(1.mpx, Color.White.copy(alpha = 0.10f), shape),
         modifier = modifier
-            .width(152.mpx)
-            .height(104.mpx),
+            .width(184.mpx)
+            .height(126.mpx),
         contentAlignment = Alignment.Center,
     ) { focused ->
         Column(
-            modifier = Modifier.padding(horizontal = 12.mpx, vertical = 12.mpx),
+            modifier = Modifier.padding(horizontal = 14.mpx, vertical = 14.mpx),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             OwnTVIcon(
                 icon = icon,
                 tint = if (focused) accent else StageColors.Text,
-                modifier = Modifier.size(28.mpx),
+                modifier = Modifier.size(36.mpx),
             )
-            Spacer(Modifier.height(10.mpx))
+            Spacer(Modifier.height(12.mpx))
             Text(
                 text = label,
-                style = stageText(16, if (focused) 800 else 600),
+                style = stageText(18, if (focused) 800 else 600),
                 color = if (focused) StageColors.FxText else StageColors.Text,
                 textAlign = TextAlign.Center,
                 maxLines = 1,

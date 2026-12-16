@@ -252,8 +252,9 @@ fun StageRail(
                 )
             }
 
-            // Library mode: clean "Mi Lista" pill beside Inicio · Películas · Series
-            if (onOpenHub == null || libraryMode) {
+            // Mi Lista now lives in the main Hub (it includes Live TV, Movies & Series); show pill
+            // in the header only when Mi Lista itself is active or in legacy non-Hub mode.
+            if (onOpenHub == null || extraTab == ShellExtraTab.MY_LIST) {
                 TopNavPill(
                     icon = OwnTVIcon.FAVORITE,
                     label = "Mi Lista",

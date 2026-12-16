@@ -1598,8 +1598,18 @@ private fun KeepWatchingRow(
                         .firstOrNull { liveNowMs in it.startMs until it.stopMs }
                 } else null
                 val still = when (item) {
-                    is HeroItem.MovieHero -> homeStill(meta?.backdropUrl, item.movie.backdropUrl, item.movie.posterUrl, null)
-                    is HeroItem.SeriesHero -> homeStill(item.episode.imageUrl?.takeIf { it.isNotBlank() } ?: meta?.backdropUrl, item.series.backdropUrl, item.series.posterUrl, null)
+                    is HeroItem.MovieHero -> {
+                        val otvBg = tv.own.owntv.core.parser.OtvMetadataStore
+                            .findForItem(item.movie.streamUrl, item.movie.name, "movie")
+                            ?.let { it.bgUrl?.takeIf { u -> u.isNotBlank() } ?: it.backdropUrl?.takeIf { u -> u.isNotBlank() } }
+                        homeStill(meta?.backdropUrl ?: otvBg, item.movie.backdropUrl, item.movie.posterUrl, null)
+                    }
+                    is HeroItem.SeriesHero -> {
+                        val otvBg = tv.own.owntv.core.parser.OtvMetadataStore
+                            .findByTitle("series", item.series.name)
+                            ?.let { it.bgUrl?.takeIf { u -> u.isNotBlank() } ?: it.backdropUrl?.takeIf { u -> u.isNotBlank() } }
+                        homeStill(item.episode.imageUrl?.takeIf { it.isNotBlank() } ?: meta?.backdropUrl ?: otvBg, item.series.backdropUrl, item.series.posterUrl, null)
+                    }
                     is HeroItem.LiveHero -> homeStill(null, null, null, item.channel.logoUrl)
                 }
                 val liveProgress = liveProg?.let { p ->
@@ -1666,8 +1676,25 @@ private fun keepWatchingLine(item: HeroItem): String? {
 
 @Composable
 private fun StillArtwork(still: HomeStill) {
+    val platformCtx = LocalPlatformContext.current
     when (still) {
-        is HomeStill.Picture -> AsyncImage(model = still.url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        is HomeStill.Picture -> {
+            val req = remember(still.url, platformCtx) {
+                ImageRequest.Builder(platformCtx).data(still.url).size(480, 270).build()
+            }
+            AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        is HomeStill.Poster -> Box(Modifier.fillMaxSize().background(tv.own.owntv.ui.stage.stageStillBack), contentAlignment = Alignment.Center) {
+            val bgReq = remember(still.url, platformCtx) {
+                ImageRequest.Builder(platformCtx).data(still.url).size(160, 240).build()
+            }
+            val fgReq = remember(still.url, platformCtx) {
+                ImageRequest.Builder(platformCtx).data(still.url).size(260, 390).build()
+            }
+            AsyncImage(model = bgReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(0.24f))
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
+            AsyncImage(model = fgReq, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(vertical = 6.mpx))
+        }
         is HomeStill.Logo -> Box(Modifier.fillMaxSize().background(tv.own.owntv.ui.stage.stageStillBack), contentAlignment = Alignment.Center) {
             val cleanModel = tv.own.owntv.ui.components.rememberCleanLogoModel(still.url)
             if (cleanModel != null) {
@@ -1767,7 +1794,11 @@ private fun ContinuePosterRow(
                         .tracked(track = track)
                         .onFocusChanged { if (it.hasFocus) onFocus() },
                 ) {
-                    AsyncImage(model = item.posterUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    val ctx = LocalPlatformContext.current
+                    val pReq = remember(item.posterUrl, ctx) {
+                        ImageRequest.Builder(ctx).data(item.posterUrl).size(260, 390).build()
+                    }
+                    AsyncImage(model = pReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
             }
         }
@@ -2058,8 +2089,7 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
             Modifier
                 .fillMaxWidth()
                 .height(height)
-                .alpha(if (folded) 0.45f else 1f)
-                .dissolveEdges(start = 0.34f, bottom = 0.38f),
+                .alpha(if (folded) 0.45f else 1f),
         ) {
             val heroCtx = LocalPlatformContext.current
             val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(960, 540).build() }

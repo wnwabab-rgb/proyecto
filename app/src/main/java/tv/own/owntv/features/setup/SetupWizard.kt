@@ -244,7 +244,7 @@ fun Onboarding(
                     val launchImport: () -> Unit = {
                         val started = when (payload.type) {
                             tv.own.owntv.core.model.SourceType.M3U -> if (payload.server.isNotBlank()) {
-                                importName = payload.name.ifBlank { defaultPlaylistName }
+                                importName = payload.name.ifBlank { payload.profileName.ifBlank { defaultPlaylistName } }
                                 vm.startM3u(importName!!, payload.server, payload.userAgent, payload.epgUrl, refresh)
                                 true
                             } else false
@@ -252,7 +252,7 @@ fun Onboarding(
                                 tv.own.owntv.core.stalker.StalkerClient.isValidPortalUrl(payload.portalUrl) &&
                                 tv.own.owntv.core.stalker.StalkerClient.canonicalizeMac(payload.mac) != null
                             ) {
-                                importName = payload.name.ifBlank { defaultPortalName }
+                                importName = payload.name.ifBlank { payload.profileName.ifBlank { defaultPortalName } }
                                 vm.startStalker(
                                     importName!!, payload.portalUrl, payload.mac, payload.serialNumber,
                                     payload.deviceId, payload.deviceId2, payload.signature, payload.userAgent,
@@ -262,7 +262,7 @@ fun Onboarding(
                                 true
                             } else false
                             else -> if (payload.server.isNotBlank() && payload.user.isNotBlank() && payload.pass.isNotBlank()) {
-                                importName = payload.name.ifBlank { defaultIptvName }
+                                importName = payload.name.ifBlank { payload.profileName.ifBlank { defaultIptvName } }
                                 vm.startXtream(
                                     importName!!, payload.server, payload.user, payload.pass,
                                     payload.userAgent, payload.epgUrl, refresh,

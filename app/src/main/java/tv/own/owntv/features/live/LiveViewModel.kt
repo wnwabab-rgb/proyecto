@@ -1104,7 +1104,18 @@ class LiveViewModel(
         viewModelScope.launch {
             ctx.filter { it.profileId >= 0 }
                 .distinctUntilChanged { a, b -> a.profileId == b.profileId && a.sourceIds == b.sourceIds }
-                .collect { c -> categoryMemory.restore({ rememberedCategory() }, { completeRail(c) }, ::place) }
+                .collect { c ->
+                    val saved = rememberedCategory()
+                    if (saved != null) {
+                        categoryMemory.restore({ saved }, { completeRail(c) }, ::place)
+                    } else {
+                        // On large playlists (e.g. 2,000+ Xtream channels), open on the first
+                        // available folder instead of loading "All channels" at once.
+                        val rail = completeRail(c)
+                        val firstFolder = rail.firstOrNull { it.key is LiveKey.Folder && !it.sealed }?.key
+                        if (firstFolder != null) place(firstFolder)
+                    }
+                }
         }
         // A hidden All / Catch-up — at a cold start, from a remembered key, after a playlist switch or
         // when switched off in Settings — is never left selected: it moves to fallbackKey.

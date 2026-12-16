@@ -63,22 +63,23 @@ fun DrawScope.drawBoxShadow(
     bounds: Rect = size.toRect(),
 ) {
     if (color.alpha <= 0f) return
-    val shadowRadius = ((blur / 2f - 0.5f) / 0.57735f).coerceAtLeast(0.1f)
-    val box = roundRect(bounds, spread, radius, dy)
-    clipPath(roundRectPath(roundRect(bounds, 0f, radius)), ClipOp.Difference) {
-        drawIntoCanvas { canvas ->
-            // The box itself must not show where spread or dy moves it past the element, so it is
-            // painted at alpha 1/255. A non-opaque shadow colour keeps its own alpha (Paint docs),
-            // and every Stage glow is non-opaque; a fully transparent paint could be skipped outright.
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color.copy(alpha = 1f / 255f).toArgb()
-                setShadowLayer(shadowRadius, 0f, 0f, color.toArgb())
-            }
-            canvas.nativeCanvas.drawRoundRect(
-                box.left, box.top, box.right, box.bottom, box.topLeftCornerRadius.x, box.topLeftCornerRadius.y, paint,
-            )
-        }
-    }
+    // Fast GPU-native layered halo: eliminates per-frame Paint allocation, Skia software
+    // BlurMaskFilter/setShadowLayer and ClipOp.Difference path clipping on 2GB TV Boxes.
+    val outerExpand = (spread + blur * 0.28f).coerceAtLeast(4f)
+    val innerExpand = (spread + blur * 0.13f).coerceAtLeast(2f)
+    val shiftY = dy * 0.35f
+    drawRoundRect(
+        color = color.copy(alpha = (color.alpha * 0.34f).coerceAtMost(0.20f)),
+        topLeft = Offset(bounds.left - outerExpand, bounds.top - outerExpand + shiftY),
+        size = Size(bounds.width + outerExpand * 2f, bounds.height + outerExpand * 2f),
+        cornerRadius = CornerRadius(radius + outerExpand),
+    )
+    drawRoundRect(
+        color = color.copy(alpha = (color.alpha * 0.58f).coerceAtMost(0.32f)),
+        topLeft = Offset(bounds.left - innerExpand, bounds.top - innerExpand + shiftY * 0.5f),
+        size = Size(bounds.width + innerExpand * 2f, bounds.height + innerExpand * 2f),
+        cornerRadius = CornerRadius(radius + innerExpand),
+    )
 }
 
 /** CSS `box-shadow: 0 0 0 <width> <color>`: a solid ring just outside the element, starting at [inset] out. */

@@ -1119,15 +1119,10 @@ fun OwnTVShell(
             inHub -> showExit = true
             extraTab != null && focusedLayer != ShellLayer.SIDEBAR -> focusRail()
             selectedSection == MainSection.SETTINGS -> {
-                if (settingsOpenedFromHub) {
-                    settingsOpenedFromHub = false
-                    inHub = true
-                } else {
-                    restoreFocus = true
-                    onSelectSection(settingsReturnSection)
-                }
+                restoreFocus = true
+                onSelectSection(settingsReturnSection)
             }
-            selectedSection == MainSection.MORE && settingsOpenedFromHub -> {
+            selectedSection == MainSection.MORE -> {
                 settingsOpenedFromHub = false
                 inHub = true
             }
@@ -1322,6 +1317,11 @@ fun OwnTVShell(
                         inHub = false
                         onSelectSection(MainSection.EPG)
                     },
+                    onOpenMyList = {
+                        settingsOpenedFromHub = false
+                        extraTab = tv.own.owntv.features.shell.components.ShellExtraTab.MY_LIST
+                        inHub = false
+                    },
                     onOpenSports = {
                         extraTab = null
                         settingsOpenedFromHub = false
@@ -1344,9 +1344,10 @@ fun OwnTVShell(
                     onOpenSettings = {
                         extraTab = null
                         settingsStart = null
+                        settingsReturnSection = MainSection.MORE
                         settingsOpenedFromHub = true
                         inHub = false
-                        onSelectSection(MainSection.SETTINGS)
+                        onSelectSection(MainSection.MORE)
                     },
                     onSwitchProfile = onSwitchProfile,
                     onExitApp = { showExit = true },
@@ -1372,10 +1373,10 @@ fun OwnTVShell(
               if (section == MainSection.SEARCH) searchTakesFocus = false
               if (section == MainSection.MOVIES) {
                   movieVm.closeMovieAll()
-                  movieVm.select(tv.own.owntv.core.live.LiveKey.All, remember = false)
+                  movieVm.select(tv.own.owntv.features.movies.MovieViewModel.RECENT_14_DAYS_LIVE_KEY, remember = false)
               } else if (section == MainSection.SERIES) {
                   seriesVm.closeSeriesAll()
-                  seriesVm.select(tv.own.owntv.core.live.LiveKey.All)
+                  seriesVm.select(tv.own.owntv.features.series.SeriesViewModel.RECENT_14_DAYS_LIVE_KEY)
               } else if (section == MainSection.LIVE_TV || section == MainSection.EPG) {
                   liveVm.clearRadioPreviewIfActive()
               }
@@ -1480,8 +1481,7 @@ fun OwnTVShell(
                     settingsOpenedFromHub = false
                     inHub = true
                 },
-                libraryMode = extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.MY_LIST ||
-                    selectedSection == MainSection.HOME ||
+                libraryMode = selectedSection == MainSection.HOME ||
                     selectedSection == MainSection.MOVIES ||
                     selectedSection == MainSection.SERIES,
             )
@@ -1623,13 +1623,8 @@ fun OwnTVShell(
                             // Settings is reached through More now, so Back out of its root goes
                             // back there rather than to the rail — one level out, not two.
                             onBack = {
-                                if (settingsOpenedFromHub) {
-                                    settingsOpenedFromHub = false
-                                    inHub = true
-                                } else {
-                                    restoreFocus = true
-                                    onSelectSection(settingsReturnSection)
-                                }
+                                restoreFocus = true
+                                onSelectSection(settingsReturnSection)
                             },
                             openEpgAdd = openEpgAdd,
                             onEpgAddConsumed = { openEpgAdd = false },

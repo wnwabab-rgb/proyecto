@@ -234,8 +234,9 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
     val profiles = tv.own.owntv.features.settings.profileCount()
     val visibleEntries = remember(advancedMode) {
         val standardIndices = setOf(1, 2, 3, 4, 5, 6, 8, 9, 11)
+        // Index 0 (Ajustes rápidos) is removed: every setting lives directly in its proper section.
         SettingsCards.mapIndexedNotNull { idx, card ->
-            if (advancedMode || idx in standardIndices) idx to card else null
+            if (idx != 0 && (advancedMode || idx in standardIndices)) idx to card else null
         }
     }
     Column(Modifier.fillMaxSize().focusGroup()) {

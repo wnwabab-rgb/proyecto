@@ -2,8 +2,11 @@ package tv.own.owntv.features.home
 
 /** What a Keep watching card shows in its 16:9 frame. */
 sealed interface HomeStill {
-    /** A picture filling the frame, cropped to 16:9 (a poster is cropped too). */
+    /** A 16:9 backdrop or episode still filling the frame cleanly. */
     data class Picture(val url: String) : HomeStill
+
+    /** A vertical poster fallback — rendered fitted over a dark tinted backdrop so faces aren't cropped. */
+    data class Poster(val url: String) : HomeStill
 
     /** A channel logo, fitted in the middle of the frame. */
     data class Logo(val url: String) : HomeStill
@@ -12,9 +15,9 @@ sealed interface HomeStill {
 }
 
 /**
- * The still for a Keep watching card, best first: the TMDB backdrop (for an episode, the show's backdrop
- * and then the episode's own still — what [HomeHeroMetadata.backdropUrl] already resolves to), then the
- * provider's backdrop, then its poster, cropped. A channel has none of those, so it shows its logo.
+ * The still for a Keep watching card, best first: real horizontal backdrop / episode still
+ * ([Picture]), else vertical poster ([Poster], rendered fitted instead of brutally cropped in 16:9),
+ * else channel logo ([Logo]).
  */
 fun homeStill(
     tmdbBackdrop: String?,
@@ -23,9 +26,12 @@ fun homeStill(
     channelLogo: String?,
 ): HomeStill {
     fun String?.usable() = this?.takeIf { it.isNotBlank() }
-    return tmdbBackdrop.usable()?.let(HomeStill::Picture)
-        ?: providerBackdrop.usable()?.let(HomeStill::Picture)
-        ?: poster.usable()?.let(HomeStill::Picture)
+    val p = poster.usable()
+    val realTmdbBg = tmdbBackdrop.usable()?.takeIf { it != p }
+    val realProvBg = providerBackdrop.usable()?.takeIf { it != p }
+    return realTmdbBg?.let(HomeStill::Picture)
+        ?: realProvBg?.let(HomeStill::Picture)
+        ?: p?.let(HomeStill::Poster)
         ?: channelLogo.usable()?.let(HomeStill::Logo)
         ?: HomeStill.None
 }

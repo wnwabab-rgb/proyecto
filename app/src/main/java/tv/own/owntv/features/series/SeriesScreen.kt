@@ -623,9 +623,18 @@ private fun SeriesGrid(
     }
     val targetSeriesId = (if (rememberSeries) perCategorySeriesIds[selectedKey] else null) ?: selectedSeries?.id
     val openMenu: (tv.own.owntv.core.database.entity.SeriesEntity, Int) -> Unit = { show, index -> contextSeries = show; contextSeriesId = show.id; contextSeriesIndex = index }
+    var focusDebounceJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val onShowFocus: (tv.own.owntv.core.database.entity.SeriesEntity) -> Unit = { show ->
-        vm.onSeriesFocused(show)
         if (rememberSeries) perCategorySeriesIds[selectedKey] = show.id
+        focusDebounceJob?.cancel()
+        if (selectedSeries == null) {
+            vm.onSeriesFocused(show)
+        } else {
+            focusDebounceJob = scope.launch {
+                kotlinx.coroutines.delay(180L)
+                vm.onSeriesFocused(show)
+            }
+        }
     }
     val posterOf: (tv.own.owntv.core.database.entity.SeriesEntity) -> String? = { it.posterUrl?.takeIf { u -> u.isNotBlank() } ?: cachedPosters[it.id] }
     val playHint = stringResource(R.string.common_ok) to stringResource(R.string.content_episodes)

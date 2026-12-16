@@ -291,7 +291,7 @@ class MovieViewModel(
         }
     }
 
-    private val _selected = MutableStateFlow<LiveKey>(LiveKey.All)
+    private val _selected = MutableStateFlow<LiveKey>(RECENT_14_DAYS_LIVE_KEY)
     val selectedKey: StateFlow<LiveKey> = _selected.asStateFlow()
 
     // A playlist switch can leave a category of the previous playlist selected. The rail no longer lists
@@ -407,6 +407,7 @@ class MovieViewModel(
                 rating = movie.rating?.takeIf { it > 0.0 } ?: info.rating,
             )
             if (updated != movie) {
+                runCatching { movieDao.updateAll(listOf(updated)) }
                 if (xtreamMovieOverrides.size > 600) xtreamMovieOverrides.clear()
                 xtreamMovieOverrides[movie.id] = updated
                 if (_openedMovie.value?.id == movie.id) _openedMovie.value = updated

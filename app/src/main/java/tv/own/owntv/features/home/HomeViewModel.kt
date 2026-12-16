@@ -208,6 +208,7 @@ class HomeViewModel(
     private val userDataWriter: tv.own.owntv.core.backup.UserDataWriter,
     private val customize: CustomizationStore,
     private val libraryLoading: LibraryLoading,
+    private val xtreamClient: tv.own.owntv.core.parser.XtreamClient,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -599,8 +600,69 @@ class HomeViewModel(
         }
         _uiState.value.trendingItems.getOrNull(_uiState.value.activeTrendingIndex)?.let(::resolveTrendingExtras)
         _uiState.value.recentFeatured.firstOrNull()?.let(::resolveFeaturedLogo)
+        // Enrich the 5 Featured Carousel items from Xtream get_vod_info if their panel omitted metadata.
+        enrichFeaturedXtreamItems(_uiState.value.recentFeatured)
         // Keep watching shows every card as a still, so each needs its artwork up front, not on focus.
         _uiState.value.heroItems.indices.forEach { resolveHeroMetadata(it) }
+    }
+
+    private fun enrichFeaturedXtreamItems(items: List<HomeFeaturedItem>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            items.forEach { item ->
+                val mf = item as? HomeFeaturedItem.Movie ?: return@forEach
+                val m = mf.movie
+                val remoteId = m.remoteId?.trim()?.takeIf { it.isNotEmpty() } ?: return@forEach
+                val existingOtv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")
+                val alreadyRich = !m.plot.isNullOrBlank() &&
+                    (!m.backdropUrl.isNullOrBlank() || !existingOtv?.backdropUrl.isNullOrBlank() || !existingOtv?.bgUrl.isNullOrBlank()) &&
+                    (mf.genres.isNotEmpty() || existingOtv?.genre?.isNotEmpty() == true)
+                if (alreadyRich) return@forEach
+                if (!resolvingHeroKeys.add("xtfeat:${m.id}")) return@forEach
+                try {
+                    val src = runCatching { sourceDao.getById(m.sourceId) }.getOrNull() ?: return@forEach
+                    if (src.type != tv.own.owntv.core.model.SourceType.XTREAM) return@forEach
+                    val info = runCatching { xtreamClient.getVodInfo(src, remoteId) }.getOrNull() ?: return@forEach
+                    val mergedOtv = (existingOtv ?: tv.own.owntv.core.parser.OtvExtraMeta(title = m.name)).let { cur ->
+                        cur.copy(
+                            trailer = cur.trailer?.takeIf { it.isNotBlank() } ?: info.trailer,
+                            backdropUrl = cur.backdropUrl?.takeIf { it.isNotBlank() } ?: info.backdropUrl,
+                            cast = cur.cast.ifEmpty { info.cast },
+                            director = cur.director.ifEmpty { info.director },
+                            genre = cur.genre.ifEmpty { info.genre },
+                            country = cur.country.ifEmpty { info.country },
+                            tmdbId = cur.tmdbId?.takeIf { it.isNotBlank() } ?: info.tmdbId,
+                        )
+                    }
+                    tv.own.owntv.core.parser.OtvMetadataStore.putMeta(m.streamUrl, m.name, "movie", mergedOtv)
+                    val updatedMovie = m.copy(
+                        plot = m.plot?.takeIf { it.isNotBlank() } ?: info.plot,
+                        backdropUrl = m.backdropUrl?.takeIf { it.isNotBlank() } ?: info.backdropUrl,
+                        posterUrl = m.posterUrl?.takeIf { it.isNotBlank() } ?: info.posterUrl,
+                        year = m.year ?: info.year,
+                        durationSecs = m.durationSecs?.takeIf { it > 0 } ?: info.durationSecs,
+                        rating = m.rating?.takeIf { it > 0.0 } ?: info.rating,
+                    )
+                    if (updatedMovie != m) {
+                        runCatching { movieDao.updateAll(listOf(updatedMovie)) }
+                    }
+                    val updatedItem = mf.copy(
+                        movie = updatedMovie,
+                        trailerKey = mf.trailerKey?.takeIf { it.isNotBlank() } ?: mergedOtv.youtubeVideoId,
+                        genres = mf.genres.ifEmpty { mergedOtv.genre },
+                        bgUrl = mf.bgUrl?.takeIf { it.isNotBlank() } ?: mergedOtv.bgUrl ?: mergedOtv.backdropUrl,
+                    )
+                    val curList = _uiState.value.recentFeatured
+                    val idx = curList.indexOfFirst { it.stableKey == mf.stableKey }
+                    if (idx >= 0) {
+                        val nextList = curList.toMutableList().apply { this[idx] = updatedItem }
+                        _uiState.value = _uiState.value.copy(recentFeatured = nextList)
+                    }
+                } finally {
+                    resolvingHeroKeys.remove("xtfeat:${m.id}")
+                }
+            }
+        }
     }
 
     private fun resolveHeroMetadata(index: Int) {
@@ -659,12 +721,49 @@ class HomeViewModel(
 
     private suspend fun heroMetadata(item: HeroItem): HomeHeroMetadata? = when (item) {
         is HeroItem.MovieHero -> {
-            val localLogo = tv.own.owntv.core.parser.OtvMetadataStore
-                .findForItem(item.movie.streamUrl, item.movie.name, "movie")?.titleLogoUrl?.takeIf { it.isNotBlank() }
-            val cache = if (localLogo != null && !item.movie.backdropUrl.isNullOrBlank()) null
+            var localOtv = tv.own.owntv.core.parser.OtvMetadataStore
+                .findForItem(item.movie.streamUrl, item.movie.name, "movie")
+            var localBg = localOtv?.bgUrl?.takeIf { it.isNotBlank() }
+                ?: localOtv?.backdropUrl?.takeIf { it.isNotBlank() }
+                ?: item.movie.backdropUrl?.takeIf { it.isNotBlank() }
+            // For Xtream movies in "Seguir viendo", fetch get_vod_info once if horizontal backdrop is missing!
+            if (localBg == null) {
+                val remoteId = item.movie.remoteId?.trim()?.takeIf { it.isNotEmpty() }
+                val src = if (remoteId != null) runCatching { sourceDao.getById(item.movie.sourceId) }.getOrNull() else null
+                if (src != null && src.type == tv.own.owntv.core.model.SourceType.XTREAM && remoteId != null) {
+                    val info = runCatching { xtreamClient.getVodInfo(src, remoteId) }.getOrNull()
+                    if (info != null) {
+                        val mergedOtv = (localOtv ?: tv.own.owntv.core.parser.OtvExtraMeta(title = item.movie.name)).let { cur ->
+                            cur.copy(
+                                trailer = cur.trailer?.takeIf { it.isNotBlank() } ?: info.trailer,
+                                backdropUrl = cur.backdropUrl?.takeIf { it.isNotBlank() } ?: info.backdropUrl,
+                                cast = cur.cast.ifEmpty { info.cast },
+                                director = cur.director.ifEmpty { info.director },
+                                genre = cur.genre.ifEmpty { info.genre },
+                                country = cur.country.ifEmpty { info.country },
+                                tmdbId = cur.tmdbId?.takeIf { it.isNotBlank() } ?: info.tmdbId,
+                            )
+                        }
+                        tv.own.owntv.core.parser.OtvMetadataStore.putMeta(item.movie.streamUrl, item.movie.name, "movie", mergedOtv)
+                        localOtv = mergedOtv
+                        localBg = info.backdropUrl?.takeIf { it.isNotBlank() }
+                        val updated = item.movie.copy(
+                            plot = item.movie.plot?.takeIf { it.isNotBlank() } ?: info.plot,
+                            backdropUrl = item.movie.backdropUrl?.takeIf { it.isNotBlank() } ?: info.backdropUrl,
+                            posterUrl = item.movie.posterUrl?.takeIf { it.isNotBlank() } ?: info.posterUrl,
+                            year = item.movie.year ?: info.year,
+                            durationSecs = item.movie.durationSecs?.takeIf { it > 0 } ?: info.durationSecs,
+                            rating = item.movie.rating?.takeIf { it > 0.0 } ?: info.rating,
+                        )
+                        if (updated != item.movie) runCatching { movieDao.updateAll(listOf(updated)) }
+                    }
+                }
+            }
+            val localLogo = localOtv?.titleLogoUrl?.takeIf { it.isNotBlank() }
+            val cache = if (localLogo != null && localBg != null) null
                 else runCatching { metadata.resolveMovie(item.movie) }.getOrNull()
             val logo = localLogo ?: MetadataImages.logo(cache?.logoPath)
-            val bg = MetadataImages.backdrop(cache?.backdropPath, size = "w1280")
+            val bg = localBg ?: MetadataImages.backdrop(cache?.backdropPath, size = "w1280")
             if (logo != null || bg != null || !cache?.overview.isNullOrBlank()) {
                 HomeHeroMetadata(
                     backdropUrl = bg,

@@ -370,7 +370,7 @@ class SeriesViewModel(
         }
     }
 
-    private val _selected = MutableStateFlow<LiveKey>(LiveKey.All)
+    private val _selected = MutableStateFlow<LiveKey>(RECENT_14_DAYS_LIVE_KEY)
     val selectedKey: StateFlow<LiveKey> = _selected.asStateFlow()
 
     // A playlist switch can leave a category of the previous playlist selected. The rail no longer lists
