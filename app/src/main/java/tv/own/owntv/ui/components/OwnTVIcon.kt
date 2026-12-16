@@ -54,6 +54,8 @@ enum class OwnTVIcon {
     SPORTS,
     // Voice search, beside the search field.
     MIC,
+    // Cinema clapperboard for Trailers (🎬 style).
+    TRAILER,
 }
 
 /** Parsed once: [StageGlyphPaths] in 24-unit coordinates. */
@@ -427,6 +429,14 @@ fun OwnTVIcon(
                 drawArc(tint, 60f, 90f, false, p(5.5f, 5.5f), Size(13f * s, 13f * s), style = stroke)
                 drawArc(tint, -125f, 100f, false, p(1.8f, 1.8f), Size(20.4f * s, 20.4f * s), style = stroke)
                 drawArc(tint, 55f, 100f, false, p(1.8f, 1.8f), Size(20.4f * s, 20.4f * s), style = stroke)
+            }
+            OwnTVIcon.TRAILER -> { // Cinema clapperboard (🎬): striped slate top + play mark in body.
+                drawRoundRectStroke(p(3f, 4.5f), p(21f, 19.5f), 2.4f * s, tint, stroke)
+                drawLineStroke(p(3f, 9.8f), p(21f, 9.8f), tint, stroke)
+                drawLineStroke(p(7.8f, 4.5f), p(5.8f, 9.8f), tint, stroke)
+                drawLineStroke(p(13.0f, 4.5f), p(11.0f, 9.8f), tint, stroke)
+                drawLineStroke(p(18.2f, 4.5f), p(16.2f, 9.8f), tint, stroke)
+                drawPath(triangle(p(10.2f, 12.2f), p(15.4f, 14.8f), p(10.2f, 17.4f)), tint, style = Fill)
             }
             else -> Unit // drawn from StagePaths above
     }

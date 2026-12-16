@@ -75,6 +75,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -1699,6 +1700,7 @@ private fun MovieDetailOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 472.mpx)
                         .onFocusChanged { if (it.hasFocus) detailScope.launch { runCatching { detailListState.animateScrollToItem(0) } } },
                     horizontalArrangement = Arrangement.spacedBy(26.mpx),
                     verticalAlignment = Alignment.Top,
@@ -1919,7 +1921,7 @@ private fun MovieDetailOverlay(
                             )
                             if (!trailerKey.isNullOrBlank()) {
                                 tv.own.owntv.ui.stage.StageExpandableIconButton(
-                                    icon = OwnTVIcon.PLAY_CIRCLE,
+                                    icon = OwnTVIcon.TRAILER,
                                     label = "Tráiler",
                                     onClick = { onTrailer(trailerKey) },
                                     height = 50.mpx,

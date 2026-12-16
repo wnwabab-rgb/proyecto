@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -494,10 +495,13 @@ fun HomeScreen(
                             is HomeFeaturedItem.Movie -> if (featuredMovieResumeMs >= 10_000L) "Continuar" else "Ver ahora"
                             is HomeFeaturedItem.Series -> if (featuredSeriesHero != null) {
                                 val ep = featuredSeriesHero.episode
-                                if (featuredSeriesHero.positionMs >= 10_000L) "Continuar T${ep.seasonNumber} E${ep.episodeNumber}"
-                                else "Ver T${ep.seasonNumber} E${ep.episodeNumber}"
+                                when {
+                                    featuredSeriesHero.positionMs >= 10_000L -> "Continuar T${ep.seasonNumber} E${ep.episodeNumber}"
+                                    ep.seasonNumber == 1 && ep.episodeNumber == 1 -> "Ver episodio 1"
+                                    else -> "Ver T${ep.seasonNumber} E${ep.episodeNumber}"
+                                }
                             } else {
-                                "Ver T1 E1"
+                                "Ver episodio 1"
                             }
                         }
                         val secondaryLabel = when (activeFeatured) {
@@ -512,7 +516,7 @@ fun HomeScreen(
                             primaryLabel = primaryLabel,
                             secondaryLabel = secondaryLabel,
                             folded = false,
-                            heroHeight = if (firstRowIsKeepWatching) 510.mpx else 452.mpx,
+                            heroHeight = if (firstRowIsKeepWatching) 510.mpx else 476.mpx,
                             compactPlot = !firstRowIsKeepWatching,
                             start = contentStart,
                             primaryFocusRequester = featuredHeroFocus,
@@ -2223,7 +2227,7 @@ private fun RecentlyAddedHeroCarousel(
     Box(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = heroHeight)
+            .height(heroHeight)
             .onFocusChanged {
                 heroHasFocus = it.hasFocus
                 onFocusChanged(it.hasFocus)
@@ -2232,6 +2236,7 @@ private fun RecentlyAddedHeroCarousel(
     ) {
         Column(
             Modifier
+                .fillMaxHeight()
                 .padding(start = start, top = 14.mpx, bottom = 10.mpx)
                 .width(920.mpx),
         ) {
@@ -2247,7 +2252,7 @@ private fun RecentlyAddedHeroCarousel(
             Spacer(Modifier.height(10.mpx))
             var featLogoFailed by remember(logoUrl) { mutableStateOf(false) }
             if (!logoUrl.isNullOrBlank() && !featLogoFailed) {
-                Box(Modifier.fillMaxWidth(0.76f).height(152.mpx), contentAlignment = Alignment.BottomStart) {
+                Box(Modifier.fillMaxWidth(0.74f).height(132.mpx), contentAlignment = Alignment.BottomStart) {
                     tv.own.owntv.ui.stage.StageTitleArt(
                         url = logoUrl,
                         contentDescription = item.title,
@@ -2259,8 +2264,8 @@ private fun RecentlyAddedHeroCarousel(
             } else {
                 Text(
                     item.title,
-                    style = stageText(78, 800, (-2.2).mpxSp).copy(
-                        lineHeight = 82.mpxSp,
+                    style = stageText(70, 800, (-2.0).mpxSp).copy(
+                        lineHeight = 74.mpxSp,
                         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
                     ),
                     color = StageColors.Text,
@@ -2268,7 +2273,7 @@ private fun RecentlyAddedHeroCarousel(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(14.mpx))
+            Spacer(Modifier.height(12.mpx))
             Row(horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
                 val metaStyle = stageText(20, 600)
                 val metaColor = stageTone(Color(0xFFD3DCD8), StageColors.Body)
@@ -2293,17 +2298,17 @@ private fun RecentlyAddedHeroCarousel(
                 }
             }
             item.plot?.takeIf { it.isNotBlank() }?.let { plot ->
-                Spacer(Modifier.height(12.mpx))
+                Spacer(Modifier.height(10.mpx))
                 Text(
                     plot.replace(Regex("""\s+"""), " ").trim(),
-                    style = stageText(18f, 400).copy(lineHeight = 24.mpxSp),
-                    color = StageColors.Body,
+                    style = stageText(20.5f, 500).copy(lineHeight = 27.mpxSp),
+                    color = Color.White.copy(alpha = 0.90f),
                     maxLines = if (compactPlot) 2 else 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 880.mpx),
                 )
             }
-            Spacer(Modifier.height(28.mpx))
+            Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
                 StageButton(
                     text = primaryLabel,

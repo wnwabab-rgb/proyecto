@@ -1715,52 +1715,15 @@ private fun EpisodeView(
                 ),
         )
         Column(Modifier.fillMaxSize()) {
-            // The crumb: "‹ Series · Category" + Age badge + Airing status
-            Row(
-                Modifier.padding(start = fx(84), top = 18.mpx, end = fx(64)).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.mpx),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OwnTVIcon(OwnTVIcon.CHEVRON_LEFT, StageColors.Muted, Modifier.size(21.mpx))
-                Text(
-                    stringResource(R.string.common_nav_series) + if (categoryName != null) " ·" else "",
-                    style = stageText(21, 500), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                categoryName?.let {
-                    Text(it, style = stageText(21, 700), color = tv.own.owntv.ui.theme.stageAccent.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                val seriesOtv = remember(series.id, series.name) {
-                    tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
-                }
-                val seriesCountry = seriesOtv?.country.orEmpty().filter { it.isNotBlank() }.take(2).joinToString(", ").ifBlank { null }
-                val ageBadge = seriesOtv?.ageRating?.takeIf { it.isNotBlank() } ?: if (seriesOtv?.adult == true) "+18" else null
-                ageBadge?.let { badge ->
-                    Text(
-                        badge,
-                        style = stageText(13, 800),
-                        color = if (badge == "+18") Color(0xFFFF8A80) else StageColors.Text,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.mpx))
-                            .background(if (badge == "+18") Color(0x33FF5252) else Color.White.copy(alpha = 0.14f))
-                            .padding(horizontal = 8.mpx, vertical = 2.mpx),
-                    )
-                }
-                seriesOtv?.status?.takeIf { it.isNotBlank() }?.let { status ->
-                    val ongoing = status.contains("emisión", ignoreCase = true)
-                    Text(
-                        status,
-                        style = stageText(13, 800),
-                        color = if (ongoing) Color(0xFF69F0AE) else StageColors.Muted,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.mpx))
-                            .background(if (ongoing) Color(0x2269F0AE) else Color.White.copy(alpha = 0.10f))
-                            .padding(horizontal = 8.mpx, vertical = 2.mpx),
-                    )
-                }
+            val seriesOtv = remember(series.id, series.name) {
+                tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
             }
-
+            val ageBadge = seriesOtv?.ageRating?.takeIf { it.isNotBlank() } ?: if (seriesOtv?.adult == true) "+18" else null
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = fx(84), top = 8.mpx, end = fx(64)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = fx(84), top = 18.mpx, end = fx(64))
+                    .heightIn(min = 472.mpx),
                 horizontalArrangement = Arrangement.spacedBy(24.mpx),
                 verticalAlignment = Alignment.Top,
             ) {
@@ -1771,12 +1734,47 @@ private fun EpisodeView(
                         contentDescription = series.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .width(164.mpx)
-                            .height(246.mpx)
+                            .width(196.mpx)
+                            .height(294.mpx)
                             .clip(RoundedCornerShape(16.mpx)),
                     )
                 }
                 Column(Modifier.weight(1f)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "SERIE",
+                        style = stageText(14, 800),
+                        color = tv.own.owntv.ui.theme.stageAccent.accent,
+                        maxLines = 1,
+                    )
+                    ageBadge?.let { badge ->
+                        Text(
+                            badge,
+                            style = stageText(13, 800),
+                            color = if (badge == "+18") Color(0xFFFF8A80) else StageColors.Text,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.mpx))
+                                .background(if (badge == "+18") Color(0x33FF5252) else Color.White.copy(alpha = 0.14f))
+                                .padding(horizontal = 8.mpx, vertical = 2.mpx),
+                        )
+                    }
+                    seriesOtv?.status?.takeIf { it.isNotBlank() }?.let { status ->
+                        val ongoing = status.contains("emisión", ignoreCase = true)
+                        Text(
+                            status,
+                            style = stageText(13, 800),
+                            color = if (ongoing) Color(0xFF69F0AE) else StageColors.Muted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.mpx))
+                                .background(if (ongoing) Color(0x2269F0AE) else Color.White.copy(alpha = 0.10f))
+                                .padding(horizontal = 8.mpx, vertical = 2.mpx),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.mpx))
                 var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
                 val logo = info.logoUrl?.takeIf { it.isNotBlank() && !logoFailed }
                 if (logo != null) {
@@ -1956,8 +1954,13 @@ private fun EpisodeView(
                     if (target != null) {
                         val epCode = "T${target.seasonNumber} E${target.episodeNumber}"
                         val resumeEp = targetProgress != null && targetProgress.positionMs >= 10_000L
+                        val playEpLabel = when {
+                            resumeEp -> "Continuar $epCode"
+                            target.seasonNumber == 1 && target.episodeNumber == 1 -> "Ver episodio 1"
+                            else -> "Ver $epCode"
+                        }
                         StageButton(
-                            text = if (resumeEp) "Continuar $epCode" else "Ver $epCode",
+                            text = playEpLabel,
                             trailing = secondsLeft(target)?.let { "· " + stringResource(R.string.home_time_left, vodRuntime(it)) },
                             onClick = { startEpisode(target) },
                             icon = OwnTVIcon.PLAY, iconFilled = true, tinted = true, height = 54.mpx, textSize = 19,
@@ -1975,7 +1978,7 @@ private fun EpisodeView(
                     )
                     if (hasTrailerBtn) {
                         tv.own.owntv.ui.stage.StageExpandableIconButton(
-                            icon = OwnTVIcon.PLAY_CIRCLE,
+                            icon = OwnTVIcon.TRAILER,
                             label = "Tráiler",
                             onClick = { trailerVideoKey = seriesTrailerKey },
                             height = 54.mpx,
