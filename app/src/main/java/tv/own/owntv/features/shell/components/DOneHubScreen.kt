@@ -321,13 +321,7 @@ private fun HubPrimaryCard(
         radius = 30.mpx,
         focusStyle = StageFocus.FX,
         idle = Modifier
-            .background(
-                Brush.verticalGradient(
-                    0f to Color(0xCC131824),
-                    1f to Color(0xCC0D111A),
-                ),
-                shape,
-            )
+            .background(Color(0xCC101520), shape)
             .border(1.2.mpx, Color.White.copy(alpha = 0.12f), shape),
         modifier = modifier
             .width(460.mpx)

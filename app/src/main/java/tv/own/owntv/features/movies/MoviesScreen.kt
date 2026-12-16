@@ -142,6 +142,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import tv.own.owntv.ui.format.localizedInteger
 import tv.own.owntv.core.live.LiveKey
+import tv.own.owntv.ui.theme.gradientWash
 
 @Composable
 fun MoviesScreen(
@@ -699,27 +700,25 @@ fun MoviesScreen(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(
-                            androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                0.00f to browseWash.copy(alpha = 0.78f),
-                                0.38f to browseWash.copy(alpha = 0.58f),
-                                0.64f to browseWash.copy(alpha = 0.28f),
-                                0.86f to browseWash.copy(alpha = 0.08f),
-                                1.00f to Color.Transparent,
-                            ),
+                        .gradientWash(
+                            vertical = false,
+                            0.00f to browseWash.copy(alpha = 0.78f),
+                            0.38f to browseWash.copy(alpha = 0.58f),
+                            0.64f to browseWash.copy(alpha = 0.28f),
+                            0.86f to browseWash.copy(alpha = 0.08f),
+                            1.00f to Color.Transparent,
                         ),
                 )
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                0.00f to browseWash.copy(alpha = 0.24f),
-                                0.26f to Color.Transparent,
-                                0.56f to browseWash.copy(alpha = 0.36f),
-                                0.86f to browseWash.copy(alpha = 0.78f),
-                                1.00f to browseWash.copy(alpha = 0.92f),
-                            ),
+                        .gradientWash(
+                            vertical = true,
+                            0.00f to browseWash.copy(alpha = 0.24f),
+                            0.26f to Color.Transparent,
+                            0.56f to browseWash.copy(alpha = 0.36f),
+                            0.86f to browseWash.copy(alpha = 0.78f),
+                            1.00f to browseWash.copy(alpha = 0.92f),
                         ),
                 )
                 titleInfo?.let { info ->
@@ -1650,27 +1649,25 @@ private fun MovieDetailOverlay(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        0.00f to detailWash.copy(alpha = 0.85f),
-                        0.42f to detailWash.copy(alpha = 0.72f),
-                        0.68f to detailWash.copy(alpha = 0.44f),
-                        0.88f to detailWash.copy(alpha = 0.16f),
-                        1.00f to Color.Transparent,
-                    ),
+                .gradientWash(
+                    vertical = false,
+                    0.00f to detailWash.copy(alpha = 0.85f),
+                    0.42f to detailWash.copy(alpha = 0.72f),
+                    0.68f to detailWash.copy(alpha = 0.44f),
+                    0.88f to detailWash.copy(alpha = 0.16f),
+                    1.00f to Color.Transparent,
                 ),
         )
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        0.00f to detailWash.copy(alpha = 0.32f),
-                        0.26f to Color.Transparent,
-                        0.58f to detailWash.copy(alpha = 0.40f),
-                        0.86f to detailWash.copy(alpha = 0.84f),
-                        1.00f to detailWash.copy(alpha = 0.95f),
-                    ),
+                .gradientWash(
+                    vertical = true,
+                    0.00f to detailWash.copy(alpha = 0.32f),
+                    0.26f to Color.Transparent,
+                    0.58f to detailWash.copy(alpha = 0.40f),
+                    0.86f to detailWash.copy(alpha = 0.84f),
+                    1.00f to detailWash.copy(alpha = 0.95f),
                 ),
         )
         CompositionLocalProvider(LocalBringIntoViewSpec provides detailBringSpec) {

@@ -731,27 +731,25 @@ private fun SeriesGrid(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(
-                            androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                0.00f to browseWash.copy(alpha = 0.78f),
-                                0.38f to browseWash.copy(alpha = 0.58f),
-                                0.64f to browseWash.copy(alpha = 0.28f),
-                                0.86f to browseWash.copy(alpha = 0.08f),
-                                1.00f to Color.Transparent,
-                            ),
+                        .gradientWash(
+                            vertical = false,
+                            0.00f to browseWash.copy(alpha = 0.78f),
+                            0.38f to browseWash.copy(alpha = 0.58f),
+                            0.64f to browseWash.copy(alpha = 0.28f),
+                            0.86f to browseWash.copy(alpha = 0.08f),
+                            1.00f to Color.Transparent,
                         ),
                 )
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                0.00f to browseWash.copy(alpha = 0.24f),
-                                0.26f to Color.Transparent,
-                                0.56f to browseWash.copy(alpha = 0.36f),
-                                0.86f to browseWash.copy(alpha = 0.78f),
-                                1.00f to browseWash.copy(alpha = 0.92f),
-                            ),
+                        .gradientWash(
+                            vertical = true,
+                            0.00f to browseWash.copy(alpha = 0.24f),
+                            0.26f to Color.Transparent,
+                            0.56f to browseWash.copy(alpha = 0.36f),
+                            0.86f to browseWash.copy(alpha = 0.78f),
+                            1.00f to browseWash.copy(alpha = 0.92f),
                         ),
                 )
                 titleInfo?.let { info ->
@@ -1695,27 +1693,25 @@ private fun EpisodeView(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        0.00f to detailWash.copy(alpha = 0.85f),
-                        0.42f to detailWash.copy(alpha = 0.72f),
-                        0.68f to detailWash.copy(alpha = 0.44f),
-                        0.88f to detailWash.copy(alpha = 0.16f),
-                        1.00f to Color.Transparent,
-                    ),
+                .gradientWash(
+                    vertical = false,
+                    0.00f to detailWash.copy(alpha = 0.85f),
+                    0.42f to detailWash.copy(alpha = 0.72f),
+                    0.68f to detailWash.copy(alpha = 0.44f),
+                    0.88f to detailWash.copy(alpha = 0.16f),
+                    1.00f to Color.Transparent,
                 ),
         )
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        0.00f to detailWash.copy(alpha = 0.32f),
-                        0.26f to Color.Transparent,
-                        0.56f to detailWash.copy(alpha = 0.40f),
-                        0.84f to detailWash.copy(alpha = 0.84f),
-                        1.00f to detailWash.copy(alpha = 0.95f),
-                    ),
+                .gradientWash(
+                    vertical = true,
+                    0.00f to detailWash.copy(alpha = 0.32f),
+                    0.26f to Color.Transparent,
+                    0.56f to detailWash.copy(alpha = 0.40f),
+                    0.84f to detailWash.copy(alpha = 0.84f),
+                    1.00f to detailWash.copy(alpha = 0.95f),
                 ),
         )
         Column(Modifier.fillMaxSize()) {
@@ -2612,8 +2608,12 @@ private fun EpisodesBackdrop(url: String?, modifier: Modifier = Modifier) {
     val wash = StageColors.Wash
     Box(modifier.fillMaxWidth(1400f / 1920f).aspectRatio(2f).dissolveEdges(start = 0.34f, bottom = 0.38f)) {
         if (!url.isNullOrBlank()) {
+            val epBgCtx = coil3.compose.LocalPlatformContext.current
+            val epBgReq = remember(url, epBgCtx) {
+                coil3.request.ImageRequest.Builder(epBgCtx).data(url).size(960, 540).build()
+            }
             AsyncImage(
-                model = url, contentDescription = null, contentScale = ContentScale.Crop,
+                model = epBgReq, contentDescription = null, contentScale = ContentScale.Crop,
                 alignment = androidx.compose.ui.BiasAlignment(1f, -0.4f), modifier = Modifier.fillMaxSize(),
             )
         }

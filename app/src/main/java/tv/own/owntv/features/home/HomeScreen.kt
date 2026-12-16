@@ -122,6 +122,7 @@ import tv.own.owntv.ui.theme.mpxSp
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
 import java.util.Locale
+import tv.own.owntv.ui.theme.gradientWash
 
 /*
  * Home, Stage (hero, rows, pager). With Trending drawn full-bleed, the top of the screen
@@ -2101,13 +2102,12 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                0.00f to heroWash.copy(alpha = 0.22f),
-                                0.28f to Color.Transparent,
-                                0.66f to heroWash.copy(alpha = 0.38f),
-                                1.00f to heroWash.copy(alpha = 0.88f),
-                            ),
+                        .gradientWash(
+                            vertical = true,
+                            0.00f to heroWash.copy(alpha = 0.22f),
+                            0.28f to Color.Transparent,
+                            0.66f to heroWash.copy(alpha = 0.38f),
+                            1.00f to heroWash.copy(alpha = 0.88f),
                         ),
                 )
             }
