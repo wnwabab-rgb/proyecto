@@ -129,6 +129,17 @@ jobs:
                   bg_new = bg.replace('"arm64-v8a",', '').replace(', "arm64-v8a"', '')
               bg_path.write_text(bg_new, encoding="utf-8")
               print("Patched app/build.gradle.kts: armeabi-v7a only (~30 MB APK)")
+
+          # 3. Eliminar fuentes .ttf sobrantes (dejar solo Plus Jakarta Sans) para achicar el APK
+          font_dir = pathlib.Path("OwnTV/app/src/main/res/font")
+          if font_dir.is_dir():
+              removed_fonts = []
+              for ttf in sorted(font_dir.glob("*.ttf")):
+                  if ttf.name != "plus_jakarta_sans_variable.ttf":
+                      ttf.unlink()
+                      removed_fonts.append(ttf.name)
+              if removed_fonts:
+                  print(f"Removed {len(removed_fonts)} unused font files: {', '.join(removed_fonts)}")
           PY
 
       - name: Dar permisos a gradlew
