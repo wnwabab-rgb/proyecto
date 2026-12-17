@@ -109,7 +109,7 @@ sealed interface HomeFeaturedItem {
         override val plot: String? get() = movie.plot
         override val backdropUrl: String? get() = bgUrl ?: movie.backdropUrl ?: movie.posterUrl
         override val posterUrl: String? get() = movie.posterUrl
-        override val addedAt: Long get() = movie.addedAt ?: 0L
+        override val addedAt: Long get() = (movie.addedAt ?: 0L).let { if (it > 10_000_000_000L) it / 1000L else it }
     }
 
     @Immutable
@@ -126,7 +126,7 @@ sealed interface HomeFeaturedItem {
         override val plot: String? get() = series.plot
         override val backdropUrl: String? get() = bgUrl ?: series.backdropUrl ?: series.posterUrl
         override val posterUrl: String? get() = series.posterUrl
-        override val addedAt: Long get() = series.addedAt ?: 0L
+        override val addedAt: Long get() = (series.addedAt ?: 0L).let { if (it > 10_000_000_000L) it / 1000L else it }
     }
 }
 
@@ -1010,8 +1010,8 @@ class HomeViewModel(
         val poolMovies = base.poolMovies
         val poolSeries = base.poolSeries
 
-        val recentMovies = poolMovies.take(15)
-        val recentSeries = poolSeries.take(15)
+        val recentMovies = poolMovies.take(24)
+        val recentSeries = poolSeries.take(24)
         // Personalized taste profile from watched history, in-progress items & favorites (genres, directors, cast, categories)
         val movieHistIds = runCatching { historyDao.getForProfileType(profileId, MediaType.MOVIE).map { it.itemId } }.getOrDefault(emptyList())
         val movieProgRows = runCatching { progressDao.getForProfileType(profileId, MediaType.MOVIE) }.getOrDefault(emptyList())
@@ -1199,8 +1199,8 @@ class HomeViewModel(
 
         return CatalogRecommendations(
             featured = featured,
-            recentMovies = recentMovies.take(15),
-            recentSeries = recentSeries.take(15),
+            recentMovies = recentMovies.take(24),
+            recentSeries = recentSeries.take(24),
             topRatedMovies = topMovies.take(15),
             topRatedSeries = topSeries.take(15),
             becauseWatchedTitle = becauseTitle,

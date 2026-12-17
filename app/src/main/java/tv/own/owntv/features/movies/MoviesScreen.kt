@@ -1694,14 +1694,19 @@ private fun MovieDetailOverlay(
             state = detailListState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 52.mpx, end = 52.mpx, top = 12.mpx, bottom = 24.mpx),
-            verticalArrangement = Arrangement.spacedBy(12.mpx),
+            verticalArrangement = Arrangement.spacedBy(16.mpx),
         ) {
             item(key = "movie_detail_hero") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(400.mpx)
+                        .onFocusChanged { if (it.hasFocus) detailScope.launch { runCatching { detailListState.scrollToItem(0) } } },
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(416.mpx)
-                        .onFocusChanged { if (it.hasFocus) detailScope.launch { runCatching { detailListState.scrollToItem(0) } } },
+                        .weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(26.mpx),
                     verticalAlignment = Alignment.Top,
                 ) {
@@ -1715,12 +1720,12 @@ private fun MovieDetailOverlay(
                             contentDescription = movie.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .width(196.mpx)
-                                .height(294.mpx)
+                                .width(200.mpx)
+                                .height(300.mpx)
                                 .clip(RoundedCornerShape(16.mpx)),
                         )
                     }
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Column(Modifier.weight(1f)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.mpx),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1753,7 +1758,7 @@ private fun MovieDetailOverlay(
                                 contentDescription = movie.name,
                                 onFailed = { detailLogoFailed = true },
                                 alignment = Alignment.BottomStart,
-                                modifier = Modifier.fillMaxWidth(0.72f).height(104.mpx),
+                                modifier = Modifier.fillMaxWidth(0.72f).height(96.mpx),
                             )
                         } else {
                             Text(
@@ -1764,7 +1769,7 @@ private fun MovieDetailOverlay(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(Modifier.height(6.mpx))
+                        Spacer(Modifier.height(5.mpx))
                         val genreText = genreList.takeIf { it.isNotEmpty() }?.joinToString(", ")
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(10.mpx),
@@ -1858,12 +1863,12 @@ private fun MovieDetailOverlay(
                                         }
                                     },
                             ) { focused ->
-                                Column(Modifier.padding(horizontal = 14.mpx, vertical = 7.mpx)) {
+                                Column(Modifier.padding(horizontal = 14.mpx, vertical = 6.mpx)) {
                                     Text(
                                         cleanPlot,
-                                        style = stageText(20.5f, 500).copy(lineHeight = 27.mpxSp),
+                                        style = stageText(20f, 500).copy(lineHeight = 26.mpxSp),
                                         color = if (focused) StageColors.FxText else Color.White.copy(alpha = 0.94f),
-                                        maxLines = 2,
+                                        maxLines = 3,
                                         overflow = TextOverflow.Ellipsis,
                                         onTextLayout = { res -> plotOverflows = res.hasVisualOverflow },
                                     )
@@ -1872,14 +1877,16 @@ private fun MovieDetailOverlay(
                                             "OK para leer sinopsis completa",
                                             style = stageText(14, 700),
                                             color = if (focused) StageColors.FxText else accent,
-                                            modifier = Modifier.padding(top = 3.mpx),
+                                            modifier = Modifier.padding(top = 2.mpx),
                                         )
                                     }
                                 }
                             }
                         }
-                        Spacer(Modifier.weight(1f))
-                        Row(
+                    }
+                }
+                Spacer(Modifier.height(12.mpx))
+                Row(
                             horizontalArrangement = Arrangement.spacedBy(14.mpx),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -1941,8 +1948,7 @@ private fun MovieDetailOverlay(
                                     textSize = 22,
                                 )
                             }
-                        }
-                    }
+                }
                 }
             }
 

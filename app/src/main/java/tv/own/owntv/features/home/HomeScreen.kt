@@ -451,13 +451,31 @@ fun HomeScreen(
             FeaturedHeroBackdrop(activeFeatured.backdropUrl, folded = !carouselOnScreen, modifier = Modifier.align(Alignment.TopEnd))
         }
         val combinedRecentlyAdded = remember(state.recentlyAddedMovies, state.recentlyAddedSeries) {
-            buildList<Any> {
-                val maxLen = maxOf(state.recentlyAddedMovies.size, state.recentlyAddedSeries.size)
-                for (i in 0 until maxLen) {
-                    state.recentlyAddedMovies.getOrNull(i)?.let(::add)
-                    state.recentlyAddedSeries.getOrNull(i)?.let(::add)
-                }
-            }.take(24)
+            fun normalizedAdded(ts: Long?): Long {
+                val v = ts ?: 0L
+                return if (v > 10_000_000_000L) v / 1000L else v
+            }
+            val merged = ArrayList<Pair<Long, Any>>(state.recentlyAddedMovies.size + state.recentlyAddedSeries.size)
+            state.recentlyAddedMovies.forEach { merged.add(normalizedAdded(it.addedAt) to it) }
+            state.recentlyAddedSeries.forEach { merged.add(normalizedAdded(it.addedAt) to it) }
+            merged.sortWith(
+                compareByDescending<Pair<Long, Any>> { it.first }
+                    .thenByDescending { (_, item) ->
+                        when (item) {
+                            is MovieEntity -> item.sortOrder
+                            is SeriesEntity -> item.sortOrder
+                            else -> 0
+                        }
+                    }
+                    .thenByDescending { (_, item) ->
+                        when (item) {
+                            is MovieEntity -> item.id
+                            is SeriesEntity -> item.id
+                            else -> 0L
+                        }
+                    },
+            )
+            merged.take(24).map { it.second }
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides homeBringIntoViewSpec) {
             LazyColumn(

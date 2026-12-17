@@ -1719,11 +1719,16 @@ private fun EpisodeView(
                 tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
             }
             val ageBadge = seriesOtv?.ageRating?.takeIf { it.isNotBlank() } ?: if (seriesOtv?.adult == true) "+18" else null
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = fx(84), top = 12.mpx, end = fx(64))
-                    .height(416.mpx),
+                    .height(400.mpx),
+            ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(26.mpx),
                 verticalAlignment = Alignment.Top,
             ) {
@@ -1738,12 +1743,12 @@ private fun EpisodeView(
                         contentDescription = series.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .width(196.mpx)
-                            .height(294.mpx)
+                            .width(200.mpx)
+                            .height(300.mpx)
                             .clip(RoundedCornerShape(16.mpx)),
                     )
                 }
-                Column(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.weight(1f)) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.mpx),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1787,7 +1792,7 @@ private fun EpisodeView(
                         contentDescription = series.name,
                         onFailed = { logoFailed = true },
                         alignment = Alignment.BottomStart,
-                        modifier = Modifier.fillMaxWidth(0.72f).height(104.mpx),
+                        modifier = Modifier.fillMaxWidth(0.72f).height(96.mpx),
                     )
                 } else {
                     tv.own.owntv.features.shell.components.VodHeroTitle(series.name, Modifier.heightIn(max = 88.mpx))
@@ -1888,12 +1893,12 @@ private fun EpisodeView(
                                 }
                             },
                     ) { focused ->
-                        Column(Modifier.padding(horizontal = 14.mpx, vertical = 7.mpx)) {
+                        Column(Modifier.padding(horizontal = 14.mpx, vertical = 6.mpx)) {
                             Text(
                                 seriesPlotClean,
-                                style = stageText(20.5f, 500).copy(lineHeight = 27.mpxSp),
+                                style = stageText(20f, 500).copy(lineHeight = 26.mpxSp),
                                 color = if (focused) StageColors.FxText else Color.White.copy(alpha = 0.95f),
-                                maxLines = 2,
+                                maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                                 onTextLayout = { res -> plotOverflows = res.hasVisualOverflow },
                             )
@@ -1902,7 +1907,7 @@ private fun EpisodeView(
                                     "OK para leer sinopsis completa",
                                     style = stageText(14, 700),
                                     color = if (focused) StageColors.FxText else tv.own.owntv.ui.theme.stageAccent.accent,
-                                    modifier = Modifier.padding(top = 3.mpx),
+                                    modifier = Modifier.padding(top = 2.mpx),
                                 )
                             }
                         }
@@ -1921,9 +1926,12 @@ private fun EpisodeView(
                         )
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                Row(
+                }
+            }
+            Spacer(Modifier.height(12.mpx))
+            Row(
                     Modifier
+                        .fillMaxWidth()
                         .onPreviewKeyEvent { e ->
                             if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
                                 // Pressing DOWN from ANY hero button (including "Agregar a favoritos") ALWAYS lands
@@ -1949,7 +1957,7 @@ private fun EpisodeView(
                             } else false
                         }
                         .focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                    horizontalArrangement = Arrangement.spacedBy(14.mpx),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val seriesTrailerKey = tv.own.owntv.core.parser.OtvMetadataStore.findByTitle("series", series.name)?.youtubeVideoId
@@ -1989,14 +1997,13 @@ private fun EpisodeView(
                             textSize = 22,
                         )
                     }
-                }
-                }
+            }
             }
 
             // Season tabs + "Más como esto" tab (episode layout mode is now controlled globally from Settings).
             Row(
                 Modifier
-                    .padding(top = 10.mpx)
+                    .padding(top = 14.mpx)
                     .fillMaxWidth()
                     .height(46.mpx)
                     .onPreviewKeyEvent { e ->
