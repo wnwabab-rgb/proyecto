@@ -3,7 +3,9 @@ package tv.own.owntv.ui.theme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ColorScheme
 import androidx.tv.material3.MaterialTheme
@@ -23,6 +25,8 @@ import tv.own.owntv.core.theme.ThemeMode
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
 val LocalThemeMode = staticCompositionLocalOf { ThemeMode.DARK }
+val LocalShowPosterTitles = staticCompositionLocalOf { true }
+val LocalShowFocusedPosterTitle = staticCompositionLocalOf { true }
 
 /**
  * Width of the focus ring the user picks in Settings, to make the selection prominent.
@@ -112,8 +116,13 @@ fun OwnTVTheme(
         focusHighlight = focusHighlight,
     )
 
+    val showPosterTitles by tv.own.owntv.player.PlaybackUiPrefs.showPosterTitles.collectAsStateWithLifecycle()
+    val showFocusedPosterTitle by tv.own.owntv.player.PlaybackUiPrefs.showFocusedPosterTitle.collectAsStateWithLifecycle()
+
     CompositionLocalProvider(
         LocalOwnTVColors provides colors,
+        LocalShowPosterTitles provides showPosterTitles,
+        LocalShowFocusedPosterTitle provides showFocusedPosterTitle,
         LocalStagePalette provides if (useDark) StagePalette.Dark else StagePalette.Light,
         LocalThemeMode provides themeMode,
         LocalFocusBorderWidth provides focusBorderWidthDp.dp,

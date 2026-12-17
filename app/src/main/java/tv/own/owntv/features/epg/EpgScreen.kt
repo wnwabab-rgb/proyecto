@@ -240,7 +240,7 @@ fun EpgScreen(
         if (!liveMode && !restoreFocus) {
             vm.placeOpeningCategory({ liveVm.guideOpeningKey() }, { liveVm.completeRail() })
         }
-        vm.load()
+        vm.loadIfStale()
     }
 
     val previewOnOk by vm.guidePreviewOnOk.collectAsStateWithLifecycle()

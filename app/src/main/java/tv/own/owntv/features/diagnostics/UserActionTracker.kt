@@ -191,6 +191,33 @@ object UserActionTracker {
         }
     }
 
+    private fun dirSizeBytes(file: File?): Long {
+        if (file == null || !file.exists()) return 0L
+        if (file.isFile) return file.length()
+        var total = 0L
+        file.listFiles()?.forEach { child -> total += dirSizeBytes(child) }
+        return total
+    }
+
+    private fun fmtMb(bytes: Long): String = String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+
+    private fun buildStorageBreakdown(app: Context): String = runCatching {
+        val dbFile = app.getDatabasePath("owntv.db")
+        val walFile = File(dbFile.path + "-wal")
+        val otvGz = File(app.filesDir, "otv_sidecar_meta_v1.json.gz")
+        val otvLegacy = File(app.filesDir, "otv_sidecar_meta_v1.json")
+        val otvBytes = (if (otvGz.isFile) otvGz.length() else 0L) + (if (otvLegacy.isFile) otvLegacy.length() else 0L)
+        val epgBytes = app.cacheDir.listFiles()
+            ?.filter { it.isFile && it.name.startsWith("epg_") }
+            ?.sumOf { it.length() } ?: 0L
+        val imgBytes = dirSizeBytes(File(app.cacheDir, "image_cache"))
+        val filesTotal = dirSizeBytes(app.filesDir)
+        val cacheTotal = dirSizeBytes(app.cacheDir)
+        "db=${fmtMb(if (dbFile.isFile) dbFile.length() else 0L)}, wal=${fmtMb(if (walFile.isFile) walFile.length() else 0L)}, " +
+            "otvMeta=${fmtMb(otvBytes)}, epgCache=${fmtMb(epgBytes)}, imgCache=${fmtMb(imgBytes)} | " +
+            "filesDir=${fmtMb(filesTotal)}, cacheDir=${fmtMb(cacheTotal)}"
+    }.getOrDefault("n/d")
+
     private fun sanitize(raw: String): String = raw
         .replace(urlCredsRx, "$1***@")
         .replace(querySecretRx, "$1***")
@@ -216,7 +243,17 @@ object UserActionTracker {
         sb.appendLine("  Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) | ABI: ${Build.SUPPORTED_ABIS.firstOrNull().orEmpty()}")
         sb.appendLine("  Pantalla física: ${dm.widthPixels}x${dm.heightPixels} px | density=${dm.density} (${dm.densityDpi} dpi)")
         sb.appendLine("  Pantalla útil: ${(dm.widthPixels / dm.density).toInt()}x${(dm.heightPixels / dm.density).toInt()} dp")
-        sb.appendLine("  RAM: ${mem.availMem / (1024 * 1024)} MB libre / ${mem.totalMem / (1024 * 1024)} MB total (lowMem=${mem.lowMemory})")
+        sb.appendLine("  RAM sistema: ${mem.availMem / (1024 * 1024)} MB libre / ${mem.totalMem / (1024 * 1024)} MB total (lowMem=${mem.lowMemory})")
+        val rt = Runtime.getRuntime()
+        val heapUsedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
+        val heapMaxMb = rt.maxMemory() / (1024 * 1024)
+        val pssInfo = runCatching {
+            val dmi = android.os.Debug.MemoryInfo()
+            android.os.Debug.getMemoryInfo(dmi)
+            "PSS total=${dmi.totalPss / 1024} MB (dalvik=${dmi.dalvikPss / 1024} MB, native=${dmi.nativePss / 1024} MB, other=${dmi.otherPss / 1024} MB)"
+        }.getOrDefault("PSS n/d")
+        sb.appendLine("  RAM proceso D ONE: $pssInfo | Java Heap=${heapUsedMb}/${heapMaxMb} MB")
+        sb.appendLine("  Almacenamiento D ONE: ${buildStorageBreakdown(app)}")
         sb.appendLine("  Safe Area TV: ${PlaybackUiPrefs.tvSafeAreaPct.value}% | Modo: ${if (PlaybackUiPrefs.advancedSettingsMode.value) "Avanzado" else "Estándar"}")
         sb.appendLine("  Audio Decoder: ${PlaybackUiPrefs.audioDecoderMode.value.displayName} | Regla es-419: ${PlaybackUiPrefs.smartLatamAudioSubs.value}")
         sb.appendLine("  Barra TV/EPG: ${PlaybackUiPrefs.liveBarPosition.value.displayName} | Vista EPG: ${PlaybackUiPrefs.epgViewMode.value.displayName}")

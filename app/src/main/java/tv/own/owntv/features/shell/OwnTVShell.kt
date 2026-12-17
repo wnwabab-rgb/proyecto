@@ -639,10 +639,10 @@ fun OwnTVShell(
     // Gentle delayed EPG warm-up after startup settles, plus auto-load when entering Live TV.
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(8_000)
-        if (selectedSection != MainSection.EPG) epgVm.load()
+        if (selectedSection != MainSection.EPG) epgVm.loadIfStale()
     }
     LaunchedEffect(selectedSection) {
-        if (selectedSection == MainSection.LIVE_TV) epgVm.load()
+        if (selectedSection == MainSection.LIVE_TV) epgVm.loadIfStale()
     }
 
     // Opening content from a browse screen goes fullscreen — UNLESS the player is already docked as a

@@ -117,6 +117,8 @@ import tv.own.owntv.ui.stage.StageStill
 import tv.own.owntv.ui.stage.StageSurface
 import tv.own.owntv.ui.stage.StageTag
 import tv.own.owntv.ui.theme.StageColors
+import tv.own.owntv.ui.components.trapDownRightFocusExit
+import tv.own.owntv.ui.components.trapRightFocusExit
 import tv.own.owntv.ui.theme.dissolveEdges
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.mpxSp
@@ -483,7 +485,9 @@ fun HomeScreen(
                     .fillMaxSize()
                     .onFocusChanged { if (it.hasFocus) onChildFocused() }
                     // ▶ out of the rail comes back to the card it left from (rail carry-over): every level
-                    // of the list remembers its focused child.
+                    // of the list remembers its focused child. Trap Down/Right exits so fast scrolling
+                    // never jumps out of Home into the rail or top bar.
+                    .trapDownRightFocusExit()
                     .focusGroup(),
                 state = listState,
                 contentPadding = PaddingValues(top = if (fullBleed || posterItem != null || showRecentHero) 0.dp else NoHeroTop, bottom = 92.mpx),
@@ -1283,7 +1287,7 @@ private fun TrendingBackdrop(item: TrendingHomeItem, folded: Boolean, modifier: 
                 .fillMaxWidth()
                 .height(height)
                 .alpha(if (folded) 0.55f else 1f)
-                .dissolveEdges(start = 0.34f, bottom = 0.38f),
+                .dissolveEdges(start = 0.34f, bottom = 0.38f, wash = StageColors.Wash),
         ) {
             val heroCtx = LocalPlatformContext.current
             val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(854, 480).build() }
@@ -1640,7 +1644,7 @@ private fun KeepWatchingRow(
             state = listState,
             horizontalArrangement = Arrangement.spacedBy((if (big) 24 else 20).mpx),
             contentPadding = PaddingValues(start = start, end = 128.mpx, top = 22.mpx, bottom = 46.mpx),
-            modifier = Modifier.onFocusChanged { rowHasFocus = it.hasFocus }.focusRestorer().focusGroup(),
+            modifier = Modifier.onFocusChanged { rowHasFocus = it.hasFocus }.trapRightFocusExit().focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.heroKey() }) { index, item ->
                 val meta = metadata[item.heroKey()]
@@ -1832,7 +1836,7 @@ private fun ContinuePosterRow(
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
             contentPadding = PaddingValues(start = start, end = 128.mpx, top = 24.mpx, bottom = 28.mpx),
-            modifier = Modifier.focusRestorer().focusGroup(),
+            modifier = Modifier.trapRightFocusExit().focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.stableKey }) { index, item ->
                 StagePoster(
@@ -1878,7 +1882,7 @@ private fun <T> FavoritePosterRow(
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
             contentPadding = PaddingValues(start = start, end = 128.mpx, top = 24.mpx, bottom = 28.mpx),
-            modifier = Modifier.focusRestorer().focusGroup(),
+            modifier = Modifier.trapRightFocusExit().focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
                 StagePoster(
@@ -1925,7 +1929,7 @@ private fun TrendingPosterRow(
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
             contentPadding = PaddingValues(start = start, end = 128.mpx, top = 24.mpx, bottom = 28.mpx),
-            modifier = Modifier.focusRestorer().focusGroup(),
+            modifier = Modifier.trapRightFocusExit().focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> item.stableKey }) { index, item ->
                 StagePoster(
@@ -2145,7 +2149,7 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
                 .fillMaxWidth()
                 .height(height)
                 .alpha(if (folded) 0.45f else 1f)
-                .dissolveEdges(start = 0.34f, bottom = 0.38f),
+                .dissolveEdges(start = 0.34f, bottom = 0.38f, wash = StageColors.Wash),
         ) {
             val heroCtx = LocalPlatformContext.current
             val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(854, 480).build() }
@@ -2387,7 +2391,7 @@ private fun <T> CatalogRecommendationRow(
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
             contentPadding = PaddingValues(start = start, end = 128.mpx, top = 24.mpx, bottom = 28.mpx),
-            modifier = Modifier.focusRestorer().focusGroup(),
+            modifier = Modifier.trapRightFocusExit().focusRestorer().focusGroup(),
         ) {
             itemsIndexed(items, key = { _, item -> key(item) }) { _, item ->
                 StagePoster(

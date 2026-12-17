@@ -30,6 +30,31 @@ fun Modifier.trapVerticalFocusExit(): Modifier = focusProperties {
 }
 
 /**
+ * Prevents D-pad focus from escaping downward or rightward when fast-scrolling outruns lazy
+ * composition in grids or vertical home feeds, while keeping Up (header/hero) and Left (rail/
+ * categories) completely free.
+ */
+fun Modifier.trapDownRightFocusExit(): Modifier = focusProperties {
+    onExit = {
+        if (requestedFocusDirection == FocusDirection.Down || requestedFocusDirection == FocusDirection.Right) {
+            cancelFocusChange()
+        }
+    }
+}
+
+/**
+ * Prevents horizontal rows from leaking focus rightward when holding Right past the last card or
+ * outrunning composition, while preserving Left (rail) and Up/Down (row switching).
+ */
+fun Modifier.trapRightFocusExit(): Modifier = focusProperties {
+    onExit = {
+        if (requestedFocusDirection == FocusDirection.Right) {
+            cancelFocusChange()
+        }
+    }
+}
+
+/**
  * Traps D-pad focus inside this group for ALL directions (Up/Down/Left/Right). Apply to a full-screen
  * modal scrim so a directional press can never escape into the UI behind it. Back is NOT affected — it
  * must still be handled by a BackHandler above (onExit only blocks directional exits).

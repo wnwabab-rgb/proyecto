@@ -158,6 +158,7 @@ import tv.own.owntv.ui.components.chNavPaging
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import tv.own.owntv.ui.components.gridFocusTarget
+import tv.own.owntv.ui.components.trapDownRightFocusExit
 import tv.own.owntv.ui.format.localizedInteger
 import tv.own.owntv.ui.format.rememberAirDateFormatter
 import tv.own.owntv.core.live.LiveKey
@@ -631,7 +632,7 @@ private fun SeriesGrid(
             vm.onSeriesFocused(show)
         } else {
             focusDebounceJob = scope.launch {
-                kotlinx.coroutines.delay(180L)
+                kotlinx.coroutines.delay(240L)
                 vm.onSeriesFocused(show)
             }
         }
@@ -830,7 +831,7 @@ private fun SeriesGrid(
                                 horizontalArrangement = Arrangement.spacedBy(gapH),
                                 verticalArrangement = Arrangement.spacedBy(16.mpx),
                                 contentPadding = PaddingValues(start = sidePad, end = sidePad, top = 16.mpx, bottom = 44.mpx),
-                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                modifier = Modifier.fillMaxWidth().weight(1f).trapDownRightFocusExit().focusGroup(),
                             ) {
                                 items(count = series.itemCount, key = series.itemKey { it.id }, contentType = series.itemContentType { "series" }) { index ->
                                     val show = series[index] ?: return@items
@@ -953,7 +954,7 @@ private fun SeriesGrid(
                             state = effectiveListState,
                             verticalArrangement = Arrangement.spacedBy(6.mpx),
                             contentPadding = PaddingValues(start = glowRoom, end = glowRoom, bottom = 16.mpx),
-                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide),
+                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide).trapDownRightFocusExit().focusGroup(),
                         ) {
                             items(count = series.itemCount, key = series.itemKey { it.id }, contentType = series.itemContentType { "series" }) { index ->
                                 val show = series[index] ?: return@items
@@ -1003,7 +1004,7 @@ private fun SeriesGrid(
                             horizontalArrangement = Arrangement.spacedBy(20.mpx),
                             verticalArrangement = Arrangement.spacedBy(30.mpx),
                             contentPadding = PaddingValues(start = glowRoom, end = glowRoom, top = 12.mpx, bottom = 24.mpx),
-                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide),
+                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide).trapDownRightFocusExit().focusGroup(),
                         ) {
                             items(count = series.itemCount, key = series.itemKey { it.id }, contentType = series.itemContentType { "series" }) { index ->
                                 val show = series[index] ?: return@items
@@ -2622,7 +2623,7 @@ internal fun seriesTitleInfo(
 @Composable
 private fun EpisodesBackdrop(url: String?, modifier: Modifier = Modifier) {
     val wash = StageColors.Wash
-    Box(modifier.fillMaxWidth(1400f / 1920f).aspectRatio(2f).dissolveEdges(start = 0.34f, bottom = 0.38f)) {
+    Box(modifier.fillMaxWidth(1400f / 1920f).aspectRatio(2f).dissolveEdges(start = 0.34f, bottom = 0.38f, wash = wash)) {
         if (!url.isNullOrBlank()) {
             val epBgCtx = coil3.compose.LocalPlatformContext.current
             val epBgReq = remember(url, epBgCtx) {

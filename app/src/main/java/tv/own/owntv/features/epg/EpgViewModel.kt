@@ -411,6 +411,11 @@ class EpgViewModel(
     // so the rows stay valid and nothing is re-read.
     @Volatile private var cachedWindow: Pair<Long, Long>? = null
     @Volatile private var lastStored = -1 // stored programme count the cache was built from (data-change guard)
+    @Volatile private var lastLoadedAtElapsed = 0L
+    @Volatile private var lastLoadedProfileId = -1L
+    @Volatile private var lastLoadedDefaultSourceId = Long.MIN_VALUE
+    @Volatile private var lastLoadedCategory: tv.own.owntv.core.live.LiveKey? = null
+    @Volatile private var lastLoadedQuery: String = ""
     // Bumped when cached rows are dropped, so visible rows know to ask again.
     private val _cacheRevision = MutableStateFlow(0)
     val cacheRevision: StateFlow<Int> = _cacheRevision.asStateFlow()
@@ -1045,6 +1050,32 @@ class EpgViewModel(
      * an OutOfMemoryError. Cancelling the one in progress makes the answer the latest one rather than
      * a race between six stale ones, and the mutex closes the gap while a cancelled load unwinds.
      */
+    /**
+     * Reuses the already-warmed guide when switching between Live TV and EPG if nothing relevant
+     * changed within [maxAgeMs], avoiding redundant Room scans on every screen mount.
+     */
+    fun loadIfStale(maxAgeMs: Long = 45_000L) {
+        val st = _state.value
+        val age = android.os.SystemClock.elapsedRealtime() - lastLoadedAtElapsed
+        if (st.channels.isNotEmpty() && !st.loading &&
+            lastLoadedAtElapsed > 0L && age in 0 until maxAgeMs &&
+            epgActivity.active.value.isEmpty() &&
+            lastLoadedCategory == _categoryFilter.value &&
+            lastLoadedQuery == _query.value.trim()
+        ) {
+            viewModelScope.launch {
+                val pid = currentProfileId() ?: return@launch
+                val defId = settings.defaultSourceId.first()
+                if (pid == lastLoadedProfileId && defId == lastLoadedDefaultSourceId) {
+                    return@launch
+                }
+                load()
+            }
+            return
+        }
+        load()
+    }
+
     fun load() {
         val previous = loadJob
         loadJob = viewModelScope.launch {
@@ -1222,6 +1253,11 @@ class EpgViewModel(
             channels = channels, windowStart = windowStart, windowEnd = windowEnd, now = now,
             loading = stillSyncingEmpty, message = if (stillSyncingEmpty) null else message, hasEpgSources = hasEpg,
         )
+        lastLoadedProfileId = pid
+        lastLoadedDefaultSourceId = settings.defaultSourceId.first()
+        lastLoadedCategory = _categoryFilter.value
+        lastLoadedQuery = q
+        lastLoadedAtElapsed = android.os.SystemClock.elapsedRealtime()
         // Silently apply high-confidence name matches even when a fresh XMLTV had 0 exact tvg-id matches (unmatchedGuide)
         if (!silentAutoMatchDone && (stored > 0 || unmatchedGuide) && playlistIds.isNotEmpty() && epgActivity.active.value.isEmpty()) {
             silentAutoMatchDone = true

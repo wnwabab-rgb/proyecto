@@ -859,9 +859,9 @@ fun StagePoster(
     val accent = stageAccent
     val r = StageRadii.Poster
     val badge = Color(8, 12, 14)
-    val posterScale by animateFloatAsState(if (focused) 1.02f else 1.0f, ownTvTween(160), label = "posterScale")
-    val showPosterTitles by tv.own.owntv.player.PlaybackUiPrefs.showPosterTitles.collectAsStateWithLifecycle()
-    val showFocusedPosterTitle by tv.own.owntv.player.PlaybackUiPrefs.showFocusedPosterTitle.collectAsStateWithLifecycle()
+    val posterScale = if (focused) 1.02f else 1.0f
+    val showPosterTitles = tv.own.owntv.ui.theme.LocalShowPosterTitles.current
+    val showFocusedPosterTitle = tv.own.owntv.ui.theme.LocalShowFocusedPosterTitle.current
     Column(
         modifier
             .width(width)
@@ -875,11 +875,7 @@ fun StagePoster(
                     if (focused) {
                         Modifier.stageFocusDecor(StageFocus.POSTER, r, accent, LocalStagePalette.current)
                     } else {
-                        // `.mine.light .pc .img`: a soft green-grey shadow instead of black.
-                        val shadow = stageShadow(0.45f)
-                        Modifier.drawBehind {
-                            drawBoxShadow(shadow, 26.mpx.toPx(), r.toPx(), dy = 10.mpx.toPx())
-                        }
+                        Modifier
                     },
                 )
                 .clip(RoundedCornerShape(r)),
@@ -997,11 +993,7 @@ fun StageStill(
                     if (focused) {
                         Modifier.stageFocusDecor(StageFocus.POSTER, r, accent, LocalStagePalette.current)
                     } else {
-                        // `.mine.light .pc .img`: a soft green-grey shadow instead of black.
-                        val shadow = stageShadow(0.45f)
-                        Modifier.drawBehind {
-                            drawBoxShadow(shadow, 26.mpx.toPx(), r.toPx(), dy = 10.mpx.toPx())
-                        }
+                        Modifier
                     },
                 )
                 .clip(RoundedCornerShape(r)),
@@ -1117,11 +1109,7 @@ fun StageEpisode(
                     if (focused) {
                         Modifier.stageFocusDecor(StageFocus.POSTER, r, accent, LocalStagePalette.current)
                     } else {
-                        // `.mine.light .pc .img`: a soft green-grey shadow instead of black.
-                        val shadow = stageShadow(0.45f)
-                        Modifier.drawBehind {
-                            drawBoxShadow(shadow, 26.mpx.toPx(), r.toPx(), dy = 10.mpx.toPx())
-                        }
+                        Modifier
                     },
                 )
                 .clip(RoundedCornerShape(r)),

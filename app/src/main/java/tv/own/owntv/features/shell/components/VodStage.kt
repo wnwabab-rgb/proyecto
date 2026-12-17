@@ -182,7 +182,7 @@ internal fun vodCount(series: Boolean, count: Int): String =
     pluralStringResource(if (series) R.plurals.content_vod_series_count else R.plurals.content_vod_title_count, count, count)
 
 /** How long the cursor must rest on a title before its artwork is fetched (holding ▶ past a row loads nothing). */
-private const val BACKDROP_SETTLE_MS = 260L
+private const val BACKDROP_SETTLE_MS = 320L
 
 /**
  * `.fadeimg` behind the Cinematic hero: 1400 of the 1920 width at 1400×720, top right, dissolving into
@@ -203,9 +203,9 @@ internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modif
     val wash = StageColors.Wash
     // object-position 30% 40% (Movies) / 100% 40% (Series), as drawn.
     val focus = BiasAlignment(if (series) 1f else -0.4f, -0.2f)
-    Box(modifier.fillMaxWidth(1400f / 1920f).aspectRatio(1400f / 720f).dissolveEdges(start = 0.34f, bottom = 0.38f)) {
+    Box(modifier.fillMaxWidth(1400f / 1920f).aspectRatio(1400f / 720f).dissolveEdges(start = 0.34f, bottom = 0.38f, wash = wash)) {
         val platformCtx = LocalPlatformContext.current
-        Crossfade(targetState = settled, animationSpec = ownTvTween(200), label = "vodBackdrop") { u ->
+        Crossfade(targetState = settled, animationSpec = ownTvTween(120), label = "vodBackdrop") { u ->
             if (!u.isNullOrBlank()) {
                 val req = remember(u, platformCtx) {
                     ImageRequest.Builder(platformCtx).data(u).size(854, 480).build()

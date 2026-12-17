@@ -139,6 +139,7 @@ import tv.own.owntv.ui.components.SetTmdbNameDialog
 import tv.own.owntv.ui.components.TrailerPlayerScreen
 import tv.own.owntv.ui.components.chNavPaging
 import tv.own.owntv.ui.components.gridFocusTarget
+import tv.own.owntv.ui.components.trapDownRightFocusExit
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import tv.own.owntv.ui.format.localizedInteger
@@ -601,7 +602,7 @@ fun MoviesScreen(
             vm.onMovieFocused(movie)
         } else {
             focusDebounceJob = scope.launch {
-                kotlinx.coroutines.delay(180L)
+                kotlinx.coroutines.delay(240L)
                 vm.onMovieFocused(movie)
             }
         }
@@ -801,7 +802,7 @@ fun MoviesScreen(
                                 horizontalArrangement = Arrangement.spacedBy(gapH),
                                 verticalArrangement = Arrangement.spacedBy(16.mpx),
                                 contentPadding = PaddingValues(start = sidePad, end = sidePad, top = 16.mpx, bottom = 44.mpx),
-                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                modifier = Modifier.fillMaxWidth().weight(1f).trapDownRightFocusExit().focusGroup(),
                             ) {
                                 items(count = movies.itemCount, key = movies.itemKey { it.id }, contentType = movies.itemContentType { "movie" }) { index ->
                                     val movie = movies[index] ?: return@items
@@ -932,7 +933,7 @@ fun MoviesScreen(
                             state = effectiveListState,
                             verticalArrangement = Arrangement.spacedBy(6.mpx),
                             contentPadding = PaddingValues(start = glowRoom, end = glowRoom, bottom = 16.mpx),
-                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide),
+                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide).trapDownRightFocusExit().focusGroup(),
                         ) {
                             items(count = movies.itemCount, key = movies.itemKey { it.id }, contentType = movies.itemContentType { "movie" }) { index ->
                                 val movie = movies[index] ?: return@items
@@ -984,7 +985,7 @@ fun MoviesScreen(
                             horizontalArrangement = Arrangement.spacedBy(20.mpx),
                             verticalArrangement = Arrangement.spacedBy(30.mpx),
                             contentPadding = PaddingValues(start = glowRoom, end = glowRoom, top = 12.mpx, bottom = 24.mpx),
-                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide),
+                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide).trapDownRightFocusExit().focusGroup(),
                         ) {
                             items(count = movies.itemCount, key = movies.itemKey { it.id }, contentType = movies.itemContentType { "movie" }) { index ->
                                 val movie = movies[index] ?: return@items
