@@ -1719,6 +1719,8 @@ private fun EpisodeView(
                 tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
             }
             val ageBadge = seriesOtv?.ageRating?.takeIf { it.isNotBlank() } ?: if (seriesOtv?.adult == true) "+18" else null
+            var showFullSeriesPlot by remember(series.id) { mutableStateOf(false) }
+            val seriesPlotClean = info.plot?.takeIf { it.isNotBlank() }?.replace(Regex("""\s+"""), " ")?.trim()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1865,8 +1867,6 @@ private fun EpisodeView(
                         }
                     }
                 }
-                var showFullSeriesPlot by remember(series.id) { mutableStateOf(false) }
-                val seriesPlotClean = info.plot?.takeIf { it.isNotBlank() }?.replace(Regex("""\s+"""), " ")?.trim()
                 if (seriesPlotClean != null) {
                     var plotOverflows by remember(seriesPlotClean) { mutableStateOf(false) }
                     tv.own.owntv.ui.stage.StageSurface(
