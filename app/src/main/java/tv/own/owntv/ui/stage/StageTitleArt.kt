@@ -45,7 +45,7 @@ fun StageTitleArt(
     val light = LocalStagePalette.current.isLight
     val ink = StageColors.Text.toArgb()
     val cacheKey = remember(url, light, ink) { if (light) "L:$ink:$url" else "D:$url" }
-    var processed by remember(cacheKey) { mutableStateOf(TitleArtProcessor.cache[cacheKey]) }
+    var processed by remember(cacheKey) { mutableStateOf(TitleArtProcessor.get(cacheKey)) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val model = remember(url) {
@@ -75,8 +75,7 @@ fun StageTitleArt(
                             TitleArtProcessor.process(source, light = light, ink = ink)
                         }
                         if (result != null) {
-                            if (TitleArtProcessor.cache.size > 240) TitleArtProcessor.cache.clear()
-                            TitleArtProcessor.cache[cacheKey] = result
+                            TitleArtProcessor.put(cacheKey, result)
                             processed = result
                         }
                     }
@@ -88,8 +87,24 @@ fun StageTitleArt(
     )
 }
 
+/** Drops the trimmed VOD title-logo cache under OS memory pressure (called from OwnTVApp.onTrimMemory). */
+internal fun clearStageTitleArtCache() {
+    TitleArtProcessor.clear()
+}
+
 private object TitleArtProcessor {
-    val cache = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
+    // Bounded LRU cache (36 trimmed logos ≈ 8–10 MB max) so massive VOD title_logo catalogs never bloat RAM.
+    private val cache = android.util.LruCache<String, ImageBitmap>(36)
+
+    fun get(key: String): ImageBitmap? = cache.get(key)
+
+    fun put(key: String, bitmap: ImageBitmap) {
+        cache.put(key, bitmap)
+    }
+
+    fun clear() {
+        cache.evictAll()
+    }
 
     fun process(rawSource: Bitmap, light: Boolean, ink: Int): ImageBitmap? {
         val source = if (rawSource.config == Bitmap.Config.HARDWARE) {
