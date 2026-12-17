@@ -253,13 +253,13 @@ class SettingsViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, -1L)
 
     fun setDefaultSource(id: Long) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             activateSourceExclusive(id)
         }
     }
 
     private suspend fun activateSourceExclusive(requestedId: Long) {
-        val pid = currentProfileId() ?: return
+        val pid = profileDao.resolveExistingProfileId(settings.activeProfileId.first()) ?: return
         val all = sourceRepository.observeSources(pid).first()
         if (all.isEmpty()) return
         val target = all.firstOrNull { it.id == requestedId } ?: all.first()
@@ -1461,7 +1461,7 @@ class SettingsViewModel(
                     val wasActive = defaultSourceId.value == source.id
                     sourceRepository.deleteSource(source)
                     if (wasActive) {
-                        val pid = currentProfileId()
+                        val pid = profileDao.resolveExistingProfileId(settings.activeProfileId.first())
                         val remaining = pid?.let { sourceRepository.observeSources(it).first() }.orEmpty()
                         if (remaining.isEmpty()) {
                             settings.setDefaultSource(-1L)
