@@ -170,9 +170,15 @@ fun OwnTVShell(
     val syncTracker = koinInject<tv.own.owntv.core.sync.SyncActivityTracker>()
     val activeSyncsNow by syncTracker.active.collectAsStateWithLifecycle()
     val categoryDao = koinInject<tv.own.owntv.core.database.dao.CategoryDao>()
-    val activeLiveSourceIds = remember(playlists, activePlaylistId) {
-        val scoped = if (activePlaylistId > 0L) playlists.filter { it.id == activePlaylistId } else playlists
-        scoped.filter { it.syncLive }.map { it.id }
+    val activePlaylist = remember(playlists, activePlaylistId) {
+        when {
+            playlists.isEmpty() -> null
+            activePlaylistId > 0L -> playlists.firstOrNull { it.id == activePlaylistId } ?: playlists.first()
+            else -> playlists.first()
+        }
+    }
+    val activeLiveSourceIds = remember(activePlaylist) {
+        listOfNotNull(activePlaylist?.takeIf { it.syncLive }?.id)
     }
     val liveCategories by remember(activeLiveSourceIds) {
         if (activeLiveSourceIds.isEmpty()) flowOf(emptyList())
@@ -860,11 +866,7 @@ fun OwnTVShell(
     val railState = tv.own.owntv.features.shell.components.RailState.PINNED
     // The playlist chip reflects the active filter: "All playlists" when none is chosen (id <= 0), the
     // chosen playlist's name otherwise. With a single playlist there's nothing to switch, so just its name.
-    val playlistLabel = when {
-        playlists.size <= 1 -> sourceSummary ?: noSourceLabel
-        activePlaylistId <= 0L -> stringResource(R.string.content_all_playlists)
-        else -> playlists.firstOrNull { it.id == activePlaylistId }?.name ?: (sourceSummary ?: noSourceLabel)
-    }
+    val playlistLabel = activePlaylist?.name ?: (sourceSummary ?: noSourceLabel)
     // OK on the rail item moves focus INTO the window (it is not a section and navigates nowhere).
     val enterNowPlaying = {
         when (playerMode) {
@@ -1292,7 +1294,7 @@ fun OwnTVShell(
                     avatarId = avatarId,
                     avatarPath = avatarPath,
                     isKidsProfile = isKidsProfile,
-                    playlists = playlists,
+                    playlists = listOfNotNull(activePlaylist),
                     showLiveTv = MainSection.LIVE_TV in effectiveVisibleSections,
                     showLibrary = MainSection.MOVIES in effectiveVisibleSections ||
                         MainSection.SERIES in effectiveVisibleSections ||
@@ -2571,7 +2573,7 @@ fun OwnTVShell(
                 pillLabel = playlistLabel,
                 pillBounds = playlistPillBounds,
                 onSelect = onSelectPlaylist,
-                onResync = { shellVm.resync(playlists.filter { it.id == activePlaylistId }.ifEmpty { playlists }) },
+                onResync = { activePlaylist?.let { shellVm.resync(listOf(it)) } },
                 onDismiss = { showPlaylistPicker = false },
             )
         }

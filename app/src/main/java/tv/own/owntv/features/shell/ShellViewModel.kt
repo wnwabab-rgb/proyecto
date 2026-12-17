@@ -233,9 +233,35 @@ class ShellViewModel(
     val activePlaylistId: StateFlow<Long> = settings.defaultSourceId
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), -1L)
 
-    /** Switch the active-playlist filter from the top-bar picker. Persists (survives restart). */
+    /**
+     * Switch the exclusive active playlist (OTT Navigator-style): hibernates all other playlists
+     * in this profile (preserving their favorites, watch history, resume positions and custom
+     * ordering in the durable pending store), compacts SQLite, and automatically syncs the chosen
+     * playlist if it is currently hibernated.
+     */
     fun setActivePlaylist(id: Long) {
-        viewModelScope.launch { settings.setDefaultSource(id) }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val pid = currentProfileId() ?: return@launch
+            val all = sourceRepository.observeSources(pid).first()
+            if (all.isEmpty()) return@launch
+            val target = all.firstOrNull { it.id == id } ?: all.first()
+            settings.setDefaultSource(target.id)
+            sourceRepository.isolateActiveSource(
+                activeSourceId = target.id,
+                allProfileSourceIds = all.map { it.id },
+                cancelSync = catalogSyncScheduler::cancelSync,
+            )
+            if (!sourceRepository.hasImportedContent(target.id)) {
+                Log.i(TAG, "Activating hibernated playlist sourceId=${target.id} (${target.name}) — enqueuing sync")
+                catalogSyncScheduler.enqueueSync(
+                    target.id,
+                    reason = "playlist_switch",
+                    contentTypes = tv.own.owntv.core.sync.SyncContentTypes.enabledOf(target),
+                    baseItemCount = 0,
+                    policy = androidx.work.ExistingWorkPolicy.REPLACE,
+                )
+            }
+        }
     }
 
     /**

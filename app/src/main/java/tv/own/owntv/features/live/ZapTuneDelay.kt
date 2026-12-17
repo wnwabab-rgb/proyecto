@@ -5,7 +5,7 @@ package tv.own.owntv.features.live
  * D-pad repeat, so a held key resolves to one tune, and short enough that a step in a run still feels
  * immediate.
  */
-internal const val ZAP_TUNE_DELAY_MS = 250L
+internal const val ZAP_TUNE_DELAY_MS = 500L
 
 /**
  * A CH+/- press with no other zap key for this long is "isolated" and opens at once instead of waiting

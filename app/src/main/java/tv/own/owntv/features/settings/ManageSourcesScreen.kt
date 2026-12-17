@@ -401,8 +401,13 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 },
             ) {
                 if (sources.isEmpty()) StageSettingsNote(stringResource(R.string.settings_sources_empty), null)
+                val effectiveActiveId = if (defaultId > 0L && sources.any { it.id == defaultId }) {
+                    defaultId
+                } else {
+                    sources.firstOrNull()?.id ?: -1L
+                }
                 sources.forEachIndexed { index, source ->
-                    val isDefault = source.id == defaultId
+                    val isDefault = source.id == effectiveActiveId
                     val counts by remember(source.id) { vm.contentCounts(source.id) }.collectAsStateWithLifecycle(null)
                     val syncState by remember(source.id) { vm.syncState(source.id) }.collectAsStateWithLifecycle(CatalogSyncState.Idle)
                     val rowFocus = when {
@@ -422,6 +427,9 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         actionsFocus = actionsFocus,
                         keepPanel = source.id == contextId,
                         onFocused = { contextId = source.id; contextIndex = index },
+                        onActivate = if (!isDefault && sources.size > 1) {
+                            { contextId = source.id; contextIndex = index; vm.setDefaultSource(source.id) }
+                        } else null,
                         onEdit = { contextId = source.id; contextIndex = index; editingSource = source },
                         onTest = { contextId = source.id; contextIndex = index; vm.testSource(source) },
                         onResync = { contextId = source.id; contextIndex = index; resyncChoice = source },
@@ -501,6 +509,7 @@ private fun SourceRow(
     actionsFocus: FocusRequester,
     keepPanel: Boolean,
     onFocused: () -> Unit,
+    onActivate: (() -> Unit)? = null,
     onEdit: () -> Unit,
     onTest: () -> Unit,
     onResync: () -> Unit,
@@ -535,12 +544,17 @@ private fun SourceRow(
         isDeleting -> stringResource(R.string.settings_sources_deleting)
         activeSync != null -> resyncProgressPercent(activeSync.baseItemCount, activeSync.totalProcessed)
             ?.let { stringResource(R.string.sync_progress_percent, it) } ?: stringResource(R.string.sync_progress_syncing)
-        isDefault -> stringResource(R.string.settings_sources_default)
-        else -> null
+        isDefault -> "Activa"
+        else -> "En espera"
     }
     val back = rowFocus ?: remember { FocusRequester() }
     val actions = if (isDeleting) emptyList() else listOfNotNull(
-        // Re-sync first, the action used most, as on the phone. A stray press only opens its choice dialog.
+        if (onActivate != null && !syncState.isActive) StageAction(
+            OwnTVIcon.CHECK,
+            "Activar lista",
+            onActivate,
+        ) else null,
+        // Re-sync first for the active playlist; a stray press only opens its choice dialog.
         StageAction(
             OwnTVIcon.REFRESH,
             stringResource(if (syncState.isActive) R.string.settings_sources_cancel else R.string.settings_sources_resync),

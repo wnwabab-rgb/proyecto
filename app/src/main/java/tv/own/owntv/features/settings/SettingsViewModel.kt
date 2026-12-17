@@ -253,7 +253,32 @@ class SettingsViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, -1L)
 
     fun setDefaultSource(id: Long) {
-        viewModelScope.launch { settings.setDefaultSource(id) }
+        viewModelScope.launch(Dispatchers.IO) {
+            activateSourceExclusive(id)
+        }
+    }
+
+    private suspend fun activateSourceExclusive(requestedId: Long) {
+        val pid = currentProfileId() ?: return
+        val all = sourceRepository.observeSources(pid).first()
+        if (all.isEmpty()) return
+        val target = all.firstOrNull { it.id == requestedId } ?: all.first()
+        settings.setDefaultSource(target.id)
+        sourceRepository.isolateActiveSource(
+            activeSourceId = target.id,
+            allProfileSourceIds = all.map { it.id },
+            cancelSync = catalogSyncScheduler::cancelSync,
+        )
+        if (!sourceRepository.hasImportedContent(target.id)) {
+            Log.i(TAG, "Activating hibernated sourceId=${target.id} (${target.name}) — enqueuing sync")
+            catalogSyncScheduler.enqueueSync(
+                target.id,
+                reason = "playlist_switch",
+                contentTypes = SyncContentTypes.enabledOf(target),
+                baseItemCount = 0,
+                policy = androidx.work.ExistingWorkPolicy.REPLACE,
+            )
+        }
     }
 
     val livePreviewEnabled: StateFlow<Boolean> = settings.livePreviewEnabled
@@ -1159,9 +1184,8 @@ class SettingsViewModel(
             settings.setPlaylistAutoRefresh(id, autoRefresh)
             // Apply the "Default playlist" toggle: on → this becomes the active playlist; off → if this was
             // the default, clear it back to All. Leaves another playlist's default untouched.
-            when {
-                isDefault -> settings.setDefaultSource(id)
-                settings.defaultSourceId.first() == id -> settings.setDefaultSource(-1L)
+            if (isDefault) {
+                activateSourceExclusive(id)
             }
             // Hidden sections must drop from the Android TV launcher immediately.
             runCatching { refreshActiveTvHome(allowBrowsableRequest = true) }
@@ -1434,8 +1458,17 @@ class SettingsViewModel(
                 // NonCancellable: once confirmed, finish the cascade even if the user leaves the
                 // screen mid-delete — an interrupted half-deleted source is worse than a short wait.
                 withContext(NonCancellable) {
+                    val wasActive = defaultSourceId.value == source.id
                     sourceRepository.deleteSource(source)
-                    if (defaultSourceId.value == source.id) settings.setDefaultSource(-1L)
+                    if (wasActive) {
+                        val pid = currentProfileId()
+                        val remaining = pid?.let { sourceRepository.observeSources(it).first() }.orEmpty()
+                        if (remaining.isEmpty()) {
+                            settings.setDefaultSource(-1L)
+                        } else {
+                            activateSourceExclusive(remaining.first().id)
+                        }
+                    }
                     refreshActiveTvHome(allowBrowsableRequest = true)
                 }
             } finally {

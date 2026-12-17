@@ -84,30 +84,38 @@ fun StagePlaylistMenu(
             )
             // The list scrolls under a fixed heading: without it the menu ran off the bottom of the screen
             // at about 17 playlists, and the rest could not be reached (#6).
+            val effectiveActiveId = if (activeId > 0L && playlists.any { it.id == activeId }) {
+                activeId
+            } else {
+                playlists.firstOrNull()?.id ?: -1L
+            }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                tv.own.owntv.ui.stage.StageMenuItem(
-                    text = stringResource(R.string.content_all_playlists),
-                    icon = tv.own.owntv.ui.components.OwnTVIcon.LAYERS,
-                    checked = activeId <= 0,
-                    onClick = { onSelect(-1L); onDismiss() },
-                    modifier = if (activeId <= 0) Modifier.focusRequester(selectedFocus) else Modifier,
-                )
                 playlists.forEachIndexed { index, source ->
-                    val current = source.id == activeId
+                    val current = source.id == effectiveActiveId
+                    val count = counts[source.id] ?: 0
                     tv.own.owntv.ui.stage.StageMenuItem(
                         text = source.name,
                         leading = { tv.own.owntv.ui.stage.StagePlaylistMark(tv.own.owntv.ui.stage.PlaylistMark.of(source.name, index)) },
-                        value = if (current) null else counts[source.id]?.let(numbers::format),
+                        value = when {
+                            current -> "Activa"
+                            count > 0 -> numbers.format(count)
+                            else -> "En espera"
+                        },
                         checked = current,
-                        onClick = { onSelect(source.id); onDismiss() },
+                        onClick = {
+                            if (!current) onSelect(source.id)
+                            onDismiss()
+                        },
                         modifier = if (current) Modifier.focusRequester(selectedFocus) else Modifier,
                     )
                 }
             }
+            val activeSourceName = playlists.firstOrNull { it.id == effectiveActiveId }?.name
+                ?: playlists.firstOrNull()?.name.orEmpty()
             tv.own.owntv.ui.stage.StageMenuItem(
                 text = stringResource(R.string.settings_sources_resync_now_full),
                 icon = tv.own.owntv.ui.components.OwnTVIcon.REFRESH,
-                value = playlists.firstOrNull { it.id == activeId }?.name ?: stringResource(R.string.content_all_playlists),
+                value = activeSourceName,
                 onClick = { onResync(); onDismiss() },
             )
         }
