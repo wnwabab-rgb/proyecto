@@ -941,14 +941,23 @@ fun TrailerPlayerScreen(
                     val httpCode = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
                     val posNow = exo.currentPosition.coerceAtLeast(0L)
                     if (posNow > 2_000L) resumePositionMs = posNow
-                    if (hwIdx + 1 < hwCandidates.size) {
-                        val nextLabel = hwCandidates[hwIdx + 1].label
+                    var nextIdx = hwIdx + 1
+                    // On HTTP 403 from YouTube's adaptive URL (*_ORIG), *_DIRECT hits the exact same
+                    // rejected CDN URL without chunked range and fails with 403 again (~3.4s wasted).
+                    // Jump straight to HLS when available.
+                    if (httpCode == 403 && !stream.isHls && nextIdx + 1 < hwCandidates.size &&
+                        hwCandidates[nextIdx].label.endsWith("_DIRECT")
+                    ) {
+                        nextIdx++
+                    }
+                    if (nextIdx < hwCandidates.size) {
+                        val nextLabel = hwCandidates[nextIdx].label
                         tv.own.owntv.features.diagnostics.UserActionTracker.record(
                             "TRL",
                             "HW_RETRY id=$activeId mode=${stream.label} code=${error.errorCodeName} http=${httpCode ?: -1} -> $nextLabel",
                         )
                         isBuffering = true
-                        hwIdx++
+                        hwIdx = nextIdx
                     } else {
                         tv.own.owntv.features.diagnostics.UserActionTracker.record(
                             "TRL",

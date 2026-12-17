@@ -51,14 +51,14 @@ class ZapTuneDelayTest {
 
     @Test
     fun `quick taps then a pause then a tap open three streams, the last at once`() {
-        val presses = listOf(0L, 300L, 600L, 600L + 2_000L)
+        val presses = listOf(0L, 180L, 360L, 360L + 2_000L)
         assertEquals(3, streamOpens(presses))
     }
 
     @Test
     fun `the isolation window is several key repeats long`() {
         assertEquals(1_500L, ZAP_ISOLATED_PRESS_MS)
-        assertEquals(500L, ZAP_TUNE_DELAY_MS)
+        assertEquals(250L, ZAP_TUNE_DELAY_MS)
     }
 
     @Test

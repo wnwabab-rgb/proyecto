@@ -1098,6 +1098,11 @@ class SeriesViewModel(
             _episodesLoading.value = true
             _episodesFailure.value = null
             _episodesFailure.value = (seriesRepository.loadEpisodes(s) as? EpisodeLoad.Failed)?.reason
+            runCatching { seriesDao.getSeriesById(s.id) }.getOrNull()?.let { refreshed ->
+                if (_openedSeries.value?.id == s.id && refreshed != _openedSeries.value) {
+                    _openedSeries.value = refreshed
+                }
+            }
             // Jump to where you left off: seed the last-watched episode (and its season) from saved progress
             // BEFORE clearing loading, so the screen's focus effect lands on it instead of episode 1.
             val eps = seriesDao.episodesBySeries(s.id).first()

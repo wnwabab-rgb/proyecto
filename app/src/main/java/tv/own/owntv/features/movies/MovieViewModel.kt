@@ -114,6 +114,7 @@ class MovieViewModel(
     private val xtreamClient: tv.own.owntv.core.parser.XtreamClient,
 ) : ViewModel() {
     private val xtreamEnrichedMovieIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val xtreamInFlightMovieIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
     private val xtreamMovieOverrides = java.util.concurrent.ConcurrentHashMap<Long, MovieEntity>()
     private val _xtreamMetaVersion = MutableStateFlow(0)
     val xtreamMetaVersion: StateFlow<Int> = _xtreamMetaVersion.asStateFlow()
@@ -375,46 +376,61 @@ class MovieViewModel(
     /** Lazily fetches Xtream `get_vod_info` for movies whose panel omitted plot/cast/director/genre/trailer in `get_vod_streams`. */
     private fun enrichXtreamMovieIfNeeded(movie: MovieEntity) {
         val remoteId = movie.remoteId?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        if (!xtreamEnrichedMovieIds.add(movie.id)) return
+        if (movie.id in xtreamEnrichedMovieIds || !xtreamInFlightMovieIds.add(movie.id)) return
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val source = runCatching { sourceDao.getById(movie.sourceId) }.getOrNull() ?: return@launch
-            if (source.type != tv.own.owntv.core.model.SourceType.XTREAM) return@launch
-            val existingOtv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
-            val alreadyRich = !movie.plot.isNullOrBlank() &&
-                existingOtv != null &&
-                (existingOtv.cast.isNotEmpty() || existingOtv.director.isNotEmpty() || existingOtv.genre.isNotEmpty())
-            if (alreadyRich) return@launch
-            val info = xtreamClient.getVodInfo(source, remoteId) ?: return@launch
+            try {
+                val source = runCatching { sourceDao.getById(movie.sourceId) }.getOrNull() ?: return@launch
+                if (source.type != tv.own.owntv.core.model.SourceType.XTREAM) {
+                    xtreamEnrichedMovieIds.add(movie.id)
+                    return@launch
+                }
+                val existingOtv = tv.own.owntv.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
+                val alreadyRich = !movie.plot.isNullOrBlank() &&
+                    existingOtv != null &&
+                    (existingOtv.cast.isNotEmpty() || existingOtv.director.isNotEmpty() || existingOtv.genre.isNotEmpty())
+                if (alreadyRich) {
+                    xtreamEnrichedMovieIds.add(movie.id)
+                    return@launch
+                }
+                val info = xtreamClient.getVodInfo(source, remoteId) ?: return@launch
+                xtreamEnrichedMovieIds.add(movie.id)
 
-            val mergedOtv = (existingOtv ?: tv.own.owntv.core.parser.OtvExtraMeta(title = movie.name)).let { cur ->
-                cur.copy(
-                    trailer = cur.trailer?.takeIf { it.isNotBlank() } ?: info.trailer,
-                    backdropUrl = cur.backdropUrl?.takeIf { it.isNotBlank() } ?: info.backdropUrl,
-                    cast = cur.cast.ifEmpty { info.cast },
-                    director = cur.director.ifEmpty { info.director },
-                    genre = cur.genre.ifEmpty { info.genre },
-                    country = cur.country.ifEmpty { info.country },
-                    tmdbId = cur.tmdbId?.takeIf { it.isNotBlank() } ?: info.tmdbId,
+                val mergedOtv = (existingOtv ?: tv.own.owntv.core.parser.OtvExtraMeta(title = movie.name)).let { cur ->
+                    cur.copy(
+                        trailer = cur.trailer?.takeIf { it.isNotBlank() } ?: info.trailer,
+                        backdropUrl = cur.backdropUrl?.takeIf { it.isNotBlank() } ?: info.backdropUrl,
+                        cast = cur.cast.ifEmpty { info.cast },
+                        director = cur.director.ifEmpty { info.director },
+                        genre = cur.genre.ifEmpty { info.genre },
+                        country = cur.country.ifEmpty { info.country },
+                        tmdbId = cur.tmdbId?.takeIf { it.isNotBlank() } ?: info.tmdbId,
+                    )
+                }
+                tv.own.owntv.core.parser.OtvMetadataStore.putMeta(movie.streamUrl, movie.name, "movie", mergedOtv)
+
+                val updated = movie.copy(
+                    plot = movie.plot?.takeIf { it.isNotBlank() } ?: info.plot,
+                    backdropUrl = movie.backdropUrl?.takeIf { it.isNotBlank() } ?: info.backdropUrl,
+                    posterUrl = movie.posterUrl?.takeIf { it.isNotBlank() } ?: info.posterUrl,
+                    year = movie.year ?: info.year,
+                    durationSecs = movie.durationSecs?.takeIf { it > 0 } ?: info.durationSecs,
+                    rating = movie.rating?.takeIf { it > 0.0 } ?: info.rating,
                 )
+                // Publish immediately to UI before writing to SQLite so a busy background sync
+                // transaction never blocks displaying the synopsis on screen.
+                if (updated != movie) {
+                    if (xtreamMovieOverrides.size > 600) xtreamMovieOverrides.clear()
+                    xtreamMovieOverrides[movie.id] = updated
+                    if (_openedMovie.value?.id == movie.id) _openedMovie.value = updated
+                    if (_selectedMovie.value?.id == movie.id) _selectedMovie.value = updated
+                }
+                _xtreamMetaVersion.value++
+                if (updated != movie) {
+                    runCatching { movieDao.updateAll(listOf(updated)) }
+                }
+            } finally {
+                xtreamInFlightMovieIds.remove(movie.id)
             }
-            tv.own.owntv.core.parser.OtvMetadataStore.putMeta(movie.streamUrl, movie.name, "movie", mergedOtv)
-
-            val updated = movie.copy(
-                plot = movie.plot?.takeIf { it.isNotBlank() } ?: info.plot,
-                backdropUrl = movie.backdropUrl?.takeIf { it.isNotBlank() } ?: info.backdropUrl,
-                posterUrl = movie.posterUrl?.takeIf { it.isNotBlank() } ?: info.posterUrl,
-                year = movie.year ?: info.year,
-                durationSecs = movie.durationSecs?.takeIf { it > 0 } ?: info.durationSecs,
-                rating = movie.rating?.takeIf { it > 0.0 } ?: info.rating,
-            )
-            if (updated != movie) {
-                runCatching { movieDao.updateAll(listOf(updated)) }
-                if (xtreamMovieOverrides.size > 600) xtreamMovieOverrides.clear()
-                xtreamMovieOverrides[movie.id] = updated
-                if (_openedMovie.value?.id == movie.id) _openedMovie.value = updated
-                if (_selectedMovie.value?.id == movie.id) _selectedMovie.value = updated
-            }
-            _xtreamMetaVersion.value++
         }
     }
 
