@@ -1085,7 +1085,7 @@ class SeriesViewModel(
     fun openSeries(s: SeriesEntity, pushToBackStack: Boolean = false, clearStack: Boolean = !pushToBackStack) {
         val current = _openedSeries.value
         if (pushToBackStack && current != null && current.id != s.id) {
-            if (seriesBackStack.size >= 12) seriesBackStack.removeFirst()
+            if (seriesBackStack.size >= 5) seriesBackStack.removeFirst()
             seriesBackStack.addLast(current)
         } else if (clearStack) {
             seriesBackStack.clear()

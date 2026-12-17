@@ -19,12 +19,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -279,20 +276,20 @@ open class MainActivity : ComponentActivity() {
             val focusHighlightWidth by viewModel.focusHighlightWidth.collectAsStateWithLifecycle()
             val uiZoomPercent by viewModel.uiZoomPercent.collectAsStateWithLifecycle()
             val fontCustomization by viewModel.fontCustomization.collectAsStateWithLifecycle()
-            val animationLevel by viewModel.animationLevel.collectAsStateWithLifecycle()
-            // Animations Off also stills the launch screen. Android shows it before the app runs, so the
-            // choice can only be handed over for the next launch, and only from Android 13 on.
-            LaunchedEffect(animationLevel) {
+            val animationLevel = tv.own.owntv.core.theme.AnimationLevel.OFF
+            // Always still the launch screen on Android 13+ (D ONE runs with global animations OFF).
+            LaunchedEffect(Unit) {
                 if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    val still = animationLevel == tv.own.owntv.core.theme.AnimationLevel.OFF
                     splashScreen.setSplashScreenTheme(
-                        if (still) stillLaunchTheme(tv.own.owntv.core.brand.AppIconSwitcher.applied(this@MainActivity)) else 0,
+                        stillLaunchTheme(tv.own.owntv.core.brand.AppIconSwitcher.applied(this@MainActivity)),
                     )
                 }
             }
-            val bgImagePath by viewModel.bgImagePath.collectAsStateWithLifecycle()
-            val glassConfig by viewModel.glassConfig.collectAsStateWithLifecycle()
-            val background by viewModel.backgroundConfig.collectAsStateWithLifecycle()
+            val glassConfig = tv.own.owntv.core.theme.GlassConfig(enabled = false)
+            val background = tv.own.owntv.core.theme.BackgroundConfig(
+                style = tv.own.owntv.core.theme.BackgroundStyle.PLAIN,
+                accentLight = false,
+            )
             val avatarId by viewModel.avatarId.collectAsStateWithLifecycle()
             val avatarPath by viewModel.avatarPath.collectAsStateWithLifecycle()
             val profileName by viewModel.profileName.collectAsStateWithLifecycle()
@@ -384,33 +381,9 @@ open class MainActivity : ComponentActivity() {
                 mainFontFamily = fontCustomization.mainFamily,
                 popupFontFamily = fontCustomization.popupFamily,
                 popupFontSizePercent = fontCustomization.popupFontSizePercent,
-                popupSizePercent = fontCustomization.popupSizePercent,
+                popupSizePercent = tv.own.owntv.core.theme.PopupSizeScale.DEFAULT,
             ) {
                 val base = LocalDensity.current
-                // Root viewport size in px — the area the background image fills and that the blurred
-                // backdrop stands in for. Captured here (top of the tree) so glass panels can map their
-                // own on-screen rect into the blurred bitmap's coordinate space.
-                var rootSizePx by remember { mutableStateOf(Size.Zero) }
-                // Glass & background: a picture is drawn blurred (its Blur) and glass frosts it, so the
-                // blurred copy is built whenever a picture is shown, glass on or off. The blur itself is
-                // CPU work done once per picture, so every device gets it.
-                val needsBackdropAssets = false
-                val supportsFrostPyramid = true
-                val blurred by produceState<BlurredBackdrop?>(
-                    initialValue = null,
-                    bgImagePath,
-                    needsBackdropAssets,
-                    supportsFrostPyramid,
-                    rootSizePx,
-                ) {
-                    if (!needsBackdropAssets || rootSizePx.width <= 0f || rootSizePx.height <= 0f) {
-                        value = null
-                        return@produceState
-                    }
-                    // Decode + blur on a background dispatcher; never block the main thread.
-                    val path = bgImagePath
-                    value = produceBlurredBackdrop(path, rootSizePx, supportsFrostPyramid)
-                }
                 CompositionLocalProvider(
                     LocalDensity provides Density(
                         base.density * UiZoom.factor(uiZoomPercent),
@@ -418,7 +391,7 @@ open class MainActivity : ComponentActivity() {
                     ),
                     LocalUiFontScaleFactor provides UiFontScale.factor(fontCustomization.sizePercent),
                     LocalGlass provides glassConfig,
-                    LocalBlurredBackdrop provides blurred,
+                    LocalBlurredBackdrop provides null,
                     LocalBackground provides background,
                 ) {
                     // Wrap the shell in the locale locals (LocalResources/LocalContext/
@@ -430,9 +403,7 @@ open class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize()
                             // Solid base color first (fallback if no image / image fails to load).
                             .background(tv.own.owntv.ui.theme.LocalStagePalette.current.page)
-                            .onGloballyPositioned {
-                                rootSizePx = Size(it.size.width.toFloat(), it.size.height.toFloat())
-                            },
+                            ,
                     ) {
                         // Background image sits behind everything when a path is set; otherwise the solid
                         // base color shows through and glass renders over that instead.

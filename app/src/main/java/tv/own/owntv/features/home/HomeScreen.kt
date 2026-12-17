@@ -1286,7 +1286,7 @@ private fun TrendingBackdrop(item: TrendingHomeItem, folded: Boolean, modifier: 
                 .dissolveEdges(start = 0.34f, bottom = 0.38f),
         ) {
             val heroCtx = LocalPlatformContext.current
-            val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(960, 540).build() }
+            val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(854, 480).build() }
             AsyncImage(model = heroReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (!folded) {
                 Box(Modifier.fillMaxSize().backdropLeftWash(0f to 0.70f, 0.30f to 0.35f, 0.60f to 0f, 1f to 0f))
@@ -1952,11 +1952,14 @@ private fun TrendingPosterRow(
                             }
                         },
                 ) {
+                    val tUrl = when (item) {
+                        is TrendingHomeItem.Movie -> item.movie.posterUrl
+                        is TrendingHomeItem.Series -> item.series.posterUrl
+                    }
+                    val tCtx = LocalPlatformContext.current
+                    val tReq = remember(tUrl, tCtx) { tUrl?.let { ImageRequest.Builder(tCtx).data(it).size(260, 390).build() } }
                     AsyncImage(
-                        model = when (item) {
-                            is TrendingHomeItem.Movie -> item.movie.posterUrl
-                            is TrendingHomeItem.Series -> item.series.posterUrl
-                        },
+                        model = tReq,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -2145,7 +2148,7 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
                 .dissolveEdges(start = 0.34f, bottom = 0.38f),
         ) {
             val heroCtx = LocalPlatformContext.current
-            val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(960, 540).build() }
+            val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(854, 480).build() }
             AsyncImage(model = heroReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (!folded) {
                 val heroWash = StageColors.Wash

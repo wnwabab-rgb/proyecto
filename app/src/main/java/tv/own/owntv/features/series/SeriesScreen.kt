@@ -2593,7 +2593,7 @@ internal fun seriesTitleInfo(
     val providerPlot = series.plot?.takeIf { it.isNotBlank() }
     val providerPoster = series.posterUrl?.takeIf { it.isNotBlank() }
     val tmdbPoster = tv.own.owntv.core.metadata.MetadataImages.poster(meta?.posterPath)
-    val otvBg = otv?.bgUrl?.takeIf { it.isNotBlank() } ?: otv?.backdropUrl?.takeIf { it.isNotBlank() }
+    val otvBg = otv?.backdropUrl?.takeIf { it.isNotBlank() } ?: otv?.bgUrl?.takeIf { it.isNotBlank() }
     val mergedGenres = jsonStringList(meta?.genresJson).ifEmpty { otv?.genre.orEmpty() }
         .filterNot { g -> val s = g.trim().uppercase(); s.matches(Regex("^\\+?\\d{1,2}\\+?$")) || s == "ATP" }
     return VodTitleInfo(
@@ -2626,7 +2626,7 @@ private fun EpisodesBackdrop(url: String?, modifier: Modifier = Modifier) {
         if (!url.isNullOrBlank()) {
             val epBgCtx = coil3.compose.LocalPlatformContext.current
             val epBgReq = remember(url, epBgCtx) {
-                coil3.request.ImageRequest.Builder(epBgCtx).data(url).size(960, 540).build()
+                coil3.request.ImageRequest.Builder(epBgCtx).data(url).size(854, 480).build()
             }
             AsyncImage(
                 model = epBgReq, contentDescription = null, contentScale = ContentScale.Crop,
@@ -2657,7 +2657,11 @@ private fun episodeStillUrl(
 private fun EpisodeStill(url: String?, filter: androidx.compose.ui.graphics.ColorFilter?) {
     Box(Modifier.fillMaxSize().background(StageColors.Ink.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
         if (!url.isNullOrBlank()) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, colorFilter = filter, modifier = Modifier.fillMaxSize())
+            val stCtx = coil3.compose.LocalPlatformContext.current
+            val stReq = remember(url, stCtx) {
+                coil3.request.ImageRequest.Builder(stCtx).data(url).size(420, 236).build()
+            }
+            AsyncImage(model = stReq, contentDescription = null, contentScale = ContentScale.Crop, colorFilter = filter, modifier = Modifier.fillMaxSize())
         } else {
             OwnTVIcon(OwnTVIcon.SERIES, StageColors.Dim, Modifier.size(40.mpx))
         }

@@ -122,7 +122,7 @@ internal fun GuideFramelessLogo(
         2 -> secondaryUrl
         else -> null
     }
-    val cleanModel = if (attempt == 0) tv.own.owntv.ui.components.rememberCleanLogoModel(activeUrl) else activeUrl
+    val cleanModel = if (attempt == 0) tv.own.owntv.ui.components.rememberCleanLogoModel(activeUrl) else tv.own.owntv.ui.components.rememberSizedLogoModel(activeUrl)
     Box(
         modifier = modifier
             .width(maxWidth)

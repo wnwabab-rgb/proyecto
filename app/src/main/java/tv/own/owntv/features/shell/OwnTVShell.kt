@@ -224,9 +224,7 @@ fun OwnTVShell(
     )
     val miniSizePct by settingsRepo.miniPlayerSizePct.collectAsStateWithLifecycle(initialValue = tv.own.owntv.core.player.MiniPlayerSize.DEFAULT)
     val miniPosName by settingsRepo.miniPlayerPosition.collectAsStateWithLifecycle(initialValue = tv.own.owntv.core.player.MiniPlayerPosition.DEFAULT.name)
-    val ambientGlowEnabled by settingsRepo.ambientGlowEnabled.collectAsStateWithLifecycle(initialValue = false)
-    val ambientGlowPulse by settingsRepo.ambientGlowPulse.collectAsStateWithLifecycle(initialValue = true)
-    val shellAnimationLevel by settingsRepo.animationLevel.collectAsStateWithLifecycle(initialValue = tv.own.owntv.core.theme.AnimationLevel.FULL)
+    // Solid UI + Animations OFF + Auto-navigation enforced by D ONE.
     val miniPos = tv.own.owntv.core.player.MiniPlayerPosition.fromName(miniPosName)
     // Reaching the mini player: the mini window floats above the content panel, so D-pad focus
     // search has no spatial path into it from most screens. These are the three deliberate ways in:
@@ -313,9 +311,13 @@ fun OwnTVShell(
     val shellSettingsVm = org.koin.androidx.compose.koinViewModel<tv.own.owntv.features.settings.SettingsViewModel>()
     val shellPreferSdr by shellSettingsVm.preferSdr.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
-        if (tv.own.owntv.player.PlaybackUiPrefs.consumeDefaultStageLiveMigration(shellAppContext)) {
-            shellSettingsVm.setLiveLayout(tv.own.owntv.core.settings.SettingsRepository.LiveLayout.STAGE)
-        }
+        // Enforce D ONE lean defaults: automatic navigation (hides empty Live/VOD sections),
+        // Stage live layout, List view in Live TV (Guide stays on its own EPG tab), Animations OFF.
+        shellSettingsVm.setNavMenuMode(tv.own.owntv.core.settings.SettingsRepository.NavMenuMode.DYNAMIC)
+        shellSettingsVm.setLiveLayout(tv.own.owntv.core.settings.SettingsRepository.LiveLayout.STAGE)
+        shellSettingsVm.setLiveView(tv.own.owntv.core.settings.SettingsRepository.LiveView.LIST)
+        shellSettingsVm.setAnimationLevel(tv.own.owntv.core.theme.AnimationLevel.OFF)
+        shellSettingsVm.setAmbientGlowEnabled(false)
     }
     // Same activity-scoped instances the Live/Guide screens use — lets the fullscreen HUD zap channels
     // up/down (CH+/CH-). Guide tunes start through LiveViewModel too (they set zapSource = LIVE_TV), so
@@ -1292,6 +1294,9 @@ fun OwnTVShell(
                     isKidsProfile = isKidsProfile,
                     playlists = playlists,
                     showLiveTv = MainSection.LIVE_TV in effectiveVisibleSections,
+                    showLibrary = MainSection.MOVIES in effectiveVisibleSections ||
+                        MainSection.SERIES in effectiveVisibleSections ||
+                        (MainSection.LIVE_TV !in effectiveVisibleSections && (activeSyncsNow.isNotEmpty() || playlists.isEmpty())),
                     showGuide = MainSection.EPG in effectiveVisibleSections,
                     showSports = MainSection.SPORTS in effectiveVisibleSections,
                     showRadio = hasRadioStations,
@@ -1742,25 +1747,9 @@ fun OwnTVShell(
                             modifier = Modifier.fillMaxSize(),
                         )
 
-                        selectedSection == MainSection.LIVE_TV && liveView == tv.own.owntv.core.settings.SettingsRepository.LiveView.GUIDE -> EpgScreen(
-                            onPlayChannel = guidePlayChannel,
-                            onPlayCatchup = guidePlayCatchup,
-                            onAddEpg = { openEpgAdd = true; onSelectSection(MainSection.SETTINGS) },
-                            previewEnabled = playerMode == PlayerMode.NONE,
-                            liveMode = true,
-                            onEntryHook = { guideEntry = it },
-                            onListView = { liveVm.setLiveView(tv.own.owntv.core.settings.SettingsRepository.LiveView.LIST) },
-                            restoreFocus = restoreFocus,
-                            onRestored = { restoreFocus = false },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .onFocusChanged { if (it.hasFocus) focusedLayer = ShellLayer.CONTENT }
-                                .focusGroup(),
-                        )
-
                         selectedSection == MainSection.LIVE_TV -> LiveScreen(
                             onFullscreen = { openFullscreen() },
-                            onOpenGuide = { liveVm.setLiveView(tv.own.owntv.core.settings.SettingsRepository.LiveView.GUIDE) },
+                            onOpenGuide = { onSelectSection(MainSection.EPG) },
                             onChildFocused = { focusedLayer = ShellLayer.CONTENT },
                             previewEnabled = playerMode == PlayerMode.NONE,
                             restoreFocus = restoreFocus,
@@ -1832,14 +1821,7 @@ fun OwnTVShell(
           }
         }
         }
-        // The solid-mode wizard aura is deliberately drawn after the opaque browse surfaces so it
-        // remains visible, exactly like the approved concept. It never intercepts input; fullscreen
-        // video and glass mode skip it entirely. Global Animations Off also freezes the slow pulse.
-        SolidAmbientBackdrop(
-            glowEnabled = ambientGlowEnabled,
-            pulseEnabled = ambientGlowPulse && shellAnimationLevel != tv.own.owntv.core.theme.AnimationLevel.OFF,
-            modifier = Modifier.fillMaxSize(),
-        )
+        // Ambient glow aura removed in D ONE for cleaner rendering and lower GPU overdraw.
       }
 
       // Unobtrusive background-sync pill (bottom middle): visible while any catalog sync runs —

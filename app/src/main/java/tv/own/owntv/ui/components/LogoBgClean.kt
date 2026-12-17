@@ -118,10 +118,24 @@ fun rememberCleanLogoModel(logoUrl: String?): Any? {
         val clean = logoUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return@remember null
         ImageRequest.Builder(context)
             .data(clean)
-            .size(220, 140)
+            .size(160, 110)
             .memoryCacheKey("logo_clean_$clean")
             .allowHardware(false)
             .transformations(WhiteBgStripTransformation)
+            .build()
+    }
+}
+
+/** Bounded-decode logo request without white-bg stripping (used on fallback attempts). */
+@Composable
+fun rememberSizedLogoModel(logoUrl: String?): Any? {
+    val context = LocalContext.current
+    return remember(logoUrl, context) {
+        val clean = logoUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return@remember null
+        ImageRequest.Builder(context)
+            .data(clean)
+            .size(160, 110)
+            .memoryCacheKey("logo_raw_$clean")
             .build()
     }
 }

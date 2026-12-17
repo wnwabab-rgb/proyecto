@@ -1115,7 +1115,7 @@ class HomeViewModel(
                 movie = m,
                 trailerKey = otv?.youtubeVideoId,
                 genres = otv?.genre.orEmpty(),
-                bgUrl = otv?.bgUrl ?: otv?.backdropUrl,
+                bgUrl = otv?.backdropUrl ?: otv?.bgUrl,
             )
         }
         val seriesHeroCandidates = recentSeries.take(5).map { s ->
@@ -1124,7 +1124,7 @@ class HomeViewModel(
                 series = s,
                 trailerKey = otv?.youtubeVideoId,
                 genres = otv?.genre.orEmpty(),
-                bgUrl = otv?.bgUrl ?: otv?.backdropUrl,
+                bgUrl = otv?.backdropUrl ?: otv?.bgUrl,
             )
         }
 

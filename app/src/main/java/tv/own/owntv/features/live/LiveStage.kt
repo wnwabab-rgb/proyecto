@@ -249,7 +249,7 @@ internal fun LivePlate(
         2 -> secondaryUrl
         else -> null
     }
-    val model = if (attempt == 0) tv.own.owntv.ui.components.rememberCleanLogoModel(activeUrl) else activeUrl
+    val model = if (attempt == 0) tv.own.owntv.ui.components.rememberCleanLogoModel(activeUrl) else tv.own.owntv.ui.components.rememberSizedLogoModel(activeUrl)
     Box(
         modifier = Modifier.size(width, height),
         contentAlignment = Alignment.Center,

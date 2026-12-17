@@ -361,7 +361,7 @@ class MovieViewModel(
     fun openMovie(movie: MovieEntity, pushToBackStack: Boolean = false) {
         val current = _openedMovie.value
         if (pushToBackStack && current != null && current.id != movie.id) {
-            if (movieBackStack.size >= 12) movieBackStack.removeFirst()
+            if (movieBackStack.size >= 5) movieBackStack.removeFirst()
             movieBackStack.addLast(current)
         } else if (!pushToBackStack) {
             movieBackStack.clear()

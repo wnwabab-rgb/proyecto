@@ -208,7 +208,7 @@ internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modif
         Crossfade(targetState = settled, animationSpec = ownTvTween(200), label = "vodBackdrop") { u ->
             if (!u.isNullOrBlank()) {
                 val req = remember(u, platformCtx) {
-                    ImageRequest.Builder(platformCtx).data(u).size(960, 540).build()
+                    ImageRequest.Builder(platformCtx).data(u).size(854, 480).build()
                 }
                 AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, alignment = focus, modifier = Modifier.fillMaxSize())
             }
@@ -409,8 +409,10 @@ internal fun VodCast(cast: List<CastMember>, count: Int, modifier: Modifier = Mo
                     contentAlignment = Alignment.Center,
                 ) {
                     if (photo != null) {
+                        val castCtx = LocalPlatformContext.current
+                        val castReq = remember(photo, castCtx) { ImageRequest.Builder(castCtx).data(photo).size(140, 140).build() }
                         AsyncImage(
-                            model = photo, contentDescription = null, contentScale = ContentScale.Crop,
+                            model = castReq, contentDescription = null, contentScale = ContentScale.Crop,
                             alignment = BiasAlignment(0f, -0.6f), modifier = Modifier.fillMaxSize(),
                         )
                     } else {
@@ -443,8 +445,10 @@ internal fun VodDetailsCard(info: VodTitleInfo?, hints: List<Pair<String, String
                 Box(Modifier.fillMaxWidth().height(290.mpx).clip(RoundedCornerShape(20.mpx)).background(Color.Black.copy(alpha = 0.3f))) {
                     val art = info.backdropUrl ?: info.posterUrl
                     if (!art.isNullOrBlank()) {
+                        val artCtx = LocalPlatformContext.current
+                        val artReq = remember(art, artCtx) { ImageRequest.Builder(artCtx).data(art).size(480, 270).build() }
                         AsyncImage(
-                            model = art, contentDescription = null, contentScale = ContentScale.Crop,
+                            model = artReq, contentDescription = null, contentScale = ContentScale.Crop,
                             alignment = BiasAlignment(if (series) 1f else -0.4f, -0.2f), modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -528,7 +532,9 @@ internal fun VodListRow(
     StageRow(onClick = onClick, onLongClick = onLongClick, height = 118.mpx, horizontalPadding = 16.mpx, gap = 20.mpx, modifier = modifier.fillMaxWidth()) { focused ->
         Box(Modifier.size(66.mpx, 99.mpx).clip(RoundedCornerShape(10.mpx)).background(StageColors.Ink.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
             if (!posterUrl.isNullOrBlank()) {
-                AsyncImage(model = posterUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                val rowCtx = LocalPlatformContext.current
+                val rowReq = remember(posterUrl, rowCtx) { ImageRequest.Builder(rowCtx).data(posterUrl).size(140, 210).build() }
+                AsyncImage(model = rowReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 OwnTVIcon(placeholder, StageColors.Dim, Modifier.size(28.mpx))
             }
@@ -691,7 +697,11 @@ internal fun VodOptionsMenu(
             title = title, subtitle = subtitle,
             leading = {
                 Box(Modifier.size(artWidth, artHeight).clip(RoundedCornerShape(9.mpx)).background(StageColors.Ink.copy(alpha = 0.06f))) {
-                    if (!posterUrl.isNullOrBlank()) AsyncImage(model = posterUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    if (!posterUrl.isNullOrBlank()) {
+                        val mCtx = LocalPlatformContext.current
+                        val mReq = remember(posterUrl, mCtx) { ImageRequest.Builder(mCtx).data(posterUrl).size(140, 210).build() }
+                        AsyncImage(model = mReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
                 }
             },
         )

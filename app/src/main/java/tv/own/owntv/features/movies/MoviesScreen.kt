@@ -1593,10 +1593,10 @@ private fun MovieDetailOverlay(
         if (showVariantsPopup) showVariantsPopup = false else onBack()
     }
 
-    val backdropUrl = otv?.bgUrl
-        ?: otv?.backdropUrl
+    val backdropUrl = otv?.backdropUrl
+        ?: otv?.bgUrl
         ?: movie.backdropUrl
-        ?: tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w1280")
+        ?: tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w780")
         ?: movie.posterUrl
     val posterUrl = movie.posterUrl
         ?: tv.own.owntv.core.metadata.MetadataImages.poster(meta?.posterPath, size = "w500")

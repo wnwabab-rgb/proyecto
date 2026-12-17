@@ -51,7 +51,7 @@ fun StageTitleArt(
     val model = remember(url) {
         ImageRequest.Builder(context)
             .data(url)
-            .size(640, 260)
+            .size(500, 160)
             .allowHardware(false)
             .build()
     }

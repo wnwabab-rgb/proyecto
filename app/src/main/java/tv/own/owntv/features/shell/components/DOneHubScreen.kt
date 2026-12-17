@@ -74,6 +74,7 @@ fun DOneHubScreen(
     isKidsProfile: Boolean,
     playlists: List<SourceEntity>,
     showLiveTv: Boolean,
+    showLibrary: Boolean = true,
     showGuide: Boolean,
     showSports: Boolean,
     showRadio: Boolean,
@@ -116,11 +117,13 @@ fun DOneHubScreen(
     val secondaryFocus = remember { FocusRequester() }
     val avatarFocus = remember { FocusRequester() }
 
-    LaunchedEffect(showLiveTv) {
+    val hasPrimaryCard = showLiveTv || showLibrary
+    LaunchedEffect(showLiveTv, showLibrary) {
+        val target = if (hasPrimaryCard) primaryFocus else secondaryFocus
         withFrameNanos { }
-        if (!runCatching { primaryFocus.requestFocus() }.getOrDefault(false)) {
+        if (!runCatching { target.requestFocus() }.getOrDefault(false)) {
             withFrameNanos { }
-            runCatching { primaryFocus.requestFocus() }
+            runCatching { target.requestFocus() }
         }
     }
 
@@ -178,7 +181,7 @@ fun DOneHubScreen(
                     modifier = Modifier
                         .size(54.mpx)
                         .focusRequester(avatarFocus)
-                        .focusProperties { down = primaryFocus },
+                        .focusProperties { down = if (hasPrimaryCard) primaryFocus else secondaryFocus },
                 ) {
                     RailAvatar(
                         initial = initial,
@@ -219,14 +222,16 @@ fun DOneHubScreen(
                         modifier = Modifier.focusRequester(primaryFocus),
                     )
                 }
-                HubPrimaryCard(
-                    icon = OwnTVIcon.MOVIES,
-                    title = "Biblioteca multimedia",
-                    badge = if (vodSyncing) "Actualizando catálogo…" else null,
-                    accent = accent,
-                    onClick = onOpenLibrary,
-                    modifier = if (!showLiveTv) Modifier.focusRequester(primaryFocus) else Modifier,
-                )
+                if (showLibrary) {
+                    HubPrimaryCard(
+                        icon = OwnTVIcon.MOVIES,
+                        title = "Biblioteca multimedia",
+                        badge = if (vodSyncing) "Actualizando catálogo…" else null,
+                        accent = accent,
+                        onClick = onOpenLibrary,
+                        modifier = if (!showLiveTv) Modifier.focusRequester(primaryFocus) else Modifier,
+                    )
+                }
             }
 
             Spacer(Modifier.height(48.mpx))
@@ -244,7 +249,7 @@ fun DOneHubScreen(
                 horizontalArrangement = Arrangement.spacedBy(20.mpx, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .focusProperties { up = primaryFocus }
+                    .focusProperties { up = if (hasPrimaryCard) primaryFocus else avatarFocus }
                     .focusGroup(),
             ) {
                 quickActions.forEachIndexed { idx, action ->

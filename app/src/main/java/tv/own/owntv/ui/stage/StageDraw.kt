@@ -21,12 +21,6 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.remember
-import tv.own.owntv.core.theme.BackgroundStyle
-import tv.own.owntv.ui.theme.GlassPositionElement
-import tv.own.owntv.ui.theme.GlassPositionState
-import tv.own.owntv.ui.theme.LocalBackground
-import tv.own.owntv.ui.theme.LocalBlurredBackdrop
-import tv.own.owntv.ui.theme.LocalGlass
 import tv.own.owntv.ui.theme.drawBackdropSlice
 import tv.own.owntv.ui.theme.LocalStagePalette
 import tv.own.owntv.ui.theme.drawEllipticalGlow
@@ -122,14 +116,9 @@ fun DrawScope.drawInnerRing(color: Color, width: Float, radius: Float) {
  */
 @Composable
 fun Modifier.stageBackground(accent: Color): Modifier {
-    val bg = LocalBackground.current
     val isLight = LocalStagePalette.current.isLight
-    // D ONE always uses the fast Plain background with optional corner Accent light.
-    return this
-        .drawBehind { drawRect(if (isLight) Color(0xFFF4F7F5) else Color(0xFF070B0A)) }
-        .then(if (bg.accentLight) Modifier.drawBehindLights { _, _ ->
-            light(accent, if (isLight) 0.06f else 0.07f, Offset.Zero, 1200.mpx.toPx(), 700.mpx.toPx(), 0.60f)
-        } else Modifier)
+    // D ONE uses a pure solid Plain background with zero glow layers for maximum GPU speed.
+    return this.drawBehind { drawRect(if (isLight) Color(0xFFF4F7F5) else Color(0xFF070B0A)) }
 }
 
 private fun Modifier.drawBehindLights(lights: DrawScope.(Float, Float) -> Unit) = drawWithCache {
@@ -159,41 +148,18 @@ private fun DrawScope.light(color: Color, alpha: Float, center: Offset, rx: Floa
  */
 @Composable
 fun Modifier.stageGlass(radius: Dp, overContent: Boolean = false): Modifier {
-    val config = LocalGlass.current
-    val on = config.enabled
-    // Over content (sheets, the rail, menus) the opacity is scaled into 55-100% rather than floored at 80%:
-    // the floor made every setting below 80% look the same; the scale keeps text
-    // readable and still answers each step (50% -> 78%).
     val palette = LocalStagePalette.current
-    // Light glass is white 74% at the 56% default, so the flat opacity is lifted (0.3 + 0.8 x).
-    val flat = if (palette.isLight) (0.3f + 0.8f * config.alpha).coerceIn(0f, 1f) else config.alpha
-    val fill = if (on) palette.glassTint.copy(alpha = if (overContent) 0.55f + 0.45f * config.alpha.coerceIn(0f, 1f) else flat) else palette.glassOff
-    // `.mine.light .glass`: highlight white 90%, rim ink 7% (8% glass off), shadow rgb(20,40,32) 16% (14% off, 0 20 50).
-    val shadow = if (palette.isLight) Color(20, 40, 32).copy(alpha = if (on) 0.16f else 0.14f) else Color.Black.copy(alpha = if (on) 0.45f else 0.5f)
-    val shadowBlur = if (palette.isLight && !on) 50 else 60
-    val shadowDy = if (palette.isLight && !on) 20 else 24
-    val highlight = Color.White.copy(alpha = if (palette.isLight) 0.9f else 0.10f)
-    val rim = palette.ink.copy(alpha = if (palette.isLight) (if (on) 0.07f else 0.08f) else (if (on) 0.07f else 0.05f))
-    val blurred = if (on && LocalBackground.current.showsPicture) LocalBlurredBackdrop.current else null
-    val frost = blurred?.frostFor(0.9f)
-    val position = if (frost != null) remember { GlassPositionState() } else null
-    return (if (position != null) this.then(GlassPositionElement(position)) else this).drawWithCache {
+    // D ONE solid opaque surfaces: zero translucency blending or frost-pyramid passes.
+    val fill = palette.glassOff
+    val shadow = if (palette.isLight) Color(20, 40, 32).copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.45f)
+    val rim = palette.ink.copy(alpha = if (palette.isLight) 0.08f else 0.07f)
+    return drawWithCache {
         val r = radius.toPx()
         val px = 1.mpx.toPx()
         val shape = roundRectPath(roundRect(size.toRect(), 0f, r))
-        val shifted = roundRectPath(roundRect(size.toRect(), 0f, r, dy = px))
         onDrawBehind {
-            drawBoxShadow(shadow, shadowBlur.mpx.toPx(), r, dy = shadowDy.mpx.toPx())
-            if (blurred != null && frost != null && position != null) {
-                clipPath(shape) { drawBackdropSlice(blurred, frost, position.bounds) }
-            }
+            drawBoxShadow(shadow, 36.mpx.toPx(), r, dy = 14.mpx.toPx())
             drawPath(shape, fill)
-            if (on) {
-                // inset 0 1px 0: the sliver of the box its own copy, moved 1 px down, does not cover.
-                clipPath(shape) {
-                    clipPath(shifted, ClipOp.Difference) { drawRect(highlight) }
-                }
-            }
             drawInnerRing(rim, px, r)
         }
     }
