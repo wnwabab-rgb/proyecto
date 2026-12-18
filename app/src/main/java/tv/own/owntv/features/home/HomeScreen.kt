@@ -183,7 +183,7 @@ fun HomeScreen(
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     // Asked for only while the row is switched on (Layout → Home rows); off costs nothing.
-    val sportsCards = emptyList<tv.own.owntv.core.sports.LiveMatchCard>()
+    val sportsCards = emptyList<Any>()
     val trendingUnavailableMessage = stringResource(R.string.home_trending_unavailable)
     val heroPreviewEngine = koinInject<HeroPreviewEngine>()
     val engineState by heroPreviewEngine.state.collectAsStateWithLifecycle()
