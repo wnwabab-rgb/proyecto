@@ -671,7 +671,9 @@ fun OwnTVShell(
         showTransparentGuide = false
         showHistoryList = false
         liveVm.hideCategoryBrowser()
-        liveVm.onFullscreenExited() // no longer full-screen on ExoPlayer → let the preview re-take the engine
+        liveVm.onFullscreenExited()
+        // Video preview is disabled in Live TV & EPG: stop previewEngine so it never decodes without a Surface.
+        liveVm.stopPreview()
         player.stop()
         subtitleController.clear() // leaving the player drops the OpenSubtitles item context
         if (selectedSection != MainSection.LIVE_TV) liveVm.clearLiveOnExo()

@@ -165,7 +165,7 @@ internal fun LiveStageRow(
             .border(1.mpx, Color.White.copy(alpha = 0.06f), rowShape),
         modifier = modifier
             .fillMaxWidth()
-            .height(94.mpx)
+            .height(104.mpx)
             .onFocusChanged { if (it.hasFocus) onFocus() },
         contentAlignment = Alignment.CenterStart,
     ) { focused ->
@@ -189,17 +189,17 @@ internal fun LiveStageRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     name.name,
-                    style = stageText(17, 600),
-                    color = if (focused) Color.White.copy(alpha = 0.92f) else StageColors.Muted,
+                    style = stageText(21, 700),
+                    color = if (focused) Color.White else StageColors.Muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 val title = now?.title ?: nowTitle
                 if (!title.isNullOrBlank()) {
-                    Spacer(Modifier.height(2.mpx))
+                    Spacer(Modifier.height(3.mpx))
                     Text(
                         title,
-                        style = stageText(22, 700),
+                        style = stageText(24, 700),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -220,7 +220,7 @@ internal fun LiveStageRow(
                     if (now != null) {
                         Text(
                             text = "${formatTime(now.startMs)}-${formatTime(now.stopMs)}",
-                            style = stageText(16, 600).copy(fontFeatureSettings = Tabular),
+                            style = stageText(18, 600).copy(fontFeatureSettings = Tabular),
                             color = if (focused) Color.White else StageColors.Muted,
                             maxLines = 1,
                         )
@@ -343,64 +343,67 @@ internal fun LiveStagePane(
     val accent = stageAccent.accent
     val formatTime = rememberSystemTimeFormatter()
     val panelShape = RoundedCornerShape(16.mpx)
+    val progImageUrl = remember(channel?.epgChannelId, now?.startMs, now?.title) {
+        if (now == null) null
+        else tv.own.owntv.core.epg.EpgProgrammeIcons.find(channel?.epgChannelId, now.startMs, now.title)
+    }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(14.mpx),
     ) {
-        // Top card: clean channel identity (no video preview decoder)
-        if (channel != null) {
-            Row(
+        // Optional EPG programme image (shown ONLY when the EPG feed provides <icon src> for this programme)
+        if (!progImageUrl.isNullOrBlank()) {
+            val imgCtx = coil3.compose.LocalPlatformContext.current
+            val imgReq = remember(progImageUrl, imgCtx) {
+                coil3.request.ImageRequest.Builder(imgCtx)
+                    .data(progImageUrl)
+                    .size(640, 360)
+                    .build()
+            }
+            AsyncImage(
+                model = imgReq,
+                contentDescription = now?.title,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF111318), panelShape)
-                    .border(1.mpx, Color.White.copy(alpha = 0.08f), panelShape)
-                    .padding(horizontal = 20.mpx, vertical = 16.mpx),
-                horizontalArrangement = Arrangement.spacedBy(16.mpx),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LivePlate(channel.displayLogoUrl, 108.mpx, 70.mpx, fallbackLogoUrl = channel.logoUrl)
-                Column(Modifier.weight(1f)) {
-                    if (showNumber && channel.number != null) {
-                        Text(
-                            text = "Canal ${channel.number}",
-                            style = stageText(14, 600),
-                            color = accent,
-                            maxLines = 1,
-                        )
-                    }
-                    Text(
-                        text = channelName.orEmpty(),
-                        style = stageText(24, 800),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                    .height(220.mpx)
+                    .clip(panelShape),
+            )
         }
 
-        // Middle card: Current programme details (title, duration, category, synopsis, progress)
+        // Main card: Channel name + current programme (no duplicate logo)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color(0xFF111318), panelShape)
                 .border(1.mpx, Color.White.copy(alpha = 0.08f), panelShape)
-                .padding(horizontal = 22.mpx, vertical = 20.mpx),
+                .padding(horizontal = 24.mpx, vertical = 20.mpx),
         ) {
+            if (!channelName.isNullOrBlank()) {
+                val numPrefix = if (showNumber && channel?.number != null) "${channel.number} · " else ""
+                Text(
+                    text = "$numPrefix$channelName",
+                    style = stageText(20, 700),
+                    color = StageColors.Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(6.mpx))
+            }
             if (now != null) {
                 val durMin = ((now.stopMs - now.startMs) / 60_000L).coerceAtLeast(1L)
                 val durLabel = if (durMin >= 60L) "${durMin / 60}h ${(durMin % 60).toString().padStart(2, '0')}m" else "${durMin}m"
                 Text(
                     text = now.title,
-                    style = stageText(28, 800),
+                    style = stageText(34, 800),
                     color = accent,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(6.mpx))
+                Spacer(Modifier.height(8.mpx))
                 Text(
                     text = "${formatTime(now.startMs)} - ${formatTime(now.stopMs)}  ·  $durLabel",
-                    style = stageText(17, 600).copy(fontFeatureSettings = Tabular),
+                    style = stageText(19, 600).copy(fontFeatureSettings = Tabular),
                     color = StageColors.Muted,
                     maxLines = 1,
                 )
@@ -409,18 +412,18 @@ internal fun LiveStagePane(
                     Spacer(Modifier.height(10.mpx))
                     Text(
                         text = cats,
-                        style = stageText(18, 700),
+                        style = stageText(20, 700),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 now.description?.takeIf { it.isNotBlank() }?.let { desc ->
-                    Spacer(Modifier.height(8.mpx))
+                    Spacer(Modifier.height(10.mpx))
                     Text(
                         text = desc,
-                        style = stageText(17, 400).copy(lineHeight = 25.mpxSp),
-                        color = Color(0xFFD0D8D5),
+                        style = stageText(19, 400).copy(lineHeight = 27.mpxSp),
+                        color = Color(0xFFD6DFDC),
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -430,31 +433,24 @@ internal fun LiveStagePane(
                     StageProgress(progressOf(now, clockMs), Modifier.weight(1f), flat = true)
                     Text(
                         text = timeLeftText(minutesLeft(now, clockMs)),
-                        style = stageText(15, 600).copy(fontFeatureSettings = Tabular),
+                        style = stageText(17, 600).copy(fontFeatureSettings = Tabular),
                         color = StageColors.Muted,
                         maxLines = 1,
                     )
                 }
             } else {
                 Text(
-                    text = channelName.orEmpty(),
-                    style = stageText(24, 700),
-                    color = Color.White,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(6.mpx))
-                Text(
                     text = stringResource(R.string.content_epg_no_programme),
-                    style = stageText(16, 400),
+                    style = stageText(18, 400),
                     color = StageColors.Muted,
                 )
             }
         }
 
-        // Bottom card: Upcoming programmes with relative start ("en X min")
+        // Bottom card: 5-6 upcoming programmes
         val upcomingList = buildList {
             nowNext?.next?.let(::add)
-            nowNext?.upcoming?.forEach { if (size < 3) add(it) }
+            nowNext?.upcoming?.forEach { if (size < 6) add(it) }
         }
         if (upcomingList.isNotEmpty()) {
             Column(
@@ -462,7 +458,7 @@ internal fun LiveStagePane(
                     .fillMaxWidth()
                     .background(Color(0xFF111318), panelShape)
                     .border(1.mpx, Color.White.copy(alpha = 0.08f), panelShape)
-                    .padding(horizontal = 20.mpx, vertical = 14.mpx),
+                    .padding(horizontal = 22.mpx, vertical = 16.mpx),
                 verticalArrangement = Arrangement.spacedBy(10.mpx),
             ) {
                 upcomingList.forEach { prog ->
@@ -475,13 +471,13 @@ internal fun LiveStagePane(
                     ) {
                         Text(
                             text = formatTime(prog.startMs),
-                            style = stageText(16, 700).copy(fontFeatureSettings = Tabular),
+                            style = stageText(18, 700).copy(fontFeatureSettings = Tabular),
                             color = accent,
                             maxLines = 1,
                         )
                         Text(
                             text = prog.title,
-                            style = stageText(16, 500),
+                            style = stageText(18, 500),
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -489,7 +485,7 @@ internal fun LiveStagePane(
                         )
                         Text(
                             text = inLabel,
-                            style = stageText(14, 500),
+                            style = stageText(15, 500),
                             color = StageColors.Muted,
                             maxLines = 1,
                         )

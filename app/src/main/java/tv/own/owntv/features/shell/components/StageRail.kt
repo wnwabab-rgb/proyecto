@@ -389,14 +389,7 @@ private fun TopNavPill(
         onClick = onClick,
         radius = r,
         modifier = modifier.height(pillHeight),
-        idle = if (active) {
-            Modifier
-                .background(a.accent.copy(alpha = 0.18f), RoundedCornerShape(r))
-                .border(1.mpx, a.accent, RoundedCornerShape(r))
-        } else {
-            Modifier
-                .background(Color(0xFF111318), RoundedCornerShape(r))
-        },
+        idle = Modifier,
         contentAlignment = Alignment.Center,
     ) { focused ->
         val tint = when {

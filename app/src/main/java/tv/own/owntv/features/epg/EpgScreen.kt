@@ -526,8 +526,8 @@ fun EpgScreen(
         val videoNowTitle = videoChannel?.let { ch -> programmeAt(vm.cachedProgrammes(ch), liveNow)?.takeIf { liveNow < it.stopMs }?.title }
 
         val epgHeaderBlock: @Composable () -> Unit = {
-            // Compact 1-line programme info bar above the full-screen 2606-style grid (no video preview).
-            if (topChannel != null) {
+            // Title sample bar removed per user request (full-screen 2606 grid).
+            if (false && topChannel != null) {
                 val chName = ProviderTags.parse(topChannel.name).name
                 val fmtBar = tv.own.owntv.ui.format.rememberSystemTimeFormatter()
                 Row(
@@ -818,18 +818,7 @@ fun EpgScreen(
                             onClick = { sheetOpen = true },
                             modifier = Modifier.focusRequester(categoryTool).widthIn(max = 220.mpx),
                         )
-                        StageTool(
-                            text = null, icon = OwnTVIcon.SORT, value = guideSortLabel(sortGuide), trailingIcon = OwnTVIcon.CHEVRON_DOWN,
-                            onClick = { returnTo = { runCatching { orderTool.requestFocus() } }; orderOpen = true },
-                            modifier = Modifier.focusRequester(orderTool),
-                        )
-                        StageTool(
-                            text = null,
-                            icon = if (epgViewMode == tv.own.owntv.player.EpgViewMode.AGENDA) OwnTVIcon.GRID else OwnTVIcon.LIST,
-                            value = epgViewMode.displayName,
-                            valueAccent = true,
-                            onClick = { tv.own.owntv.player.PlaybackUiPrefs.setEpgViewMode(context, epgViewMode.next()) },
-                        )
+                        // Proveedor (sort) and Agenda toggle removed in D ONE flat EPG.
                     }
                     if (advancedMode && !transparentOverlay) {
                         StageTool(

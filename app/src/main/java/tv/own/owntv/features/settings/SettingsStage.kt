@@ -257,7 +257,7 @@ fun StageSettingsPage(
             // The 1920 px design frame as fractions of the real width, so other zooms reflow.
             val w = maxWidth / 1920f
             Row(
-                Modifier.fillMaxWidth().padding(start = w * 64, end = w * 64, top = 128.mpx).height(60.mpx),
+                Modifier.fillMaxWidth().padding(start = w * 64, end = w * 64, top = 24.mpx).height(56.mpx),
                 horizontalArrangement = Arrangement.spacedBy(16.mpx),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -291,21 +291,25 @@ fun StageSettingsPage(
                     onActivate = onSearchActivate,
                 )
             }
-            val rowsTop = if (toolbar != null) 300.mpx else 210.mpx
+            val help = panel.help
+            val editor = panel.editor
+            val showRightPanel = editor != null || panelTop != null
+            val contentW = if (showRightPanel) w * 1060 else w * 1792
+            val rowsTop = if (toolbar != null) 182.mpx else 98.mpx
             if (toolbar != null) {
                 Row(
-                    Modifier.padding(start = w * 50, top = 210.mpx).width(w * 1060).height(84.mpx).padding(horizontal = 6.mpx),
+                    Modifier.padding(start = w * 50, top = 98.mpx).width(contentW).height(76.mpx).padding(horizontal = 6.mpx),
                     horizontalArrangement = Arrangement.spacedBy(8.mpx),
                     verticalAlignment = Alignment.CenterVertically,
                     content = toolbar,
                 )
             }
-            if (list != null) list(Modifier.padding(start = w * 50, top = rowsTop).width(w * 1060).fillMaxHeight())
+            if (list != null) list(Modifier.padding(start = w * 50, top = rowsTop).width(contentW).fillMaxHeight())
             else CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
                 Column(
                     Modifier
                         .padding(start = w * 50, top = rowsTop)
-                        .width(w * 1060)
+                        .width(contentW)
                         .fillMaxHeight()
                         .focusRequester(rowsFocus)
                         .focusGroup()
@@ -315,23 +319,17 @@ fun StageSettingsPage(
                     content = rows,
                 )
             }
-            val help = panel.help
-            val editor = panel.editor
-            if (help != null || panelTop != null || editor != null) {
+            if (showRightPanel) {
                 Column(
                     Modifier
-                        .padding(start = w * 1160, top = 240.mpx)
+                        .padding(start = w * 1160, top = 98.mpx)
                         .width(w * 696)
-                        .heightIn(max = maxHeight - 280.mpx)
-                        .stageGlass(30.mpx)
-                        .padding(26.mpx),
+                        .heightIn(max = maxHeight - 130.mpx)
+                        .stageGlass(20.mpx)
+                        .padding(24.mpx),
                 ) {
                     if (editor != null) SettingPanelEditor(editor, help, onClosed = { panel.opener?.let { r -> runCatching { r.requestFocus() } } })
-                    else {
-                        // A row that brings its own picture (Popup size's sample) shows it in place of the page's.
-                        if (panelTop != null && help?.extra == null) panelTop()
-                        if (help != null) SettingPanelBody(help)
-                    }
+                    else if (panelTop != null) panelTop()
                 }
             }
         }

@@ -137,8 +137,8 @@ fun ChannelListOverlay(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.mpx, vertical = 22.mpx),
-            horizontalArrangement = Arrangement.spacedBy(20.mpx),
+                .padding(horizontal = 16.mpx, vertical = 14.mpx),
+            horizontalArrangement = Arrangement.spacedBy(10.mpx),
         ) {
             ChannelListPanel(
                 channels = channels,
@@ -172,7 +172,7 @@ fun ChannelListOverlay(
                 val accent = stageAccent.accent
                 val nowProg = focusedProgrammes.firstOrNull { overlayClockMs in it.startMs until it.stopMs }
                 val fallbackNow = nowProgrammes[ch.id]
-                val upcoming = focusedProgrammes.filter { it.startMs >= overlayClockMs }.take(2)
+                val upcoming = focusedProgrammes.filter { it.startMs >= overlayClockMs }.take(4)
                 val cardShape = RoundedCornerShape(14.mpx)
 
                 Column(
@@ -201,7 +201,7 @@ fun ChannelListOverlay(
                             Spacer(Modifier.height(4.mpx))
                             Text(
                                 text = titleNow,
-                                style = stageText(24, 800),
+                                style = stageText(28, 800),
                                 color = accent,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
