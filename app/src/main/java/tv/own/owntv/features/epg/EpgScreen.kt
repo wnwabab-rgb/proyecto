@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -614,7 +615,8 @@ fun EpgScreen(
                             val eReq = remember(progIconUrl, eCtx) {
                                 coil3.request.ImageRequest.Builder(eCtx)
                                     .data(progIconUrl)
-                                    .size(256, 256)
+                                    .size(320, 320)
+                                    .scale(coil3.size.Scale.FIT)
                                     .build()
                             }
                             coil3.compose.AsyncImage(
@@ -622,8 +624,9 @@ fun EpgScreen(
                                 contentDescription = shown?.title,
                                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                                 modifier = Modifier
-                                    .size(144.mpx)
-                                    .clip(RoundedCornerShape(12.mpx)),
+                                    .heightIn(max = 148.mpx)
+                                    .widthIn(max = 220.mpx)
+                                    .clip(RoundedCornerShape(10.mpx)),
                             )
                         }
                     }

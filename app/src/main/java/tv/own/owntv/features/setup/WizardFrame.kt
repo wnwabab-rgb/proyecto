@@ -80,10 +80,12 @@ internal fun WizardFrame(
             horizontalArrangement = Arrangement.spacedBy(14.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            androidx.compose.foundation.layout.Box(
-                Modifier
-                    .size(12.mpx)
-                    .background(a.accent, androidx.compose.foundation.shape.CircleShape),
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_play_mark),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(a.accent),
+                modifier = Modifier.size(32.mpx),
             )
             androidx.compose.foundation.Image(
                 painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_wordmark),

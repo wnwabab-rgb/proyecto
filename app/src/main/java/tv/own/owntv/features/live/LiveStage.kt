@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -397,7 +398,8 @@ internal fun LiveStagePane(
                     val imgReq = remember(progImageUrl, imgCtx) {
                         coil3.request.ImageRequest.Builder(imgCtx)
                             .data(progImageUrl)
-                            .size(256, 256)
+                            .size(320, 320)
+                            .scale(coil3.size.Scale.FIT)
                             .build()
                     }
                     AsyncImage(
@@ -405,8 +407,9 @@ internal fun LiveStagePane(
                         contentDescription = now?.title,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .size(164.mpx)
-                            .clip(RoundedCornerShape(12.mpx)),
+                            .heightIn(max = 172.mpx)
+                            .widthIn(max = 220.mpx)
+                            .clip(RoundedCornerShape(10.mpx)),
                     )
                 }
             }
@@ -674,7 +677,7 @@ internal fun LiveCategories(
     val a = stageAccent
     Column(
         modifier
-            .then(if (sheet) Modifier.stageGlass(StageRadii.Sheet, overContent = true).border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(StageRadii.Sheet)).padding(horizontal = 16.mpx, vertical = 26.mpx) else Modifier),
+            .then(if (sheet) Modifier.background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(16.mpx)).border(1.mpx, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.mpx)).padding(horizontal = 16.mpx, vertical = 22.mpx) else Modifier),
     ) {
         if (sheet) {
             Row(

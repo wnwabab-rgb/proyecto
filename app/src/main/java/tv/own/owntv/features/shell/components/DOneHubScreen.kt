@@ -125,19 +125,22 @@ fun DOneHubScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                horizontalArrangement = Arrangement.spacedBy(10.mpx),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier
-                        .size(26.mpx)
-                        .background(accent, RoundedCornerShape(6.mpx)),
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_play_mark),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(accent),
+                    modifier = Modifier.size(38.mpx),
                 )
-                Text(
-                    text = "D ONE",
-                    style = stageText(30, 800),
-                    color = Color.White,
-                    maxLines = 1,
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_wordmark),
+                    contentDescription = "ONE",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
+                    modifier = Modifier.height(30.mpx),
                 )
             }
 
@@ -283,13 +286,13 @@ private fun HubTopIconBtn(
         radius = 12.mpx,
         focusStyle = StageFocus.FX,
         idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.14f), shape),
-        modifier = modifier.size(48.mpx),
+        modifier = modifier.size(54.mpx),
         contentAlignment = Alignment.Center,
     ) { focused ->
         OwnTVIcon(
             icon = icon,
             tint = if (focused) accent else StageColors.Muted,
-            modifier = Modifier.size(24.mpx),
+            modifier = Modifier.size(28.mpx),
         )
     }
 }
@@ -321,7 +324,7 @@ private fun HubPrimaryCard(
             OwnTVIcon(
                 icon = icon,
                 tint = accent,
-                modifier = Modifier.size(54.mpx),
+                modifier = Modifier.size(74.mpx),
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.mpx)) {
                 Text(
@@ -369,7 +372,7 @@ private fun HubSecondaryTile(
             OwnTVIcon(
                 icon = icon,
                 tint = accent,
-                modifier = Modifier.size(36.mpx),
+                modifier = Modifier.size(52.mpx),
             )
             Text(
                 text = label,

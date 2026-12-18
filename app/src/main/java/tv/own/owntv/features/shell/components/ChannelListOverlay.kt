@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -131,7 +133,7 @@ fun ChannelListOverlay(
             .fillMaxSize()
             .trapAllFocusExit()
             .focusGroup()
-            .background(Color.Black.copy(alpha = 0.62f)),
+            .background(Color.Black.copy(alpha = 0.72f)),
     ) {
         val channelPanelFocus = remember { FocusRequester() }
         Row(
@@ -165,94 +167,144 @@ fun ChannelListOverlay(
                     .weight(0.56f),
             )
 
-            // Right translucent EPG column (screenshot 2605): top = current programme, bottom = next 2 upcoming
+            // Unified right EPG column matching Emisiones en directo (LiveStagePane), transparent over live video
             val ch = focusedChannel
             if (ch != null && !history) {
                 val formatTime = rememberSystemTimeFormatter()
                 val accent = stageAccent.accent
                 val nowProg = focusedProgrammes.firstOrNull { overlayClockMs in it.startMs until it.stopMs }
                 val fallbackNow = nowProgrammes[ch.id]
-                val upcoming = focusedProgrammes.filter { it.startMs >= overlayClockMs }.take(4)
-                val cardShape = RoundedCornerShape(14.mpx)
+                val upcoming = focusedProgrammes.filter { it.startMs >= overlayClockMs }.take(5)
+                val cardShape = RoundedCornerShape(16.mpx)
+                val titleNow = nowProg?.title ?: fallbackNow?.title ?: nowPlaying[ch.id]
+                val startMs = nowProg?.startMs ?: fallbackNow?.startMs ?: 0L
+                val stopMs = nowProg?.stopMs ?: fallbackNow?.stopMs ?: 0L
+                val progImageUrl = remember(ch.epgChannelId, startMs, titleNow) {
+                    if (titleNow.isNullOrBlank()) null
+                    else tv.own.owntv.core.epg.EpgProgrammeIcons.find(ch.epgChannelId, startMs, titleNow)
+                }
 
                 Column(
                     modifier = Modifier
                         .fillMaxHeight()
                         .weight(0.44f),
-                    verticalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(14.mpx),
                 ) {
-                    // Top translucent info card
+                    // Top transparent bordered card: channel + programme + optional uncropped EPG image + progress
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            
-                            .border(1.mpx, Color.White.copy(alpha = 0.10f), cardShape)
+                            .border(1.mpx, Color.White.copy(alpha = 0.12f), cardShape)
                             .padding(horizontal = 22.mpx, vertical = 18.mpx),
                     ) {
-                        Text(
-                            text = ProviderTags.parse(ch.name).name,
-                            style = stageText(17, 600),
-                            color = StageColors.Muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val titleNow = nowProg?.title ?: fallbackNow?.title ?: nowPlaying[ch.id]
-                        if (!titleNow.isNullOrBlank()) {
-                            Spacer(Modifier.height(4.mpx))
-                            Text(
-                                text = titleNow,
-                                style = stageText(28, 800),
-                                color = accent,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val startMs = nowProg?.startMs ?: fallbackNow?.startMs ?: 0L
-                            val stopMs = nowProg?.stopMs ?: fallbackNow?.stopMs ?: 0L
-                            if (stopMs > startMs && startMs > 0L) {
-                                val durMin = ((stopMs - startMs) / 60_000L).coerceAtLeast(1L)
-                                val durText = if (durMin >= 60L) "${durMin / 60}h ${(durMin % 60).toString().padStart(2, '0')}m" else "${durMin}m"
-                                Spacer(Modifier.height(6.mpx))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.mpx),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                val numPrefix = if (showNumbers && ch.number != null) "CH ${ch.number} · " else ""
                                 Text(
-                                    text = "$durText  ·  ${formatTime(startMs)}-${formatTime(stopMs)}",
-                                    style = stageText(15, 600),
-                                    color = StageColors.Muted,
+                                    text = "$numPrefix${ProviderTags.parse(ch.name).name}",
+                                    style = stageText(18, 700),
+                                    color = accent,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (!titleNow.isNullOrBlank()) {
+                                    Spacer(Modifier.height(6.mpx))
+                                    Text(
+                                        text = titleNow,
+                                        style = stageText(30, 800),
+                                        color = Color.White,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (stopMs > startMs && startMs > 0L) {
+                                        val durMin = ((stopMs - startMs) / 60_000L).coerceAtLeast(1L)
+                                        val durText = if (durMin >= 60L) "${durMin / 60}h ${(durMin % 60).toString().padStart(2, '0')}m" else "${durMin}m"
+                                        Spacer(Modifier.height(6.mpx))
+                                        Text(
+                                            text = "${formatTime(startMs)} - ${formatTime(stopMs)}  ·  $durText",
+                                            style = stageText(17, 600),
+                                            color = StageColors.Muted,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                            if (!progImageUrl.isNullOrBlank()) {
+                                val imgCtx = coil3.compose.LocalPlatformContext.current
+                                val imgReq = remember(progImageUrl, imgCtx) {
+                                    coil3.request.ImageRequest.Builder(imgCtx)
+                                        .data(progImageUrl)
+                                        .size(320, 320)
+                                        .scale(coil3.size.Scale.FIT)
+                                        .build()
+                                }
+                                coil3.compose.AsyncImage(
+                                    model = imgReq,
+                                    contentDescription = titleNow,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                    modifier = Modifier
+                                        .heightIn(max = 160.mpx)
+                                        .widthIn(max = 200.mpx)
+                                        .clip(RoundedCornerShape(10.mpx)),
                                 )
                             }
+                        }
+
+                        if (!titleNow.isNullOrBlank()) {
                             val desc = nowProg?.description?.takeIf { it.isNotBlank() } ?: fallbackNow?.description?.takeIf { it.isNotBlank() }
                             if (!desc.isNullOrBlank()) {
                                 Spacer(Modifier.height(10.mpx))
                                 Text(
                                     text = desc,
-                                    style = stageText(16, 400),
-                                    color = Color(0xFFE0E6E4),
+                                    style = stageText(17, 400),
+                                    color = Color(0xFFDCE4E1),
                                     maxLines = 4,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            if (stopMs > startMs && overlayClockMs in startMs until stopMs) {
+                                val progress = ((overlayClockMs - startMs).toFloat() / (stopMs - startMs).toFloat()).coerceIn(0f, 1f)
+                                val minsLeft = ((stopMs - overlayClockMs) / 60_000L).coerceAtLeast(1L)
+                                Spacer(Modifier.height(14.mpx))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                                ) {
+                                    tv.own.owntv.ui.stage.StageProgress(progress, Modifier.weight(1f), flat = true)
+                                    Text(
+                                        text = "${minsLeft}m",
+                                        style = stageText(15, 600),
+                                        color = StageColors.Muted,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         } else {
-                            Spacer(Modifier.height(6.mpx))
+                            Spacer(Modifier.height(8.mpx))
                             Text(
                                 text = stringResource(R.string.content_epg_no_programme),
-                                style = stageText(16, 400),
+                                style = stageText(17, 400),
                                 color = StageColors.Muted,
                             )
                         }
                     }
 
-                    // Bottom translucent upcoming schedule card
+                    // Bottom transparent bordered upcoming schedule card (up to 5 programmes)
                     if (upcoming.isNotEmpty()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                
-                                .border(1.mpx, Color.White.copy(alpha = 0.10f), cardShape)
+                                .border(1.mpx, Color.White.copy(alpha = 0.12f), cardShape)
                                 .padding(horizontal = 20.mpx, vertical = 14.mpx),
-                            verticalArrangement = Arrangement.spacedBy(8.mpx),
+                            verticalArrangement = Arrangement.spacedBy(10.mpx),
                         ) {
                             upcoming.forEach { p ->
                                 val inMin = ((p.startMs - overlayClockMs) / 60_000L).coerceAtLeast(1L)
-                                val inText = if (inMin >= 60L) "en ${inMin / 60}h ${inMin % 60} minutos" else "en $inMin minutos"
+                                val inText = if (inMin >= 60L) "en ${inMin / 60}h ${inMin % 60} min" else "en $inMin min"
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(12.mpx),
@@ -260,13 +312,13 @@ fun ChannelListOverlay(
                                 ) {
                                     Text(
                                         text = formatTime(p.startMs),
-                                        style = stageText(16, 700),
+                                        style = stageText(17, 700),
                                         color = accent,
                                         maxLines = 1,
                                     )
                                     Text(
                                         text = p.title,
-                                        style = stageText(16, 500),
+                                        style = stageText(17, 500),
                                         color = Color.White,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -346,8 +398,7 @@ internal fun ChannelListPanel(
     val accent = stageAccent.accent
     Column(
         modifier = modifier
-            .stageGlass(StageRadii.Sheet, overContent = true)
-            .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(StageRadii.Sheet))
+            .border(1.mpx, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.mpx))
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when {

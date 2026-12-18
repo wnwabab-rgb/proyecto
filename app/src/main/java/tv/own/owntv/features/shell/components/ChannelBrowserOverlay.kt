@@ -1,6 +1,7 @@
 package tv.own.owntv.features.shell.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Row
@@ -120,13 +121,12 @@ fun ChannelBrowserOverlay(
     }
     BackHandler { onDismiss() }
 
-    val shade = tv.own.owntv.ui.theme.stageTone(Color(2, 5, 6), Color(244, 247, 245))
     Box(
         modifier
             .fillMaxSize()
             .trapAllFocusExit()
             .focusGroup()
-            .gradientWash(false, 0f to shade.copy(alpha = 0.78f), 0.55f to shade.copy(alpha = 0.5f), 0.8f to Color.Transparent),
+            .background(Color.Black.copy(alpha = 0.72f)),
     ) {
         Row(Modifier.align(Alignment.CenterStart).fillMaxHeight().padding(horizontal = 20.mpx, vertical = 22.mpx)) {
             LiveCategories(

@@ -832,10 +832,12 @@ private fun ModernCatalogImportScreen(
                 horizontalArrangement = Arrangement.spacedBy(18.mpx),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier
-                        .size(14.mpx)
-                        .background(stageAccent.accent, androidx.compose.foundation.shape.CircleShape),
+                Image(
+                    painter = painterResource(R.drawable.d_one_play_mark),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    colorFilter = ColorFilter.tint(stageAccent.accent),
+                    modifier = Modifier.size(44.mpx),
                 )
                 Image(
                     painter = painterResource(R.drawable.d_one_wordmark),

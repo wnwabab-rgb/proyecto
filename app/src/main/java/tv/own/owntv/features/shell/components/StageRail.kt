@@ -313,15 +313,23 @@ internal fun DOneSideMenuDrawer(
                 .focusGroup(),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                horizontalArrangement = Arrangement.spacedBy(8.mpx),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 10.mpx),
             ) {
-                Box(Modifier.size(18.mpx).background(accent, RoundedCornerShape(4.mpx)))
-                Text(
-                    text = "D ONE",
-                    style = stageText(22, 800),
-                    color = Color.White,
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_play_mark),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(accent),
+                    modifier = Modifier.size(28.mpx),
+                )
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_wordmark),
+                    contentDescription = "ONE",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
+                    modifier = Modifier.height(22.mpx),
                 )
             }
 

@@ -2313,25 +2313,7 @@ fun OwnTVShell(
                         )
                     }
                 }
-                // Right — sleek transparent EPG guide overlaid right on top of the playing live channel!
-                if (showTransparentGuide && isLiveChannel) {
-                    EpgScreen(
-                        restoreFocus = false,
-                        onPlayChannel = { ch, chList, key ->
-                            showTransparentGuide = false
-                            liveVm.watchFromGuide(ch, chList, key)
-                        },
-                        onPlayCatchup = { ch, prog ->
-                            showTransparentGuide = false
-                            liveVm.playCatchupProgramme(ch, prog)
-                        },
-                        previewEnabled = false,
-                        liveMode = true,
-                        transparentOverlay = true,
-                        onDismissOverlay = { showTransparentGuide = false },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                // Legacy duplicate in-player EPG overlay removed — unified into ChannelListOverlay.
                 // Right — recently watched, to hop straight back to the previous channel.
                 if (showHistoryList && isLiveChannel && historyChannels.isNotEmpty()) {
                     tv.own.owntv.features.shell.components.ChannelListOverlay(
