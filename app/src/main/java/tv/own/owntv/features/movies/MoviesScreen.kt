@@ -288,15 +288,15 @@ fun MoviesScreen(
     // NOTE: plain constructors, not remember*State() — these are created lazily inside getOrPut, so a
     // @Composable/rememberSaveable call here would register slots conditionally and corrupt the slot table.
     val effectiveGridState = if (rememberMovies) perCategoryGrid.getOrPut(selectedKey) { LazyGridState() } else gridState
-    val movieAtTop by remember(effectiveGridState, listState, viewMode, openedMovie) {
+    val effectiveListState = if (rememberMovies) perCategoryList.getOrPut(selectedKey) { LazyListState() } else listState
+    val movieAtTop by remember(effectiveGridState, effectiveListState, viewMode, openedMovie) {
         androidx.compose.runtime.derivedStateOf {
             if (openedMovie != null) true
-            else if (viewMode == SettingsRepository.VodView.LIST) listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40
+            else if (viewMode == SettingsRepository.VodViewMode.LIST) effectiveListState.firstVisibleItemIndex == 0 && effectiveListState.firstVisibleItemScrollOffset < 40
             else effectiveGridState.firstVisibleItemIndex == 0 && effectiveGridState.firstVisibleItemScrollOffset < 40
         }
     }
     LaunchedEffect(movieAtTop) { onHeaderVisibleChange(movieAtTop) }
-    val effectiveListState = if (rememberMovies) perCategoryList.getOrPut(selectedKey) { LazyListState() } else listState
     LaunchedEffect(selectedKey, rememberMovies) {
         if (!rememberMovies) { runCatching { gridState.scrollToItem(0) }; runCatching { listState.scrollToItem(0) } }
     }

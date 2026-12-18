@@ -221,6 +221,7 @@ fun SeriesScreen(
             detailOpen = detailOpen,
             onRegisterFocusCurrent = { focusSeriesGridNow = it },
             onEntryHook = if (detailOpen) null else onEntryHook,
+            onHeaderVisibleChange = onHeaderVisibleChange,
             modifier = modifier,
         )
         openedSeries?.let { show ->
@@ -262,6 +263,7 @@ private fun SeriesGrid(
     detailOpen: Boolean = false,
     onRegisterFocusCurrent: ((() -> Boolean)?) -> Unit = {},
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
+    onHeaderVisibleChange: (Boolean) -> Unit = {},
     modifier: Modifier,
 ) {
     val alreadyDownloadedMessage = stringResource(R.string.content_already_downloaded)
@@ -349,15 +351,15 @@ private fun SeriesGrid(
     // NOTE: plain constructors, not remember*State() — these are created lazily inside getOrPut, so a
     // @Composable/rememberSaveable call here would register slots conditionally and corrupt the slot table.
     val effectiveGridState = if (rememberSeries) perCategoryGrid.getOrPut(selectedKey) { androidx.compose.foundation.lazy.grid.LazyGridState() } else gridState
-    val seriesAtTop by remember(effectiveGridState, listState, viewMode, openedSeries) {
+    val effectiveListState = if (rememberSeries) perCategoryList.getOrPut(selectedKey) { androidx.compose.foundation.lazy.LazyListState() } else listState
+    val seriesAtTop by remember(effectiveGridState, effectiveListState, viewMode, detailOpen) {
         androidx.compose.runtime.derivedStateOf {
-            if (openedSeries != null) true
-            else if (viewMode == SettingsRepository.VodView.LIST) listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40
+            if (detailOpen) true
+            else if (viewMode == SettingsRepository.VodViewMode.LIST) effectiveListState.firstVisibleItemIndex == 0 && effectiveListState.firstVisibleItemScrollOffset < 40
             else effectiveGridState.firstVisibleItemIndex == 0 && effectiveGridState.firstVisibleItemScrollOffset < 40
         }
     }
     LaunchedEffect(seriesAtTop) { onHeaderVisibleChange(seriesAtTop) }
-    val effectiveListState = if (rememberSeries) perCategoryList.getOrPut(selectedKey) { androidx.compose.foundation.lazy.LazyListState() } else listState
     LaunchedEffect(selectedKey, rememberSeries) {
         if (!rememberSeries) { runCatching { gridState.scrollToItem(0) }; runCatching { listState.scrollToItem(0) } }
     }

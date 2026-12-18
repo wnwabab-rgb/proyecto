@@ -172,10 +172,6 @@ fun OwnTVShell(
     var focusedLayer by remember { mutableStateOf(ShellLayer.SIDEBAR) }
     var inHub by remember(activeProfileId) { mutableStateOf(true) }
     var settingsOpenedFromHub by remember { mutableStateOf(false) }
-    LaunchedEffect(selectedSection, extraTab, inHub) {
-        hideTopHeader = false
-        if (inHub) sideMenuOpen = false
-    }
     val syncTracker = koinInject<tv.own.owntv.core.sync.SyncActivityTracker>()
     val activeSyncsNow by syncTracker.active.collectAsStateWithLifecycle()
     val categoryDao = koinInject<tv.own.owntv.core.database.dao.CategoryDao>()
@@ -264,6 +260,10 @@ fun OwnTVShell(
     var searchTakesFocus by remember { mutableStateOf(true) }
     var moreEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
     var extraTab by remember { mutableStateOf<tv.own.owntv.features.shell.components.ShellExtraTab?>(null) }
+    LaunchedEffect(selectedSection, extraTab, inHub) {
+        hideTopHeader = false
+        if (inHub) sideMenuOpen = false
+    }
     LaunchedEffect(hideLiveInKids, selectedSection) {
         if (hideLiveInKids && (selectedSection == MainSection.LIVE_TV || selectedSection == MainSection.EPG)) {
             extraTab = null
