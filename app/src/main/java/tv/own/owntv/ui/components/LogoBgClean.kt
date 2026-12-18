@@ -112,21 +112,9 @@ object WhiteBgStripTransformation : Transformation() {
 }
 
 @Composable
-fun rememberCleanLogoModel(logoUrl: String?): Any? {
-    val context = LocalContext.current
-    return remember(logoUrl, context) {
-        val clean = logoUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return@remember null
-        ImageRequest.Builder(context)
-            .data(clean)
-            .size(160, 110)
-            .memoryCacheKey("logo_clean_$clean")
-            .allowHardware(false)
-            .transformations(WhiteBgStripTransformation)
-            .build()
-    }
-}
+fun rememberCleanLogoModel(logoUrl: String?): Any? = rememberSizedLogoModel(logoUrl)
 
-/** Bounded-decode logo request without white-bg stripping (used on fallback attempts). */
+/** Fast hardware-decoded bounded logo request (zero software pixel reads while scrolling). */
 @Composable
 fun rememberSizedLogoModel(logoUrl: String?): Any? {
     val context = LocalContext.current
@@ -134,8 +122,9 @@ fun rememberSizedLogoModel(logoUrl: String?): Any? {
         val clean = logoUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return@remember null
         ImageRequest.Builder(context)
             .data(clean)
-            .size(160, 110)
-            .memoryCacheKey("logo_raw_$clean")
+            .size(140, 96)
+            .memoryCacheKey("logo_hw_$clean")
+            .allowHardware(true)
             .build()
     }
 }

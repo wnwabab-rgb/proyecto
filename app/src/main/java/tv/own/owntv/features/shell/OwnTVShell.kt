@@ -2050,7 +2050,7 @@ fun OwnTVShell(
                     sources = previewChannel?.takeIf { isTunedLive }?.let { ch ->
                         tv.own.owntv.player.HudSources(load = { channelVersions.of(ch) }, playingId = ch.id, onPick = liveVm::ensurePlaying)
                     },
-                    onOpenGuide = if (isTunedLive) { { showChannelList = false; showTransparentGuide = true } } else null,
+                    onOpenGuide = null,
                     recentChannels = if (isTunedLive) historyChannels else emptyList(),
                     recentNowPlaying = historyNowPlaying,
                     recentProgrammes = if (isTunedLive) overlayProgrammes else emptyMap(),

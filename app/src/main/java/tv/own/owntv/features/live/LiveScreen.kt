@@ -192,7 +192,8 @@ fun LiveScreen(
     }
     val rowClockMs = rememberMinuteClock()
     // Preview runs only when the player isn't busy (previewEnabled) AND the user hasn't turned it off.
-    val effectivePreview = previewEnabled && livePreviewSetting
+    // Video preview disabled in Live TV browse (screenshot 599 style — zero Amlogic decoder churn).
+    val effectivePreview = false
 
     // NOTE: do NOT stop the player when LiveScreen leaves composition — going fullscreen disposes
     // this screen, and stopping here would abort the stream that was just started. Playback is

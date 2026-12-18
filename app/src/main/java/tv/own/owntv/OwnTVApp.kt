@@ -33,7 +33,7 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
 
     companion object {
         /** Lightweight OTT-style upper bound for image disk cache (24 MB). */
-        private const val MAX_IMAGE_CACHE_BYTES = 24L * 1024 * 1024
+        private const val MAX_IMAGE_CACHE_BYTES = 48L * 1024 * 1024
 
         /** Lower bound (16 MB) so icons & posters stay cached without bloating storage. */
         private const val MIN_IMAGE_CACHE_BYTES = 16L * 1024 * 1024
@@ -260,6 +260,6 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
 
 /** Balanced 12% of heap capped at 32 MB (avoids poster eviction lag); low-RAM keeps 10% capped at 20 MB. */
 internal fun imageMemoryCacheBytes(heapBytes: Long, lowRam: Boolean): Long {
-    if (lowRam) return minOf((heapBytes * 0.10).toLong(), 20L * 1024 * 1024)
-    return minOf((heapBytes * 0.12).toLong(), 32L * 1024 * 1024)
+    if (lowRam) return minOf((heapBytes * 0.12).toLong(), 24L * 1024 * 1024)
+    return minOf((heapBytes * 0.16).toLong(), 44L * 1024 * 1024)
 }

@@ -1739,7 +1739,7 @@ private fun EpisodeView(
                 if (seriesPosterUrl != null) {
                     val spCtx = coil3.compose.LocalPlatformContext.current
                     val spReq = remember(seriesPosterUrl, spCtx) {
-                        coil3.request.ImageRequest.Builder(spCtx).data(seriesPosterUrl).size(300, 450).build()
+                        coil3.request.ImageRequest.Builder(spCtx).data(seriesPosterUrl).size(240, 360).build()
                     }
                     AsyncImage(
                         model = spReq,

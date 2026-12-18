@@ -1714,7 +1714,7 @@ private fun MovieDetailOverlay(
                     if (!posterUrl.isNullOrBlank()) {
                         val mpCtx = coil3.compose.LocalPlatformContext.current
                         val mpReq = remember(posterUrl, mpCtx) {
-                            coil3.request.ImageRequest.Builder(mpCtx).data(posterUrl).size(300, 450).build()
+                            coil3.request.ImageRequest.Builder(mpCtx).data(posterUrl).size(240, 360).build()
                         }
                         AsyncImage(
                             model = mpReq,

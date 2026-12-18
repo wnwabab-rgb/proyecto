@@ -245,7 +245,8 @@ fun EpgScreen(
 
     val previewOnOk by vm.guidePreviewOnOk.collectAsStateWithLifecycle()
     val paneChannel by liveVm.paneChannel.collectAsStateWithLifecycle()
-    val effectivePreview = !transparentOverlay && previewEnabled && livePreviewSetting && guidePreview && headerStyle != EpgHeaderStyle.PANORAMIC
+    // Video preview disabled in EPG (screenshot 2606 full-screen grid — instant open).
+    val effectivePreview = false
     val okPreviews: (ChannelEntity) -> Boolean = { ch ->
         okAction(previewOnOk, effectivePreview, paneChannel?.id?.takeIf { previewArmed }, ch.id) == OkAction.PREVIEW
     }
@@ -525,7 +526,45 @@ fun EpgScreen(
         val videoNowTitle = videoChannel?.let { ch -> programmeAt(vm.cachedProgrammes(ch), liveNow)?.takeIf { liveNow < it.stopMs }?.title }
 
         val epgHeaderBlock: @Composable () -> Unit = {
-            when (headerStyle) {
+            // Compact 1-line programme info bar above the full-screen 2606-style grid (no video preview).
+            if (topChannel != null) {
+                val chName = ProviderTags.parse(topChannel.name).name
+                val fmtBar = tv.own.owntv.ui.format.rememberSystemTimeFormatter()
+                Row(
+                    modifier = Modifier
+                        .padding(start = fx(64), end = fx(64), top = 6.mpx, bottom = 2.mpx)
+                        .fillMaxWidth()
+                        .background(Color(0xFF111318), RoundedCornerShape(12.mpx))
+                        .border(1.mpx, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.mpx))
+                        .padding(horizontal = 18.mpx, vertical = 10.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                ) {
+                    Text(
+                        text = chName,
+                        style = stageText(17, 700),
+                        color = stageAccent.accent,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = shown?.title ?: stringResource(R.string.content_epg_no_programme),
+                        style = stageText(18, 700),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (shown != null) {
+                        Text(
+                            text = "${fmtBar(shown.startMs)} - ${fmtBar(shown.stopMs)}",
+                            style = stageText(15, 600),
+                            color = StageColors.Muted,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            if (false) when (headerStyle) {
                 EpgHeaderStyle.UNIFIED -> {
                     Row(
                         modifier = Modifier

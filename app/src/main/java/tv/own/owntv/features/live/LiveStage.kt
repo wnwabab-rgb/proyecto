@@ -153,74 +153,84 @@ internal fun LiveStageRow(
     nowMs: Long = System.currentTimeMillis(),
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val rowShape = RoundedCornerShape(18.mpx)
+    val rowShape = RoundedCornerShape(12.mpx)
+    val formatTime = rememberSystemTimeFormatter()
     StageSurface(
         onClick = onClick,
         onLongClick = onLongClick,
-        radius = 18.mpx,
+        radius = 12.mpx,
         focusStyle = StageFocus.FX,
         idle = Modifier
-            .background(Color(0x9E10141F), rowShape)
-            .border(1.mpx, Color.White.copy(alpha = 0.09f), rowShape),
+            .background(Color(0xFF0D0F13), rowShape)
+            .border(1.mpx, Color.White.copy(alpha = 0.06f), rowShape),
         modifier = modifier
             .fillMaxWidth()
-            .height(106.mpx)
+            .height(94.mpx)
             .onFocusChanged { if (it.hasFocus) onFocus() },
         contentAlignment = Alignment.CenterStart,
     ) { focused ->
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.mpx),
-            horizontalArrangement = Arrangement.spacedBy(18.mpx),
+                .padding(horizontal = 16.mpx),
+            horizontalArrangement = Arrangement.spacedBy(16.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showNumber) {
                 Text(
                     channel.number?.toString().orEmpty(),
-                    style = stageText(21, 700).copy(textAlign = TextAlign.End, fontFeatureSettings = Tabular),
-                    color = if (focused) stageTone(Color(0xFFE6F2EE), StageColors.FxLine) else StageColors.Dim,
+                    style = stageText(18, 600).copy(textAlign = TextAlign.End, fontFeatureSettings = Tabular),
+                    color = if (focused) Color.White else StageColors.Dim,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(54.mpx),
+                    modifier = Modifier.width(44.mpx),
                 )
             }
-            LivePlate(channel.displayLogoUrl, 92.mpx, 60.mpx, fallbackLogoUrl = channel.logoUrl)
+            LivePlate(channel.displayLogoUrl, 86.mpx, 56.mpx, fallbackLogoUrl = channel.logoUrl)
             Column(Modifier.weight(1f)) {
                 Text(
                     name.name,
-                    style = stageText(24, 700),
-                    color = if (focused) StageColors.FxText else StageColors.Text,
+                    style = stageText(17, 600),
+                    color = if (focused) Color.White.copy(alpha = 0.92f) else StageColors.Muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 val title = now?.title ?: nowTitle
                 if (!title.isNullOrBlank()) {
-                    val left = now?.let { timeLeftText(minutesLeft(it, nowMs)) }
-                    val epgColor = if (focused) StageColors.FxText else StageColors.Text.copy(alpha = 0.90f)
-                    val leftColor = if (focused) StageColors.FxLine else StageColors.Muted
-                    Spacer(Modifier.height(3.mpx))
+                    Spacer(Modifier.height(2.mpx))
                     Text(
-                        buildAnnotatedString {
-                            append(title)
-                            if (left != null) withStyle(SpanStyle(color = leftColor)) { append(" · $left") }
-                        },
-                        style = stageText(24, 600),
-                        color = epgColor,
+                        title,
+                        style = stageText(22, 700),
+                        color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (now != null) {
-                    Spacer(Modifier.height(8.mpx))
-                    StageProgress(progressOf(now, nowMs), Modifier.width(320.mpx), flat = true)
+                    Spacer(Modifier.height(6.mpx))
+                    StageProgress(progressOf(now, nowMs), Modifier.width(260.mpx), flat = true)
                 }
             }
-            if (trailing != null) trailing()
-            else Row(horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically) {
-                name.tags.forEach { StageTag(it) }
-                if (channel.catchup) OwnTVIcon(OwnTVIcon.REWIND, StageColors.Dim, Modifier.size(22.mpx))
-                if (isFavorite) OwnTVIcon(OwnTVIcon.FAVORITE, stageAccent.accent, Modifier.size(22.mpx), filled = true)
-                mark?.let { StagePlaylistMark(it) }
+            if (trailing != null) {
+                trailing()
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.mpx),
+                ) {
+                    if (now != null) {
+                        Text(
+                            text = "${formatTime(now.startMs)}-${formatTime(now.stopMs)}",
+                            style = stageText(16, 600).copy(fontFeatureSettings = Tabular),
+                            color = if (focused) Color.White else StageColors.Muted,
+                            maxLines = 1,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.mpx), verticalAlignment = Alignment.CenterVertically) {
+                        if (channel.catchup) OwnTVIcon(OwnTVIcon.REWIND, StageColors.Dim, Modifier.size(18.mpx))
+                        if (isFavorite) OwnTVIcon(OwnTVIcon.FAVORITE, stageAccent.accent, Modifier.size(18.mpx), filled = true)
+                        mark?.let { StagePlaylistMark(it) }
+                    }
+                }
             }
         }
     }
@@ -328,96 +338,162 @@ internal fun LiveStagePane(
     showNumber: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val previewState by previewEngine.state.collectAsStateWithLifecycle()
-    val streamChips by previewEngine.streamChips.collectAsStateWithLifecycle()
-    val playing = showVideo && previewState != tv.own.owntv.player.LivePreviewEngine.State.ERROR &&
-        previewState != tv.own.owntv.player.LivePreviewEngine.State.IDLE
-    val loading = showVideo && previewState == tv.own.owntv.player.LivePreviewEngine.State.LOADING
-    val videoR = 28.mpx
-    val videoShadow = tv.own.owntv.ui.theme.stageShadow(0.55f)
-    Column(modifier) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .drawBehind {
-                    drawBoxShadow(videoShadow, 80.mpx.toPx(), videoR.toPx(), dy = 30.mpx.toPx())
-                }
-                .clip(RoundedCornerShape(videoR))
-                .background(Color.Black),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (channel != null) {
-                val cleanPreviewLogo = tv.own.owntv.ui.components.rememberCleanLogoModel(channel.displayLogoUrl)
-                if (cleanPreviewLogo != null) {
-                    AsyncImage(
-                        model = cleanPreviewLogo,
-                        contentDescription = channelName,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(260.mpx, 160.mpx),
-                    )
-                } else {
-                    OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.size(56.mpx))
-                }
-            }
-            if (playing) tv.own.owntv.player.ExoPreviewSurface(engine = previewEngine, modifier = Modifier.fillMaxSize())
-            if (loading) OwnTVSpinner(sizeDp = 28)
-            // `.shade`: black 72% at the bottom, clear by 42% up — a video-sized gradient, one pass.
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.58f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
-            Box(Modifier.fillMaxSize().drawBehind { drawInnerRing(Color.White.copy(alpha = 0.08f), 1.mpx.toPx(), videoR.toPx()) })
-            if (channel != null) {
-                // Clean Live preview: omit resolution & FPS spec badges over the video frame.
-                Row(
-                    Modifier.align(Alignment.BottomStart).padding(start = 26.mpx, bottom = 22.mpx),
-                    horizontalArrangement = Arrangement.spacedBy(14.mpx),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LivePlate(channel.displayLogoUrl, 76.mpx, 52.mpx, fallbackLogoUrl = channel.logoUrl)
-                    Column {
-                        if (showNumber) channel.number?.let { Text(it.toString(), style = stageText(15, 600), color = Color(0xFFCFD8D4), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        Text(channelName.orEmpty(), style = stageText(22, 700), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val now = nowNext?.now
+    val clockMs = rememberMinuteClock()
+    val accent = stageAccent.accent
+    val formatTime = rememberSystemTimeFormatter()
+    val panelShape = RoundedCornerShape(16.mpx)
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(14.mpx),
+    ) {
+        // Top card: clean channel identity (no video preview decoder)
+        if (channel != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF111318), panelShape)
+                    .border(1.mpx, Color.White.copy(alpha = 0.08f), panelShape)
+                    .padding(horizontal = 20.mpx, vertical = 16.mpx),
+                horizontalArrangement = Arrangement.spacedBy(16.mpx),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LivePlate(channel.displayLogoUrl, 108.mpx, 70.mpx, fallbackLogoUrl = channel.logoUrl)
+                Column(Modifier.weight(1f)) {
+                    if (showNumber && channel.number != null) {
+                        Text(
+                            text = "Canal ${channel.number}",
+                            style = stageText(14, 600),
+                            color = accent,
+                            maxLines = 1,
+                        )
                     }
+                    Text(
+                        text = channelName.orEmpty(),
+                        style = stageText(24, 800),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-            if (singleSessionBlocked && !playing) {
+        }
+
+        // Middle card: Current programme details (title, duration, category, synopsis, progress)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF111318), panelShape)
+                .border(1.mpx, Color.White.copy(alpha = 0.08f), panelShape)
+                .padding(horizontal = 22.mpx, vertical = 20.mpx),
+        ) {
+            if (now != null) {
+                val durMin = ((now.stopMs - now.startMs) / 60_000L).coerceAtLeast(1L)
+                val durLabel = if (durMin >= 60L) "${durMin / 60}h ${(durMin % 60).toString().padStart(2, '0')}m" else "${durMin}m"
                 Text(
-                    stringResource(R.string.content_preview_single_stream),
-                    style = stageText(15, 700), color = Color.White,
-                    modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.mpx)).padding(horizontal = 12.mpx, vertical = 6.mpx),
+                    text = now.title,
+                    style = stageText(28, 800),
+                    color = accent,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(6.mpx))
+                Text(
+                    text = "${formatTime(now.startMs)} - ${formatTime(now.stopMs)}  ·  $durLabel",
+                    style = stageText(17, 600).copy(fontFeatureSettings = Tabular),
+                    color = StageColors.Muted,
+                    maxLines = 1,
+                )
+                val cats = nowNext.nowDetails?.categoryList?.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+                if (!cats.isNullOrBlank()) {
+                    Spacer(Modifier.height(10.mpx))
+                    Text(
+                        text = cats,
+                        style = stageText(18, 700),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                now.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                    Spacer(Modifier.height(8.mpx))
+                    Text(
+                        text = desc,
+                        style = stageText(17, 400).copy(lineHeight = 25.mpxSp),
+                        color = Color(0xFFD0D8D5),
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(16.mpx))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.mpx)) {
+                    StageProgress(progressOf(now, clockMs), Modifier.weight(1f), flat = true)
+                    Text(
+                        text = timeLeftText(minutesLeft(now, clockMs)),
+                        style = stageText(15, 600).copy(fontFeatureSettings = Tabular),
+                        color = StageColors.Muted,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                Text(
+                    text = channelName.orEmpty(),
+                    style = stageText(24, 700),
+                    color = Color.White,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(6.mpx))
+                Text(
+                    text = stringResource(R.string.content_epg_no_programme),
+                    style = stageText(16, 400),
+                    color = StageColors.Muted,
                 )
             }
         }
-        val now = nowNext?.now
-        val clockMs = rememberMinuteClock()
-        Column(Modifier.fillMaxWidth().padding(start = 4.mpx, end = 4.mpx, top = 34.mpx)) {
-            if (now != null) {
-                Text(now.title, style = stageText(42, 800, (-0.5).mpxSp), color = StageColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    detailsLine(now, nowNext.nowDetails),
-                    style = stageText(19, 400), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 8.mpx, bottom = 16.mpx),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.mpx)) {
-                    StageProgress(progressOf(now, clockMs), Modifier.weight(1f))
-                    Text(timeLeftText(minutesLeft(now, clockMs)), style = stageText(17, 400).copy(fontFeatureSettings = Tabular), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                now.description?.takeIf { it.isNotBlank() }?.let {
-                    Text(
-                        it, style = stageText(19, 400).copy(lineHeight = (19 * 1.55f).mpxSp), color = stageTone(Color(0xFFCCD6D2), StageColors.Body),
-                        maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 18.mpx),
-                    )
-                }
-            }
-            val next = nowNext?.next
-            val later = nowNext?.upcoming?.firstOrNull()
-            if (next != null) {
-                Row(
-                    Modifier.padding(top = 22.mpx).offset(x = (-12).mpx),
-                    horizontalArrangement = Arrangement.spacedBy(6.mpx),
-                ) {
-                    LiveScheduleItem(next, accentTime = true)
-                    if (later != null) LiveScheduleItem(later, accentTime = false)
+
+        // Bottom card: Upcoming programmes with relative start ("en X min")
+        val upcomingList = buildList {
+            nowNext?.next?.let(::add)
+            nowNext?.upcoming?.forEach { if (size < 3) add(it) }
+        }
+        if (upcomingList.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF111318), panelShape)
+                    .border(1.mpx, Color.White.copy(alpha = 0.08f), panelShape)
+                    .padding(horizontal = 20.mpx, vertical = 14.mpx),
+                verticalArrangement = Arrangement.spacedBy(10.mpx),
+            ) {
+                upcomingList.forEach { prog ->
+                    val inMin = ((prog.startMs - clockMs) / 60_000L).coerceAtLeast(1L)
+                    val inLabel = if (inMin >= 60L) "en ${inMin / 60}h ${inMin % 60} min" else "en $inMin min"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = formatTime(prog.startMs),
+                            style = stageText(16, 700).copy(fontFeatureSettings = Tabular),
+                            color = accent,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = prog.title,
+                            style = stageText(16, 500),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = inLabel,
+                            style = stageText(14, 500),
+                            color = StageColors.Muted,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
