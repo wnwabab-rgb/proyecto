@@ -526,44 +526,7 @@ fun EpgScreen(
         val videoNowTitle = videoChannel?.let { ch -> programmeAt(vm.cachedProgrammes(ch), liveNow)?.takeIf { liveNow < it.stopMs }?.title }
 
         val epgHeaderBlock: @Composable () -> Unit = {
-            // Title sample bar removed per user request (full-screen 2606 grid).
-            if (false && topChannel != null) {
-                val chName = ProviderTags.parse(topChannel.name).name
-                val fmtBar = tv.own.owntv.ui.format.rememberSystemTimeFormatter()
-                Row(
-                    modifier = Modifier
-                        .padding(start = fx(64), end = fx(64), top = 6.mpx, bottom = 2.mpx)
-                        .fillMaxWidth()
-                        .background(Color(0xFF111318), RoundedCornerShape(12.mpx))
-                        .border(1.mpx, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.mpx))
-                        .padding(horizontal = 18.mpx, vertical = 10.mpx),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.mpx),
-                ) {
-                    Text(
-                        text = chName,
-                        style = stageText(17, 700),
-                        color = stageAccent.accent,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = shown?.title ?: stringResource(R.string.content_epg_no_programme),
-                        style = stageText(18, 700),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (shown != null) {
-                        Text(
-                            text = "${fmtBar(shown.startMs)} - ${fmtBar(shown.stopMs)}",
-                            style = stageText(15, 600),
-                            color = StageColors.Muted,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+            // Top title sample bar removed (full-screen 2606 grid).
             if (false) when (headerStyle) {
                 EpgHeaderStyle.UNIFIED -> {
                     Row(

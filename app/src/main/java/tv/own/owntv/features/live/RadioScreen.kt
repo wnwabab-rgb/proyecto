@@ -325,13 +325,13 @@ fun RadioScreen(
                     horizontalArrangement = Arrangement.spacedBy(24.mpx),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RadioControlBtn(OwnTVIcon.SKIP_PREV, onClick = { stepStation(-1) })
+                    RadioControlBtn(OwnTVIcon.SKIP_PREVIOUS, onClick = { stepStation(-1) })
                     RadioControlBtn(
                         icon = if (isPlaying && shown.id == activeStation?.id) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
                         primary = true,
                         modifier = Modifier.focusRequester(playPauseFocus),
                         onClick = {
-                            if (shown.id == activeStation?.id && isPlaying) vm.previewEngine.pause()
+                            if (shown.id == activeStation?.id && isPlaying) vm.previewEngine.togglePlayPause()
                             else tuneStation(shown)
                         },
                     )
