@@ -178,6 +178,7 @@ fun SeriesScreen(
     /** Hands the shell this screen's way in from the rail (Separate: the open category; Cinematic: the title). */
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
     onFocusHeader: (() -> Unit)? = null,
+    onHeaderVisibleChange: (Boolean) -> Unit = {},
 ) {
     val vm: SeriesViewModel = koinViewModel()
     // Locking and unlocking are one pair: the pin belongs to this screen's lifetime, not to the view
@@ -348,6 +349,14 @@ private fun SeriesGrid(
     // NOTE: plain constructors, not remember*State() — these are created lazily inside getOrPut, so a
     // @Composable/rememberSaveable call here would register slots conditionally and corrupt the slot table.
     val effectiveGridState = if (rememberSeries) perCategoryGrid.getOrPut(selectedKey) { androidx.compose.foundation.lazy.grid.LazyGridState() } else gridState
+    val seriesAtTop by remember(effectiveGridState, listState, viewMode, openedSeries) {
+        androidx.compose.runtime.derivedStateOf {
+            if (openedSeries != null) true
+            else if (viewMode == SettingsRepository.VodView.LIST) listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40
+            else effectiveGridState.firstVisibleItemIndex == 0 && effectiveGridState.firstVisibleItemScrollOffset < 40
+        }
+    }
+    LaunchedEffect(seriesAtTop) { onHeaderVisibleChange(seriesAtTop) }
     val effectiveListState = if (rememberSeries) perCategoryList.getOrPut(selectedKey) { androidx.compose.foundation.lazy.LazyListState() } else listState
     LaunchedEffect(selectedKey, rememberSeries) {
         if (!rememberSeries) { runCatching { gridState.scrollToItem(0) }; runCatching { listState.scrollToItem(0) } }
@@ -821,7 +830,7 @@ private fun SeriesGrid(
                         val sidePad = fx(64)
                         val gapH = 12.mpx
                         val rowW = screenW - sidePad * 2
-                        val columns = ((rowW + gapH) / (186.mpx + gapH)).toInt().coerceAtLeast(1)
+                        val columns = ((rowW + gapH) / (156.mpx + gapH)).toInt().coerceAtLeast(1)
                         val posterW = (rowW - gapH * (columns - 1)) / columns
                         val posterH = posterW * 1.5f
                         CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
@@ -859,7 +868,7 @@ private fun SeriesGrid(
                                                     else -> false
                                                 }
                                             },
-                                    ) { VodPosterArt(posterOf(show), OwnTVIcon.SERIES) }
+                                    ) { VodPosterArt(posterOf(show), OwnTVIcon.SERIES, fallbackTitle = show.name) }
                                 }
                             }
                         }
@@ -993,7 +1002,7 @@ private fun SeriesGrid(
                     }
                 } else {
                     // 156 × 234 posters 20 apart (5 across in an 860 panel); a wider panel gains columns.
-                    val columns = ((listW + 20.mpx) / 176.mpx).toInt().coerceAtLeast(1)
+                    val columns = ((listW + 14.mpx) / 156.mpx).toInt().coerceAtLeast(1)
                     val posterW = (listW - 20.mpx * (columns - 1)) / columns
                     // A fixed gap under the toolbar that scrolled posters never enter (as Cinematic).
                     Spacer(Modifier.height(20.mpx))
@@ -1027,7 +1036,7 @@ private fun SeriesGrid(
                                         .onPreviewKeyEvent { e ->
                                             if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) { openMenu(show, index); true } else false
                                         },
-                                ) { VodPosterArt(posterOf(show), OwnTVIcon.SERIES) }
+                                ) { VodPosterArt(posterOf(show), OwnTVIcon.SERIES, fallbackTitle = show.name) }
                             }
                         }
                     }
@@ -1739,7 +1748,7 @@ private fun EpisodeView(
                 if (seriesPosterUrl != null) {
                     val spCtx = coil3.compose.LocalPlatformContext.current
                     val spReq = remember(seriesPosterUrl, spCtx) {
-                        coil3.request.ImageRequest.Builder(spCtx).data(seriesPosterUrl).size(240, 360).build()
+                        coil3.request.ImageRequest.Builder(spCtx).data(seriesPosterUrl).size(200, 300).build()
                     }
                     AsyncImage(
                         model = spReq,

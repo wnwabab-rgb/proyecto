@@ -526,130 +526,111 @@ fun EpgScreen(
         val videoNowTitle = videoChannel?.let { ch -> programmeAt(vm.cachedProgrammes(ch), liveNow)?.takeIf { liveNow < it.stopMs }?.title }
 
         val epgHeaderBlock: @Composable () -> Unit = {
-            // Top title sample bar removed (full-screen 2606 grid).
-            if (false) when (headerStyle) {
-                EpgHeaderStyle.UNIFIED -> {
+            if (topChannel != null) {
+                val chName = ProviderTags.parse(topChannel.name).name
+                val chNum = topChannel.number?.let { "CH $it · " }.orEmpty()
+                val fmtHdr = tv.own.owntv.ui.format.rememberSystemTimeFormatter()
+                val accentHdr = stageAccent.accent
+                val progIconUrl = remember(topChannel.epgChannelId, shown?.startMs, shown?.title) {
+                    if (shown == null) null
+                    else tv.own.owntv.core.epg.EpgProgrammeIcons.find(topChannel.epgChannelId, shown.startMs, shown.title)
+                }
+                Column(Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
-                            .padding(start = fx(64), end = fx(64), top = 8.mpx, bottom = 4.mpx)
-                            .fillMaxWidth()
-                            .height(164.mpx)
-                            .clip(RoundedCornerShape(22.mpx))
-                            .background(Color(0xDD10131A))
-                            .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.mpx))
-                            .padding(12.mpx),
+                            .padding(start = fx(64), end = fx(64), top = 8.mpx, bottom = 12.mpx)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(24.mpx),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        GuideVideo(
-                            channel = videoChannel,
-                            channelLine = videoChannelLine,
-                            nowTitle = videoNowTitle,
-                            previewEngine = liveVm.previewEngine,
-                            showVideo = effectivePreview && previewArmed,
-                            unified = true,
-                            modifier = Modifier.fillMaxHeight(),
-                        )
-                        Box(
-                            Modifier
-                                .padding(horizontal = 20.mpx, vertical = 8.mpx)
-                                .width(1.mpx)
-                                .fillMaxHeight()
-                                .background(Color.White.copy(alpha = 0.09f)),
-                        )
-                        Box(Modifier.weight(1f).fillMaxHeight()) {
-                            if (topChannel != null) {
-                                val chName = ProviderTags.parse(topChannel.name).name
-                                GuideProgrammeBlock(
-                                    eyebrow = shown?.let { programmeEyebrow(it, chName, liveNow) },
-                                    title = shown?.title ?: chName,
-                                    details = if (shown == null) stringResource(R.string.content_epg_no_programme) else programmeDetailsLine(shown),
-                                    synopsis = shown?.description,
-                                    progress = programmeProgress,
-                                    compact = true,
-                                    modifier = Modifier.padding(end = 12.mpx, top = 2.mpx).fillMaxWidth(),
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "$chNum$chName".uppercase(),
+                                style = stageText(16, 700),
+                                color = accentHdr,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(4.mpx))
+                            Text(
+                                text = shown?.title ?: chName,
+                                style = stageText(34, 800),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (shown != null) {
+                                Spacer(Modifier.height(8.mpx))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                                ) {
+                                    Text(
+                                        text = "${fmtHdr(shown.startMs)} - ${fmtHdr(shown.stopMs)}",
+                                        style = stageText(17, 700),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                    )
+                                    if (programmeProgress != null) {
+                                        Box(
+                                            Modifier
+                                                .width(150.mpx)
+                                                .height(5.mpx)
+                                                .clip(RoundedCornerShape(999.mpx))
+                                                .background(Color.White.copy(alpha = 0.16f)),
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth(programmeProgress)
+                                                    .fillMaxHeight()
+                                                    .background(accentHdr),
+                                            )
+                                        }
+                                        val minsLeft = ((shown.stopMs - liveNow) / 60_000L).coerceAtLeast(1L)
+                                        Text(
+                                            text = "Quedan $minsLeft min",
+                                            style = stageText(15, 500),
+                                            color = StageColors.Muted,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                            shown?.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                                Spacer(Modifier.height(8.mpx))
+                                Text(
+                                    text = desc,
+                                    style = stageText(16, 400).copy(lineHeight = 23.mpxSp),
+                                    color = StageColors.Muted,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                                                    }
-                    }
-                }
-
-                EpgHeaderStyle.SEPARATED -> {
-                    Row(
-                        modifier = Modifier
-                            .padding(start = fx(64), end = fx(64), top = 6.mpx, bottom = 10.mpx)
-                            .fillMaxWidth()
-                            .height(188.mpx),
-                        horizontalArrangement = Arrangement.spacedBy(18.mpx),
-                    ) {
-                        GuideVideo(
-                            channel = videoChannel,
-                            channelLine = videoChannelLine,
-                            nowTitle = videoNowTitle,
-                            previewEngine = liveVm.previewEngine,
-                            showVideo = effectivePreview && previewArmed,
-                            unified = false,
-                            modifier = Modifier.fillMaxHeight(),
-                        )
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(22.mpx))
-                                .background(Color(0xD410131A))
-                                .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.mpx))
-                                .padding(horizontal = 26.mpx, vertical = 18.mpx),
-                        ) {
-                            if (topChannel != null) {
-                                val chName = ProviderTags.parse(topChannel.name).name
-                                GuideProgrammeBlock(
-                                    eyebrow = shown?.let { programmeEyebrow(it, chName, liveNow) },
-                                    title = shown?.title ?: chName,
-                                    details = if (shown == null) stringResource(R.string.content_epg_no_programme) else programmeDetailsLine(shown),
-                                    synopsis = shown?.description,
-                                    progress = programmeProgress,
-                                    compact = false,
-                                    modifier = Modifier.fillMaxWidth().padding(end = 12.mpx, bottom = 8.mpx),
-                                )
-                            }
-                                                    }
-                    }
-                }
-
-                EpgHeaderStyle.PANORAMIC -> {
-                    Row(
-                        modifier = Modifier
-                            .padding(start = fx(64), end = fx(64), top = 12.mpx, bottom = 6.mpx)
-                            .fillMaxWidth()
-                            .height(118.mpx)
-                            .clip(RoundedCornerShape(20.mpx))
-                            .background(Color(0xDD10131A))
-                            .border(1.mpx, Color.White.copy(alpha = 0.09f), RoundedCornerShape(20.mpx))
-                            .padding(horizontal = 22.mpx, vertical = 12.mpx),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(20.mpx),
-                    ) {
-                        if (topChannel != null) {
-                            val chName = ProviderTags.parse(topChannel.name).name
-                            EpgCleanChannelLogo(
-                                logoUrl = topChannel.displayLogoUrl,
-                                title = chName,
-                                height = 62.mpx,
-                                maxWidth = 132.mpx,
-                            )
-                            Box(Modifier.width(1.mpx).fillMaxHeight().background(Color.White.copy(alpha = 0.09f)))
-                            GuideProgrammeBlock(
-                                eyebrow = shown?.let { programmeEyebrow(it, chName, liveNow) },
-                                title = shown?.title ?: chName,
-                                details = null,
-                                synopsis = shown?.description,
-                                progress = programmeProgress,
-                                panoramic = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                        } else {
-                            Spacer(Modifier.weight(1f))
                         }
-                                            }
+                        if (!progIconUrl.isNullOrBlank()) {
+                            val eCtx = coil3.compose.LocalPlatformContext.current
+                            val eReq = remember(progIconUrl, eCtx) {
+                                coil3.request.ImageRequest.Builder(eCtx)
+                                    .data(progIconUrl)
+                                    .size(256, 256)
+                                    .build()
+                            }
+                            coil3.compose.AsyncImage(
+                                model = eReq,
+                                contentDescription = shown?.title,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(144.mpx)
+                                    .clip(RoundedCornerShape(12.mpx)),
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(1.mpx)
+                            .background(Color.White.copy(alpha = 0.10f)),
+                    )
                 }
             }
         }
@@ -783,17 +764,7 @@ fun EpgScreen(
                         )
                         // Proveedor (sort) and Agenda toggle removed in D ONE flat EPG.
                     }
-                    if (advancedMode && !transparentOverlay) {
-                        StageTool(
-                            text = null,
-                            icon = OwnTVIcon.LIST_GRID,
-                            value = headerStyle.shortLabel,
-                            trailingIcon = OwnTVIcon.CHEVRON_DOWN,
-                            onClick = { returnTo = { runCatching { headerStyleTool.requestFocus() } }; headerStyleOpen = true },
-                            modifier = Modifier.focusRequester(headerStyleTool),
-                        )
-                        // Preview stays pinned at top in Guide.
-                    }
+                    // Single unified transparent Guide design (legacy 3 header styles removed).
                     if (liveMode && !transparentOverlay) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
                 }
                 if (searchOpen || query.isNotEmpty()) {
@@ -1468,7 +1439,16 @@ private fun GuideRow(
     val rowSelected = focused && !cellMode
     Row(Modifier.fillMaxWidth().height(GuideGridDefaults.RowHeight), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            modifier = Modifier.width(labelWidth).padding(start = 6.mpx, end = 10.mpx),
+            modifier = Modifier
+                .width(labelWidth)
+                .fillMaxHeight()
+                .padding(end = 10.mpx, top = 3.mpx, bottom = 3.mpx)
+                .border(
+                    width = if (selectedRow) 2.mpx else 1.mpx,
+                    color = if (selectedRow) stageAccent.accent else Color.White.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(10.mpx),
+                )
+                .padding(horizontal = 10.mpx),
             horizontalArrangement = Arrangement.spacedBy(10.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {

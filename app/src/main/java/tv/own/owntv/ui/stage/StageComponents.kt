@@ -119,8 +119,7 @@ private fun Modifier.stageFocusDecor(style: StageFocus, radius: Dp, a: StageAcce
     }
     when (style) {
         StageFocus.FX -> {
-            drawRoundRect(a.accent.copy(alpha = 0.22f), cornerRadius = CornerRadius(r))
-            drawInnerRing(a.focus, 2 * px, r)
+            drawInnerRing(a.accent, 2.5f * px, r)
         }
         StageFocus.FILLED -> {
             drawRoundRect(a.accent, cornerRadius = CornerRadius(r))
@@ -862,67 +861,14 @@ fun StagePoster(
                     contentAlignment = Alignment.Center,
                 ) { StageIcon(OwnTVIcon.CHECK, accent.accent, if (compact) 16.mpx else 18.mpx) }
             }
-            if (focused && !showPosterTitles && showFocusedPosterTitle && line == null) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.35f to Color.Black.copy(alpha = 0.72f),
-                                1f to Color.Black.copy(alpha = 0.92f),
-                            ),
-                        )
-                        .padding(
-                            start = 8.mpx,
-                            end = 8.mpx,
-                            top = 18.mpx,
-                            bottom = if (progress != null && progress > 0f && !watched) 12.mpx else 8.mpx,
-                        ),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    Text(
-                        title,
-                        style = stageText(if (compact) 14.5f else 16f, 700),
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
+            // D ONE image-only posters: zero title overlay & zero text below for minimal GPU/CPU load.
             if (!watched && progress != null && progress > 0f) {
                 Box(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth().height(6.mpx)
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.mpx)
                         .background(Color.Black.copy(alpha = 0.55f)),
                 ) {
-                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.mpx).background(accent.accent))
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(5.mpx).background(accent.accent))
                 }
-            }
-        }
-        if (showPosterTitles || line != null) {
-            Spacer(Modifier.height(10.mpx))
-            Text(
-                title,
-                style = if (line != null) stageText(18, 700) else stageText(if (compact) 15.5f else 17f, if (focused) 700 else 600),
-                color = if (focused || line != null) stageTone(Color.White, StageColors.Text) else StageColors.Muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.mpx),
-            )
-            if (line != null) {
-                Text(
-                    line,
-                    style = stageText(15, 400),
-                    color = StageColors.Muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
     }
@@ -972,65 +918,25 @@ fun StageStill(
                 .clip(RoundedCornerShape(r)),
         ) {
             artwork()
-            Box(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.32f to Color.Black.copy(alpha = 0.68f),
-                            1f to Color.Black.copy(alpha = 0.92f),
-                        ),
-                    )
-                    .padding(
-                        start = 14.mpx,
-                        end = 14.mpx,
-                        top = 26.mpx,
-                        bottom = if (progress != null && progress > 0f) 14.mpx else 10.mpx,
-                    ),
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    var stillLogoFailed by remember(logoUrl) { mutableStateOf(false) }
-                    val validLogo = logoUrl?.takeIf { it.isNotBlank() && !stillLogoFailed }
-                    if (validLogo != null) {
-                        StageTitleArt(
-                            url = validLogo,
-                            contentDescription = title,
-                            alignment = Alignment.BottomStart,
-                            onFailed = { stillLogoFailed = true },
-                            modifier = Modifier.fillMaxWidth(0.88f).height(54.mpx),
-                        )
-                    } else {
-                        Text(
-                            title,
-                            style = stageText(titleSize, 700),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (line != null) {
-                        Spacer(Modifier.height(2.mpx))
-                        Text(
-                            line,
-                            style = stageText(lineSize, 500),
-                            color = Color.White.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
             if (progress != null && progress > 0f) {
                 Box(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth().height(6.mpx)
-                        .background(Color.Black.copy(alpha = 0.55f)),
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.mpx)
+                        .background(Color.Black.copy(alpha = 0.65f)),
                 ) {
-                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.mpx).background(accent.accent))
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.mpx).background(accent.accent))
                 }
             }
         }
+        Spacer(Modifier.height(8.mpx))
+        val footerText = if (!line.isNullOrBlank()) "$title · $line" else title
+        Text(
+            text = footerText,
+            style = stageText(15, if (focused) 700 else 500),
+            color = if (focused) Color.White else StageColors.Muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.mpx),
+        )
     }
 }
 

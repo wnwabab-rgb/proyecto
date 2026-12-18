@@ -185,7 +185,7 @@ fun ChannelListOverlay(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xB80A0D12), cardShape)
+                            
                             .border(1.mpx, Color.White.copy(alpha = 0.10f), cardShape)
                             .padding(horizontal = 22.mpx, vertical = 18.mpx),
                     ) {
@@ -245,7 +245,7 @@ fun ChannelListOverlay(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xB80A0D12), cardShape)
+                                
                                 .border(1.mpx, Color.White.copy(alpha = 0.10f), cardShape)
                                 .padding(horizontal = 20.mpx, vertical = 14.mpx),
                             verticalArrangement = Arrangement.spacedBy(8.mpx),

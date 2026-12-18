@@ -159,11 +159,13 @@ internal fun ProgrammeStripCanvas(
 
                 val isNow = now in p.startMs until p.stopMs
                 val fade = if (p.stopMs <= now) 0.52f else 1f
+                // 100% transparent cell with thin 1px border (zero fill overdraw on GPU)
                 drawRoundRect(
-                    ink.copy(alpha = (if (isNow) 0.10f else 0.05f) * fade),
-                    Offset(x, 0f),
-                    Size(w, h),
-                    r,
+                    color = Color.White.copy(alpha = (if (isNow) 0.20f else 0.11f) * fade),
+                    topLeft = Offset(x, 0f),
+                    size = Size(w, h),
+                    cornerRadius = r,
+                    style = Stroke(1f * px),
                 )
 
                 val tx = maxOf(x, 0f)
@@ -220,8 +222,8 @@ internal fun ProgrammeStripCanvas(
             // - Short programmes expand cleanly to fit the full title (up to 480 px) without ellipsis.
             focusedCell?.let { fc ->
                 val padX = 13 * px
-                val focusedInk = if (a.accent.luminance() > 0.42f) Color(0xFF061014) else Color.White
-                val focusedSubInk = focusedInk.copy(alpha = 0.78f)
+                val focusedInk = Color.White
+                val focusedSubInk = Color(0xFFA7B3AE)
 
                 val visX = fc.x.coerceAtLeast(0f)
                 val visEnd = (fc.x + fc.w).coerceAtMost(viewW)
@@ -237,8 +239,9 @@ internal fun ProgrammeStripCanvas(
                 val drawW = maxOf(visW, desiredW).coerceAtMost(viewW)
                 val drawX = visX.coerceIn(0f, (viewW - drawW).coerceAtLeast(0f))
 
-                drawRoundRect(a.accent, Offset(drawX, 0f), Size(drawW, h), r)
-                focusRing(drawX, drawW, h, r)
+                // Solid pure black mask (prevents bleed when expanded) + crisp 2px emerald border
+                drawRoundRect(Color.Black, Offset(drawX, 0f), Size(drawW, h), r)
+                drawRoundRect(a.accent, Offset(drawX, 0f), Size(drawW, h), r, style = Stroke(2.2f * px))
 
                 val textW = (drawW - padX * 2f).toInt().coerceAtLeast(8)
                 val title = measurer.measure(
@@ -276,7 +279,7 @@ internal fun ProgrammeStripCanvas(
             }
 
             if (!drawnAny) {
-                drawRoundRect(ink.copy(alpha = 0.03f), Offset(3 * px, 0f), Size(viewW - 6 * px, h), r)
+                drawRoundRect(Color.White.copy(alpha = 0.08f), Offset(3 * px, 0f), Size(viewW - 6 * px, h), r, style = Stroke(1f * px))
                 val label = measurer.measure(emptyText, timeStyle.copy(color = dimColor), maxLines = 1, softWrap = false)
                 drawText(label, topLeft = Offset(17 * px, (h - label.size.height) / 2f))
             }

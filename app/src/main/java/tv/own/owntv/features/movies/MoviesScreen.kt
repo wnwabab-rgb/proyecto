@@ -161,6 +161,7 @@ fun MoviesScreen(
     /** Hands the shell this screen's way in from the rail (Separate: the open category; Cinematic: the title). */
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
     onFocusHeader: (() -> Unit)? = null,
+    onHeaderVisibleChange: (Boolean) -> Unit = {},
 ) {
     val vm: MovieViewModel = koinViewModel()
     val lockVm: tv.own.owntv.features.categorylock.CategoryLockViewModel = koinViewModel()
@@ -287,6 +288,14 @@ fun MoviesScreen(
     // NOTE: plain constructors, not remember*State() — these are created lazily inside getOrPut, so a
     // @Composable/rememberSaveable call here would register slots conditionally and corrupt the slot table.
     val effectiveGridState = if (rememberMovies) perCategoryGrid.getOrPut(selectedKey) { LazyGridState() } else gridState
+    val movieAtTop by remember(effectiveGridState, listState, viewMode, openedMovie) {
+        androidx.compose.runtime.derivedStateOf {
+            if (openedMovie != null) true
+            else if (viewMode == SettingsRepository.VodView.LIST) listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40
+            else effectiveGridState.firstVisibleItemIndex == 0 && effectiveGridState.firstVisibleItemScrollOffset < 40
+        }
+    }
+    LaunchedEffect(movieAtTop) { onHeaderVisibleChange(movieAtTop) }
     val effectiveListState = if (rememberMovies) perCategoryList.getOrPut(selectedKey) { LazyListState() } else listState
     LaunchedEffect(selectedKey, rememberMovies) {
         if (!rememberMovies) { runCatching { gridState.scrollToItem(0) }; runCatching { listState.scrollToItem(0) } }
@@ -792,7 +801,7 @@ fun MoviesScreen(
                         val sidePad = fx(64)
                         val gapH = 12.mpx
                         val rowW = screenW - sidePad * 2
-                        val columns = ((rowW + gapH) / (186.mpx + gapH)).toInt().coerceAtLeast(1)
+                        val columns = ((rowW + gapH) / (156.mpx + gapH)).toInt().coerceAtLeast(1)
                         val posterW = (rowW - gapH * (columns - 1)) / columns
                         val posterH = posterW * 1.5f
                         CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
@@ -833,7 +842,7 @@ fun MoviesScreen(
                                                     else -> false
                                                 }
                                             },
-                                    ) { VodPosterArt(posterOf(movie), OwnTVIcon.MOVIES) }
+                                    ) { VodPosterArt(posterOf(movie), OwnTVIcon.MOVIES, fallbackTitle = movie.name) }
                                 }
                             }
                         }
@@ -974,7 +983,7 @@ fun MoviesScreen(
                     }
                 } else {
                     // 156 × 234 posters 20 apart (5 across in an 860 panel); a wider panel gains columns.
-                    val columns = ((listW + 20.mpx) / 176.mpx).toInt().coerceAtLeast(1)
+                    val columns = ((listW + 14.mpx) / 156.mpx).toInt().coerceAtLeast(1)
                     val posterW = (listW - 20.mpx * (columns - 1)) / columns
                     // A fixed gap under the toolbar that scrolled posters never enter (as Cinematic).
                     Spacer(Modifier.height(20.mpx))
@@ -1011,7 +1020,7 @@ fun MoviesScreen(
                                         .onPreviewKeyEvent { e ->
                                             if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) { openMenu(movie, index); true } else false
                                         },
-                                ) { VodPosterArt(posterOf(movie), OwnTVIcon.MOVIES) }
+                                ) { VodPosterArt(posterOf(movie), OwnTVIcon.MOVIES, fallbackTitle = movie.name) }
                             }
                         }
                     }
@@ -1714,7 +1723,7 @@ private fun MovieDetailOverlay(
                     if (!posterUrl.isNullOrBlank()) {
                         val mpCtx = coil3.compose.LocalPlatformContext.current
                         val mpReq = remember(posterUrl, mpCtx) {
-                            coil3.request.ImageRequest.Builder(mpCtx).data(posterUrl).size(240, 360).build()
+                            coil3.request.ImageRequest.Builder(mpCtx).data(posterUrl).size(200, 300).build()
                         }
                         AsyncImage(
                             model = mpReq,

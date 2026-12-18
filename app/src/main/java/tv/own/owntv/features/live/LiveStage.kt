@@ -160,9 +160,7 @@ internal fun LiveStageRow(
         onLongClick = onLongClick,
         radius = 12.mpx,
         focusStyle = StageFocus.FX,
-        idle = Modifier
-            .background(Color(0xFF0D0F13), rowShape)
-            .border(1.mpx, Color.White.copy(alpha = 0.06f), rowShape),
+        idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.09f), rowShape),
         modifier = modifier
             .fillMaxWidth()
             .height(104.mpx)
@@ -351,62 +349,68 @@ internal fun LiveStagePane(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(14.mpx),
     ) {
-        // Optional EPG programme image (shown ONLY when the EPG feed provides <icon src> for this programme)
-        if (!progImageUrl.isNullOrBlank()) {
-            val imgCtx = coil3.compose.LocalPlatformContext.current
-            val imgReq = remember(progImageUrl, imgCtx) {
-                coil3.request.ImageRequest.Builder(imgCtx)
-                    .data(progImageUrl)
-                    .size(640, 360)
-                    .build()
-            }
-            AsyncImage(
-                model = imgReq,
-                contentDescription = now?.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.mpx)
-                    .clip(panelShape),
-            )
-        }
-
-        // Main card: Channel name + current programme (no duplicate logo)
+        // Main card: 100% transparent with subtle border + optional square EPG artwork (no cropping)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF111318), panelShape)
-                .border(1.mpx, Color.White.copy(alpha = 0.08f), panelShape)
+                .border(1.mpx, Color.White.copy(alpha = 0.10f), panelShape)
                 .padding(horizontal = 24.mpx, vertical = 20.mpx),
         ) {
-            if (!channelName.isNullOrBlank()) {
-                val numPrefix = if (showNumber && channel?.number != null) "${channel.number} · " else ""
-                Text(
-                    text = "$numPrefix$channelName",
-                    style = stageText(20, 700),
-                    color = StageColors.Muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(6.mpx))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(18.mpx),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    if (!channelName.isNullOrBlank()) {
+                        val numPrefix = if (showNumber && channel?.number != null) "CH ${channel.number} · " else ""
+                        Text(
+                            text = "$numPrefix$channelName",
+                            style = stageText(19, 700),
+                            color = accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(6.mpx))
+                    }
+                    if (now != null) {
+                        val durMin = ((now.stopMs - now.startMs) / 60_000L).coerceAtLeast(1L)
+                        val durLabel = if (durMin >= 60L) "${durMin / 60}h ${(durMin % 60).toString().padStart(2, '0')}m" else "${durMin}m"
+                        Text(
+                            text = now.title,
+                            style = stageText(32, 800),
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(8.mpx))
+                        Text(
+                            text = "${formatTime(now.startMs)} - ${formatTime(now.stopMs)}  ·  $durLabel",
+                            style = stageText(18, 600).copy(fontFeatureSettings = Tabular),
+                            color = StageColors.Muted,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (!progImageUrl.isNullOrBlank()) {
+                    val imgCtx = coil3.compose.LocalPlatformContext.current
+                    val imgReq = remember(progImageUrl, imgCtx) {
+                        coil3.request.ImageRequest.Builder(imgCtx)
+                            .data(progImageUrl)
+                            .size(256, 256)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = imgReq,
+                        contentDescription = now?.title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(164.mpx)
+                            .clip(RoundedCornerShape(12.mpx)),
+                    )
+                }
             }
             if (now != null) {
-                val durMin = ((now.stopMs - now.startMs) / 60_000L).coerceAtLeast(1L)
-                val durLabel = if (durMin >= 60L) "${durMin / 60}h ${(durMin % 60).toString().padStart(2, '0')}m" else "${durMin}m"
-                Text(
-                    text = now.title,
-                    style = stageText(34, 800),
-                    color = accent,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(8.mpx))
-                Text(
-                    text = "${formatTime(now.startMs)} - ${formatTime(now.stopMs)}  ·  $durLabel",
-                    style = stageText(19, 600).copy(fontFeatureSettings = Tabular),
-                    color = StageColors.Muted,
-                    maxLines = 1,
-                )
                 val cats = nowNext.nowDetails?.categoryList?.takeIf { it.isNotEmpty() }?.joinToString(" · ")
                 if (!cats.isNullOrBlank()) {
                     Spacer(Modifier.height(10.mpx))
@@ -456,8 +460,7 @@ internal fun LiveStagePane(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF111318), panelShape)
-                    .border(1.mpx, Color.White.copy(alpha = 0.08f), panelShape)
+                    .border(1.mpx, Color.White.copy(alpha = 0.10f), panelShape)
                     .padding(horizontal = 22.mpx, vertical = 16.mpx),
                 verticalArrangement = Arrangement.spacedBy(10.mpx),
             ) {

@@ -1,6 +1,5 @@
 package tv.own.owntv.features.shell.components
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,20 +25,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
-import tv.own.owntv.R
 import tv.own.owntv.core.database.entity.SourceEntity
 import tv.own.owntv.core.model.SourceType
 import tv.own.owntv.core.parser.XtreamAccountCache
@@ -50,8 +41,6 @@ import tv.own.owntv.core.weather.WeatherInfo
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.stage.StageFocus
 import tv.own.owntv.ui.stage.StageSurface
-import tv.own.owntv.ui.stage.StageTag
-import tv.own.owntv.ui.stage.stageBackground
 import tv.own.owntv.ui.theme.StageColors
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageAccent
@@ -60,12 +49,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Ultra-lightweight D ONE Hub screen (OTT Navigator speed + D ONE visual design):
- * avoids loading heavy Home rails and poster bitmaps at cold start, prioritizes Live TV entry,
- * unifies Inicio + Películas + Series + Mi Lista under "Biblioteca multimedia", and displays
- * cached Xtream account expiry in the bottom-left footer without blocking startup.
- */
 @Composable
 fun DOneHubScreen(
     profileName: String,
@@ -103,7 +86,6 @@ fun DOneHubScreen(
         primaryXtream?.let { XtreamAccountCache.get(it.id) }
     }
 
-    // Populate cache once in background if this Xtream source was added before XtreamAccountCache existed.
     LaunchedEffect(primaryXtream?.id) {
         val src = primaryXtream ?: return@LaunchedEffect
         if (XtreamAccountCache.get(src.id) == null) {
@@ -113,9 +95,9 @@ fun DOneHubScreen(
         }
     }
 
+    val topActionsFocus = remember { FocusRequester() }
     val primaryFocus = remember { FocusRequester() }
     val secondaryFocus = remember { FocusRequester() }
-    val avatarFocus = remember { FocusRequester() }
 
     val hasPrimaryCard = showLiveTv || showLibrary
     LaunchedEffect(showLiveTv, showLibrary) {
@@ -132,10 +114,9 @@ fun DOneHubScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .stageBackground(accent)
-            .padding(horizontal = 56.mpx, vertical = 38.mpx),
+            .background(Color.Black)
+            .padding(horizontal = 64.mpx, vertical = 44.mpx),
     ) {
-        // Top Header: sleek plain-text "D ONE" on pure black (zero bitmap overhead) + clean clock
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -144,13 +125,13 @@ fun DOneHubScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                horizontalArrangement = Arrangement.spacedBy(12.mpx),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
-                        .size(12.mpx)
-                        .background(accent, CircleShape),
+                        .size(26.mpx)
+                        .background(accent, RoundedCornerShape(6.mpx)),
                 )
                 Text(
                     text = "D ONE",
@@ -160,76 +141,98 @@ fun DOneHubScreen(
                 )
             }
 
-            StageClock(null, false, clockColors)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.mpx),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .focusProperties { down = if (hasPrimaryCard) primaryFocus else secondaryFocus }
+                    .focusGroup(),
+            ) {
+                StageClock(null, false, clockColors)
+                HubTopIconBtn(
+                    icon = OwnTVIcon.SETTINGS,
+                    onClick = onOpenSettings,
+                    modifier = Modifier.focusRequester(topActionsFocus),
+                )
+                HubTopIconBtn(
+                    icon = OwnTVIcon.POWER,
+                    onClick = onExitApp,
+                )
+            }
         }
 
-        // Center Hub: 2 Primary Cards + Secondary Quick Actions Row
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
                 .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(24.mpx),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(34.mpx, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .focusProperties {
-                        down = secondaryFocus
+            if (hasPrimaryCard) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusProperties {
+                            up = topActionsFocus
+                            down = secondaryFocus
+                        }
+                        .focusGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(24.mpx),
+                ) {
+                    if (showLiveTv) {
+                        HubPrimaryCard(
+                            icon = OwnTVIcon.LIVE_TV,
+                            title = "Emisiones en directo",
+                            subtitle = "Canales en vivo",
+                            accent = accent,
+                            onClick = onOpenLiveTv,
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(primaryFocus),
+                        )
                     }
-                    .focusGroup(),
-            ) {
-                if (showLiveTv) {
-                    HubPrimaryCard(
-                        icon = OwnTVIcon.LIVE_TV,
-                        title = "Emisión en directo",
-                        badge = null,
-                        accent = accent,
-                        onClick = onOpenLiveTv,
-                        modifier = Modifier.focusRequester(primaryFocus),
-                    )
-                }
-                if (showLibrary) {
-                    HubPrimaryCard(
-                        icon = OwnTVIcon.MOVIES,
-                        title = "Biblioteca multimedia",
-                        badge = if (vodSyncing) "Actualizando catálogo…" else null,
-                        accent = accent,
-                        onClick = onOpenLibrary,
-                        modifier = if (!showLiveTv) Modifier.focusRequester(primaryFocus) else Modifier,
-                    )
+                    if (showLibrary) {
+                        HubPrimaryCard(
+                            icon = OwnTVIcon.MOVIES,
+                            title = "Biblioteca",
+                            subtitle = if (vodSyncing) "Actualizando catálogo…" else "Películas, series y continuar viendo",
+                            accent = accent,
+                            onClick = onOpenLibrary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(if (!showLiveTv) Modifier.focusRequester(primaryFocus) else Modifier),
+                        )
+                    }
                 }
             }
-
-            Spacer(Modifier.height(48.mpx))
 
             val quickActions = buildList {
                 if (showGuide) add(HubQuickAction(OwnTVIcon.EPG, "Guía TV", onOpenGuide))
-                add(HubQuickAction(OwnTVIcon.FAVORITE, "Mi Lista", onOpenMyList))
                 if (showRadio) add(HubQuickAction(OwnTVIcon.HEADPHONES, "Radio", onOpenRadio))
+                add(HubQuickAction(OwnTVIcon.FAVORITE, "Mi lista", onOpenMyList))
                 add(HubQuickAction(OwnTVIcon.SEARCH, "Buscar", onOpenSearch))
-                add(HubQuickAction(OwnTVIcon.SETTINGS, "Ajustes", onOpenSettings))
-                add(HubQuickAction(OwnTVIcon.POWER, "Salir", onExitApp))
             }
+
             Row(
-                horizontalArrangement = Arrangement.spacedBy(20.mpx, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .focusProperties { if (hasPrimaryCard) up = primaryFocus }
+                    .fillMaxWidth()
+                    .focusProperties { up = if (hasPrimaryCard) primaryFocus else topActionsFocus }
                     .focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(22.mpx),
             ) {
                 quickActions.forEachIndexed { idx, action ->
                     HubSecondaryTile(
                         icon = action.icon,
                         label = action.label,
+                        accent = accent,
                         onClick = action.onClick,
-                        modifier = if (idx == 0) Modifier.focusRequester(secondaryFocus) else Modifier,
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(if (idx == 0) Modifier.focusRequester(secondaryFocus) else Modifier),
                     )
                 }
             }
         }
 
-        // Bottom Footer: Xtream Account Expiry on the left, subtle background sync status on the right
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -240,7 +243,7 @@ fun DOneHubScreen(
             if (expiryLabel != null) {
                 Text(
                     text = expiryLabel.first,
-                    style = stageText(17, 600),
+                    style = stageText(16, 600),
                     color = expiryLabel.second,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -250,22 +253,12 @@ fun DOneHubScreen(
             }
 
             if (vodSyncing) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.mpx),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .background(accent.copy(alpha = 0.14f), RoundedCornerShape(999.mpx))
-                        .border(1.mpx, accent.copy(alpha = 0.34f), RoundedCornerShape(999.mpx))
-                        .padding(horizontal = 14.mpx, vertical = 6.mpx),
-                ) {
-                    OwnTVIcon(OwnTVIcon.SPARKLE, accent, Modifier.size(16.mpx))
-                    Text(
-                        text = "Cargando películas y series en segundo plano…",
-                        style = stageText(14, 600),
-                        color = StageColors.Text,
-                        maxLines = 1,
-                    )
-                }
+                Text(
+                    text = "Actualizando catálogo en segundo plano…",
+                    style = stageText(14, 600),
+                    color = accent,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -278,65 +271,70 @@ private data class HubQuickAction(
 )
 
 @Composable
+private fun HubTopIconBtn(
+    icon: OwnTVIcon,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = stageAccent.accent
+    val shape = RoundedCornerShape(12.mpx)
+    StageSurface(
+        onClick = onClick,
+        radius = 12.mpx,
+        focusStyle = StageFocus.FX,
+        idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.14f), shape),
+        modifier = modifier.size(48.mpx),
+        contentAlignment = Alignment.Center,
+    ) { focused ->
+        OwnTVIcon(
+            icon = icon,
+            tint = if (focused) accent else StageColors.Muted,
+            modifier = Modifier.size(24.mpx),
+        )
+    }
+}
+
+@Composable
 private fun HubPrimaryCard(
     icon: OwnTVIcon,
     title: String,
-    badge: String?,
+    subtitle: String,
     accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(30.mpx)
+    val shape = RoundedCornerShape(18.mpx)
     StageSurface(
         onClick = onClick,
-        radius = 30.mpx,
+        radius = 18.mpx,
         focusStyle = StageFocus.FX,
-        idle = Modifier
-            .background(Color(0xFF111318), shape)
-            .border(1.mpx, Color.White.copy(alpha = 0.10f), shape),
-        modifier = modifier
-            .width(460.mpx)
-            .height(276.mpx),
-        contentAlignment = Alignment.Center,
+        idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.14f), shape),
+        modifier = modifier.height(276.mpx),
+        contentAlignment = Alignment.CenterStart,
     ) { focused ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 28.mpx, vertical = 26.mpx),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+                .padding(horizontal = 36.mpx, vertical = 32.mpx),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(92.mpx)
-                    .background(
-                        if (focused) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
-                        RoundedCornerShape(24.mpx),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                OwnTVIcon(
-                    icon = icon,
-                    tint = if (focused) accent else StageColors.Text,
-                    modifier = Modifier.size(48.mpx),
-                )
-            }
-            Spacer(Modifier.height(22.mpx))
-            Text(
-                text = title,
-                style = stageText(30, 800),
-                color = if (focused) StageColors.FxText else StageColors.Text,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            OwnTVIcon(
+                icon = icon,
+                tint = accent,
+                modifier = Modifier.size(54.mpx),
             )
-            if (badge != null) {
-                Spacer(Modifier.height(10.mpx))
+            Column(verticalArrangement = Arrangement.spacedBy(8.mpx)) {
                 Text(
-                    text = badge,
-                    style = stageText(16, 700),
-                    color = accent,
-                    textAlign = TextAlign.Center,
+                    text = title,
+                    style = stageText(34, 800),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = stageText(18, 500),
+                    color = if (focused) Color.White.copy(alpha = 0.85f) else StageColors.Muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -349,39 +347,34 @@ private fun HubPrimaryCard(
 private fun HubSecondaryTile(
     icon: OwnTVIcon,
     label: String,
+    accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = stageAccent.accent
-    val shape = RoundedCornerShape(22.mpx)
+    val shape = RoundedCornerShape(16.mpx)
     StageSurface(
         onClick = onClick,
-        radius = 22.mpx,
+        radius = 16.mpx,
         focusStyle = StageFocus.FX,
-        idle = Modifier
-            .background(Color(0xFF111318), shape)
-            .border(1.mpx, Color.White.copy(alpha = 0.08f), shape),
-        modifier = modifier
-            .width(184.mpx)
-            .height(126.mpx),
-        contentAlignment = Alignment.Center,
+        idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.14f), shape),
+        modifier = modifier.height(176.mpx),
+        contentAlignment = Alignment.CenterStart,
     ) { focused ->
         Column(
-            modifier = Modifier.padding(horizontal = 14.mpx, vertical = 14.mpx),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 26.mpx, vertical = 24.mpx),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             OwnTVIcon(
                 icon = icon,
-                tint = if (focused) accent else StageColors.Text,
+                tint = accent,
                 modifier = Modifier.size(36.mpx),
             )
-            Spacer(Modifier.height(12.mpx))
             Text(
                 text = label,
-                style = stageText(18, if (focused) 800 else 600),
-                color = if (focused) StageColors.FxText else StageColors.Text,
-                textAlign = TextAlign.Center,
+                style = stageText(24, if (focused) 800 else 700),
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

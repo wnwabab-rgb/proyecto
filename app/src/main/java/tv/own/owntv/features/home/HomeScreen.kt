@@ -180,6 +180,7 @@ fun HomeScreen(
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
     /** Sports Hub: ▶ on a Live sports card opens its match page. */
     onOpenMatch: (tv.own.owntv.core.sports.model.Match) -> Unit = {},
+    onHeaderVisibleChange: (Boolean) -> Unit = {},
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     // Asked for only while the row is switched on (Layout → Home rows); off costs nothing.
@@ -231,9 +232,9 @@ fun HomeScreen(
     val firstDataRow = renderRows.firstOrNull { it != HomeRow.HERO && rowHasData(it, state, sportsCards.size) }
     val showAllHiddenState = orderedRows.isEmpty()
     val showEmptyState = orderedRows.isNotEmpty() && renderRows.isEmpty() && !hasCatalogRecs
-    // Hero disabled in D ONE flat mode.
+    // Lightweight solid "Recién agregados" top showcase (zero blur, zero animations, zero auto-rotate).
     val fullBleed = false
-    val showRecentHero = false
+    val showRecentHero = state.recentFeatured.isNotEmpty()
     var activeFeaturedIndex by remember { mutableIntStateOf(0) }
     val featuredHeroFocus = remember { FocusRequester() }
     val posterHero = false
@@ -442,7 +443,10 @@ fun HomeScreen(
         trendingItem?.let { TrendingBackdrop(it, folded = inRows, modifier = Modifier.align(Alignment.TopEnd)) }
         posterItem?.let { TrendingBackdrop(it, folded = true, modifier = Modifier.align(Alignment.TopEnd)) }
         val carouselOnScreen by remember(listState) {
-            derivedStateOf { listState.firstVisibleItemIndex == 0 }
+            derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 60 }
+        }
+        LaunchedEffect(carouselOnScreen) {
+            onHeaderVisibleChange(carouselOnScreen)
         }
         if (showRecentHero && activeFeatured != null) {
             FeaturedHeroBackdrop(activeFeatured.backdropUrl, folded = !carouselOnScreen, modifier = Modifier.align(Alignment.TopEnd))
@@ -533,8 +537,8 @@ fun HomeScreen(
                             primaryLabel = primaryLabel,
                             secondaryLabel = secondaryLabel,
                             folded = false,
-                            heroHeight = if (firstRowIsKeepWatching) 510.mpx else 476.mpx,
-                            compactPlot = !firstRowIsKeepWatching,
+                            heroHeight = 408.mpx,
+                            compactPlot = true,
                             start = contentStart,
                             primaryFocusRequester = featuredHeroFocus,
                             onNavigate = { activeFeaturedIndex = it },
@@ -1355,20 +1359,7 @@ private fun TrendingHero(
 
     // The automatic advance, every 10 s. It waits while the hero holds focus, so the title never changes
     // under the user's finger — and, folded, nothing of it is on screen to advance.
-    LaunchedEffect(activeIndex, heroHasFocus, folded, resetClock, items.size) {
-        if (heroHasFocus || folded || items.size < 2) return@LaunchedEffect
-        val startProgress = progress.coerceIn(0f, 1f)
-        val duration = (intervalMs * (1f - startProgress)).toLong().coerceAtLeast(1L)
-        val startedAt = System.nanoTime()
-        while (true) {
-            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
-            progress = (startProgress + (1f - startProgress) * elapsedMs.toFloat() / duration).coerceIn(0f, 1f)
-            if (elapsedMs >= duration) break
-            kotlinx.coroutines.delay(80L)
-        }
-        progress = 0f
-        onNavigate((activeIndex + 1) % items.size)
-    }
+    // Auto-rotation timer disabled in D ONE solid mode (zero 80ms loop / zero idle GPU recompositions).
 
     if (folded) {
         FoldedHeroLine(item, start)
@@ -1692,8 +1683,7 @@ private fun KeepWatchingRow(
                 ) {
                     // The video sits under the still, which lifts off once frames arrive. (A TextureView
                     // hidden at alpha 0 is never drawn, so it never gets the surface the engine needs.)
-                    if (index == previewIndex) PreviewTexture(engine, Modifier.fillMaxSize())
-                    if (index != previewIndex || engineState != HeroPreviewEngine.State.PLAYING) StillArtwork(still)
+                    StillArtwork(still)
                 }
             }
         }
@@ -2127,35 +2117,45 @@ private fun LibraryLoadingBanner(titles: Int, trendingOn: Boolean, modifier: Mod
 }
 @Composable
 private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifier = Modifier) {
-    if (url.isNullOrBlank()) return
-    BoxWithConstraints(modifier.fillMaxWidth(1500f / 1920f)) {
-        val height = maxWidth * (if (folded) 520f else 820f) / 1500f
+    if (url.isNullOrBlank() || folded) return
+    Box(
+        modifier
+            .fillMaxWidth(0.76f)
+            .height(500.mpx),
+    ) {
+        val heroCtx = LocalPlatformContext.current
+        val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(720, 405).build() }
+        AsyncImage(
+            model = heroReq,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alpha = 0.46f,
+            modifier = Modifier.fillMaxSize(),
+        )
         Box(
             Modifier
-                .fillMaxWidth()
-                .height(height)
-                .alpha(if (folded) 0.45f else 1f)
-                .dissolveEdges(start = 0.34f, bottom = 0.38f, wash = StageColors.Wash),
-        ) {
-            val heroCtx = LocalPlatformContext.current
-            val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(854, 480).build() }
-            AsyncImage(model = heroReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (!folded) {
-                val heroWash = StageColors.Wash
-                Box(Modifier.fillMaxSize().backdropLeftWash(0f to 0.84f, 0.38f to 0.56f, 0.66f to 0.18f, 1f to 0f))
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .gradientWash(
-                            vertical = true,
-                            0.00f to heroWash.copy(alpha = 0.22f),
-                            0.28f to Color.Transparent,
-                            0.66f to heroWash.copy(alpha = 0.38f),
-                            1.00f to heroWash.copy(alpha = 0.88f),
-                        ),
-                )
-            }
-        }
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        0.00f to Color.Black,
+                        0.32f to Color.Black.copy(alpha = 0.72f),
+                        0.68f to Color.Transparent,
+                        1.00f to Color.Transparent,
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0.00f to Color.Black.copy(alpha = 0.25f),
+                        0.30f to Color.Transparent,
+                        0.68f to Color.Black.copy(alpha = 0.55f),
+                        1.00f to Color.Black,
+                    ),
+                ),
+        )
     }
 }
 
@@ -2189,20 +2189,7 @@ private fun RecentlyAddedHeroCarousel(
         resetClock++
     }
 
-    LaunchedEffect(activeIndex, heroHasFocus, folded, resetClock, items.size) {
-        if (heroHasFocus || folded || items.size < 2) return@LaunchedEffect
-        val startProgress = progress.coerceIn(0f, 1f)
-        val duration = (intervalMs * (1f - startProgress)).toLong().coerceAtLeast(1L)
-        val startedAt = System.nanoTime()
-        while (true) {
-            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
-            progress = (startProgress + (1f - startProgress) * elapsedMs.toFloat() / duration).coerceIn(0f, 1f)
-            if (elapsedMs >= duration) break
-            kotlinx.coroutines.delay(80L)
-        }
-        progress = 0f
-        onNavigate((activeIndex + 1) % items.size)
-    }
+    // Auto-rotation timer disabled in D ONE solid mode (zero 80ms loop / zero idle GPU recompositions).
 
     val isMovie = item is HomeFeaturedItem.Movie
     val accent = stageAccent.accent
@@ -2248,42 +2235,23 @@ private fun RecentlyAddedHeroCarousel(
         Column(
             Modifier
                 .fillMaxHeight()
-                .padding(start = start, top = 14.mpx, bottom = 10.mpx)
-                .width(920.mpx),
+                .padding(start = start, top = 74.mpx, bottom = 8.mpx)
+                .width(900.mpx),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.mpx), verticalAlignment = Alignment.CenterVertically) {
-                OwnTVIcon(OwnTVIcon.SPARKLE, tint = accent, modifier = Modifier.size(18.mpx))
-                Text(
-                    if (isMovie) "RECIÉN AGREGADA · PELÍCULA" else "RECIÉN AGREGADA · SERIE",
-                    style = stageText(17, 700, 0.04f.em()),
-                    color = accent,
-                    maxLines = 1,
-                )
-            }
-            Spacer(Modifier.height(10.mpx))
-            var featLogoFailed by remember(logoUrl) { mutableStateOf(false) }
-            if (!logoUrl.isNullOrBlank() && !featLogoFailed) {
-                Box(Modifier.fillMaxWidth(0.74f).height(132.mpx), contentAlignment = Alignment.BottomStart) {
-                    tv.own.owntv.ui.stage.StageTitleArt(
-                        url = logoUrl,
-                        contentDescription = item.title,
-                        alignment = Alignment.BottomStart,
-                        onFailed = { featLogoFailed = true },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            } else {
-                Text(
-                    item.title,
-                    style = stageText(70, 800, (-2.0).mpxSp).copy(
-                        lineHeight = 74.mpxSp,
-                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
-                    ),
-                    color = StageColors.Text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = "RECIÉN AGREGADOS",
+                style = stageText(15, 700, 0.06f.em()),
+                color = StageColors.Muted,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(8.mpx))
+            Text(
+                text = item.title.uppercase(),
+                style = stageText(50, 800, (-1.2).mpxSp).copy(lineHeight = 54.mpxSp),
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             Spacer(Modifier.height(12.mpx))
             Row(horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
                 val metaStyle = stageText(20, 600)
@@ -2382,18 +2350,19 @@ private fun <T> CatalogRecommendationRow(
             itemsIndexed(items, key = { _, item -> key(item) }) { _, item ->
                 StagePoster(
                     title = name(item),
-                    rating = rating(item)?.takeIf { it > 0.0 }?.let(::ratingText),
+                    rating = null,
                     onClick = { onItemClick(item) },
-                    width = 186.mpx,
-                    height = 279.mpx,
+                    width = 156.mpx,
+                    height = 234.mpx,
                     modifier = Modifier
                         .tracked(track = track)
                         .onFocusChanged { if (it.hasFocus) onFocus() },
                 ) {
-                    val pUrl = poster(item)
-                    val pCtx = LocalPlatformContext.current
-                    val pReq = remember(pUrl, pCtx) { pUrl?.let { ImageRequest.Builder(pCtx).data(it).size(260, 390).build() } }
-                    AsyncImage(model = pReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    tv.own.owntv.features.shell.components.VodPosterArt(
+                        url = poster(item),
+                        placeholder = OwnTVIcon.MOVIES,
+                        fallbackTitle = name(item),
+                    )
                 }
             }
         }

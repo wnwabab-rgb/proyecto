@@ -552,23 +552,29 @@ internal fun VodListRow(
 
 /** Poster art for a grid / row card: the artwork, or the section's glyph on a quiet plate. */
 @Composable
-internal fun VodPosterArt(url: String?, placeholder: OwnTVIcon) {
+internal fun VodPosterArt(url: String?, placeholder: OwnTVIcon, fallbackTitle: String = "") {
     val platformCtx = LocalPlatformContext.current
     var retryAttempt by remember(url) { mutableIntStateOf(0) }
     var failed by remember(url) { mutableStateOf(false) }
     LaunchedEffect(url, failed, retryAttempt) {
-        if (failed && retryAttempt < 2) {
-            delay(750L * (retryAttempt + 1))
+        if (failed && retryAttempt < 1) {
+            delay(750L)
             failed = false
             retryAttempt++
         }
     }
-    Box(Modifier.fillMaxSize().background(StageColors.Ink.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
-        if (!url.isNullOrBlank() && (!failed || retryAttempt < 2)) {
+    val hasUrl = !url.isNullOrBlank() && (!failed || retryAttempt < 1)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0B0D11)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (hasUrl) {
             val req = remember(url, retryAttempt, platformCtx) {
                 ImageRequest.Builder(platformCtx)
                     .data(url)
-                    .size(260, 390)
+                    .size(180, 270)
                     .apply {
                         if (retryAttempt > 0) memoryCacheKey("${url}_r$retryAttempt")
                     }
@@ -584,8 +590,18 @@ internal fun VodPosterArt(url: String?, placeholder: OwnTVIcon) {
                 },
                 modifier = Modifier.fillMaxSize(),
             )
+        } else if (fallbackTitle.isNotBlank()) {
+            Text(
+                text = fallbackTitle,
+                style = stageText(15, 700),
+                color = StageColors.Muted,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 10.mpx),
+            )
         } else {
-            OwnTVIcon(placeholder, StageColors.Dim, Modifier.size(48.mpx))
+            OwnTVIcon(placeholder, StageColors.Dim, Modifier.size(40.mpx))
         }
     }
 }

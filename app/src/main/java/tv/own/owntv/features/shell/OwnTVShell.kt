@@ -158,14 +158,24 @@ fun OwnTVShell(
     val tvSafeAreaPct by tv.own.owntv.player.PlaybackUiPrefs.tvSafeAreaPct.collectAsStateWithLifecycle()
     val silentSyncMode by tv.own.owntv.player.PlaybackUiPrefs.silentSyncMode.collectAsStateWithLifecycle()
     val sidebarFocus = remember { FocusRequester() }
+    var sideMenuOpen by remember { mutableStateOf(false) }
+    var hideTopHeader by remember { mutableStateOf(false) }
     val focusRail = {
-        runCatching { sidebarFocus.requestFocus() }
+        hideTopHeader = false
+        scope.launch {
+            withFrameNanos { }
+            runCatching { sidebarFocus.requestFocus() }
+        }
         Unit
     }
     val homeFirstRowFocus = remember { FocusRequester() }
     var focusedLayer by remember { mutableStateOf(ShellLayer.SIDEBAR) }
     var inHub by remember(activeProfileId) { mutableStateOf(true) }
     var settingsOpenedFromHub by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedSection, extraTab, inHub) {
+        hideTopHeader = false
+        if (inHub) sideMenuOpen = false
+    }
     val syncTracker = koinInject<tv.own.owntv.core.sync.SyncActivityTracker>()
     val activeSyncsNow by syncTracker.active.collectAsStateWithLifecycle()
     val categoryDao = koinInject<tv.own.owntv.core.database.dao.CategoryDao>()
@@ -1346,100 +1356,96 @@ fun OwnTVShell(
                   )
               }
           } else null
-          val headerAccent = tv.own.owntv.ui.theme.stageAccent.accent
-          val headerPalette = tv.own.owntv.ui.theme.LocalStagePalette.current
-          val headerBase = if (headerPalette.isLight) headerPalette.page else Color(0xFF10131C)
-          Column(modifier = Modifier.fillMaxWidth()) {
+          val isLibrarySection = extraTab == null && (
+              selectedSection == MainSection.HOME ||
+              selectedSection == MainSection.MOVIES ||
+              selectedSection == MainSection.SERIES
+          )
+          val overlayHeaderOverContent = extraTab == null && selectedSection == MainSection.HOME
+          val showHeaderNow = !isLibrarySection || !hideTopHeader || focusedLayer == ShellLayer.SIDEBAR || sideMenuOpen
+          val transparentHeaderBar: @Composable () -> Unit = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(headerBase)
-                    .background(headerAccent.copy(alpha = 0.09f))
-                    .padding(start = 2.mpx, end = 24.mpx, top = 9.mpx, bottom = 9.mpx),
+                    .padding(start = 2.mpx, end = 36.mpx, top = 10.mpx, bottom = 6.mpx),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.mpx),
             ) {
-            tv.own.owntv.features.shell.components.StageRail(
-                state = railState,
-                size = railSize,
-                length = tv.own.owntv.core.settings.SettingsRepository.NavLength.FIT,
-                selected = selectedSection,
-                visibleSections = effectiveVisibleSections,
-                onSelect = selectFromNav,
-                count = { section -> railCounts[section]?.takeIf { it > 0 } },
-                detail = { section -> railDetail(section, railDetails) },
-                profileName = profileName.ifBlank { stringResource(R.string.common_own_tv_user) },
-                profileLine = stringResource(R.string.shell_rail_profile_line, playlistLabel),
-                onSwitchProfile = onSwitchProfile,
-                onPickAvatar = { showAvatarPicker = true },
-                avatarId = avatarId,
-                avatarPath = avatarPath,
-                selectedItemFocusRequester = sidebarFocus,
-                contentFocusRequester = contentAreaFocus,
-                enterContent = when {
-                    extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.MY_LIST -> myListEntry
-                    extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO -> radioEntry
-                    else -> when (selectedSection) {
-                        MainSection.HOME -> homeEntry
-                        MainSection.EPG, MainSection.LIVE_TV -> guideEntry
-                        MainSection.MOVIES, MainSection.SERIES -> vodEntry
-                        MainSection.DOWNLOADS -> downloadsEntry
-                        MainSection.SEARCH -> searchEntry
-                        MainSection.MORE -> moreEntry
-                        MainSection.SPORTS -> sportsEntry
-                        else -> null
-                    }
-                },
-                onFocused = { focusedLayer = ShellLayer.SIDEBAR },
-                nowPlaying = nowPlayingRail,
-                onNowPlaying = enterNowPlaying,
-                extraTab = extraTab,
-                hasRadio = hasRadioStations,
-                onSelectExtraTab = { tab -> extraTab = tab },
-                modifier = Modifier.weight(1f),
-                onOpenSettingsDirect = {
-                    if (selectedSection != MainSection.SETTINGS && selectedSection != MainSection.MORE) {
-                        settingsReturnSection = selectedSection
-                    }
-                    extraTab = null
-                    settingsStart = null
-                    onSelectSection(MainSection.MORE)
-                },
-                preferEntryHookOnDown = (selectedSection == MainSection.MOVIES && openedMovie != null) ||
-                    (selectedSection == MainSection.SERIES && openedSeries != null),
-                onOpenHub = {
-                    extraTab = null
-                    settingsOpenedFromHub = false
-                    inHub = true
-                },
-                libraryMode = selectedSection == MainSection.HOME ||
-                    selectedSection == MainSection.MOVIES ||
-                    selectedSection == MainSection.SERIES,
-            )
+                tv.own.owntv.features.shell.components.StageRail(
+                    state = railState,
+                    size = railSize,
+                    length = tv.own.owntv.core.settings.SettingsRepository.NavLength.FIT,
+                    selected = selectedSection,
+                    visibleSections = effectiveVisibleSections,
+                    onSelect = selectFromNav,
+                    count = { section -> railCounts[section]?.takeIf { it > 0 } },
+                    detail = { section -> railDetail(section, railDetails) },
+                    profileName = profileName.ifBlank { stringResource(R.string.common_own_tv_user) },
+                    profileLine = stringResource(R.string.shell_rail_profile_line, playlistLabel),
+                    onSwitchProfile = onSwitchProfile,
+                    onPickAvatar = { showAvatarPicker = true },
+                    avatarId = avatarId,
+                    avatarPath = avatarPath,
+                    selectedItemFocusRequester = sidebarFocus,
+                    contentFocusRequester = contentAreaFocus,
+                    enterContent = when {
+                        extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.MY_LIST -> myListEntry
+                        extraTab == tv.own.owntv.features.shell.components.ShellExtraTab.RADIO -> radioEntry
+                        else -> when (selectedSection) {
+                            MainSection.HOME -> homeEntry
+                            MainSection.EPG, MainSection.LIVE_TV -> guideEntry
+                            MainSection.MOVIES, MainSection.SERIES -> vodEntry
+                            MainSection.DOWNLOADS -> downloadsEntry
+                            MainSection.SEARCH -> searchEntry
+                            MainSection.MORE -> moreEntry
+                            MainSection.SPORTS -> sportsEntry
+                            else -> null
+                        }
+                    },
+                    onFocused = { focusedLayer = ShellLayer.SIDEBAR; hideTopHeader = false },
+                    nowPlaying = nowPlayingRail,
+                    onNowPlaying = enterNowPlaying,
+                    extraTab = extraTab,
+                    hasRadio = hasRadioStations,
+                    onSelectExtraTab = { tab -> extraTab = tab },
+                    modifier = Modifier.weight(1f),
+                    onOpenSettingsDirect = {
+                        if (selectedSection != MainSection.SETTINGS && selectedSection != MainSection.MORE) {
+                            settingsReturnSection = selectedSection
+                        }
+                        extraTab = null
+                        settingsStart = null
+                        onSelectSection(MainSection.MORE)
+                    },
+                    preferEntryHookOnDown = (selectedSection == MainSection.MOVIES && openedMovie != null) ||
+                        (selectedSection == MainSection.SERIES && openedSeries != null),
+                    onOpenHub = {
+                        extraTab = null
+                        settingsOpenedFromHub = false
+                        inHub = true
+                    },
+                    onOpenSideMenu = { sideMenuOpen = true },
+                    libraryMode = isLibrarySection,
+                )
 
-            tv.own.owntv.features.shell.components.StageStatusCluster(
-                // Keep the top navigation bar roomy so all sections fit even at 100% UI zoom.
-                continuePill = null,
-                audioBar = audioBarContent,
-                playlistLabel = playlistLabel,
-                playlistInteractive = playlists.size > 1,
-                onPlaylistClick = { showPlaylistPicker = true },
-                // Out of reach from deep in a list: from the rail or on Home only.
-                pillsFocusable = focusedLayer == ShellLayer.SIDEBAR || clusterFocused || selectedSection == MainSection.HOME,
-                weatherInfo = weatherInfo,
-                weatherFahrenheit = weatherFahrenheit,
-                clockColors = clockColors,
-                playlistDownFocusRequester = homeFirstRowFocus.takeIf { selectedSection == MainSection.HOME },
-                onPlaylistPillBounds = { playlistPillBounds = it },
-                modifier = Modifier.onFocusChanged { clusterFocused = it.hasFocus }.focusGroup(),
-            )
+                tv.own.owntv.features.shell.components.StageStatusCluster(
+                    continuePill = null,
+                    audioBar = audioBarContent,
+                    playlistLabel = playlistLabel,
+                    playlistInteractive = playlists.size > 1,
+                    onPlaylistClick = { showPlaylistPicker = true },
+                    pillsFocusable = false,
+                    weatherInfo = null,
+                    weatherFahrenheit = false,
+                    clockColors = clockColors,
+                    playlistDownFocusRequester = homeFirstRowFocus.takeIf { selectedSection == MainSection.HOME },
+                    onPlaylistPillBounds = { playlistPillBounds = it },
+                    modifier = Modifier.onFocusChanged { clusterFocused = it.hasFocus }.focusGroup(),
+                )
             }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(headerAccent.copy(alpha = 0.22f)),
-            )
+          }
+          if (!overlayHeaderOverContent && showHeaderNow) {
+              transparentHeaderBar()
           }
           Box(Modifier.weight(1f).fillMaxWidth()) {
           Row(modifier = Modifier.fillMaxSize()) {
@@ -1624,6 +1630,7 @@ fun OwnTVShell(
                             onEntryHook = { homeEntry = it },
                             onOpenMatch = {},
                             contentStart = 64.mpx,
+                            onHeaderVisibleChange = { visible -> hideTopHeader = !visible },
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1685,6 +1692,7 @@ fun OwnTVShell(
                             onRestored = { restoreFocus = false },
                             onEntryHook = { vodEntry = it },
                             onFocusHeader = focusRail,
+                            onHeaderVisibleChange = { visible -> hideTopHeader = !visible },
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1695,6 +1703,7 @@ fun OwnTVShell(
                             onRestored = { restoreFocus = false },
                             onEntryHook = { vodEntry = it },
                             onFocusHeader = focusRail,
+                            onHeaderVisibleChange = { visible -> hideTopHeader = !visible },
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1718,6 +1727,49 @@ fun OwnTVShell(
                     }
                 }
             }
+          }
+          if (overlayHeaderOverContent && showHeaderNow) {
+              Box(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+                  transparentHeaderBar()
+              }
+          }
+          if (sideMenuOpen && playerMode == PlayerMode.NONE) {
+              tv.own.owntv.features.shell.components.DOneSideMenuDrawer(
+                  selected = selectedSection,
+                  extraTab = extraTab,
+                  visibleSections = effectiveVisibleSections,
+                  hasRadio = hasRadioStations,
+                  onOpenHub = {
+                      extraTab = null
+                      settingsOpenedFromHub = false
+                      inHub = true
+                  },
+                  onSelectSection = { section ->
+                      extraTab = null
+                      if (section == MainSection.SEARCH) {
+                          searchVm.setQuery("")
+                          searchTakesFocus = true
+                      }
+                      selectFromNav(section)
+                  },
+                  onSelectExtraTab = { tab ->
+                      extraTab = tab
+                  },
+                  onOpenSettings = {
+                      if (selectedSection != MainSection.SETTINGS && selectedSection != MainSection.MORE) {
+                          settingsReturnSection = selectedSection
+                      }
+                      extraTab = null
+                      settingsStart = null
+                      onSelectSection(MainSection.MORE)
+                  },
+                  onExitApp = { showExit = true },
+                  onDismiss = {
+                      sideMenuOpen = false
+                      focusRail()
+                  },
+                  modifier = Modifier.fillMaxSize(),
+              )
           }
           }
         }
