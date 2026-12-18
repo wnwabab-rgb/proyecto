@@ -161,7 +161,8 @@ internal fun TopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 28.dp, vertical = 22.dp),
+            .background(Color.Black.copy(alpha = 0.48f))
+            .padding(horizontal = 36.dp, vertical = 16.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -451,24 +452,17 @@ internal fun UnifiedZapBanner(
     val numberLabel = zapChannel?.number?.let { stringResource(R.string.player_channel_number, it) }
         ?: meta.subtitle?.takeIf { it.isNotBlank() }
     val logoUrl = zapChannel?.logoUrl ?: meta.logoUrl
-    val compact = style == PlayerHudStyle.MINIMAL_COMPACT
-
-    val dockMod = if (compact) {
-        modifier.fillMaxWidth(0.86f).padding(top = if (topDock) 22.dp else 0.dp, bottom = if (topDock) 0.dp else 24.dp)
-    } else {
-        modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 22.dp)
-    }
-
-    Dock(modifier = dockMod, style = style) {
+    // Identical edge-to-edge transparent player bar without buttons (replaces legacy zapGuide layout).
+    Dock(modifier = modifier.fillMaxWidth(), style = PlayerHudStyle.UNIFIED_BAR) {
         LiveEpgBannerContent(
             title = title,
             numberLabel = numberLabel,
             logoUrl = logoUrl,
             chips = chips,
             watchingWallMs = watchingWallMs,
-            liveEpgCard = zapGuide ?: liveEpgCard,
+            liveEpgCard = liveEpgCard,
             matchLine = matchLine,
-            compact = compact,
+            compact = false,
         )
     }
 }
@@ -614,13 +608,8 @@ internal fun BottomBar(
     val hasRecent = hasRadioStrip || (isLive && recentChannels.isNotEmpty() && onSelectRecentChannel != null)
     val hasEpisodes = !isLive && vodEpisodes.size > 1 && onSelectEpisode != null
     val totalTracksBadge = (if (audioCount > 1) audioCount else 0) + subCount
-    val compact = style == PlayerHudStyle.MINIMAL_COMPACT
-
-    val containerModifier = if (compact) {
-        modifier.fillMaxWidth(0.86f).padding(bottom = 20.dp)
-    } else {
-        modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp)
-    }
+    val compact = false
+    val containerModifier = modifier.fillMaxWidth()
 
     val downTarget = when {
         showRecentStrip && recentStripFocus != null -> recentStripFocus
@@ -632,25 +621,8 @@ internal fun BottomBar(
         modifier = containerModifier,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Separated EPG style: channel + EPG + clock sit in an independent sleek card above the control dock
-        if (isLive && !isRadioMedia && style == PlayerHudStyle.SEPARATED_EPG) {
-            Dock(modifier = Modifier.fillMaxWidth(), style = style) {
-                LiveEpgBannerContent(
-                    title = meta.title.orEmpty(),
-                    numberLabel = meta.subtitle?.takeIf { it.isNotBlank() },
-                    logoUrl = meta.logoUrl,
-                    chips = chips,
-                    watchingWallMs = watchingWallMs,
-                    liveEpgCard = liveEpgCard,
-                    matchLine = matchLine,
-                    compact = false,
-                )
-            }
-        }
-
-        Dock(modifier = Modifier.fillMaxWidth(), style = style) {
-            // Unified / Cinema / Compact: channel + EPG + clock integrated inside the player dock
-            if (isLive && !isRadioMedia && style != PlayerHudStyle.SEPARATED_EPG) {
+        Dock(modifier = Modifier.fillMaxWidth(), style = PlayerHudStyle.UNIFIED_BAR) {
+            if (isLive && !isRadioMedia) {
                 LiveEpgBannerContent(
                     title = meta.title.orEmpty(),
                     numberLabel = meta.subtitle?.takeIf { it.isNotBlank() },
@@ -738,7 +710,7 @@ internal fun BottomBar(
                             OwnTVIcon.HEADPHONES,
                             active = showRecentStrip,
                             label = "Emisoras",
-                            alwaysShowLabel = true,
+                            alwaysShowLabel = false,
                         ) { onToggleRecentStrip() }
                     }
                     Spacer(Modifier.weight(1f))
@@ -748,7 +720,7 @@ internal fun BottomBar(
                             active = favorite,
                             activeTint = OwnTVTheme.colors.favorite,
                             label = stringResource(R.string.player_tool_favorite),
-                            alwaysShowLabel = true,
+                            alwaysShowLabel = false,
                         ) { onToggleFavorite() }
                     }
                     CtrlButton(
@@ -770,16 +742,17 @@ internal fun BottomBar(
                             }
                             if (onOpenChannelList != null) {
                                 CtrlButton(
-                                    OwnTVIcon.LIST,
+                                    OwnTVIcon.EPG,
                                     label = PlayerStyleCopy.channelsToolLabel,
-                                    alwaysShowLabel = true,
+                                    alwaysShowLabel = false,
                                     modifier = Modifier.focusRequester(primaryFocus),
                                 ) { onOpenChannelList() }
                             }
                             CtrlButton(
                                 OwnTVIcon.AUDIO,
-                                badge = totalTracksBadge.takeIf { it > 0 },
+                                badge = null,
                                 label = PlayerStyleCopy.audioSubsToolLabel,
+                                alwaysShowLabel = false,
                                 modifier = if (onOpenChannelList == null) Modifier.focusRequester(primaryFocus) else Modifier,
                             ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
 
@@ -856,16 +829,16 @@ internal fun BottomBar(
                                     OwnTVIcon.LIST,
                                     active = showEpisodesStrip,
                                     label = PlayerStyleCopy.episodesToolLabel,
-                                    alwaysShowLabel = true,
+                                    alwaysShowLabel = false,
                                     modifier = if (episodesButtonFocus != null) Modifier.focusRequester(episodesButtonFocus) else Modifier,
                                 ) { onToggleEpisodesStrip() }
                             }
                             if (vodSourcesCount > 1) {
                                 CtrlButton(
                                     OwnTVIcon.LAYERS,
-                                    badge = vodSourcesCount,
+                                    badge = null,
                                     label = PlayerStyleCopy.vodSourcesLabel,
-                                    alwaysShowLabel = true,
+                                    alwaysShowLabel = false,
                                 ) { onOpenDialog(HudDialog.VOD_SOURCES) }
                             }
                         }
@@ -891,20 +864,11 @@ internal fun BottomBar(
                             onLongClick = { onOpenDialog(HudDialog.ZOOM) },
                         ) { player.setZoomModeByUser(ZoomMode.entries[(zoomMode.ordinal + 1) % ZoomMode.entries.size]) }
 
-                        if (isLive) {
-                            CtrlButton(
-                                OwnTVIcon.SPARKLE,
-                                active = style != PlayerHudStyle.UNIFIED_BAR,
-                                label = PlayerStyleCopy.styleToolLabel,
-                                value = style.shortLabel,
-                                onLongClick = onCycleStyle,
-                            ) { onOpenDialog(HudDialog.STYLE) }
-                        }
-
+                        // Multiple player styles button removed — single unified transparent player.
                         CtrlButton(
-                            OwnTVIcon.SORT,
+                            OwnTVIcon.SETTINGS,
                             label = PlayerStyleCopy.paramsToolLabel,
-                            alwaysShowLabel = true,
+                            alwaysShowLabel = false,
                         ) { onOpenDialog(HudDialog.PARAMS) }
                     }
                 }

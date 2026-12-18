@@ -1136,13 +1136,8 @@ fun TrailerPlayerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.TopCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = 0.72f),
-                                    1f to Color.Transparent,
-                                ),
-                            )
-                            .padding(horizontal = 32.dp, vertical = 22.dp),
+                            .background(Color.Black.copy(alpha = 0.48f))
+                            .padding(horizontal = 36.dp, vertical = 16.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1171,18 +1166,9 @@ fun TrailerPlayerScreen(
                         }
                     }
 
-                    val compact = hudStyle == PlayerHudStyle.MINIMAL_COMPACT
-                    val dockContainerMod = if (compact) {
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(0.86f)
-                            .padding(bottom = 20.dp)
-                    } else {
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 28.dp, vertical = 18.dp)
-                    }
+                    val dockContainerMod = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
                     val endsAtMs = if (barDurMs > 0L) {
                         System.currentTimeMillis() + (barDurMs - barPosMs).coerceAtLeast(0L)
                     } else null

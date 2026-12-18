@@ -549,7 +549,7 @@ fun EpgScreen(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = "$chNum$chName".uppercase(),
-                                style = stageText(16, 700),
+                                style = stageText(19, 700),
                                 color = accentHdr,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -570,7 +570,7 @@ fun EpgScreen(
                                 ) {
                                     Text(
                                         text = "${fmtHdr(shown.startMs)} - ${fmtHdr(shown.stopMs)}",
-                                        style = stageText(17, 700),
+                                        style = stageText(19, 700),
                                         color = Color.White,
                                         maxLines = 1,
                                     )
@@ -592,7 +592,7 @@ fun EpgScreen(
                                         val minsLeft = ((shown.stopMs - liveNow) / 60_000L).coerceAtLeast(1L)
                                         Text(
                                             text = "Quedan $minsLeft min",
-                                            style = stageText(15, 500),
+                                            style = stageText(17, 500),
                                             color = StageColors.Muted,
                                             maxLines = 1,
                                         )
@@ -603,7 +603,7 @@ fun EpgScreen(
                                 Spacer(Modifier.height(8.mpx))
                                 Text(
                                     text = desc,
-                                    style = stageText(16, 400).copy(lineHeight = 23.mpxSp),
+                                    style = stageText(19, 400).copy(lineHeight = 26.mpxSp),
                                     color = StageColors.Muted,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -752,7 +752,7 @@ fun EpgScreen(
                 ) {
                     Text(
                         stringResource(if (liveMode) R.string.common_nav_live_tv else R.string.content_epg_title),
-                        style = stageText(24, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = stageText(30, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 4.mpx, end = 6.mpx),
                     )
                     StageTool(
@@ -1459,7 +1459,7 @@ private fun GuideRow(
         ) {
             Text(
                 channel.number?.toString().orEmpty(),
-                style = stageText(18, 700),
+                style = stageText(20, 700),
                 color = if (selectedRow) stageAccent.accent else StageColors.Dim,
                 maxLines = 1,
                 softWrap = false,
@@ -1468,12 +1468,12 @@ private fun GuideRow(
             EpgCleanChannelLogo(
                 logoUrl = channel.displayLogoUrl,
                 title = name,
-                height = 46.mpx,
-                maxWidth = 84.mpx,
+                height = 54.mpx,
+                maxWidth = 92.mpx,
             )
             Text(
                 name,
-                style = stageText(19.5f, 800),
+                style = stageText(21, 700),
                 color = if (selectedRow) StageColors.Text else StageColors.Body,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

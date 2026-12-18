@@ -51,8 +51,8 @@ import tv.own.owntv.ui.components.drawStageGlyph
 internal object GuideGridDefaults {
     /** Channel column width share (slightly wider for frameless PNG logos + names). */
     const val ChannelColShare = 316f / 1920f
-    val RowHeight = 60.mpx
-    val RowGap = 7.mpx
+    val RowHeight = 84.mpx
+    val RowGap = 8.mpx
     /** ~2.1 hours across 1512 px so short consecutive programmes remain legible. */
     val PxPerMin = 11.5.mpx
     const val SlotMin = 30
@@ -82,8 +82,8 @@ internal fun ProgrammeStripCanvas(
     val a = tv.own.owntv.ui.theme.stageAccent
     val px = with(density) { 1.mpx.toPx() }
     val pxPerMin = with(density) { GuideGridDefaults.PxPerMin.toPx() }
-    val titleStyle = stageText(18, 700).copy(textDirection = TextDirection.Content)
-    val timeStyle = stageText(14, 400).copy(fontFeatureSettings = "tnum", textDirection = TextDirection.Content)
+    val titleStyle = stageText(22, 700).copy(textDirection = TextDirection.Content)
+    val timeStyle = stageText(17, 500).copy(fontFeatureSettings = "tnum", textDirection = TextDirection.Content)
     val formatTime = rememberSystemTimeFormatter()
     val rangeTemplate = stringResource(R.string.content_live_time_range_plain)
     val labels = remember(programmes, formatTime, rangeTemplate) {
@@ -186,12 +186,12 @@ internal fun ProgrammeStripCanvas(
                     constraints = Constraints(maxWidth = textW),
                 )
                 val compactCell = visibleW < 130 * px
-                val titleTop = if (compactCell) (h - title.size.height) / 2f else 9 * px
+                val titleTop = if (compactCell) (h - title.size.height) / 2f else 12 * px
                 drawText(title, topLeft = Offset(tx + padX, titleTop))
 
                 if (!compactCell) {
                     var cx = tx + padX
-                    val lineTop = 9 * px + title.size.height + 3 * px
+                    val lineTop = 12 * px + title.size.height + 5 * px
                     val icon = 14 * px
                     fun glyph(g: OwnTVIcon, c: Color, filled: Boolean = false) {
                         if (cx + icon > x + w - padX) return
@@ -252,9 +252,9 @@ internal fun ProgrammeStripCanvas(
                     softWrap = false,
                     constraints = Constraints(maxWidth = textW),
                 )
-                drawText(title, topLeft = Offset(drawX + padX, 9 * px))
+                drawText(title, topLeft = Offset(drawX + padX, 12 * px))
                 var cx = drawX + padX
-                val lineTop = 9 * px + title.size.height + 3 * px
+                val lineTop = 12 * px + title.size.height + 5 * px
                 val icon = 14 * px
                 fun glyph(g: OwnTVIcon, c: Color, filled: Boolean = false) {
                     if (cx + icon > drawX + drawW - padX) return

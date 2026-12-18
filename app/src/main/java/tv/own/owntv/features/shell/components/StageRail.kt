@@ -234,7 +234,7 @@ fun StageRail(
             ) {
                 Text(
                     text = title,
-                    style = stageText(24, 800),
+                    style = stageText(28, 800),
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -312,26 +312,13 @@ internal fun DOneSideMenuDrawer(
                 .padding(horizontal = 24.mpx, vertical = 34.mpx)
                 .focusGroup(),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.mpx),
-                verticalAlignment = Alignment.CenterVertically,
+            Text(
+                text = "D ONE",
+                style = stageText(26, 800),
+                color = Color.White,
+                maxLines = 1,
                 modifier = Modifier.padding(horizontal = 10.mpx),
-            ) {
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_play_mark),
-                    contentDescription = null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(accent),
-                    modifier = Modifier.size(28.mpx),
-                )
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_wordmark),
-                    contentDescription = "ONE",
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
-                    modifier = Modifier.height(22.mpx),
-                )
-            }
+            )
 
             Spacer(Modifier.height(26.mpx))
 

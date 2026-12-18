@@ -230,7 +230,8 @@ fun PlayerHud(
     remember(context) { PlayerStylePrefs.init(context); PlaybackUiPrefs.init(context) }
     val rawHudStyle by PlayerStylePrefs.playerStyle.collectAsStateWithLifecycle()
     // Movies & Series always use one unified cinema player (never Live TV EPG styles)
-    val hudStyle = if (isLive) rawHudStyle else PlayerHudStyle.UNIFIED_BAR
+    // Single unified transparent edge-to-edge player design across Live TV & VOD.
+    val hudStyle = PlayerHudStyle.UNIFIED_BAR
     val liveBarPos by PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
     val audioDecoderMode by PlaybackUiPrefs.audioDecoderMode.collectAsStateWithLifecycle()
     val audioOnlyMedia by player.audioOnlyMedia.collectAsStateWithLifecycle()
@@ -343,7 +344,8 @@ fun PlayerHud(
         }
     }
 
-    var controlsVisible by remember { mutableStateOf(true) }
+    // Live TV starts with only the clean info banner (no buttons); pressing OK reveals buttons.
+    var controlsVisible by remember { mutableStateOf(!isLive || isRadioActive) }
     var showInfo by remember { mutableStateOf(false) }
     var wakeTick by remember { mutableIntStateOf(0) }
     // Sleek inline transport indicator shown right beside the VOD timeline (Play / Pause / -10s / +10s)
@@ -370,8 +372,8 @@ fun PlayerHud(
     }
 
     val canZap = onChannelUp != null && onChannelDown != null
-    var channelFlash by remember { mutableIntStateOf(0) }
-    var showFlash by remember { mutableStateOf(false) }
+    var channelFlash by remember { mutableIntStateOf(if (isLive && !isRadioActive) 1 else 0) }
+    var showFlash by remember { mutableStateOf(isLive && !isRadioActive) }
     LaunchedEffect(channelFlash) { if (channelFlash > 0) { showFlash = true; delay(3200); showFlash = false } }
     // Whenever the live channel changes while full controls are hidden (e.g. CH+ / CH- via any path),
     // automatically display the slim floating EPG zapping banner!
@@ -996,33 +998,7 @@ fun PlayerHud(
         }
 
         if (controlsVisible && dialog == HudDialog.NONE) {
-            val topScrimHeight = when {
-                isLiveTopBar -> if (showRecentStrip) 410.dp else 330.dp
-                isLive -> 96.dp
-                else -> 210.dp
-            }
-            val bottomScrimHeight = when {
-                isLiveTopBar -> 96.dp
-                showRecentStrip || showEpisodesStrip -> 410.dp
-                hudStyle == PlayerHudStyle.SEPARATED_EPG -> 360.dp
-                else -> 320.dp
-            }
-            val scrimAlpha = if (hudStyle == PlayerHudStyle.CINEMA_GLASS) 0.66f else 0.84f
-
-            Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(topScrimHeight)
-                .gradientWash(
-                    vertical = true,
-                    0.0f to Color(0xFF0A0A0D).copy(alpha = scrimAlpha),
-                    0.55f to hudShade(scrimAlpha * 0.65f),
-                    1.0f to Color.Transparent,
-                ))
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(bottomScrimHeight)
-                .gradientWash(
-                    vertical = true,
-                    0.0f to Color.Transparent,
-                    0.38f to hudShade(scrimAlpha * 0.72f),
-                    1.0f to Color(0xFF0A0A0D).copy(alpha = (scrimAlpha + 0.08f).coerceAtMost(0.94f)),
-                ))
+            // Top & bottom dark gradient shadow scrims removed in D ONE transparent player.
 
             if (!isLiveTopBar && !isLive && !isRadioActive) {
                 TopBar(
@@ -1088,12 +1064,7 @@ fun PlayerHud(
                     watchingWallMs = watchingWallMs?.invoke(),
                     liveEpgCard = liveEpgCard,
                     matchLine = matchLine,
-                    onCycleStyle = {
-                        val next = hudStyle.next()
-                        PlayerStylePrefs.setPlayerStyle(context, next)
-                        engineMsg = next.displayName
-                        engineFlash++
-                    },
+                    onCycleStyle = null,
                     recentChannels = recentChannels,
                     recentNowPlaying = recentNowPlaying,
                     recentProgrammes = recentProgrammes,

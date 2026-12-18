@@ -95,57 +95,50 @@ internal fun hudFocus(ring: Color) = tv.own.owntv.ui.theme.StageAccent(hudAccent
 internal fun CircleButton(icon: OwnTVIcon, size: Int, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
     StageSurface(
         onClick = onClick,
-        radius = (size / 2f).dp,
+        radius = 12.dp,
         modifier = modifier.size(size.dp),
         focusStyle = StageFocus.FILLED,
-        idle = Modifier.background(if (primary) hudInk.copy(alpha = 0.95f) else hudInk.copy(alpha = 0.12f), CircleShape),
-        accent = hudFocus(ring = hudInk),
+        idle = Modifier,
+        accent = hudFocus(ring = hudAccent),
         contentAlignment = Alignment.Center,
     ) { focused ->
         OwnTVIcon(
             icon,
             tint = when {
                 focused -> hudOnAccent
-                primary -> tv.own.owntv.ui.theme.stageTone(Color(0xFF0A0B0F), Color.White)
-                else -> hudInk
+                primary -> hudAccent
+                else -> Color.White.copy(alpha = 0.90f)
             },
             filled = true,
-            modifier = Modifier.size((size * 0.44f).dp),
+            modifier = Modifier.size((size * 0.48f).dp),
         )
     }
 }
 
+/**
+ * Single unified edge-to-edge transparent player dock (TV, VODs & Trailers):
+ * - Full-width edge-to-edge translucent black over video (zero rounded floating card, zero top/bottom scrims).
+ * - Thin top hairline separates cleanly without heavy boxes or GPU overdraw.
+ */
 @Composable
 internal fun Dock(
     modifier: Modifier = Modifier,
     style: PlayerHudStyle = PlayerHudStyle.UNIFIED_BAR,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val radius = when (style) {
-        PlayerHudStyle.MINIMAL_COMPACT -> 22.dp
-        PlayerHudStyle.CINEMA_GLASS -> 18.dp
-        else -> 20.dp
-    }
-    val bg = when (style) {
-        PlayerHudStyle.CINEMA_GLASS -> Color(0x990A0C12)
-        PlayerHudStyle.MINIMAL_COMPACT -> Color(0xDC0B0D14)
-        PlayerHudStyle.SEPARATED_EPG -> Color(0xD90B0D13)
-        PlayerHudStyle.UNIFIED_BAR -> Color(0xE00A0C12)
-    }
-    val rim = when (style) {
-        PlayerHudStyle.CINEMA_GLASS -> Modifier.border(1.dp, hudInk.copy(alpha = 0.08f), RoundedCornerShape(radius))
-        else -> Modifier.border(1.dp, hudInk.copy(alpha = 0.14f), RoundedCornerShape(radius))
-    }
     Column(
-        modifier
-            .background(bg, RoundedCornerShape(radius))
-            .then(rim)
-            .padding(
-                horizontal = if (style == PlayerHudStyle.MINIMAL_COMPACT) 18.dp else 22.dp,
-                vertical = if (style == PlayerHudStyle.UNIFIED_BAR) 16.dp else 14.dp,
-            ),
-        content = content,
-    )
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.48f)),
+    ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 36.dp, vertical = 14.dp),
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -214,28 +207,22 @@ private const val GO_LIVE_SLOT_DP = 108
 
 @Composable
 private fun ExpandingLabel(visible: Boolean, label: String, value: String?, tint: Color) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = expandHorizontally(ownTvTween(140)) + fadeIn(ownTvTween(140)),
-        exit = shrinkHorizontally(ownTvTween(140)) + fadeOut(ownTvTween(140)),
+    if (!visible) return
+    Row(
+        Modifier.padding(start = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            Modifier.padding(start = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                label,
-                style = tv.own.owntv.ui.theme.stageText(22, 600),
-                color = tint,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = TOOL_LABEL_MAX_DP.dp),
-            )
-            if (value != null) {
-                Text(value, style = tv.own.owntv.ui.theme.stageText(21, 600), color = tint.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        Text(
+            label,
+            style = tv.own.owntv.ui.theme.stageText(20, 700),
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = TOOL_LABEL_MAX_DP.dp),
+        )
+        if (value != null) {
+            Text(value, style = tv.own.owntv.ui.theme.stageText(18, 600), color = tint.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -265,29 +252,24 @@ internal fun CtrlButton(
     StageSurface(
         onClick = onClick,
         onLongClick = onLongClick,
-        radius = 12.dp,
+        radius = 10.dp,
         modifier = modifier.height(44.dp).widthIn(min = 44.dp),
-        focusStyle = StageFocus.FX,
-        idle = Modifier.background(hudInk.copy(alpha = 0.07f), RoundedCornerShape(12.dp)),
+        focusStyle = StageFocus.FILLED,
+        idle = Modifier,
         accent = hudFocus(ring = hudAccent),
         contentAlignment = Alignment.Center,
     ) { focused ->
-        val showText = focused || alwaysShowLabel
-        val pad by animateDpAsState(if (showText) 12.dp else 0.dp, ownTvTween(140), label = "toolPadding")
-        val tint = if (active) activeTint else if (focused) hudInk else hudInk.copy(alpha = 0.84f)
+        // Words show ONLY when focused; no track-count bubbles/globos anywhere.
+        val showText = focused
+        val pad = if (showText) 14.dp else 0.dp
+        val tint = when {
+            focused -> hudOnAccent
+            active -> activeTint
+            else -> Color.White.copy(alpha = 0.88f)
+        }
         Row(Modifier.padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) {
-            Box(contentAlignment = Alignment.Center) {
-                OwnTVIcon(icon, tint = tint, filled = true, modifier = Modifier.size(21.dp))
-                if (badge != null && !showText) {
-                    Box(
-                        Modifier.align(Alignment.TopEnd).size(15.dp).clip(CircleShape).background(hudAccent),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(stringResource(R.string.common_number_grouped, badge), style = tv.own.owntv.ui.theme.stageText(16, 700), color = hudOnAccent, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            ExpandingLabel(showText, label, value ?: badge?.let { stringResource(R.string.common_number_grouped, it) }, tint)
+            OwnTVIcon(icon, tint = tint, filled = true, modifier = Modifier.size(22.dp))
+            ExpandingLabel(showText, label, value, tint)
         }
     }
 }
