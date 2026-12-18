@@ -104,3 +104,11 @@ private fun bestDateFormatter(
     val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
     return SimpleDateFormat(pattern, locale).apply { this.timeZone = timeZone }
 }
+
+
+/** Lightweight relative timestamp formatter (replaces deleted downloads.recordingWhen). */
+fun formatRelativeWhen(epochMs: Long): String {
+    if (epochMs <= 0L) return ""
+    val fmt = java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale.getDefault())
+    return fmt.format(java.util.Date(epochMs))
+}

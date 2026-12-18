@@ -88,9 +88,6 @@ fun clockColor(stored: String, default: Color): Color = when (stored) {
 
 @Composable
 fun StageClock(weatherInfo: WeatherInfo?, fahrenheit: Boolean, colors: ClockColors) {
-    val timeColor = clockColor(colors.time, StageColors.Text)
-    val dateColor = clockColor(colors.date, StageColors.Muted)
-    val weatherColor = clockColor(colors.weather, StageColors.Muted)
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -99,68 +96,21 @@ fun StageClock(weatherInfo: WeatherInfo?, fahrenheit: Boolean, colors: ClockColo
     val date = remember(now, locale) {
         DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEdMMM"), now).toString()
     }
-    val light = LocalStagePalette.current.isLight
-    val rim = StageColors.Ink.copy(alpha = 0.07f)
-    val shadow = if (light) null else with(LocalDensity.current) { Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.mpx.toPx()), 3.mpx.toPx()) }
-    Column(
-        horizontalAlignment = Alignment.End,
-        modifier = Modifier.drawBehind {
-            if (light) {
-                val dx = 14.mpx.toPx()
-                val dy = 8.mpx.toPx()
-                val cr = androidx.compose.ui.geometry.CornerRadius(16.mpx.toPx())
-                val tl = Offset(-dx, -dy)
-                val sz = androidx.compose.ui.geometry.Size(size.width + 2 * dx, size.height + 2 * dy)
-                drawRoundRect(Color.White.copy(alpha = 0.74f), tl, sz, cr)
-                drawRoundRect(rim, tl, sz, cr, style = androidx.compose.ui.graphics.drawscope.Stroke(1.mpx.toPx()))
-                return@drawBehind
-            }
-            val r = size.height * 1.2f
-            scale(scaleX = (size.width * 0.8f) / r, scaleY = 1f, pivot = center) {
-                drawCircle(
-                    Brush.radialGradient(
-                        0f to Color.Black.copy(alpha = 0.30f),
-                        0.55f to Color.Black.copy(alpha = 0.12f),
-                        1f to Color.Transparent,
-                        center = center,
-                        radius = r,
-                    ),
-                    radius = r,
-                    center = center,
-                )
-            }
-        },
-    ) {
+    Column(horizontalAlignment = Alignment.End) {
         Text(
             time,
-            style = stageText(26, 700, (-0.3).mpxSp).copy(fontFeatureSettings = "tnum", shadow = shadow, lineHeight = 26.mpxSp),
-            color = timeColor,
+            style = stageText(26, 700, (-0.3).mpxSp).copy(fontFeatureSettings = "tnum", lineHeight = 26.mpxSp),
+            color = StageColors.Text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Row(
-            Modifier.padding(top = 2.mpx),
-            horizontalArrangement = Arrangement.spacedBy(6.mpx),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val sub: TextStyle = stageText(13.5f, 500).copy(shadow = shadow)
-            Text(date, style = sub, color = dateColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (weatherInfo != null) {
-                Text("·", style = sub, color = StageColors.Muted.copy(alpha = 0.5f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                WeatherConditionIcon(weatherInfo, Modifier.size(15.mpx))
-                val degrees = if (fahrenheit) (weatherInfo.temperatureC * 9 / 5 + 32).toInt() else weatherInfo.temperatureC.toInt()
-                Text(
-                    if (weatherInfo.city.isNotBlank()) {
-                        stringResource(R.string.common_weather_degrees_city, degrees, weatherInfo.city)
-                    } else {
-                        stringResource(R.string.common_weather_degrees_city, degrees, "").trim()
-                    },
-                    style = sub,
-                    color = weatherColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        Text(
+            date,
+            style = stageText(13.5f, 500),
+            color = StageColors.Muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.mpx),
+        )
     }
 }

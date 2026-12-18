@@ -119,27 +119,17 @@ private fun Modifier.stageFocusDecor(style: StageFocus, radius: Dp, a: StageAcce
     }
     when (style) {
         StageFocus.FX -> {
-            drawBoxShadow(a.accent.copy(alpha = 0.28f), 44 * px, r)
-            // A row-sized sweep: small enough to stay a brush (see GradientTextures).
-            drawRoundRect(
-                Brush.horizontalGradient(listOf(a.accent.copy(alpha = 0.34f), a.accent.copy(alpha = 0.14f))),
-                cornerRadius = CornerRadius(r),
-            )
+            drawRoundRect(a.accent.copy(alpha = 0.22f), cornerRadius = CornerRadius(r))
             drawInnerRing(a.focus, 2 * px, r)
         }
         StageFocus.FILLED -> {
-            drawBoxShadow(a.accent.copy(alpha = 0.35f), 30 * px, r, dy = 10 * px)
+            drawRoundRect(a.accent, cornerRadius = CornerRadius(r))
+        }
+        StageFocus.PRIMARY -> {
             drawRoundRect(a.accent, cornerRadius = CornerRadius(r))
             drawOuterRing(a.focus, 2 * px, r)
         }
-        StageFocus.PRIMARY -> {
-            drawBoxShadow(a.accent.copy(alpha = 0.45f), 40 * px, r, dy = 14 * px)
-            drawRoundRect(a.accent, cornerRadius = CornerRadius(r))
-            drawOuterRing(a.focus, 3 * px, r)
-        }
         StageFocus.POSTER -> {
-            drawBoxShadow(a.accent.copy(alpha = 0.35f), 60 * px, r, dy = 24 * px)
-            drawOuterRing(a.accent.copy(alpha = 0.35f), 4 * px, r, inset = 3 * px)
             drawOuterRing(a.focus, 3 * px, r)
         }
     }
@@ -180,24 +170,7 @@ fun StageSurface(
 
 /** The PRIMARY (1.04) and POSTER (1.08, from 50% 40%) lift; FX and FILLED stay put. An episode lifts 1.06 from 50% 30%. */
 @Composable
-private fun Modifier.stageLift(focused: Boolean, style: StageFocus, episode: Boolean = false): Modifier {
-    val lift = when {
-        episode -> 1.06f
-        style == StageFocus.PRIMARY -> 1.04f
-        style == StageFocus.POSTER -> 1.08f
-        else -> 1f
-    }
-    val scale by animateFloatAsState(if (focused) lift else 1f, ownTvTween(170), label = "stageLift")
-    return graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-        transformOrigin = when {
-            episode -> TransformOrigin(0.5f, 0.3f)
-            style == StageFocus.POSTER -> TransformOrigin(0.5f, 0.4f)
-            else -> TransformOrigin.Center
-        }
-    }
-}
+private fun Modifier.stageLift(focused: Boolean, style: StageFocus, episode: Boolean = false): Modifier = this
 
 private fun Modifier.stageClickable(
     interaction: MutableInteractionSource,
@@ -859,7 +832,7 @@ fun StagePoster(
     val accent = stageAccent
     val r = StageRadii.Poster
     val badge = Color(8, 12, 14)
-    val posterScale = if (focused) 1.02f else 1.0f
+    val posterScale = 1.0f
     val showPosterTitles = tv.own.owntv.ui.theme.LocalShowPosterTitles.current
     val showFocusedPosterTitle = tv.own.owntv.ui.theme.LocalShowFocusedPosterTitle.current
     Column(

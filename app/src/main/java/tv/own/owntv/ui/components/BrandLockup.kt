@@ -37,12 +37,7 @@ fun rememberAppliedIcon(): AppIcon {
  */
 @Composable
 fun BrandMark(icon: AppIcon, size: Dp, modifier: Modifier = Modifier, followAccent: Boolean = true) {
-    Image(
-        painter = painterResource(R.drawable.d_one_mark),
-        contentDescription = "D ONE",
-        contentScale = ContentScale.Fit,
-        modifier = modifier.size(size),
-    )
+    PixelMark(modifier = modifier.size(size), triangle = stageAccent.accent)
 }
 
 @Composable

@@ -552,17 +552,7 @@ fun AddSourceScreen(
                     placeholder = stringResource(R.string.setup_playlist_example), keyboardType = KeyboardType.Uri,
                     about = stringResource(R.string.settings_help_playlist_url),
                 )
-                val picked = remember(m3uUrl) { if (m3uUrl.startsWith("/")) java.io.File(m3uUrl).name else null }
-                val fileTitle = stringResource(R.string.settings_choose_local_file)
-                StageSettingRow(
-                    icon = OwnTVIcon.FOLDER,
-                    title = fileTitle,
-                    desc = picked?.let { stringResource(R.string.setup_local_file_prefix, it) } ?: stringResource(R.string.settings_line_local_file),
-                    value = SettingValue.Opens(null),
-                    onClick = { showFileBrowser = true },
-                    modifier = toSubmit,
-                    help = help(fileTitle, stringResource(R.string.setup_local_file_choose), openKeys),
-                )
+                // Local file browser removed in D ONE simplified provider setup.
             }
             SourceKind.STALKER -> {
                 field(stringResource(R.string.setup_portal_url), portalUrl, { portalUrl = it }, placeholder = stringResource(R.string.setup_portal_example), keyboardType = KeyboardType.Uri)

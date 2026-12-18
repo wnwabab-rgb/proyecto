@@ -136,7 +136,7 @@ fun StageRail(
     var hasFocus by remember { mutableStateOf(false) }
     val advancedMode by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
     val librarySections = listOf(MainSection.HOME, MainSection.MOVIES, MainSection.SERIES)
-    val liveSections = listOf(MainSection.LIVE_TV, MainSection.EPG, MainSection.SPORTS)
+    val liveSections = listOf(MainSection.LIVE_TV, MainSection.EPG)
     val primaryItems = if (onOpenHub != null) {
         if (libraryMode) librarySections.filter { it == MainSection.HOME || it in visibleSections }
         else liveSections.filter { it in visibleSections }
@@ -364,24 +364,7 @@ fun StageRail(
                 )
             }
 
-            Box(
-                Modifier
-                    .padding(horizontal = 3.mpx)
-                    .width(1.mpx)
-                    .height(30.mpx)
-                    .background(Color.White.copy(alpha = 0.14f)),
-            )
-
-            val initial = profileName.trim().take(1).uppercase().ifEmpty { "?" }
-            StageSurface(
-                onClick = onSwitchProfile,
-                radius = pillH / 2f,
-                modifier = Modifier.padding(2.mpx).size(pillH),
-                focusStyle = StageFocus.FILLED,
-                contentAlignment = Alignment.Center,
-            ) {
-                RailAvatar(initial, size = if (compactBar) 38 else 46, textSize = if (compactBar) 17 else 20, avatarId = avatarId, imagePath = avatarPath)
-            }
+            // Profile avatar removed in D ONE flat mode.
           }
         }
     }
@@ -408,12 +391,11 @@ private fun TopNavPill(
         modifier = modifier.height(pillHeight),
         idle = if (active) {
             Modifier
-                .background(a.accent.copy(alpha = 0.22f), RoundedCornerShape(r))
-                .border(1.2.mpx, a.accent.copy(alpha = 0.55f), RoundedCornerShape(r))
+                .background(a.accent.copy(alpha = 0.18f), RoundedCornerShape(r))
+                .border(1.mpx, a.accent, RoundedCornerShape(r))
         } else {
             Modifier
-                .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(r))
-                .border(1.mpx, Color.White.copy(alpha = 0.10f), RoundedCornerShape(r))
+                .background(Color(0xFF111318), RoundedCornerShape(r))
         },
         contentAlignment = Alignment.Center,
     ) { focused ->

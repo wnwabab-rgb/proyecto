@@ -1430,6 +1430,7 @@ class SettingsViewModel(
                 contentTypes = SyncContentTypes.enabledOf(source),
                 baseItemCount = counts.channels + counts.movies + counts.series,
                 forcePrune = clean,
+                policy = androidx.work.ExistingWorkPolicy.REPLACE,
             )
         }
     }

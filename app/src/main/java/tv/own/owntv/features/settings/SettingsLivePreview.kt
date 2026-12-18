@@ -81,7 +81,7 @@ internal fun SettingsLivePreview() {
             // The user's picture, when Glass & background shows one, as behind the real Home.
             val background = tv.own.owntv.ui.theme.LocalBackground.current
             if (background.showsPicture) {
-                tv.own.owntv.ui.components.BackgroundPicture(background, tv.own.owntv.ui.theme.LocalBlurredBackdrop.current, Modifier.fillMaxSize())
+                // BackgroundPicture removed in D ONE pure-black flat mode.
             }
             Box(Modifier.fillMaxSize().stageBackground(a.accent))
             if (lead != null) {

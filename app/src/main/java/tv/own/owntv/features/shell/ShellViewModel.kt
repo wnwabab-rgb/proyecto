@@ -269,13 +269,7 @@ class ShellViewModel(
      * Gated by the "Show weather" setting (OFF hides the chip) and honouring a manual location
      * override so users on a VPN get their real city instead of the VPN server's.
      */
-    val weather: StateFlow<WeatherInfo?> =
-        combine(connectivity.isOnline, settings.weatherEnabled, settings.weatherLocation) { online, enabled, loc ->
-            Triple(online, enabled, loc)
-        }.flatMapLatest { (online, enabled, loc) ->
-            if (!online || !enabled) flowOf(null as WeatherInfo?)
-            else flow { emit(weatherRepository.get(loc)) }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null as WeatherInfo?)
+    val weather: StateFlow<WeatherInfo?> = MutableStateFlow<WeatherInfo?>(null).asStateFlow()
 
     /** °F display for the weather chip (default °C). */
     val weatherFahrenheit: StateFlow<Boolean> = settings.weatherFahrenheit

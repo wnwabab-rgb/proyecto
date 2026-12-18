@@ -1,9 +1,6 @@
 package tv.own.owntv.di
 
-import tv.own.owntv.features.sports.SportsPlayback
 import tv.own.owntv.features.pip.PictureInPicture
-import tv.own.owntv.features.sports.SportsSettingsViewModel
-import tv.own.owntv.features.sports.SportsViewModel
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModelOf
@@ -14,8 +11,6 @@ import tv.own.owntv.features.categorylock.CategoryLockViewModel
 import tv.own.owntv.features.customize.CustomizeItemsViewModel
 import tv.own.owntv.features.customize.CustomizeViewModel
 import tv.own.owntv.features.settings.lock.SettingsPinViewModel
-import tv.own.owntv.features.downloads.DownloadsViewModel
-import tv.own.owntv.features.recordings.RecordingsViewModel
 import tv.own.owntv.features.epg.EpgViewModel
 import tv.own.owntv.core.content.SearchReader
 import tv.own.owntv.core.home.HomeFeedReader
@@ -67,7 +62,6 @@ val appModule = module {
     singleOf(::SearchReader)
     singleOf(::HomeFeedReader)
     // Sports Hub: which match the playing channel came from. Lazy; nothing runs until it is asked.
-    singleOf(::SportsPlayback)
     // Picture-in-picture when leaving the app: one instance shared by the activity and the shell.
     singleOf(::PictureInPicture)
     // Process-long scope for work that must outlive the screen that started it (a first-run restore).
@@ -113,8 +107,6 @@ val appModule = module {
         )
     }
     viewModelOf(::MovieViewModel)
-    viewModelOf(::SportsViewModel)
-    viewModelOf(::SportsSettingsViewModel)
     viewModelOf(::PlayerButtonsSettingsViewModel)
     // 23 constructor parameters — one past the highest arity Koin's `*Of` DSL generates; named
     // arguments for the same reason as the binding below.
@@ -183,8 +175,6 @@ val appModule = module {
     viewModelOf(::DeleteSubtitlesViewModel)
     viewModelOf(::SubtitleSearchViewModel)
     viewModelOf(::FolderSubtitleViewModel)
-    viewModelOf(::DownloadsViewModel)
-    viewModelOf(::RecordingsViewModel)
     // 22 constructor parameters — spelled out like LiveViewModel, at the edge of what viewModelOf generates.
     viewModel {
         EpgViewModel(

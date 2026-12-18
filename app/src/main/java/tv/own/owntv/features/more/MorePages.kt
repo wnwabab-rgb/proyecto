@@ -64,7 +64,7 @@ import tv.own.owntv.R
 import tv.own.owntv.core.i18n.SupportedLocales
 import tv.own.owntv.core.model.MediaType
 import tv.own.owntv.core.update.UpdateManager
-import tv.own.owntv.features.downloads.recordingWhen
+import tv.own.owntv.ui.format.formatRelativeWhen as recordingWhen
 import tv.own.owntv.features.home.ChannelPlate
 import tv.own.owntv.features.home.OnNowCard
 import tv.own.owntv.features.home.timeLeftText
@@ -233,10 +233,10 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
     val back = lastOpenedCard
     val profiles = tv.own.owntv.features.settings.profileCount()
     val visibleEntries = remember(advancedMode) {
-        val standardIndices = setOf(1, 2, 3, 4, 5, 6, 8, 9, 11)
-        // Index 0 (Ajustes rápidos) is removed: every setting lives directly in its proper section.
+        val removedIndices = setOf(0, 1, 10)
+        val standardIndices = setOf(2, 3, 4, 5, 6, 8, 9, 11)
         SettingsCards.mapIndexedNotNull { idx, card ->
-            if (idx != 0 && (advancedMode || idx in standardIndices)) idx to card else null
+            if (idx !in removedIndices && (advancedMode || idx in standardIndices)) idx to card else null
         }
     }
     Column(Modifier.fillMaxSize().focusGroup()) {
@@ -271,7 +271,7 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
                     onClick = { lastOpenedCard = index; onOpenGroup(index) },
                     radius = 16.mpx,
                     focusStyle = StageFocus.FX,
-                    idle = Modifier.background(Color(0xB811141C), RoundedCornerShape(16.mpx)),
+                    idle = Modifier.background(Color(0xFF111318), RoundedCornerShape(16.mpx)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(74.mpx)

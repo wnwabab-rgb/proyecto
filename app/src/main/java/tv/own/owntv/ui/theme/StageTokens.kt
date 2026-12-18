@@ -91,9 +91,9 @@ data class StagePalette(
             menuItemText = Color(0xFFDBE4E0),
             tagText = Color(0xFFC8D3CE),
             ink = Color.White,
-            page = Color(0xFF05080A),
-            glassTint = Color(0xFF121A1E),
-            glassOff = Color(0xFF121A1C),
+            page = Color(0xFF000000),
+            glassTint = Color(0xFF111318),
+            glassOff = Color(0xFF111318),
             ok = Color(0xFF7BE3A4),
             warn = Color(0xFFFFB86B),
             danger = Color(0xFFFF8A7A),
@@ -101,8 +101,8 @@ data class StagePalette(
             navText = Color(0xFFC4CFCA),
             fxText = Color.White,
             fxLine = Color(0xFFD9E6E1),
-            scrim = Color(2, 5, 6).copy(alpha = 0.55f),
-            wash = Color(5, 8, 10),
+            scrim = Color.Black.copy(alpha = 0.70f),
+            wash = Color(0xFF000000),
             shadowTint = Color.Black,
             shadowScale = 1f,
             segmentOn = Color.White.copy(alpha = 0.13f),
@@ -233,9 +233,11 @@ val stageAccent: StageAccent
     @Composable
     @ReadOnlyComposable
     // In light the pale focus colour vanishes on white, so every ring is the accent itself.
-    get() = OwnTVTheme.colors.let {
-        StageAccent(it.primary, it.onPrimary, if (LocalStagePalette.current.isLight) it.primary else it.focusBorder)
-    }
+    get() = StageAccent(
+        accent = Color(0xFF10B981),
+        onAccent = Color(0xFF04150E),
+        focus = Color(0xFF34D399),
+    )
 
 /**
  * Stage type: a design size and weight in the user's main font (Plus Jakarta Sans by default).

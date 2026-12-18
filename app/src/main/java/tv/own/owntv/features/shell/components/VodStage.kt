@@ -210,7 +210,7 @@ internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modif
                 val req = remember(u, platformCtx) {
                     ImageRequest.Builder(platformCtx).data(u).size(854, 480).build()
                 }
-                AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, alignment = focus, modifier = Modifier.fillMaxSize())
+                AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, alignment = focus, alpha = 0.42f, modifier = Modifier.fillMaxSize())
             }
         }
         Box(

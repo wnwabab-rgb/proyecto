@@ -186,7 +186,7 @@ fun Modifier.gradientWash(vertical: Boolean, vararg stops: Pair<Float, Color>): 
 fun Modifier.dissolveEdges(
     start: Float,
     bottom: Float,
-    wash: Color = Color(5, 8, 10),
+    wash: Color = Color(0xFF000000),
 ): Modifier = this
     .drawWithCache {
         val across = if (layoutDirection == LayoutDirection.Rtl) {

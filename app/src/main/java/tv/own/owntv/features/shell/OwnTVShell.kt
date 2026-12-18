@@ -62,7 +62,6 @@ import tv.own.owntv.core.update.UpdateManager
 import tv.own.owntv.features.update.UpdateDialog
 import tv.own.owntv.features.update.UpdateStatusToast
 import tv.own.owntv.features.categorylock.rememberDueReminder
-import tv.own.owntv.features.downloads.DownloadsScreen
 import tv.own.owntv.features.epg.EpgScreen
 import tv.own.owntv.features.home.HomeScreen
 import tv.own.owntv.features.home.HomeViewModel
@@ -189,8 +188,7 @@ fun OwnTVShell(
     }
     val hideLiveInKids = isKidsProfile && !hasKidsLiveTv
     val effectiveVisibleSections = remember(visibleSections, isKidsProfile, hideLiveInKids) {
-        var s = visibleSections
-        if (isKidsProfile) s = s - MainSection.SPORTS
+        var s = visibleSections - MainSection.SPORTS - MainSection.DOWNLOADS
         if (hideLiveInKids) s = s - MainSection.LIVE_TV - MainSection.EPG
         s
     }
@@ -274,7 +272,6 @@ fun OwnTVShell(
     var radioEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
     var sportsEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
     // Home's Live sports row opens a match page through the same request the player's Match button uses.
-    val sportsMatchRequests = koinInject<tv.own.owntv.features.sports.SportsPlayback>()
     // More › Settings opens Settings at a group, or with its search open.
     var settingsStart by remember { mutableStateOf<tv.own.owntv.features.shell.components.SettingsStart?>(null) }
     // The playlist pill's place on screen, where the playlist menu redraws it above its scrim.
@@ -391,41 +388,16 @@ fun OwnTVShell(
     var showTransparentGuide by remember { mutableStateOf(false) }
     // In-player watch-history list (Right while controls hidden, live only).
     var showHistoryList by remember { mutableStateOf(false) }
-    // Multiview: the grid, while it is up, and which tile is waiting for a channel to be picked.
-    val multiviewEnabled by settingsRepo.multiviewEnabled.collectAsStateWithLifecycle(false)
-    val recordWatchingEnabled by settingsRepo.recordWhatImWatching.collectAsStateWithLifecycle(false)
     val liveLeftRightRewinds by settingsRepo.liveLeftRightRewinds.collectAsStateWithLifecycle(false)
-    val multiviewTileCount by settingsRepo.multiviewTiles.collectAsStateWithLifecycle(
-        tv.own.owntv.core.live.DEFAULT_MULTIVIEW_TILES,
-    )
-    val enginePool = koinInject<tv.own.owntv.player.LiveEnginePool>()
-    val streamRegistry = koinInject<tv.own.owntv.core.live.OpenStreamRegistry>()
-    var multiview by remember { mutableStateOf<tv.own.owntv.features.multiview.MultiviewState?>(null) }
-    var multiviewPickFor by remember { mutableStateOf<Int?>(null) }
-    // Publish the active engine to the system (audio focus + MediaSession), and detach when the player
-    // is closed — an inactive session must not keep answering the TV's transport keys or the Assistant.
-    // During Multiview that is the tile with the sound; the preview engine it used to stay on is stopped.
-    val multiviewAudibleEngine = multiview?.let { it.pool.peek(it.audible) }
-    LaunchedEffect(liveOnExo, playerMode, multiviewAudibleEngine) {
+    LaunchedEffect(liveOnExo, playerMode) {
         playbackSession.attach(
             when {
-                multiview != null -> multiviewAudibleEngine
                 playerMode == PlayerMode.NONE -> null
                 liveOnExo -> liveVm.previewEngine
                 else -> mpvEngine
             },
         )
     }
-    // The pool outlives this composable (it is app-wide), the grid state does not. If the shell is torn
-    // down with the grid up, release its engines and stream claims, or they play on as ghosts that
-    // refuse later tiles and recordings.
-    val currentMultiview by rememberUpdatedState(multiview)
-    DisposableEffect(Unit) {
-        onDispose { currentMultiview?.releaseAll() }
-    }
-    // Channels kept from the Live list (the second way into the grid). Pressing play on any channel is
-    // what says "now": the grid opens with them already in it, and the selection is spent.
-    val multiviewSelection by liveVm.multiviewSelection.collectAsStateWithLifecycle()
     val zapChannels by liveVm.zapChannels.collectAsStateWithLifecycle()
     val zapListTitle by liveVm.zapListTitle.collectAsStateWithLifecycle()
     val zapListKey by liveVm.zapListKey.collectAsStateWithLifecycle()
@@ -732,46 +704,9 @@ fun OwnTVShell(
         }
         Unit
     }
-    SealedPlaybackEffect(shellVm, liveVm, movieVm, seriesVm, player, { currentMultiview }, exitPlayer)
-    // A one-stream playlist that a download was using: core paused the download; this asks what next.
-    tv.own.owntv.features.downloads.DownloadWatchPrompt(onClosePlayer = { if (playerMode != PlayerMode.NONE) exitPlayer() })
-    /**
-     * Turn the channel on screen into tile 1 of the grid, with [extra] filling the tiles after it.
-     *
-     * The fullscreen stream is stopped first, always: tile 1 opens an engine of its own, and a
-     * playlist that allows two streams would otherwise be asked for three.
-     */
-    val openMultiview = { first: tv.own.owntv.core.database.entity.ChannelEntity?,
-                          extra: List<tv.own.owntv.core.database.entity.ChannelEntity> ->
-        liveVm.previewEngine.stop()
-        player.stop()
-        val state = tv.own.owntv.features.multiview.MultiviewState(
-            pool = enginePool,
-            registry = streamRegistry,
-            live = liveVm,
-            maxTiles = multiviewTileCount,
-        )
-        var tile = 0
-        first?.let { state.fill(tile++, it) }
-        // Channels kept with "Add to Multiview" grow the grid as they are placed, up to the ceiling —
-        // the user asked for these by name, so they are the one case that sizes the grid itself.
-        extra.filter { it.id != first?.id }.forEach { channel ->
-            if (tile >= state.tiles.size) state.addTile()
-            if (tile < state.tiles.size) state.fill(tile++, channel)
-        }
-        liveVm.clearMultiviewSelection()
-        state
-    }
-    // The sleep timer's "stop" on a television. Closing the player alone is not a stop here: a
-    // live channel carries on in the preview pane, and a Multiview grid is not the player at all. So
-    // all three go, in the order Multiview's own Back uses, and the preview last.
+    SealedPlaybackEffect(shellVm, liveVm, movieVm, seriesVm, player, exitPlayer)
     val sleepTimer = koinInject<tv.own.owntv.player.SleepTimer>()
     val stopForSleep by rememberUpdatedState {
-        multiview?.let { grid ->
-            grid.releaseAll()
-            multiview = null
-            multiviewPickFor = null
-        }
         if (playerMode != PlayerMode.NONE) exitPlayer()
         liveVm.stopPreview()
     }
@@ -782,19 +717,6 @@ fun OwnTVShell(
     DisposableEffect(shellVm) {
         shellVm.leavePlayback = { stopForSleep() }
         onDispose { shellVm.leavePlayback = null }
-    }
-    // The kept selection is spent the moment a channel actually starts playing full screen: that
-    // press is the "and now open it" the plan describes, and nothing else in the app claims it.
-    LaunchedEffect(playerMode, previewChannel?.id, multiviewSelection.size) {
-        if (multiviewEnabled &&
-            multiview == null &&
-            multiviewSelection.isNotEmpty() &&
-            playerMode == PlayerMode.FULLSCREEN &&
-            zapSource == MainSection.LIVE_TV &&
-            previewChannel != null
-        ) {
-            multiview = openMultiview(previewChannel, multiviewSelection)
-        }
     }
 
     val restoreFocusAfterModeChange = {
@@ -847,7 +769,7 @@ fun OwnTVShell(
     // the video alone. Coming back from the window always lands on full screen.
     val (inPip, pipSource) = tv.own.owntv.features.pip.rememberShellPictureInPicture(
         playerShown = playerMode == PlayerMode.FULLSCREEN || playerMode == PlayerMode.MINI,
-        multiview = multiview != null,
+        multiview = false,
         engine = dockedEngine,
         videoAspect = if (liveOnExo) liveVm.previewEngine.videoAspect else player.videoAspect,
         onReturnToApp = { if (playerMode == PlayerMode.MINI) expandPlayer() },
@@ -1166,7 +1088,7 @@ fun OwnTVShell(
 
     CompositionLocalProvider(
         LocalRemoteShortcuts provides remoteShortcutEnvironment,
-        tv.own.owntv.features.shell.components.LocalClockWeather provides (weatherInfo to weatherFahrenheit),
+        tv.own.owntv.features.shell.components.LocalClockWeather provides (null to false),
     ) {
     Box(
         modifier = modifier.fillMaxSize().background(shellBase)
@@ -1300,10 +1222,10 @@ fun OwnTVShell(
                         MainSection.SERIES in effectiveVisibleSections ||
                         (MainSection.LIVE_TV !in effectiveVisibleSections && (activeSyncsNow.isNotEmpty() || playlists.isEmpty())),
                     showGuide = MainSection.EPG in effectiveVisibleSections,
-                    showSports = MainSection.SPORTS in effectiveVisibleSections,
+                    showSports = false,
                     showRadio = hasRadioStations,
                     vodSyncing = activeSyncsNow.isNotEmpty(),
-                    weatherInfo = weatherInfo,
+                    weatherInfo = null,
                     weatherFahrenheit = weatherFahrenheit,
                     clockColors = clockColors,
                     onOpenLiveTv = {
@@ -1637,10 +1559,7 @@ fun OwnTVShell(
                             onEpgAddConsumed = { openEpgAdd = false },
                             start = settingsStart,
                             onStartConsumed = { settingsStart = null },
-                            onOpenSportsTeam = { t ->
-                                sportsMatchRequests.pendingTeam.value = t
-                                onSelectSection(MainSection.SPORTS)
-                            },
+                            onOpenSportsTeam = {},
                             modifier = Modifier
                                 .fillMaxSize()
                                 .onFocusChanged { if (it.hasFocus) focusedLayer = ShellLayer.CONTENT }
@@ -1701,10 +1620,7 @@ fun OwnTVShell(
                             firstRowFocusRequester = homeFirstRowFocus,
                             // Beside the resting capsule; a docked rail already reserves its own width.
                             onEntryHook = { homeEntry = it },
-                            onOpenMatch = { m ->
-                                sportsMatchRequests.pendingMatch.value = m to null
-                                onSelectSection(MainSection.SPORTS)
-                            },
+                            onOpenMatch = {},
                             contentStart = 64.mpx,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -1780,26 +1696,7 @@ fun OwnTVShell(
                             modifier = Modifier.fillMaxSize(),
                         )
 
-                        selectedSection == MainSection.DOWNLOADS -> DownloadsScreen(
-                            onFullscreen = { openFullscreen() },
-                            onChildFocused = { focusedLayer = ShellLayer.CONTENT },
-                            onOpenGuide = { onSelectSection(MainSection.EPG) },
-                            restoreFocus = restoreFocus,
-                            onRestored = { restoreFocus = false },
-                            onEntryHook = { downloadsEntry = it },
-                            contentStart = 64.mpx,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        selectedSection == MainSection.SPORTS -> tv.own.owntv.features.sports.SportsScreen(
-                            onPlayChannel = { ch, zap -> scope.launch { if (liveVm.ensurePlayingByIdAsync(ch.id, zap)) openFullscreen(MainSection.LIVE_TV) } },
-                            onAddPlaylist = { onSelectSection(MainSection.SETTINGS) },
-                            onChildFocused = { focusedLayer = ShellLayer.CONTENT },
-                            onEntryHook = { sportsEntry = it },
-                            active = playerMode == PlayerMode.NONE,
-                            contentStart = 64.mpx,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        selectedSection == MainSection.DOWNLOADS || selectedSection == MainSection.SPORTS -> Unit
 
                         selectedSection == MainSection.EPG -> EpgScreen(
                             onFullscreen = { openFullscreen(MainSection.LIVE_TV) },
@@ -1835,82 +1732,7 @@ fun OwnTVShell(
       // Player surface — hoisted so it persists across fullscreen <-> mini (same call site = the
       // SurfaceView isn't recreated when docking/expanding, so playback never blips). NOT composed in
       // AUDIO mode: there's no video surface — audio plays and the top-bar now-playing bar drives it.
-      // Multiview draws over everything, including the player it grew out of, and owns its own
-      // engines. The player surface below is not composed while it is up: its stream was stopped when
-      // the grid opened, so there is nothing behind the tiles to keep alive.
-      multiview?.let { grid ->
-          tv.own.owntv.features.multiview.MultiviewScreen(
-              state = grid,
-              // Categories first, then that category's channels. The player's overlay starts at the
-              // channels because it already has one playing and its category is the obvious place to
-              // look; an empty tile has no such context, and a flat list of every channel across
-              // every playlist is tens of thousands of rows to scroll.
-              onPickChannel = { tile -> multiviewPickFor = tile; liveVm.showCategories() },
-              onFullscreen = { channel ->
-                  grid.releaseAll()
-                  multiview = null
-                  multiviewPickFor = null
-                  liveVm.ensurePlaying(channel)
-                  playerMode = PlayerMode.FULLSCREEN
-              },
-              // Leaving the grid leaves *playback*, by design.
-              //
-              // It used to promote the focused tile to full screen, which is what the plan asked for.
-              // In use that is wrong twice over: a grid of four is put away by someone who has
-              // finished watching, and being handed one of the four full screen means a stream is
-              // still running and still costing a connection when the user believes they closed
-              // everything. Back now lands on the Live TV list, with nothing playing.
-              onExit = {
-                  grid.releaseAll()
-                  multiview = null
-                  multiviewPickFor = null
-                  exitPlayer()
-              },
-              modifier = Modifier.fillMaxSize(),
-          )
-          // Filling a tile reuses the very list the Live screen and the in-player overlay use, so the
-          // categories, ordering and hidden channels can never disagree between them.
-          multiviewPickFor?.let { tile ->
-              if (showCategoryBrowser) {
-                  // Step one, and where the picker always starts: every Live TV category across every
-                  // playlist, so a tile can be filled from a playlist the user was not browsing —
-                  // which is the whole point of the grid. Back here leaves the picker entirely.
-                  tv.own.owntv.features.shell.components.CategoryBrowserOverlay(
-                      railItems = browserRailItems,
-                      railCounts = browserRailCounts,
-                      currentKey = grid.tiles.getOrNull(tile)?.channel?.categoryId?.let { tv.own.owntv.core.live.LiveKey.Folder(it) },
-                      onSelect = { key -> liveVm.loadChannelsForCategory(key) },
-                      onDismiss = { liveVm.hideCategoryBrowser(); multiviewPickFor = null },
-                      modifier = Modifier.fillMaxSize(),
-                  )
-              } else if (zapChannels.isNotEmpty()) {
-                  tv.own.owntv.features.shell.components.ChannelListOverlay(
-                      channels = zapChannels,
-                      currentId = grid.tiles.getOrNull(tile)?.channel?.id,
-                      title = zapOverlayTitle,
-                      showNumbers = directTuneEnabled,
-                      nowProgrammes = overlayProgrammes,
-                      onMinute = liveVm::refreshNowPlaying,
-                      favoriteIds = overlayFavoriteIds,
-                      playlistMarks = overlayPlaylistMarks,
-                      alignEnd = true,
-                      // Step two: that category's channels. Back goes up to the categories rather than
-                      // out, so a wrong turn costs one press instead of starting again.
-                      onOpenCategories = { liveVm.showCategories() },
-                      onSelect = { grid.fill(tile, it); multiviewPickFor = null },
-                      onDismiss = { liveVm.showCategories() },
-                      modifier = Modifier.fillMaxSize(),
-                  )
-              } else {
-                  // A category that turns out to be empty must not leave the picker with nothing
-                  // drawn: Back would fall past it to the grid's own handler and close Multiview
-                  // altogether. Go back to the categories instead, which is where the user was.
-                  LaunchedEffect(Unit) { liveVm.showCategories() }
-              }
-          }
-      }
-
-      if (multiview == null && (playerMode == PlayerMode.FULLSCREEN || playerMode == PlayerMode.MINI)) {
+      if (playerMode == PlayerMode.FULLSCREEN || playerMode == PlayerMode.MINI) {
         val isFull = playerMode == PlayerMode.FULLSCREEN
         Box(
             modifier = (if (isFull || inPip) {
@@ -2011,38 +1833,12 @@ fun OwnTVShell(
                 // position on the other engine) rather than Live TV's compatibility toggle, which would
                 // re-tune the live stream and jump the user to the current programme.
                 val isTunedLive = isLiveChannel && !catchupActive
-                // Sports Hub: the extras exist only while the playing channel is one of the match's.
-                val sportsPlayback = koinInject<tv.own.owntv.features.sports.SportsPlayback>()
-                val sportsSession by sportsPlayback.session.collectAsStateWithLifecycle()
-                val sportsConfig by settingsRepo.activeSportsConfig.collectAsStateWithLifecycle(tv.own.owntv.core.sports.SportsConfig())
-                val matchSession = sportsSession?.takeIf { s -> isTunedLive && s.options.any { it.channel.id == previewChannel?.id } }
-                var showOtherChannels by remember { mutableStateOf(false) }
-                // Names the catch-up button; the press asks again.
+                val showOtherChannels = false
                 val archiveHasGuide by produceState(false, previewChannel?.id, catchupActive) {
                     value = catchupActive || previewChannel?.takeIf { it.catchup }?.let { liveVm.hasGuideData(it) } == true
                 }
                 var archiveFor by remember { mutableStateOf<tv.own.owntv.core.database.entity.ChannelEntity?>(null) }
-                // The programme on screen when the page was opened from an archive replay; null opens on yesterday.
                 var archiveFocusMs by remember { mutableStateOf<Long?>(null) }
-                var goalToast by remember { mutableStateOf<tv.own.owntv.core.sports.MatchAlert?>(null) }
-                LaunchedEffect(isTunedLive) { if (isTunedLive) sportsPlayback.goals().collect { goalToast = it } }
-                LaunchedEffect(goalToast) { if (goalToast != null) { kotlinx.coroutines.delay(GOAL_TOAST_MS); goalToast = null } }
-                // A goal elsewhere: play that match's best channel if Find channels already found one,
-                // else open its match page, where they can be found.
-                val switchToMatch: (tv.own.owntv.core.sports.model.Match) -> Unit = { m ->
-                    goalToast = null
-                    scope.launch {
-                        val options = sportsPlayback.channelsFor(m)
-                        val best = options.firstOrNull()
-                        if (best == null) {
-                            sportsPlayback.pendingMatch.value = m to previewChannel
-                            exitPlayer()
-                            onSelectSection(MainSection.SPORTS)
-                        } else if (liveVm.ensurePlayingByIdAsync(best.channel.id, options.map { it.channel })) {
-                            sportsPlayback.start(m, options)
-                        }
-                    }
-                }
                 val playingSeriesEpisodes by seriesVm.playingEpisodes.collectAsStateWithLifecycle()
                 val playingSeriesEpProgress by seriesVm.playingEpisodeProgress.collectAsStateWithLifecycle()
                 val playingSeriesCompletedIds by seriesVm.playingCompletedEpisodeIds.collectAsStateWithLifecycle()
@@ -2138,18 +1934,8 @@ fun OwnTVShell(
                     onOpenChannelList = if (isTunedLive && liveCanZap) { { showTransparentGuide = false; showChannelList = true } } else null,
                     // Live channels only, and only once Multiview is switched on: the channel on screen
                     // becomes tile 1 and the grid takes over. Everything it needs is already tuned.
-                    onMultiview = if (multiviewEnabled && isTunedLive && previewChannel != null) {
-                        { multiview = openMultiview(previewChannel, emptyList()) }
-                    } else {
-                        null
-                    },
-                    // The button exists only once the setting is on, and only on a live
-                    // channel: there is nothing to record off a film that is already a file.
-                    // The engine does not come into it. Recording fetches the channel itself rather
-                    // than copying the open stream, so it works the same whichever engine is playing.
-                    onRecordThis = previewChannel
-                        ?.takeIf { recordWatchingEnabled && isTunedLive }
-                        ?.let { channel -> { liveVm.togglePlayerRecording(channel) } },
+                    onMultiview = null,
+                    onRecordThis = null,
                     recordingThis = playerRecording != null,
                     onOpenHistoryList = if (isTunedLive) { { showHistoryList = true } } else null,
                     onRewindLive = if (isTunedLive && canRewindLive) liveVm::rewindLive else null,
@@ -2255,12 +2041,10 @@ fun OwnTVShell(
                             }
                         }
                     } else null,
-                    matchLine = matchSession?.takeIf { sportsConfig.scoreInInfoBar }?.let { s ->
-                        { tv.own.owntv.features.sports.MatchScoreLine(sportsPlayback, s.match, sportsConfig.spoilerFree) }
-                    },
-                    onOtherChannels = matchSession?.takeIf { it.options.size > 1 }?.let { { showOtherChannels = true } },
-                    otherChannelsCount = (matchSession?.options?.size ?: 1) - 1,
-                    onToastOk = goalToast?.let { a -> { switchToMatch(a.match) } },
+                    matchLine = null,
+                    onOtherChannels = null,
+                    otherChannelsCount = 0,
+                    onToastOk = null,
                     // The channel's other versions, read when the button is pressed; a pick is an
                     // ordinary tune, the same as picking it in the channel list.
                     sources = previewChannel?.takeIf { isTunedLive }?.let { ch ->
@@ -2322,9 +2106,7 @@ fun OwnTVShell(
                     onSelectRadioStation = if (radioChannels.size > 1) { { st -> liveVm.watchFullscreen(st, radioChannels) } } else null,
                     modifier = Modifier.fillMaxSize().padding(horizontal = safeH, vertical = safeV),
                 )
-                goalToast?.let { a ->
-                    tv.own.owntv.features.sports.GoalToast(a, Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 45.mpx, end = 60.mpx))
-                }
+
                 archiveFor?.let { ch ->
                     tv.own.owntv.features.epg.ProgrammeDayPage(
                         vm = epgVm,
@@ -2336,16 +2118,7 @@ fun OwnTVShell(
                         onDismiss = { archiveFor = null },
                     )
                 }
-                if (showOtherChannels) {
-                    val s = matchSession
-                    if (s == null) showOtherChannels = false
-                    else tv.own.owntv.features.sports.OtherChannelsPanel(
-                        session = s,
-                        playingId = previewChannel?.id,
-                        onSwitch = { session, i -> liveVm.ensurePlaying(session.options[i].channel); showOtherChannels = false },
-                        onDismiss = { showOtherChannels = false },
-                    )
-                }
+
                 // OpenSubtitles search overlay (movies/episodes) — drawn above the HUD; the HUD is inert
                 // while it's open so the D-pad stays on the overlay.
                 if (showSubtitleSearch) {
@@ -2585,7 +2358,7 @@ fun OwnTVShell(
     // there the line beside the button, or the review window, already says it.
     val epgMatchToast = tv.own.owntv.ui.components.rememberInAppToast()
     val shellLiveView by liveVm.liveView.collectAsStateWithLifecycle()
-    val guideOnScreen = playerMode != PlayerMode.FULLSCREEN && multiview == null &&
+    val guideOnScreen = playerMode != PlayerMode.FULLSCREEN &&
         (selectedSection == MainSection.EPG ||
             (selectedSection == MainSection.LIVE_TV && shellLiveView == tv.own.owntv.core.settings.SettingsRepository.LiveView.GUIDE))
     val currentGuideOnScreen by rememberUpdatedState(guideOnScreen)

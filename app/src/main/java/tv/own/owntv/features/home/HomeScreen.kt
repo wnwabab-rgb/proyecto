@@ -180,13 +180,10 @@ fun HomeScreen(
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
     /** Sports Hub: ▶ on a Live sports card opens its match page. */
     onOpenMatch: (tv.own.owntv.core.sports.model.Match) -> Unit = {},
-    sportsVm: tv.own.owntv.features.sports.SportsViewModel = org.koin.androidx.compose.koinViewModel(),
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     // Asked for only while the row is switched on (Layout → Home rows); off costs nothing.
-    val sportsCards = if (HomeRow.LIVE_SPORTS in state.config.visibleOrder) {
-        sportsVm.homeRow.collectAsStateWithLifecycle().value
-    } else emptyList()
+    val sportsCards = emptyList<tv.own.owntv.core.sports.LiveMatchCard>()
     val trendingUnavailableMessage = stringResource(R.string.home_trending_unavailable)
     val heroPreviewEngine = koinInject<HeroPreviewEngine>()
     val engineState by heroPreviewEngine.state.collectAsStateWithLifecycle()
@@ -234,14 +231,12 @@ fun HomeScreen(
     val firstDataRow = renderRows.firstOrNull { it != HomeRow.HERO && rowHasData(it, state, sportsCards.size) }
     val showAllHiddenState = orderedRows.isEmpty()
     val showEmptyState = orderedRows.isNotEmpty() && renderRows.isEmpty() && !hasCatalogRecs
-    val fullBleed = renderRows.firstOrNull() == HomeRow.TRENDING &&
-        state.config.trendingStyle == HomeTrendingStyle.HERO
-    val showRecentHero = !fullBleed && state.recentFeatured.isNotEmpty()
+    // Hero disabled in D ONE flat mode.
+    val fullBleed = false
+    val showRecentHero = false
     var activeFeaturedIndex by remember { mutableIntStateOf(0) }
     val featuredHeroFocus = remember { FocusRequester() }
-    // Trending layout = Posters only: the folded line on top follows the focused poster.
-    val posterHero = renderRows.firstOrNull() == HomeRow.TRENDING &&
-        state.config.trendingStyle == HomeTrendingStyle.POSTERS
+    val posterHero = false
     var posterIndex by remember { mutableIntStateOf(0) }
     val rowFocusRequester: (HomeRow) -> FocusRequester? = { row ->
         if (row == renderRows.firstOrNull() && firstRowFocusRequester != null) {
@@ -734,16 +729,7 @@ fun HomeScreen(
                                 )
                             }
 
-                            HomeRow.LIVE_SPORTS -> tv.own.owntv.features.sports.LiveSportsRow(
-                                cards = sportsCards,
-                                config = sportsVm.sportsConfig.collectAsStateWithLifecycle().value,
-                                start = contentStart,
-                                onOpenMatch = onOpenMatch,
-                                onFocus = onNonHeroFocused,
-                                firstItemFocusRequester = firstItemFocusRequester,
-                                track = track,
-                                modifier = rowModifier,
-                            )
+                            HomeRow.LIVE_SPORTS -> Unit
 
                             HomeRow.RECENT_CHANNELS -> HomeLiveRow(
                                 title = row.displayTitle(),
@@ -1232,7 +1218,7 @@ fun HomeScreen(
 
 private fun rowHasData(row: HomeRow, state: HomeUiState, sportsCards: Int): Boolean = when (row) {
     HomeRow.TRENDING -> state.trendingItems.size >= TrendingDao.MIN_ELIGIBLE_ITEMS
-    HomeRow.LIVE_SPORTS -> sportsCards > 0
+    HomeRow.LIVE_SPORTS -> false
     HomeRow.HERO -> state.heroItems.any { it !is HeroItem.LiveHero }
     HomeRow.RECENT_CHANNELS -> when (state.config.recentLiveMode) {
         HomeLiveRowMode.CARDS -> state.recentLive.isNotEmpty()

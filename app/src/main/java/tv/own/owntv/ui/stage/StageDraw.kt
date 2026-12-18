@@ -61,22 +61,7 @@ fun DrawScope.drawBoxShadow(
     spread: Float = 0f,
     bounds: Rect = size.toRect(),
 ) {
-    if (color.alpha <= 0f) return
-    val shadowRadius = ((blur / 2f - 0.5f) / 0.57735f).coerceAtLeast(0.1f)
-    val box = roundRect(bounds, spread, radius, dy)
-    clipPath(roundRectPath(roundRect(bounds, 0f, radius)), ClipOp.Difference) {
-        drawIntoCanvas { canvas ->
-            // The box itself must not show where spread or dy moves it past the element, so it is
-            // painted at alpha 1/255. Reusing the thread-local Paint avoids per-frame allocations
-            // while keeping the exact soft blurred glow.
-            val paint = boxShadowPaint.get()!!
-            paint.color = color.copy(alpha = 1f / 255f).toArgb()
-            paint.setShadowLayer(shadowRadius, 0f, 0f, color.toArgb())
-            canvas.nativeCanvas.drawRoundRect(
-                box.left, box.top, box.right, box.bottom, box.topLeftCornerRadius.x, box.topLeftCornerRadius.y, paint,
-            )
-        }
-    }
+    // D ONE flat mode: shadows and software blur layers are disabled for maximum TV Box fluidity.
 }
 
 /** CSS `box-shadow: 0 0 0 <width> <color>`: a solid ring just outside the element, starting at [inset] out. */
@@ -118,7 +103,7 @@ fun DrawScope.drawInnerRing(color: Color, width: Float, radius: Float) {
 fun Modifier.stageBackground(accent: Color): Modifier {
     val isLight = LocalStagePalette.current.isLight
     // D ONE uses a pure solid Plain background with zero glow layers for maximum GPU speed.
-    return this.drawBehind { drawRect(if (isLight) Color(0xFFF4F7F5) else Color(0xFF070B0A)) }
+    return this.drawBehind { drawRect(Color(0xFF000000)) }
 }
 
 private fun Modifier.drawBehindLights(lights: DrawScope.(Float, Float) -> Unit) = drawWithCache {
@@ -158,7 +143,6 @@ fun Modifier.stageGlass(radius: Dp, overContent: Boolean = false): Modifier {
         val px = 1.mpx.toPx()
         val shape = roundRectPath(roundRect(size.toRect(), 0f, r))
         onDrawBehind {
-            drawBoxShadow(shadow, 36.mpx.toPx(), r, dy = 14.mpx.toPx())
             drawPath(shape, fill)
             drawInnerRing(rim, px, r)
         }

@@ -135,7 +135,7 @@ fun DOneHubScreen(
             .stageBackground(accent)
             .padding(horizontal = 56.mpx, vertical = 38.mpx),
     ) {
-        // Top Header: [D] ONE emblem on the left, Profile Avatar + Clock/Weather on the right
+        // Top Header: sleek plain-text "D ONE" on pure black (zero bitmap overhead) + clean clock
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -144,55 +144,23 @@ fun DOneHubScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                horizontalArrangement = Arrangement.spacedBy(10.mpx),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Image(
-                    painter = painterResource(R.drawable.d_one_mark),
-                    contentDescription = null,
-                    modifier = Modifier.size(52.mpx),
+                Box(
+                    Modifier
+                        .size(12.mpx)
+                        .background(accent, CircleShape),
                 )
-                Image(
-                    painter = painterResource(R.drawable.d_one_wordmark),
-                    contentDescription = stringResource(R.string.app_name),
-                    contentScale = ContentScale.Fit,
-                    colorFilter = ColorFilter.tint(StageColors.Text),
-                    modifier = Modifier.height(26.mpx),
+                Text(
+                    text = "D ONE",
+                    style = stageText(30, 800),
+                    color = Color.White,
+                    maxLines = 1,
                 )
-                if (isKidsProfile) {
-                    Spacer(Modifier.width(6.mpx))
-                    StageTag("INFANTIL", tint = accent)
-                }
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(18.mpx),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val initial = profileName.trim().take(1).uppercase().ifEmpty { "?" }
-                StageSurface(
-                    onClick = onSwitchProfile,
-                    radius = 27.mpx,
-                    focusStyle = StageFocus.FILLED,
-                    idle = Modifier
-                        .background(StageColors.Ink.copy(alpha = 0.06f), CircleShape)
-                        .border(1.mpx, StageColors.Ink.copy(alpha = 0.14f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(54.mpx)
-                        .focusRequester(avatarFocus)
-                        .focusProperties { down = if (hasPrimaryCard) primaryFocus else secondaryFocus },
-                ) {
-                    RailAvatar(
-                        initial = initial,
-                        size = 44,
-                        textSize = 18,
-                        avatarId = avatarId,
-                        imagePath = avatarPath,
-                    )
-                }
-                StageClock(weatherInfo, weatherFahrenheit, clockColors)
-            }
+            StageClock(null, false, clockColors)
         }
 
         // Center Hub: 2 Primary Cards + Secondary Quick Actions Row
@@ -207,7 +175,6 @@ fun DOneHubScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .focusProperties {
-                        up = avatarFocus
                         down = secondaryFocus
                     }
                     .focusGroup(),
@@ -239,7 +206,6 @@ fun DOneHubScreen(
             val quickActions = buildList {
                 if (showGuide) add(HubQuickAction(OwnTVIcon.EPG, "Guía TV", onOpenGuide))
                 add(HubQuickAction(OwnTVIcon.FAVORITE, "Mi Lista", onOpenMyList))
-                if (showSports) add(HubQuickAction(OwnTVIcon.SPORTS, "Deportes", onOpenSports))
                 if (showRadio) add(HubQuickAction(OwnTVIcon.HEADPHONES, "Radio", onOpenRadio))
                 add(HubQuickAction(OwnTVIcon.SEARCH, "Buscar", onOpenSearch))
                 add(HubQuickAction(OwnTVIcon.SETTINGS, "Ajustes", onOpenSettings))
@@ -249,7 +215,7 @@ fun DOneHubScreen(
                 horizontalArrangement = Arrangement.spacedBy(20.mpx, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .focusProperties { up = if (hasPrimaryCard) primaryFocus else avatarFocus }
+                    .focusProperties { if (hasPrimaryCard) up = primaryFocus }
                     .focusGroup(),
             ) {
                 quickActions.forEachIndexed { idx, action ->
@@ -326,8 +292,8 @@ private fun HubPrimaryCard(
         radius = 30.mpx,
         focusStyle = StageFocus.FX,
         idle = Modifier
-            .background(Color(0xCC101520), shape)
-            .border(1.2.mpx, Color.White.copy(alpha = 0.12f), shape),
+            .background(Color(0xFF111318), shape)
+            .border(1.mpx, Color.White.copy(alpha = 0.10f), shape),
         modifier = modifier
             .width(460.mpx)
             .height(276.mpx),
@@ -393,8 +359,8 @@ private fun HubSecondaryTile(
         radius = 22.mpx,
         focusStyle = StageFocus.FX,
         idle = Modifier
-            .background(Color(0xB8121621), shape)
-            .border(1.mpx, Color.White.copy(alpha = 0.10f), shape),
+            .background(Color(0xFF111318), shape)
+            .border(1.mpx, Color.White.copy(alpha = 0.08f), shape),
         modifier = modifier
             .width(184.mpx)
             .height(126.mpx),

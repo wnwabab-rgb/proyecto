@@ -382,14 +382,14 @@ fun SettingsScreen(
         SettingsTab.METADATA -> { tv.own.owntv.features.settings.MetadataSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
         SettingsTab.THEINTRODB -> { tv.own.owntv.features.settings.TheIntroDbSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
         SettingsTab.OPEN_SUBTITLES -> { tv.own.owntv.features.settings.OpenSubtitlesAccountScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-        SettingsTab.WEATHER -> { tv.own.owntv.features.settings.WeatherSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
+        SettingsTab.WEATHER -> { tab = SettingsTab.ROOT; return }
         SettingsTab.CH_NAV -> { tv.own.owntv.features.settings.ChNavSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
         SettingsTab.CONTENT_MENUS -> { tv.own.owntv.features.settings.ContentMenuSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
             SettingsTab.PANEL_WIDTH -> { tv.own.owntv.features.settings.PanelWidthSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
             SettingsTab.GUIDE_WIDTH -> { tv.own.owntv.features.settings.GuideWidthSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
             SettingsTab.SUBTITLE_STYLE -> tv.own.owntv.features.settings.SubtitleStylePage(onBack = { tab = SettingsTab.ROOT }, modifier = modifier)
             SettingsTab.BROWSING -> tv.own.owntv.features.settings.BrowsingListsSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier)
-            SettingsTab.SPORTS -> tv.own.owntv.features.sports.SportsSettingsScreen(onBack = { tab = SettingsTab.ROOT }, onOpenTeam = onOpenSportsTeam, modifier = modifier)
+            SettingsTab.SPORTS -> { tab = SettingsTab.ROOT }
             SettingsTab.FONTS -> tv.own.owntv.features.settings.FontSettingsScreen(
                 current = fontCustomization, onSet = onSetFontCustomization,
                 onBack = { tab = SettingsTab.ROOT }, modifier = modifier,
@@ -523,46 +523,11 @@ fun SettingsScreen(
         ) else null,
         RootGroup("group_appearance", stringResource(R.string.settings_appearance_group), OwnTVIcon.PALETTE, stringResource(R.string.settings_group_summary_appearance)),
         RootRow(
-            "accent", TileTone.SECONDARY, OwnTVIcon.PALETTE,
-            title = stringResource(R.string.settings_accent), desc = stringResource(R.string.settings_accent_description),
-            chip = if (customAccent.isNotBlank()) customAccent.uppercase() else stringResource(accent.labelRes),
-            chipTone = TileTone.SECONDARY,
-            focus = accentRowFocus,
-            onClick = { saveScroll(); dialogReturn = accentRowFocus; showAccent = true },
-        ),
-        RootRow(
-            "focus_highlight", TileTone.SECONDARY, OwnTVIcon.FOCUS_HIGHLIGHT,
-            title = stringResource(R.string.settings_focus_highlight),
-            desc = stringResource(R.string.settings_focus_highlight_description),
-            chip = focusHighlightChip(focusHighlight, focusHighlightWidth),
-            chipTone = TileTone.SECONDARY,
-            focus = focusHighlightRowFocus,
-            onClick = { saveScroll(); dialogReturn = focusHighlightRowFocus; showFocusHighlight = true },
-        ),
-        RootRow(
-            "fonts", TileTone.SECONDARY, OwnTVIcon.TEXT_SIZE,
-            title = "Tamaño del texto",
-            desc = "Texto de la interfaz y ventanas emergentes",
-            chip = stringResource(R.string.common_percent, fontCustomization.sizePercent),
-            chipTone = TileTone.SECONDARY,
-            focus = rowFocus.getValue(SettingsTab.FONTS),
-            onClick = { open(SettingsTab.FONTS) },
-        ),
-        RootRow(
             "ui_zoom", TileTone.SECONDARY, OwnTVIcon.ZOOM,
             title = stringResource(R.string.settings_ui_zoom), desc = stringResource(R.string.settings_ui_zoom_description),
             chip = stringResource(R.string.common_percent, uiZoomPercent), chipTone = TileTone.SECONDARY,
             focus = zoomRowFocus,
             onClick = { saveScroll(); dialogReturn = zoomRowFocus; showZoom = true },
-        ),
-        RootRow(
-            tabRowKey(SettingsTab.WEATHER), TileTone.SECONDARY, OwnTVIcon.WEATHER,
-            title = stringResource(R.string.settings_weather),
-            desc = stringResource(R.string.settings_weather_description_root),
-            chip = if (weatherEnabled) stringResource(R.string.common_on) else stringResource(R.string.common_off),
-            chipTone = if (weatherEnabled) TileTone.PRIMARY else TileTone.SECONDARY,
-            focus = rowFocus.getValue(SettingsTab.WEATHER),
-            onClick = { open(SettingsTab.WEATHER) },
         ),
         RootGroup("group_layout", stringResource(R.string.settings_group_layout), OwnTVIcon.LIST_GRID, stringResource(R.string.settings_group_summary_layout)),
         RootRow(
@@ -659,14 +624,7 @@ fun SettingsScreen(
         // and are More rows now; Clear history moved onto the History screen it acts on; the download
         // folder moved to the Downloads screen. With all four gone the group had nothing left in it.
         RootGroup("group_app", stringResource(R.string.settings_app_group), OwnTVIcon.INFO, stringResource(R.string.settings_group_summary_app)),
-        // Sports Hub: one row in App, opening the page with every Sports setting. Not a group of its
-        // own: More › Settings opens groups by position (SettingsGroup), and its 12 cards fill the page.
-        RootRow(
-            tabRowKey(SettingsTab.SPORTS), TileTone.PRIMARY, OwnTVIcon.SPORTS,
-            title = stringResource(R.string.sports_title), desc = stringResource(R.string.sports_leagues),
-            focus = rowFocus.getValue(SettingsTab.SPORTS),
-            onClick = { open(SettingsTab.SPORTS) },
-        ),
+        // Sports Hub removed.
         RootRow(
             tabRowKey(SettingsTab.LANGUAGE), TileTone.PRIMARY, OwnTVIcon.LANGUAGE,
             heading = stringResource(R.string.settings_group_app),
@@ -1092,7 +1050,7 @@ fun SettingsScreen(
             rowsFocus = rowsFocus,
             modifier = modifier,
             searchAutoEdit = searchAutoEdit,
-            panelTop = if (group == SettingsGroup.APPEARANCE && !searching) ({ tv.own.owntv.features.settings.SettingsLivePreview() }) else null,
+            panelTop = null,
         ) {
             when {
                 // A search page with nothing typed yet (or the text cleared) says what to do, not a blank page.
@@ -1110,9 +1068,7 @@ fun SettingsScreen(
                         openMiniPlayer = openMiniPlayer,
                         focusRowKey = videoRowKey,
                     )
-                    if (group == SettingsGroup.WATCHING) {
-                        tv.own.owntv.features.settings.RecordingSettingsRows(pageScroll)
-                    }
+                    // Recording settings removed.
                 }
                 group == SettingsGroup.PROFILE -> tv.own.owntv.features.settings.ProfileSettingsRows(onOpenBackup = { open(SettingsTab.BACKUP) })
                 // Only Quick can be empty, and only because the user emptied it.
@@ -2232,7 +2188,7 @@ private fun serviceRowExtras(vm: SettingsViewModel): Map<String, RowExtra> {
                             Text(f.name, style = tv.own.owntv.ui.theme.stageText(18, 700), color = tv.own.owntv.ui.theme.StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             f.lastSyncAt?.let {
                                 Text(
-                                    stringResource(R.string.settings_synced_at, tv.own.owntv.features.downloads.recordingWhen(it)),
+                                    stringResource(R.string.settings_synced_at, tv.own.owntv.ui.format.formatRelativeWhen(it)),
                                     style = tv.own.owntv.ui.theme.stageText(15, 500), color = tv.own.owntv.ui.theme.StageColors.Muted,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )

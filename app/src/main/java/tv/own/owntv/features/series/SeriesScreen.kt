@@ -2631,7 +2631,7 @@ private fun EpisodesBackdrop(url: String?, modifier: Modifier = Modifier) {
             }
             AsyncImage(
                 model = epBgReq, contentDescription = null, contentScale = ContentScale.Crop,
-                alignment = androidx.compose.ui.BiasAlignment(1f, -0.4f), modifier = Modifier.fillMaxSize(),
+                alignment = androidx.compose.ui.BiasAlignment(1f, -0.4f), alpha = 0.42f, modifier = Modifier.fillMaxSize(),
             )
         }
         Box(Modifier.fillMaxSize().backdropLeftWash(0f to 0.8f, 0.34f to 0.3f, 0.6f to 0f, 1f to 0f))
