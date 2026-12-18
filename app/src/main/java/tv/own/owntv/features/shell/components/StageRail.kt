@@ -53,18 +53,27 @@ import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
 
-enum class RailState { RESTING, OPEN, DOCKED }
+enum class RailState {
+    HIDDEN,
+    CAPSULE,
+    OPEN,
+    PINNED,
+}
 
-enum class ShellExtraTab { MY_LIST, RADIO }
+enum class ShellExtraTab {
+    MY_LIST,
+    RADIO,
+}
 
 data class NowPlayingRail(
-    val title: String,
-    val subtitle: String,
     val logoUrl: String?,
     val audioMode: Boolean,
+    val playing: Boolean,
 )
 
 fun railDockedReserve(size: NavSize) = 0.dp
+
+val StageContentTop = 18.mpx
 
 @Composable
 fun StageRail(
