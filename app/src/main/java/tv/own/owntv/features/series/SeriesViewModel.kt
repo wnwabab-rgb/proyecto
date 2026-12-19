@@ -1165,6 +1165,14 @@ class SeriesViewModel(
         _openedSeries.value = null
     }
 
+    fun clearForPlaylistSwitch() {
+        closeSeriesAll()
+        _selectedSeries.value = null
+        _search.value = ""
+        _selected.value = RECENT_14_DAYS_LIVE_KEY
+        refreshList()
+    }
+
     /** The user's resume preference (Always / Ask / Never) — the screen drives the prompt. */
     val resumeMode: StateFlow<SettingsRepository.ResumeMode> = settings.resumeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.ResumeMode.ASK)

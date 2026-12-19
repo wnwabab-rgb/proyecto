@@ -122,8 +122,9 @@ fun StageRail(
         else -> menuRequester
     }
 
-    val useSpatialDown = !preferEntryHookOnDown && extraTab == null &&
-        (selected == MainSection.MOVIES || selected == MainSection.SERIES || selected == MainSection.EPG)
+    // Overlaid transparent header sits in a sibling Box layer above HOME/MOVIES/SERIES, so
+    // spatial Down cannot cross layers — always hand focus explicitly via enterContent (vodEntry/homeEntry).
+    val useSpatialDown = false
 
     Row(
         modifier = modifier

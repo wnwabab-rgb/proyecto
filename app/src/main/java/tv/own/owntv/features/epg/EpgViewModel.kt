@@ -259,6 +259,111 @@ class EpgViewModel(
     private val _categoryFilter = MutableStateFlow<tv.own.owntv.core.live.LiveKey?>(null)
     val categoryFilter: StateFlow<tv.own.owntv.core.live.LiveKey?> = _categoryFilter.asStateFlow()
 
+    /** Full-screen category folder grid state for categorized lists (Xtream / M3U groups). */
+    private val _showingFolders = MutableStateFlow(true)
+    val showingFolders: StateFlow<Boolean> = _showingFolders.asStateFlow()
+
+    /** Count of EPG-matched channels per LiveKey (Folder / Custom / Favorites / History). */
+    private val _folderEpgCounts = MutableStateFlow<Map<tv.own.owntv.core.live.LiveKey, Int>>(emptyMap())
+    val folderEpgCounts: StateFlow<Map<tv.own.owntv.core.live.LiveKey, Int>> = _folderEpgCounts.asStateFlow()
+
+    private val _folderCountsLoaded = MutableStateFlow(false)
+    val folderCountsLoaded: StateFlow<Boolean> = _folderCountsLoaded.asStateFlow()
+
+    private var folderCountsJob: kotlinx.coroutines.Job? = null
+
+    fun openCategoryFolder(key: tv.own.owntv.core.live.LiveKey) {
+        _showingFolders.value = false
+        selectCategoryFilter(key)
+        load()
+    }
+
+    fun showCategoryFolders() {
+        _showingFolders.value = true
+    }
+
+    fun refreshFolderEpgCounts() {
+        folderCountsJob?.cancel()
+        folderCountsJob = viewModelScope.launch(Dispatchers.IO) {
+            val pid = currentProfileId() ?: return@launch
+            val playlistIds = activeSourceIds(settings, sourceDao, pid, MediaType.LIVE)
+            if (playlistIds.isEmpty()) {
+                _folderEpgCounts.value = emptyMap()
+                _folderCountsLoaded.value = true
+                return@launch
+            }
+            val epgIds = epgSourceStore.getAll().map { it.id }
+            val ids = playlistIds + epgIds
+            val cust = customize.observeVisible(pid, MediaType.LIVE).first()
+            val isKidsProfile = profileDao.getById(pid)?.isKids == true
+            val hiddenCatIds = if (cust.hiddenCategories.isEmpty() && !isKidsProfile) {
+                emptySet()
+            } else {
+                tv.own.owntv.core.content.AdultCategoryClassifier.hiddenCategoryIds(
+                    categoryDao.observe(ids, MediaType.LIVE).first(),
+                    cust.hiddenCategories,
+                    isKidsProfile,
+                )
+            }
+            val withGuide = channelDao.channelsWithGuide(ids, "", MAX_CHANNELS)
+                .filter {
+                    !tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(it.sourceId, it.remoteId, it.name, it.streamUrl) &&
+                        CustomizeKeys.channel(it) !in cust.hiddenItems &&
+                        it.categoryId !in cust.sealedCategoryIds &&
+                        (it.categoryId == null || it.categoryId !in hiddenCatIds)
+                }
+            val matched = applyEpgMatches(withGuide, cust, playlistIds, "")
+            val matchedIds = matched.mapTo(HashSet()) { it.id }
+            val counts = HashMap<tv.own.owntv.core.live.LiveKey, Int>()
+            matched.forEach { ch ->
+                ch.categoryId?.let { cid ->
+                    val k = tv.own.owntv.core.live.LiveKey.Folder(cid)
+                    counts[k] = (counts[k] ?: 0) + 1
+                }
+            }
+            val favIds = favoriteDao.observeFavoriteIds(pid, MediaType.LIVE).first().toSet()
+            val favCount = matchedIds.count { it in favIds }
+            if (favCount > 0) counts[tv.own.owntv.core.live.LiveKey.Favorites] = favCount
+            val histIds = historyDao.getForProfileType(pid, MediaType.LIVE).mapTo(HashSet()) { it.itemId }
+            val histCount = matchedIds.count { it in histIds }
+            if (histCount > 0) counts[tv.own.owntv.core.live.LiveKey.History] = histCount
+            val catchupCount = matched.count { it.catchup }
+            if (catchupCount > 0) counts[tv.own.owntv.core.live.LiveKey.Catchup] = catchupCount
+            for (customCat in cust.customCategories) {
+                if (customCat.id !in cust.sealedCategories) {
+                    val cIds = customCategoryDao.itemIds(pid, MediaType.LIVE, customCat.id)
+                    val cCount = cIds.count { it in matchedIds }
+                    if (cCount > 0) counts[tv.own.owntv.core.live.LiveKey.Custom(customCat.id)] = cCount
+                }
+            }
+            _folderEpgCounts.value = counts
+            _folderCountsLoaded.value = true
+        }
+    }
+
+    fun clearForPlaylistSwitch() {
+        loadJob?.cancel()
+        folderCountsJob?.cancel()
+        programmeSearchJob?.cancel()
+        clearRows()
+        cachedWindow = null
+        loadedSourceIds = emptyList()
+        lastStored = -1
+        lastLoadedProfileId = -1L
+        lastLoadedDefaultSourceId = Long.MIN_VALUE
+        lastLoadedCategory = null
+        lastLoadedQuery = ""
+        lastLoadedAtElapsed = 0L
+        silentAutoMatchDone = false
+        _categoryFilter.value = null
+        _showingFolders.value = true
+        _folderEpgCounts.value = emptyMap()
+        _folderCountsLoaded.value = false
+        _query.value = ""
+        _programmeSearchHits.value = emptyList()
+        _state.value = EpgUiState(loading = false)
+    }
+
     /**
      * The Guide's own remembered category, per profile — the same machinery Live TV uses, so the
      * section reopens on the list the user left. Only a pick is saved: a startup choice or the jump to
@@ -1127,8 +1232,15 @@ class EpgViewModel(
         // Respect customizations: hidden channels stay out of the guide, renames show.
         val cust = customize.observeVisible(pid, MediaType.LIVE).first()
         val q = _query.value.trim()
-        val rawChannels = if (settings.guideShowEmpty.first()) channelDao.channelsForGuide(playlistIds, nameKeyOf(q), MAX_CHANNELS)
-            else channelDao.channelsWithGuide(ids, nameKeyOf(q), MAX_CHANNELS)
+        val activeFilter = _categoryFilter.value
+        val onlyEpgForCategory = activeFilter != null && activeFilter != tv.own.owntv.core.live.LiveKey.All
+        val rawChannels = if (onlyEpgForCategory || !settings.guideShowEmpty.first()) {
+            val epgOnly = channelDao.channelsWithGuide(ids, nameKeyOf(q), MAX_CHANNELS)
+            if (epgOnly.isNotEmpty() || !settings.guideShowEmpty.first()) epgOnly
+            else channelDao.channelsForGuide(playlistIds, nameKeyOf(q), MAX_CHANNELS)
+        } else {
+            channelDao.channelsForGuide(playlistIds, nameKeyOf(q), MAX_CHANNELS)
+        }
         val favoriteIds = favoriteDao.observeFavoriteIds(pid, MediaType.LIVE).first().toSet()
         val sortGuideMode = settings.sortGuide.first()
         // Hidden categories keep their channels out of the guide too (parity with Live TV), and a

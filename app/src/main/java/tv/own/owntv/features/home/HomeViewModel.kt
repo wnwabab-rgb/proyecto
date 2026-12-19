@@ -536,6 +536,11 @@ class HomeViewModel(
         reloadRequests.tryEmit(profileId?.takeIf { it >= 0 })
     }
 
+    /** Clears previous playlist's in-memory rails & featured artwork immediately upon switching lists. */
+    fun clearForPlaylistSwitch() {
+        _uiState.value = HomeUiState()
+    }
+
     /**
      * The rails themselves are core's — the phone app builds the same feed from the same reader. What
      * stays here is what only a television does with it: the caches keyed to the previous pass, and the

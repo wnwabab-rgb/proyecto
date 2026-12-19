@@ -1018,6 +1018,28 @@ fun OwnTVShell(
         if (inHub || selectedSection != MainSection.HOME || playerMode != PlayerMode.NONE) homeVm.stopPreview()
     }
 
+    var lastAppliedPlaylistId by remember { mutableLongStateOf(activePlaylistId) }
+    val shellContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(activePlaylistId) {
+        val prev = lastAppliedPlaylistId
+        lastAppliedPlaylistId = activePlaylistId
+        if (prev > 0L && activePlaylistId > 0L && prev != activePlaylistId) {
+            homeVm.clearForPlaylistSwitch()
+            liveVm.clearForPlaylistSwitch()
+            epgVm.clearForPlaylistSwitch()
+            movieVm.clearForPlaylistSwitch()
+            seriesVm.clearForPlaylistSwitch()
+            runCatching { coil3.SingletonImageLoader.get(shellContext).memoryCache?.clear() }
+            runCatching { tv.own.owntv.ui.stage.clearStageTitleArtCache() }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { coil3.SingletonImageLoader.get(shellContext).diskCache?.clear() }
+            }
+            if (activeProfileId != null && activeProfileId >= 0L) {
+                homeVm.refresh(activeProfileId)
+            }
+        }
+    }
+
     val playlistsSyncKey = remember(playlists) { playlists.map { "${it.id}:${it.lastSyncAt}" } }
     LaunchedEffect(inHub, selectedSection, playerMode, activeProfileId, activePlaylistId, playlistsSyncKey) {
         if (!inHub && selectedSection == MainSection.HOME && playerMode == PlayerMode.NONE && (activeProfileId?.let { it >= 0 } == true)) {
@@ -1257,6 +1279,7 @@ fun OwnTVShell(
                         extraTab = null
                         settingsOpenedFromHub = false
                         inHub = false
+                        epgVm.showCategoryFolders()
                         onSelectSection(MainSection.EPG)
                     },
                     onOpenMyList = {
@@ -1322,6 +1345,7 @@ fun OwnTVShell(
               } else if (section == MainSection.LIVE_TV || section == MainSection.EPG) {
                   liveVm.clearRadioPreviewIfActive()
                   if (section == MainSection.LIVE_TV) liveVm.showCategoryFolders()
+                  if (section == MainSection.EPG) epgVm.showCategoryFolders()
               }
               extraTab = null
               onSelectSection(section)

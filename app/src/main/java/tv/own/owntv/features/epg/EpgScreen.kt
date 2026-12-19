@@ -28,6 +28,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -240,12 +244,23 @@ fun EpgScreen(
 
     val categoryKey: LiveKey? = if (liveMode) liveSelected.takeUnless { it == LiveKey.All } else categoryFilter
     val followsLive by liveVm.guideFollowsLive.collectAsStateWithLifecycle()
+    val showingFolders by vm.showingFolders.collectAsStateWithLifecycle()
+    val folderEpgCounts by vm.folderEpgCounts.collectAsStateWithLifecycle()
+    val folderCountsLoaded by vm.folderCountsLoaded.collectAsStateWithLifecycle()
+    val hasCategories = remember(railItems, liveMode, transparentOverlay) {
+        !liveMode && !transparentOverlay && railItems.any { it.key is LiveKey.Folder || it.key is LiveKey.Custom }
+    }
+    val inFolderGrid = hasCategories && showingFolders
     LaunchedEffect(liveMode, liveSelected) { if (liveMode) vm.placeCategoryFilter(liveSelected) }
-    LaunchedEffect(Unit) {
-        if (!liveMode && !restoreFocus) {
-            vm.placeOpeningCategory({ liveVm.guideOpeningKey() }, { liveVm.completeRail() })
+    LaunchedEffect(hasCategories, inFolderGrid) {
+        if (inFolderGrid) {
+            vm.refreshFolderEpgCounts()
+        } else if (!hasCategories) {
+            vm.placeCategoryFilter(null)
+            vm.loadIfStale()
+        } else {
+            vm.loadIfStale()
         }
-        vm.loadIfStale()
     }
 
     val previewOnOk by vm.guidePreviewOnOk.collectAsStateWithLifecycle()
@@ -257,8 +272,8 @@ fun EpgScreen(
     }
     LaunchedEffect(guidePreview) { if (!guidePreview && previewEnabled) liveVm.stopPreview() }
     // Auto-select & preview the first TV channel upon entering Guide (clearing any leftover radio).
-    LaunchedEffect(state.channels.size, previewChannel?.id, effectivePreview, transparentOverlay) {
-        if (transparentOverlay || state.channels.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(inFolderGrid, state.channels.size, previewChannel?.id, effectivePreview, transparentOverlay) {
+        if (inFolderGrid || transparentOverlay || state.channels.isEmpty()) return@LaunchedEffect
         val cur = previewChannel
         val curIsRadio = cur != null && tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(cur.sourceId, cur.remoteId, cur.name, cur.streamUrl)
         if (curIsRadio) liveVm.clearRadioPreviewIfActive()
@@ -404,8 +419,7 @@ fun EpgScreen(
     var orderOpen by remember { mutableStateOf(false) }
     var dayOpen by remember { mutableStateOf(false) }
     var headerStyleOpen by remember { mutableStateOf(false) }
-    var sheetOpen by remember { mutableStateOf(false) }
-    var sheetHadFocus by remember { mutableStateOf(false) }
+    // Floating categories sheet removed — replaced by full-width 3-column transparent folder grid.
     var searchOpen by remember { mutableStateOf(false) }
     var searchHadFocus by remember { mutableStateOf(false) }
     var returnTo by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -447,7 +461,25 @@ fun EpgScreen(
         onEpgOffset = { offsetChannel = ch },
     )
 
-    val (entries, groupsHeading) = liveCategoryEntries(railItems, emptyMap())
+    val (entries, groupsHeading) = liveCategoryEntries(railItems, folderEpgCounts)
+    val folderEntries = remember(entries, folderEpgCounts, folderCountsLoaded) {
+        val nonAll = entries.filterNot { it.item.key == LiveKey.All }
+        val withEpg = nonAll.filter { (folderEpgCounts[it.item.key] ?: 0) > 0 }
+        when {
+            withEpg.isNotEmpty() -> withEpg
+            !folderCountsLoaded -> emptyList()
+            else -> nonAll
+        }
+    }
+    val folderGridState = rememberLazyGridState()
+    val folderFocusers = remember { HashMap<LiveKey, FocusRequester>() }
+    fun folderFocusFor(key: LiveKey): FocusRequester = folderFocusers.getOrPut(key) { FocusRequester() }
+    fun focusFolderGrid(): Boolean {
+        val target = folderEntries.firstOrNull { it.item.key == categoryKey }?.item?.key
+            ?: folderEntries.firstOrNull()?.item?.key
+        return (target != null && runCatching { folderFocusFor(target).requestFocus() }.getOrDefault(false)) ||
+            (folderEntries.firstOrNull()?.item?.key?.let { runCatching { folderFocusFor(it).requestFocus() }.getOrDefault(false) } ?: false)
+    }
     val categoryEntry = entries.firstOrNull { it.item.key == (categoryKey ?: LiveKey.All) }
     val categoryLabel = categoryEntry?.label ?: stringResource(R.string.content_category_all_channels)
     val prefix = categoryLabel.takeIf { categoryKey is LiveKey.Folder || categoryKey is LiveKey.Custom }
@@ -470,18 +502,30 @@ fun EpgScreen(
     val sheetFocus = remember { FocusRequester() }
     val catListState = rememberLazyListState()
 
-    DisposableEffect(onEntryHook) {
+    DisposableEffect(onEntryHook, inFolderGrid, categoryKey, folderEntries.size) {
         onEntryHook?.invoke {
-            state.channels.isNotEmpty() &&
-                runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() }.getOrDefault(false)
+            if (inFolderGrid) {
+                focusFolderGrid()
+            } else {
+                state.channels.isNotEmpty() &&
+                    runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() }.getOrDefault(false)
+            }
         }
         onDispose { onEntryHook?.invoke(null) }
     }
 
-    BackHandler(enabled = transparentOverlay && !sheetOpen && !searchOpen && onDismissOverlay != null) { onDismissOverlay?.invoke() }
-    BackHandler(enabled = sheetOpen) { sheetOpen = false; runCatching { categoryTool.requestFocus() } }
-    LaunchedEffect(sheetOpen) {
-        if (sheetOpen) { withFrameNanos { }; runCatching { sheetFocus.requestFocus() } } else sheetHadFocus = false
+    BackHandler(enabled = transparentOverlay && !searchOpen && onDismissOverlay != null) { onDismissOverlay?.invoke() }
+    BackHandler(enabled = hasCategories && !inFolderGrid && !anyOverlay && !searchOpen) {
+        vm.showCategoryFolders()
+    }
+    LaunchedEffect(inFolderGrid, folderEntries.size) {
+        if (inFolderGrid && folderEntries.isNotEmpty()) {
+            val idx = folderEntries.indexOfFirst { it.item.key == categoryKey }.coerceAtLeast(0)
+            val alreadyVisible = folderGridState.layoutInfo.visibleItemsInfo.any { it.index == idx }
+            if (!alreadyVisible) runCatching { folderGridState.scrollToItem(idx) }
+            withFrameNanos { }
+            focusFolderGrid()
+        }
     }
     LaunchedEffect(searchOpen) { if (searchOpen) { withFrameNanos { }; runCatching { searchFocus.requestFocus() } } }
 
@@ -654,6 +698,84 @@ fun EpgScreen(
         }
         val agendaFormatTime = tv.own.owntv.ui.format.rememberSystemTimeFormatter()
 
+        if (inFolderGrid) {
+            val accent = stageAccent.accent
+            val cardShape = RoundedCornerShape(14.mpx)
+            if (!folderCountsLoaded && folderEntries.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    OwnTVSpinner(sizeDp = 44)
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    state = folderGridState,
+                    horizontalArrangement = Arrangement.spacedBy(16.mpx),
+                    verticalArrangement = Arrangement.spacedBy(14.mpx),
+                    contentPadding = PaddingValues(
+                        start = fx(64),
+                        end = fx(64),
+                        top = 18.mpx,
+                        bottom = 28.mpx,
+                    ),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .focusGroup(),
+                ) {
+                    itemsIndexed(folderEntries, key = { _, e -> e.item.key.toString() }) { _, entry ->
+                        val isCurrent = entry.item.key == categoryKey
+                        val epgCount = folderEpgCounts[entry.item.key]
+                        tv.own.owntv.ui.stage.StageSurface(
+                            onClick = {
+                                focusedRow = 0
+                                scope.launch { runCatching { rowListState.scrollToItem(0) } }
+                                vm.openCategoryFolder(entry.item.key)
+                            },
+                            radius = 14.mpx,
+                            focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
+                            idle = Modifier.border(
+                                width = 1.mpx,
+                                color = if (isCurrent) accent.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.14f),
+                                shape = cardShape,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(92.mpx)
+                                .focusRequester(folderFocusFor(entry.item.key)),
+                            contentAlignment = Alignment.CenterStart,
+                        ) { focused ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 24.mpx),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                            ) {
+                                Text(
+                                    text = entry.label,
+                                    style = stageText(22, 700),
+                                    color = when {
+                                        focused -> Color.White
+                                        isCurrent -> accent
+                                        else -> Color(0xFFE6EEEC)
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (epgCount != null && epgCount > 0) {
+                                    Text(
+                                        text = epgCount.toString(),
+                                        style = stageText(17, 600),
+                                        color = if (focused) accent else StageColors.Muted,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
         Column(Modifier.fillMaxSize()) {
             if (transparentOverlay) {
                 val accentColor = stageAccent.accent
@@ -763,13 +885,14 @@ fun EpgScreen(
                         modifier = Modifier.focusRequester(dayTool),
                     )
                     StageTool(text = "Ahora", icon = OwnTVIcon.NOW, onClick = { val t = System.currentTimeMillis(); cursorTime = t; showTime(t) })
-                    if (!transparentOverlay) {
+                    if (hasCategories && !transparentOverlay) {
                         StageTool(
-                            text = null, icon = OwnTVIcon.LIST, value = categoryLabel, valueAccent = true, trailingIcon = OwnTVIcon.CHEVRON_DOWN,
-                            onClick = { sheetOpen = true },
-                            modifier = Modifier.focusRequester(categoryTool).widthIn(max = 220.mpx),
+                            text = "← Categorías",
+                            value = categoryLabel,
+                            valueAccent = true,
+                            onClick = { vm.showCategoryFolders() },
+                            modifier = Modifier.focusRequester(categoryTool).widthIn(max = 300.mpx),
                         )
-                        // Proveedor (sort) and Agenda toggle removed in D ONE flat EPG.
                     }
                     // Single unified transparent Guide design (legacy 3 header styles removed).
                     if (liveMode && !transparentOverlay) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
@@ -1272,44 +1395,6 @@ fun EpgScreen(
 
             // Guide preview is always pinned to top.
         }
-        if (sheetOpen) {
-            val railCounts by liveVm.railCounts.collectAsStateWithLifecycle()
-            val (sheetEntries, _) = liveCategoryEntries(railItems, railCounts)
-            LiveCategories(
-                searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
-                onSearchQueryChange = vm::setCategoryQuery,
-                entries = sheetEntries,
-                selectedIndex = railItems.indexOfFirst { it.key == (categoryKey ?: LiveKey.All) }.coerceAtLeast(0),
-                groupsHeading = groupsHeading,
-                sheet = true,
-                listState = catListState,
-                onSelect = { idx ->
-                    railItems.getOrNull(idx)?.key?.let { key ->
-                        if (liveMode) {
-                            liveVm.select(key)
-                        } else {
-                            vm.selectCategoryFilter(key)
-                            if (followsLive) liveVm.select(key)
-                        }
-                    }
-                    sheetOpen = false
-                    focusedRow = 0
-                    scope.launch { runCatching { rowListState.scrollToItem(0) } }
-                    focusGrid(0)
-                },
-                onLongSelect = {},
-                onNavigateRight = { sheetOpen = false; focusGrid() },
-                focusRequester = sheetFocus,
-                sheetTitle = stringResource(R.string.content_epg_guide_category),
-                sheetHint = stringResource(R.string.content_epg_category_hint),
-                modifier = Modifier
-                    .padding(start = fx(24), top = 24.mpx, bottom = 24.mpx)
-                    .width(fx(450))
-                    .fillMaxHeight()
-                    .onFocusChanged {
-                        if (it.hasFocus) sheetHadFocus = true else if (sheetHadFocus && sheetOpen) sheetOpen = false
-                    },
-            )
         }
     }
 

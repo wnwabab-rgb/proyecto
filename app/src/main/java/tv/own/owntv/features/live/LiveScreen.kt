@@ -588,9 +588,7 @@ fun LiveScreen(
         onEntryHook?.invoke { focusCurrentRow() }
         onDispose { onEntryHook?.invoke(null) }
     }
-    val categoriesVisible = lockedKey == null && (separate || categoriesOpen || inFolderGrid)
-    val railCounts by (if (categoriesVisible) vm.railCounts else remember { kotlinx.coroutines.flow.MutableStateFlow(emptyMap<LiveKey, Int>()) })
-        .collectAsStateWithLifecycle()
+    val railCounts by vm.railCounts.collectAsStateWithLifecycle()
     // The channel whose Program details page is open; focus returns to its row when it closes.
     var programmeDetails by remember { mutableStateOf<ChannelEntity?>(null) }
     // The day the page opens on: today for Program details, yesterday for the channel's archive.
@@ -640,10 +638,13 @@ fun LiveScreen(
     LaunchedEffect(inFolderGrid, railItems.size) {
         if (inFolderGrid && railItems.isNotEmpty()) {
             val idx = railItems.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
-            runCatching { folderGridState.scrollToItem(idx) }
+            val alreadyVisible = folderGridState.layoutInfo.visibleItemsInfo.any { it.index == idx }
+            if (!alreadyVisible) runCatching { folderGridState.scrollToItem(idx) }
             withFrameNanos { }
-            delay(40)
-            focusFolderGrid()
+            if (!focusFolderGrid()) {
+                withFrameNanos { }
+                focusFolderGrid()
+            }
         }
     }
     fun openCategories() { if (hasCategories) vm.showCategoryFolders() }

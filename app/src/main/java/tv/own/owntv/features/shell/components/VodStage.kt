@@ -204,14 +204,18 @@ internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modif
     val wash = StageColors.Wash
     // object-position 30% 40% (Movies) / 100% 40% (Series), as drawn.
     val focus = BiasAlignment(if (series) 1f else -0.4f, -0.2f)
-    Box(modifier.fillMaxWidth().fillMaxHeight(0.68f).dissolveEdges(start = 0.24f, bottom = 0.38f, wash = wash)) {
+    Box(modifier.fillMaxWidth(0.68f).aspectRatio(16f / 9f).dissolveEdges(start = 0.22f, bottom = 0.34f, wash = wash)) {
         val platformCtx = LocalPlatformContext.current
         Crossfade(targetState = settled, animationSpec = ownTvTween(120), label = "vodBackdrop") { u ->
             if (!u.isNullOrBlank()) {
                 val req = remember(u, platformCtx) {
-                    ImageRequest.Builder(platformCtx).data(u).size(854, 480).build()
+                    ImageRequest.Builder(platformCtx)
+                        .data(u)
+                        .size(720, 405)
+                        .scale(coil3.size.Scale.FIT)
+                        .build()
                 }
-                AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, alignment = focus, alpha = 0.42f, modifier = Modifier.fillMaxSize())
+                AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.Center, alpha = 0.46f, modifier = Modifier.fillMaxSize())
             }
         }
         Box(

@@ -463,6 +463,14 @@ class MovieViewModel(
         _openedMovie.value = null
     }
 
+    fun clearForPlaylistSwitch() {
+        closeMovieAll()
+        _selectedMovie.value = null
+        _search.value = ""
+        _selected.value = RECENT_14_DAYS_LIVE_KEY
+        refreshList()
+    }
+
     fun selectRecentlyAdded() {
         select(RECENT_14_DAYS_LIVE_KEY, remember = true)
     }

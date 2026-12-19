@@ -291,7 +291,7 @@ fun MoviesScreen(
     val effectiveListState = if (rememberMovies) perCategoryList.getOrPut(selectedKey) { LazyListState() } else listState
     val movieAtTop by remember(effectiveGridState, effectiveListState, viewMode, openedMovie) {
         androidx.compose.runtime.derivedStateOf {
-            if (openedMovie != null) true
+            if (openedMovie != null) false
             else if (viewMode == SettingsRepository.VodViewMode.LIST) effectiveListState.firstVisibleItemIndex == 0 && effectiveListState.firstVisibleItemScrollOffset < 40
             else effectiveGridState.firstVisibleItemIndex == 0 && effectiveGridState.firstVisibleItemScrollOffset < 40
         }

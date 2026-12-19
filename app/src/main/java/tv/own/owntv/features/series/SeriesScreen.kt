@@ -354,7 +354,7 @@ private fun SeriesGrid(
     val effectiveListState = if (rememberSeries) perCategoryList.getOrPut(selectedKey) { androidx.compose.foundation.lazy.LazyListState() } else listState
     val seriesAtTop by remember(effectiveGridState, effectiveListState, viewMode, detailOpen) {
         androidx.compose.runtime.derivedStateOf {
-            if (detailOpen) true
+            if (detailOpen) false
             else if (viewMode == SettingsRepository.VodViewMode.LIST) effectiveListState.firstVisibleItemIndex == 0 && effectiveListState.firstVisibleItemScrollOffset < 40
             else effectiveGridState.firstVisibleItemIndex == 0 && effectiveGridState.firstVisibleItemScrollOffset < 40
         }
@@ -535,7 +535,7 @@ private fun SeriesGrid(
         if (!detailOpen) {
             onEntryHook?.invoke {
                 // The column's own row path (scrolls to it if needed), not the list's first child: the search field.
-                if (!cinematic && lockedKey == null) { railFocusRow = selectedIndex; true } else focusCurrentTitle()
+                if (!cinematic && lockedKey == null) { railFocusRow = selectedIndex; true } else focusCurrentTitle() || run { focusTitles(); true }
             }
         }
         onDispose { if (!detailOpen) onEntryHook?.invoke(null) }

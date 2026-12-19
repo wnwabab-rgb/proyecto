@@ -424,7 +424,9 @@ fun HomeScreen(
         ?.takeIf { posterHero && state.trendingItems.size >= TrendingDao.MIN_ELIGIBLE_ITEMS }
     // ▲ from the row right under a folded hero unfolds it and lands on Play — there is nothing focusable
     // in the one-line form for focus search to find.
-    val firstRowUnderHero = if (fullBleed) renderRows.getOrNull(1) else if (showRecentHero) renderRows.firstOrNull() else null
+    val hasVodKeepWatching = HomeRow.HERO in renderRows && state.heroItems.any { it !is HeroItem.LiveHero }
+    val hasRecentlyAddedTop = !hasVodKeepWatching && (state.recentlyAddedMovies.isNotEmpty() || state.recentlyAddedSeries.isNotEmpty())
+    val firstRowUnderHero = if (fullBleed) renderRows.getOrNull(1) else if (showRecentHero && !hasRecentlyAddedTop) renderRows.firstOrNull() else null
     val unfoldOnUp = Modifier.onPreviewKeyEvent { e ->
         if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
             inRows = false
@@ -537,8 +539,8 @@ fun HomeScreen(
                             primaryLabel = primaryLabel,
                             secondaryLabel = secondaryLabel,
                             folded = false,
-                            heroHeight = 408.mpx,
-                            compactPlot = true,
+                            heroHeight = 580.mpx,
+                            compactPlot = false,
                             start = contentStart,
                             primaryFocusRequester = featuredHeroFocus,
                             onNavigate = { activeFeaturedIndex = it },
@@ -572,6 +574,54 @@ fun HomeScreen(
                                 }
                             },
                         )
+                    }
+                }
+                if (!hasVodKeepWatching && combinedRecentlyAdded.isNotEmpty()) {
+                    item(key = "catalog_recently_added_top") {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
+                            CatalogRecommendationRow(
+                                title = "Agregados recientemente",
+                                items = combinedRecentlyAdded,
+                                key = { item ->
+                                    when (item) {
+                                        is MovieEntity -> item.id * 2L
+                                        is SeriesEntity -> item.id * 2L + 1L
+                                        else -> item.hashCode().toLong()
+                                    }
+                                },
+                                name = { item ->
+                                    when (item) {
+                                        is MovieEntity -> item.name
+                                        is SeriesEntity -> item.name
+                                        else -> ""
+                                    }
+                                },
+                                poster = { item ->
+                                    when (item) {
+                                        is MovieEntity -> item.posterUrl
+                                        is SeriesEntity -> item.posterUrl
+                                        else -> null
+                                    }
+                                },
+                                rating = { item ->
+                                    when (item) {
+                                        is MovieEntity -> item.rating
+                                        is SeriesEntity -> item.rating
+                                        else -> null
+                                    }
+                                },
+                                start = contentStart,
+                                onItemClick = { item ->
+                                    when (item) {
+                                        is MovieEntity -> onOpenMovie(item)
+                                        is SeriesEntity -> onOpenSeries(item)
+                                    }
+                                },
+                                onFocus = onNonHeroFocused,
+                                track = track,
+                                modifier = if (showRecentHero) unfoldOnUp else Modifier,
+                            )
+                        }
                     }
                 }
                 itemsIndexed(renderRows, key = { _, row -> row.name }) { index, row ->
@@ -861,7 +911,7 @@ fun HomeScreen(
                         }
                     }
                 }
-                if (combinedRecentlyAdded.isNotEmpty()) {
+                if (hasVodKeepWatching && combinedRecentlyAdded.isNotEmpty()) {
                     item(key = "catalog_recently_added_combined") {
                         CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
                             CatalogRecommendationRow(
@@ -1600,8 +1650,8 @@ private fun KeepWatchingRow(
     track: (FocusRequester) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val w = if (big) 384 else 336
-    val h = if (big) 216 else 189
+    val w = if (big) 384 else 356
+    val h = if (big) 216 else 200
     // A keyed row keeps its scroll on the first card it showed. When what was just watched moves to the
     // front, that left the new first card off-screen to the left and focus on the second: the channel the
     // user came back from looked gone from the row. A new first card brings the row back to its start.
@@ -1667,8 +1717,8 @@ private fun KeepWatchingRow(
                     logoUrl = meta?.logoUrl,
                     width = w.mpx,
                     height = h.mpx,
-                    titleSize = if (big) 20 else 19,
-                    lineSize = if (big) 16 else 15,
+                    titleSize = if (big) 24 else 23,
+                    lineSize = if (big) 19 else 18,
                     progress = liveProgress ?: item.durationMs.takeIf { it > 0 }?.let { item.positionMs.toFloat() / it },
                     modifier = Modifier
                         .then(if (index == 0) Modifier.focusRequester(firstFocusRequester) else Modifier)
@@ -2120,40 +2170,45 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
     if (url.isNullOrBlank() || folded) return
     Box(
         modifier
-            .fillMaxWidth(0.76f)
-            .height(500.mpx),
+            .fillMaxWidth(0.68f)
+            .aspectRatio(16f / 9f),
     ) {
         val heroCtx = LocalPlatformContext.current
-        val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(720, 405).build() }
+        val heroReq = remember(url, heroCtx) {
+            ImageRequest.Builder(heroCtx)
+                .data(url)
+                .size(720, 405)
+                .scale(coil3.size.Scale.FIT)
+                .build()
+        }
         AsyncImage(
             model = heroReq,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alpha = 0.46f,
+            alignment = Alignment.Center,
+            alpha = 0.48f,
             modifier = Modifier.fillMaxSize(),
         )
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        0.00f to Color.Black,
-                        0.32f to Color.Black.copy(alpha = 0.72f),
-                        0.68f to Color.Transparent,
-                        1.00f to Color.Transparent,
-                    ),
+                .gradientWash(
+                    vertical = false,
+                    0.00f to Color.Black,
+                    0.30f to Color.Black.copy(alpha = 0.72f),
+                    0.66f to Color.Transparent,
+                    1.00f to Color.Transparent,
                 ),
         )
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        0.00f to Color.Black.copy(alpha = 0.25f),
-                        0.30f to Color.Transparent,
-                        0.68f to Color.Black.copy(alpha = 0.55f),
-                        1.00f to Color.Black,
-                    ),
+                .gradientWash(
+                    vertical = true,
+                    0.00f to Color.Black.copy(alpha = 0.24f),
+                    0.28f to Color.Transparent,
+                    0.68f to Color.Black.copy(alpha = 0.58f),
+                    1.00f to Color.Black,
                 ),
         )
     }

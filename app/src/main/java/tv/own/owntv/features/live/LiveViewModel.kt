@@ -405,6 +405,16 @@ class LiveViewModel(
         _showingFolders.value = true
     }
 
+    fun clearForPlaylistSwitch() {
+        stopPreview()
+        _selected.value = LiveKey.All
+        _showingFolders.value = true
+        _search.value = ""
+        _categoryQuery.value = ""
+        _nowPlaying.value = emptyMap()
+        nullCheckedAt.clear()
+    }
+
     // A playlist switch can leave a category of the previous playlist selected. The rail no longer lists
     // it, so the heading fell back to the rail's first row while the titles kept coming from that old
     // category. Back to All whenever the selected folder is not on one of the playlists now shown.
