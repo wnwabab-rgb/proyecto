@@ -735,44 +735,56 @@ private fun SeriesGrid(
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
             val heroTop = 76.mpx
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 248.mpx
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 224.mpx
             val toolTop = heroTop + heroH
-            Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
+            val dockedGenresOpen = categoriesOpen && lockedKey == null
+            Row(Modifier.fillMaxSize()) {
+                if (dockedGenresOpen) {
+                    tv.own.owntv.features.shell.components.VodGenresSidebar(
+                        entries = categoryEntries,
+                        selectedIndex = selectedIndex,
+                        listState = catListState,
+                        focusRequester = railFocus,
+                        focusRowIndex = railFocusRow,
+                        onRowFocused = { railFocusRow = null },
+                        onRowFocus = { catFocusIndex = it },
+                        onSelect = { idx ->
+                            val item = railItems.getOrNull(idx)
+                            if (item != null && !item.sealed && item.key == selectedKey && series.itemCount > 0) {
+                                categoriesOpen = false
+                                focusTitles(resetToFirst = pendingFirstForKey != null)
+                            } else {
+                                onCategorySelect(idx)
+                            }
+                        },
+                        onLongSelect = onCategoryLongSelect,
+                        onNavigateRight = {
+                            if (series.itemCount > 0 || selectedItem?.sealed == true) {
+                                categoriesOpen = false
+                                focusTitles(resetToFirst = searchQuery.isNotBlank() || pendingFirstForKey != null)
+                            }
+                        },
+                        modifier = categoriesModifier
+                            .width(268.mpx)
+                            .fillMaxHeight(),
+                    )
+                }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                    val contentW = maxWidth
+                    val sidePad = if (dockedGenresOpen) 32.mpx else fx(64)
                 var showSeriesBrowsePlot by remember(titleInfo?.title) { mutableStateOf(false) }
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = true, Modifier.align(Alignment.TopEnd))
-                val browseWash = StageColors.Wash
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .gradientWash(
-                            vertical = false,
-                            0.00f to browseWash.copy(alpha = 0.78f),
-                            0.38f to browseWash.copy(alpha = 0.58f),
-                            0.64f to browseWash.copy(alpha = 0.28f),
-                            0.86f to browseWash.copy(alpha = 0.08f),
-                            1.00f to Color.Transparent,
-                        ),
-                )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .gradientWash(
-                            vertical = true,
-                            0.00f to browseWash.copy(alpha = 0.24f),
-                            0.26f to Color.Transparent,
-                            0.56f to browseWash.copy(alpha = 0.36f),
-                            0.86f to browseWash.copy(alpha = 0.78f),
-                            1.00f to browseWash.copy(alpha = 0.92f),
-                        ),
-                )
                 titleInfo?.let { info ->
                     VodHero(
                         info = info,
-                        modifier = Modifier.padding(start = fx(84), top = heroTop).width(fx(1140)).height(heroH),
+                        modifier = Modifier
+                            .padding(start = sidePad, top = heroTop)
+                            .width((contentW * 0.56f).coerceAtMost(980.mpx))
+                            .height(heroH),
                         onClickPlot = null,
-                        sectionLabel = stringResource(R.string.common_nav_series),
-                        categoryLabel = headerLabel,
-                        itemCount = count.takeIf { it > 0 } ?: series.itemCount.takeIf { it > 0 },
+                        sectionLabel = null,
+                        categoryLabel = null,
+                        itemCount = null,
                     )
                 }
                 if (showSeriesBrowsePlot && !titleInfo?.plot.isNullOrBlank()) {
@@ -830,9 +842,9 @@ private fun SeriesGrid(
                         tv.own.owntv.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
                     } else {
                         // Unified 186x279 poster sizing (8 across on 1080p) matching Home, Movies & "Más como esto".
-                        val sidePad = fx(64)
+                        // Keep exact same physical poster size (~156mpx); columns adapt automatically when Genres opens.
                         val gapH = 12.mpx
-                        val rowW = screenW - sidePad * 2
+                        val rowW = contentW - sidePad * 2
                         val columns = ((rowW + gapH) / (156.mpx + gapH)).toInt().coerceAtLeast(1)
                         val posterW = (rowW - gapH * (columns - 1)) / columns
                         val posterH = posterW * 1.5f
@@ -877,6 +889,7 @@ private fun SeriesGrid(
                         }
                     }
                 }
+            }
             }
         } else {
             // Separate panels: the category column, the titles, the details card.
@@ -1058,42 +1071,7 @@ private fun SeriesGrid(
             }
         }
 
-        if (categoriesOpen) {
-            LiveCategories(
-                searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
-                onSearchQueryChange = vm::setCategoryQuery,
-                    onContentSearchChange = { q ->
-                        if (q.isNotBlank() && selectedKey != LiveKey.All) vm.select(LiveKey.All)
-                        vm.setSearchQuery(q)
-                    },
-                    contentSearchHint = "Buscar categoría o serie",
-                entries = categoryEntries,
-                selectedIndex = selectedIndex,
-                groupsHeading = groupsHeading,
-                sheet = true,
-                listState = catListState,
-                onSelect = onCategorySelect,
-                onLongSelect = onCategoryLongSelect,
-                onNavigateRight = {
-                    if (series.itemCount > 0 || selectedItem?.sealed == true) {
-                        categoriesOpen = false
-                        focusTitles(resetToFirst = searchQuery.isNotBlank() || pendingFirstForKey != null)
-                    }
-                },
-                focusRequester = railFocus,
-                focusRowIndex = railFocusRow,
-                onRowFocused = { railFocusRow = null },
-                onRowFocus = { catFocusIndex = it },
-                sheetHint = stringResource(R.string.common_nav_series),
-                modifier = categoriesModifier
-                    .padding(start = fx(24), top = 24.mpx, bottom = 24.mpx)
-                    .width(
-                        // Panel widths › Categories sheet (Cinematic): its own % of the screen, as Live TV's Stage sheet.
-                        if (panelShares != null && cinematic) screenW * (cinematicSheetPct / 100f) else fx(450),
-                    )
-                    .fillMaxHeight(),
-            )
-        }
+        // Floating categories overlay removed — Genres now dock cleanly on the left without overlapping.
     }
 
     if (sortOpen) {
@@ -1701,32 +1679,6 @@ private fun EpisodeView(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         EpisodesBackdrop(info.backdropUrl ?: info.posterUrl, Modifier.align(Alignment.TopEnd))
-        // Opción A: suave sombreado envolvente sobre el backdrop detrás de la sinopsis y metadatos
-        val detailWash = StageColors.Wash
-        Box(
-            Modifier
-                .fillMaxSize()
-                .gradientWash(
-                    vertical = false,
-                    0.00f to detailWash.copy(alpha = 0.85f),
-                    0.42f to detailWash.copy(alpha = 0.72f),
-                    0.68f to detailWash.copy(alpha = 0.44f),
-                    0.88f to detailWash.copy(alpha = 0.16f),
-                    1.00f to Color.Transparent,
-                ),
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .gradientWash(
-                    vertical = true,
-                    0.00f to detailWash.copy(alpha = 0.32f),
-                    0.26f to Color.Transparent,
-                    0.56f to detailWash.copy(alpha = 0.40f),
-                    0.84f to detailWash.copy(alpha = 0.84f),
-                    1.00f to detailWash.copy(alpha = 0.95f),
-                ),
-        )
         Column(Modifier.fillMaxSize()) {
             val seriesOtv = remember(series.id, series.name) {
                 tv.own.owntv.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
@@ -2630,19 +2582,43 @@ internal fun seriesTitleInfo(
 @Composable
 private fun EpisodesBackdrop(url: String?, modifier: Modifier = Modifier) {
     val wash = StageColors.Wash
-    Box(modifier.fillMaxWidth(1400f / 1920f).aspectRatio(2f).dissolveEdges(start = 0.34f, bottom = 0.38f, wash = wash)) {
+    Box(modifier.fillMaxWidth(0.60f).aspectRatio(16f / 9f)) {
         if (!url.isNullOrBlank()) {
             val epBgCtx = coil3.compose.LocalPlatformContext.current
             val epBgReq = remember(url, epBgCtx) {
-                coil3.request.ImageRequest.Builder(epBgCtx).data(url).size(854, 480).build()
+                coil3.request.ImageRequest.Builder(epBgCtx)
+                    .data(url)
+                    .size(720, 405)
+                    .scale(coil3.size.Scale.FIT)
+                    .build()
             }
             AsyncImage(
-                model = epBgReq, contentDescription = null, contentScale = ContentScale.Crop,
-                alignment = androidx.compose.ui.BiasAlignment(1f, -0.4f), alpha = 0.42f, modifier = Modifier.fillMaxSize(),
+                model = epBgReq,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.Center,
+                alpha = 0.90f,
+                modifier = Modifier.fillMaxSize(),
             )
         }
-        Box(Modifier.fillMaxSize().backdropLeftWash(0f to 0.8f, 0.34f to 0.3f, 0.6f to 0f, 1f to 0f))
-        Box(Modifier.fillMaxSize().gradientWash(true, 0f to wash.copy(alpha = 0f), 0.6f to wash.copy(alpha = 0f), 0.97f to wash.copy(alpha = 0.9f), 1f to wash.copy(alpha = 0.9f)))
+        Box(
+            Modifier.fillMaxSize().gradientWash(
+                vertical = false,
+                0.00f to wash,
+                0.24f to wash.copy(alpha = 0.68f),
+                0.56f to Color.Transparent,
+                1.00f to Color.Transparent,
+            ),
+        )
+        Box(
+            Modifier.fillMaxSize().gradientWash(
+                vertical = true,
+                0.00f to Color.Transparent,
+                0.52f to Color.Transparent,
+                0.84f to wash.copy(alpha = 0.72f),
+                1.00f to wash,
+            ),
+        )
     }
 }
 

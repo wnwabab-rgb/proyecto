@@ -2186,7 +2186,7 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = Alignment.Center,
-            alpha = 0.48f,
+            alpha = 0.88f,
             modifier = Modifier.fillMaxSize(),
         )
         Box(
@@ -2195,8 +2195,8 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
                 .gradientWash(
                     vertical = false,
                     0.00f to Color.Black,
-                    0.30f to Color.Black.copy(alpha = 0.72f),
-                    0.66f to Color.Transparent,
+                    0.26f to Color.Black.copy(alpha = 0.68f),
+                    0.58f to Color.Transparent,
                     1.00f to Color.Transparent,
                 ),
         )
@@ -2205,9 +2205,9 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
                 .fillMaxSize()
                 .gradientWash(
                     vertical = true,
-                    0.00f to Color.Black.copy(alpha = 0.24f),
-                    0.28f to Color.Transparent,
-                    0.68f to Color.Black.copy(alpha = 0.58f),
+                    0.00f to Color.Transparent,
+                    0.54f to Color.Transparent,
+                    0.84f to Color.Black.copy(alpha = 0.72f),
                     1.00f to Color.Black,
                 ),
         )
