@@ -158,15 +158,10 @@ internal fun TopBar(
     val effectiveYear = meta.year?.takeIf { it.isNotBlank() } ?: vodYear?.toString()
     val effectiveRating = vodRating?.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.ROOT, "★ %.1f", it) }
 
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.64f)),
-    ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 38.dp, vertical = 18.dp),
+            .padding(horizontal = 32.dp, vertical = 22.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -254,9 +249,6 @@ internal fun TopBar(
                 )
             }
         }
-        PlayerClock(watchingMs = null, endsAtMs = null)
-    }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
     }
 }
 
@@ -360,96 +352,88 @@ private fun UltraHdBadge(label: String) {
 
 // ---------------- Unified Live Channel + EPG + Clock Header ----------------
 
+/**
+ * Detailed Live TV EPG header: Channel Logo + optional #Number (respects Settings) + Channel Name + Quality
+ * on the left, detailed AHORA / DESPUÉS (`liveEpgCard`) in the center, and floating Clock on the right.
+ * No extra bottom progress bar.
+ */
 @Composable
-internal fun LiveMinimalEpgInfo(
+internal fun LiveEpgBannerContent(
     title: String,
     numberLabel: String?,
-    epg: tv.own.owntv.core.live.EpgNowNext?,
-    modifier: Modifier = Modifier,
+    logoUrl: String?,
+    chips: List<String>,
+    watchingWallMs: Long?,
+    liveEpgCard: (@Composable () -> Unit)?,
+    matchLine: (@Composable () -> Unit)?,
 ) {
-    val cleanChannel = remember(title) { ProviderTags.parse(title).name.ifBlank { title } }
-    val formatTime = tv.own.owntv.ui.format.rememberSystemTimeFormatter()
-    val textShadow = remember { androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.88f), androidx.compose.ui.geometry.Offset(0f, 1.5f), 4f) }
-    val nowMs = System.currentTimeMillis()
-    val nowProg = epg?.now
-    val nextProg = epg?.next
-
-    val eyebrow = remember(numberLabel, cleanChannel) {
-        val numClean = numberLabel?.trim()?.removePrefix("#")?.takeIf { it.isNotBlank() }
-        if (numClean != null) "CH $numClean · ${cleanChannel.uppercase()}" else cleanChannel.uppercase()
-    }
-    val mainTitle = nowProg?.title?.takeIf { it.isNotBlank() } ?: cleanChannel
-    val timeSubtitle = remember(nowProg, nextProg, nowMs, formatTime) {
-        if (nowProg != null && nowProg.stopMs > nowProg.startMs) {
-            val range = "${formatTime(nowProg.startMs)} - ${formatTime(nowProg.stopMs)}"
-            val minsLeft = ((nowProg.stopMs - nowMs) / 60_000L).toInt()
-            val leftPart = if (minsLeft in 1..600) "  ·  ${minsLeft}m restantes" else ""
-            val nextPart = nextProg?.title?.takeIf { it.isNotBlank() }?.let { "  ·  Luego: $it" }.orEmpty()
-            "$range$leftPart$nextPart"
-        } else null
-    }
-
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+    val cleanTitle = remember(title) { ProviderTags.parse(title).name.ifBlank { title } }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = eyebrow,
-            style = tv.own.owntv.ui.theme.stageText(18, 700).copy(shadow = textShadow),
-            color = hudAccent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = mainTitle,
-            style = tv.own.owntv.ui.theme.stageText(30, 800).copy(shadow = textShadow),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.basicMarquee(),
-        )
-        if (!timeSubtitle.isNullOrBlank()) {
-            Text(
-                text = timeSubtitle,
-                style = tv.own.owntv.ui.theme.stageText(17, 500).copy(shadow = textShadow),
-                color = Color(0xFFE2EAE7),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Column(
+            modifier = Modifier.widthIn(min = 148.dp, max = 216.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ChannelLogo(
+                logoUrl = logoUrl,
+                title = cleanTitle,
+                heightDp = 48,
             )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                numberLabel?.takeIf { it.isNotBlank() }?.let { num ->
+                    Text(
+                        num,
+                        style = tv.own.owntv.ui.theme.stageText(19, 800),
+                        color = hudAccent,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    cleanTitle,
+                    style = tv.own.owntv.ui.theme.stageText(20, 800),
+                    color = hudInk,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.basicMarquee(),
+                )
+            }
+            if (chips.isNotEmpty()) {
+                CleanBadgeStrip(
+                    isLive = true,
+                    year = null,
+                    rating = null,
+                    duration = 0L,
+                    chips = chips,
+                    res = null,
+                    ultraHdBadge = chips.any { it.contains("2160") || it.equals("4K", true) },
+                )
+            }
+            matchLine?.invoke()
         }
-    }
-}
-
-@Composable
-internal fun LiveThinProgressBar(
-    epg: tv.own.owntv.core.live.EpgNowNext?,
-    modifier: Modifier = Modifier,
-) {
-    val nowProg = epg?.now
-    val frac = if (nowProg != null && nowProg.stopMs > nowProg.startMs) {
-        ((System.currentTimeMillis() - nowProg.startMs).toFloat() / (nowProg.stopMs - nowProg.startMs).toFloat()).coerceIn(0f, 1f)
-    } else 0f
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(4.dp)
-            .clip(RoundedCornerShape(2.dp))
-            .background(Color.White.copy(alpha = 0.28f)),
-    ) {
-        if (frac > 0f) {
-            Box(
-                Modifier
-                    .fillMaxWidth(frac)
-                    .fillMaxHeight()
-                    .background(hudAccent),
-            )
+        if (liveEpgCard != null) {
+            Spacer(Modifier.width(18.dp))
+            Box(Modifier.weight(1f)) {
+                liveEpgCard()
+            }
+        } else {
+            Spacer(Modifier.weight(1f))
         }
+        Spacer(Modifier.width(14.dp))
+        PlayerClock(watchingMs = watchingWallMs)
     }
 }
 
 /**
- * 100% transparent Zapping Banner (shown when changing channels without pressing OK):
- * identical bottom left channel/EPG info + full-width emerald progress bar, zero buttons.
+ * Zapping-only rounded floating EPG card (shown when changing channels without pressing OK):
+ * displays Logo + Channel + detailed AHORA/DESPUÉS EPG + Clock, without buttons or bottom progress bar.
  */
 @Composable
 internal fun UnifiedZapBanner(
@@ -467,37 +451,25 @@ internal fun UnifiedZapBanner(
 ) {
     val meta by player.currentMeta.collectAsStateWithLifecycle()
     val title = zapChannel?.name?.takeIf { it.isNotBlank() } ?: meta.title.orEmpty()
-    val cleanChannel = remember(title) { ProviderTags.parse(title).name.ifBlank { title } }
-    val numberLabel = zapChannel?.number?.toString()
-        ?: meta.subtitle?.takeIf { it.isNotBlank() }
+    // Respect channel numbers setting strictly: zapChannel.number is already null when disabled in Settings.
+    val numberLabel = zapChannel?.number?.let { "#$it" }
     val logoUrl = zapChannel?.logoUrl ?: meta.logoUrl
 
-    Column(
+    Dock(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.64f)),
+            .padding(horizontal = 28.dp, vertical = 18.dp),
+        style = PlayerHudStyle.UNIFIED_BAR,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 38.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            ChannelLogo(
-                logoUrl = logoUrl,
-                title = cleanChannel,
-                heightDp = 56,
-            )
-            LiveMinimalEpgInfo(
-                title = title,
-                numberLabel = numberLabel,
-                epg = liveEpgNowNext,
-                modifier = Modifier.weight(1f),
-            )
-            PlayerClock(watchingMs = watchingWallMs)
-        }
-        LiveThinProgressBar(epg = liveEpgNowNext)
+        LiveEpgBannerContent(
+            title = title,
+            numberLabel = numberLabel,
+            logoUrl = logoUrl,
+            chips = chips,
+            watchingWallMs = watchingWallMs,
+            liveEpgCard = liveEpgCard,
+            matchLine = matchLine,
+        )
     }
 }
 
@@ -645,7 +617,7 @@ internal fun BottomBar(
     val hasEpisodes = !isLive && vodEpisodes.size > 1 && onSelectEpisode != null
     val totalTracksBadge = (if (audioCount > 1) audioCount else 0) + subCount
     val compact = false
-    val containerModifier = modifier.fillMaxWidth()
+    val containerModifier = modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp)
 
     val downTarget = when {
         showRecentStrip && recentStripFocus != null -> recentStripFocus
@@ -654,7 +626,8 @@ internal fun BottomBar(
     }
 
     val liveTitle = zapChannel?.name?.takeIf { it.isNotBlank() } ?: meta.title.orEmpty()
-    val liveNum = zapChannel?.number?.toString() ?: meta.subtitle?.takeIf { it.isNotBlank() }
+    val liveNumLabel = zapChannel?.number?.let { "#$it" }
+    val liveLogoUrl = zapChannel?.logoUrl ?: meta.logoUrl
 
     Column(
         modifier = containerModifier,
@@ -714,9 +687,21 @@ internal fun BottomBar(
                     ) { onOpenDialog(HudDialog.VOLUME) }
                 }
             } else if (isLive) {
-                // Live TV bottom edge-to-edge control bar (EPG sits cleanly in the top band).
-                // No Pause button, no Previous Channel button (Canales recientes handles it);
-                // Icons only in idle — emerald pill + white label shown ONLY on focus.
+                // Live TV unified rounded card on OK: detailed AHORA/DESPUÉS EPG + controls TOGETHER in ONE card!
+                // No bottom progress bar, no Pause, no Previous Channel, Formato moved inside Parámetros.
+                LiveEpgBannerContent(
+                    title = liveTitle,
+                    numberLabel = liveNumLabel,
+                    logoUrl = liveLogoUrl,
+                    chips = chips,
+                    watchingWallMs = watchingWallMs,
+                    liveEpgCard = liveEpgCard,
+                    matchLine = matchLine,
+                )
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+                Spacer(Modifier.height(10.dp))
+
                 if (onScrubLive != null) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
@@ -787,13 +772,6 @@ internal fun BottomBar(
                                 label = stringResource(R.string.player_tool_favorite),
                             ) { onToggleFavorite() }
                         }
-                        CtrlButton(
-                            OwnTVIcon.ASPECT,
-                            active = zoomMode != ZoomMode.FIT,
-                            label = stringResource(R.string.player_tool_aspect),
-                            value = stringResource(zoomMode.labelRes),
-                            onLongClick = { onOpenDialog(HudDialog.ZOOM) },
-                        ) { player.setZoomModeByUser(ZoomMode.entries[(zoomMode.ordinal + 1) % ZoomMode.entries.size]) }
                         CtrlButton(
                             OwnTVIcon.SETTINGS,
                             label = PlayerStyleCopy.paramsToolLabel,
@@ -888,13 +866,6 @@ internal fun BottomBar(
                                 label = stringResource(R.string.player_tool_favorite),
                             ) { onToggleFavorite() }
                         }
-                        CtrlButton(
-                            OwnTVIcon.ASPECT,
-                            active = zoomMode != ZoomMode.FIT,
-                            label = stringResource(R.string.player_tool_aspect),
-                            value = stringResource(zoomMode.labelRes),
-                            onLongClick = { onOpenDialog(HudDialog.ZOOM) },
-                        ) { player.setZoomModeByUser(ZoomMode.entries[(zoomMode.ordinal + 1) % ZoomMode.entries.size]) }
                         CtrlButton(
                             OwnTVIcon.SETTINGS,
                             label = PlayerStyleCopy.paramsToolLabel,

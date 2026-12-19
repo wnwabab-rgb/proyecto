@@ -309,9 +309,16 @@ internal fun PlayerParamsDialog(
             }
             return Modifier
         }
-        // Clean ParamsDialog (Style & Aspect are already directly on the player bar; Sources is Advanced-only):
-        // - Live TV: Decodificador (Hardware/Software), Decodificador de audio, [Fuentes if Advanced], Posición de barra, Temporizador, Mini
-        // - Movies & Series: Decodificador (Hardware/Software), Decodificador de audio, Velocidad, Temporizador, Mini
+        // Clean ParamsDialog (includes Formato / Aspect Ratio for both Live TV & VODs):
+        item {
+            tv.own.owntv.ui.stage.StagePopupOption(
+                title = "Formato",
+                value = zoomValue,
+                leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.ASPECT) },
+                modifier = firstMod(),
+                onClick = { onDismiss(); onOpenZoom() },
+            )
+        }
         if (onToggleDecoder != null && decoderLabel != null) {
             item {
                 tv.own.owntv.ui.stage.StagePopupOption(

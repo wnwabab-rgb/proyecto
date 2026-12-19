@@ -95,9 +95,9 @@ internal fun hudFocus(ring: Color) = tv.own.owntv.ui.theme.StageAccent(hudAccent
 internal fun CircleButton(icon: OwnTVIcon, size: Int, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
     StageSurface(
         onClick = onClick,
-        radius = 12.dp,
+        radius = (size / 2f).dp,
         modifier = modifier.size(size.dp),
-        focusStyle = StageFocus.FILLED,
+        focusStyle = StageFocus.FX,
         idle = Modifier,
         accent = hudFocus(ring = hudAccent),
         contentAlignment = Alignment.Center,
@@ -107,18 +107,17 @@ internal fun CircleButton(icon: OwnTVIcon, size: Int, modifier: Modifier = Modif
             tint = when {
                 focused -> Color.White
                 primary -> hudAccent
-                else -> Color.White.copy(alpha = 0.94f)
+                else -> Color.White.copy(alpha = 0.92f)
             },
             filled = true,
-            modifier = Modifier.size((size * 0.50f).dp),
+            modifier = Modifier.size((size * 0.48f).dp),
         )
     }
 }
 
 /**
- * Unified edge-to-edge translucent black bottom band (TV, VODs & Trailers):
- * clean translucent dark backing (#000000 @ 64%) with a subtle 1dp top hairline so controls
- * and timelines never feel floating or washed out over bright video scenes.
+ * Unified rounded floating translucent black dock (TV, VODs & Trailers):
+ * matches D ONE Hub & Guide outline aesthetic (#000000 @ 68% + subtle 1dp border, 20dp radius).
  */
 @Composable
 internal fun Dock(
@@ -126,19 +125,14 @@ internal fun Dock(
     style: PlayerHudStyle = PlayerHudStyle.UNIFIED_BAR,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val shape = RoundedCornerShape(20.dp)
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.64f)),
-    ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 38.dp, vertical = 14.dp),
-            content = content,
-        )
-    }
+            .background(Color.Black.copy(alpha = 0.68f), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        content = content,
+    )
 }
 
 @Composable
@@ -252,20 +246,20 @@ internal fun CtrlButton(
     StageSurface(
         onClick = onClick,
         onLongClick = onLongClick,
-        radius = 10.dp,
+        radius = 22.dp,
         modifier = modifier.height(44.dp).widthIn(min = 44.dp),
-        focusStyle = StageFocus.FILLED,
+        focusStyle = StageFocus.FX,
         idle = Modifier,
         accent = hudFocus(ring = hudAccent),
         contentAlignment = Alignment.Center,
     ) { focused ->
-        // Words show ONLY when focused; no track-count bubbles/globos anywhere.
+        // Round outline-only focus (matches Inicio general); words show ONLY when focused; zero count bubbles.
         val showText = focused
-        val pad = if (showText) 14.dp else 0.dp
+        val pad = if (showText) 15.dp else 0.dp
         val tint = when {
             focused -> Color.White
             active -> activeTint
-            else -> Color.White.copy(alpha = 0.94f)
+            else -> Color.White.copy(alpha = 0.92f)
         }
         Row(Modifier.padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) {
             OwnTVIcon(icon, tint = tint, filled = true, modifier = Modifier.size(23.dp))

@@ -103,6 +103,7 @@ import tv.own.owntv.player.SeekBar
 import tv.own.owntv.player.TimeCap
 import tv.own.owntv.player.formatTime
 import tv.own.owntv.ui.stage.StageButton
+import tv.own.owntv.ui.theme.gradientWash
 import tv.own.owntv.ui.theme.hudAccent
 import tv.own.owntv.ui.theme.hudInk
 import tv.own.owntv.ui.theme.mpx
@@ -698,6 +699,8 @@ fun TrailerPlayerScreen(
     var exoPrepared by remember(activeId, retryTick, hwIdx) { mutableStateOf(false) }
     var exoPrebufferDone by remember(activeId, retryTick, hwIdx) { mutableStateOf(false) }
     var exoSurfaceBound by remember(activeId, retryTick, hwIdx) { mutableStateOf(false) }
+    var trailerResizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var showTrailerParams by remember { mutableStateOf(false) }
 
     // OwnTV HUD visibility & live timeline state (only polled while HUD is visible -> 0 overhead during playback!)
     var showHud by remember { mutableStateOf(false) }
@@ -1107,6 +1110,9 @@ fun TrailerPlayerScreen(
                         }
                     },
                     update = { view ->
+                        if (view.resizeMode != trailerResizeMode) {
+                            view.resizeMode = trailerResizeMode
+                        }
                         if (view.player !== activeExo) {
                             view.player = activeExo
                             view.post { exoSurfaceBound = true }
@@ -1132,16 +1138,20 @@ fun TrailerPlayerScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(148.dp)
                             .align(Alignment.TopCenter)
-                            .background(Color.Black.copy(alpha = 0.64f)),
+                            .gradientWash(
+                                vertical = true,
+                                0.0f to Color.Black.copy(alpha = 0.78f),
+                                0.6f to Color.Black.copy(alpha = 0.36f),
+                                1.0f to Color.Transparent,
+                            )
+                            .padding(horizontal = 32.dp, vertical = 22.dp),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 38.dp, vertical = 18.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -1163,16 +1173,15 @@ fun TrailerPlayerScreen(
                                 color = hudInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f, fill = false),
                             )
-                            PlayerClock(watchingMs = null, endsAtMs = null)
                         }
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
                     }
 
                     val dockContainerMod = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .padding(horizontal = 28.dp, vertical = 18.dp)
                     val endsAtMs = if (barDurMs > 0L) {
                         System.currentTimeMillis() + (barDurMs - barPosMs).coerceAtLeast(0L)
                     } else null
@@ -1206,7 +1215,6 @@ fun TrailerPlayerScreen(
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusProperties {
@@ -1214,26 +1222,65 @@ fun TrailerPlayerScreen(
                                 }
                                 .focusGroup(),
                         ) {
-                            CircleButton(
-                                icon = OwnTVIcon.SKIP_PREVIOUS,
-                                size = 44,
-                            ) { seekToMs(0L) }
-                            CircleButton(
-                                icon = OwnTVIcon.SEEK_BACK,
-                                size = 44,
-                            ) { seekByMs(-10_000L) }
-                            CircleButton(
-                                icon = if (exoPaused) OwnTVIcon.PLAY else OwnTVIcon.PAUSE,
-                                size = 50,
-                                primary = true,
-                                modifier = Modifier.focusRequester(playButtonFocus),
-                            ) { togglePlay() }
-                            CircleButton(
-                                icon = OwnTVIcon.SEEK_FORWARD,
-                                size = 44,
-                            ) { seekByMs(10_000L) }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                CircleButton(
+                                    icon = OwnTVIcon.SKIP_PREVIOUS,
+                                    size = 44,
+                                ) { seekToMs(0L) }
+                                CircleButton(
+                                    icon = OwnTVIcon.SEEK_BACK,
+                                    size = 44,
+                                ) { seekByMs(-10_000L) }
+                                CircleButton(
+                                    icon = if (exoPaused) OwnTVIcon.PLAY else OwnTVIcon.PAUSE,
+                                    size = 50,
+                                    primary = true,
+                                    modifier = Modifier.focusRequester(playButtonFocus),
+                                ) { togglePlay() }
+                                CircleButton(
+                                    icon = OwnTVIcon.SEEK_FORWARD,
+                                    size = 44,
+                                ) { seekByMs(10_000L) }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            tv.own.owntv.player.CtrlButton(
+                                icon = OwnTVIcon.SETTINGS,
+                                label = "Parámetros",
+                                alwaysShowLabel = false,
+                            ) { showTrailerParams = true }
                         }
                     }
+                }
+            }
+
+            if (showTrailerParams) {
+                val fmtLabel = when (trailerResizeMode) {
+                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Llenar"
+                    AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Estirar"
+                    else -> "Ajustar"
+                }
+                tv.own.owntv.ui.stage.StagePopup(
+                    onDismiss = { showTrailerParams = false },
+                    title = "Parámetros de reproducción",
+                    eyebrow = null,
+                    width = 580.dp,
+                    transparent = true,
+                ) {
+                    tv.own.owntv.ui.stage.StagePopupOption(
+                        title = "Formato",
+                        value = fmtLabel,
+                        leading = { tv.own.owntv.ui.stage.StagePopupIcon(OwnTVIcon.ASPECT) },
+                        onClick = {
+                            trailerResizeMode = when (trailerResizeMode) {
+                                AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            }
+                        },
+                    )
                 }
             }
 

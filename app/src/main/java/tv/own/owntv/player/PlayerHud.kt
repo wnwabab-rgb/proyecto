@@ -841,11 +841,9 @@ fun PlayerHud(
 
         val cleanChips = streamChips.ifEmpty { listOfNotNull(videoRes) }
 
-        // Unified TOP edge-to-edge translucent EPG band on Live TV (Channel Logo + CH/Programme + Clock + Progress):
-        // Shown during Zapping (without buttons) AND while OK controls are open at the bottom.
+        // Zapping-only rounded EPG card (shown ONLY while controls are hidden; pressing OK shows EPG + buttons together).
         val showZapBannerNow = isLive && !isRadioActive && !inert && !controlsVisible && error == null && (tuned != null || showFlash)
-        val showLiveTopEpgBand = isLive && !isRadioActive && !inert && error == null && dialog == HudDialog.NONE && (controlsVisible || showZapBannerNow)
-        if (showLiveTopEpgBand) {
+        if (showZapBannerNow) {
             UnifiedZapBanner(
                 player = player,
                 zapChannel = tuned ?: zapChannel,
@@ -856,8 +854,8 @@ fun PlayerHud(
                 zapGuide = zapGuide,
                 matchLine = matchLine,
                 style = hudStyle,
-                topDock = true,
-                modifier = Modifier.align(Alignment.TopCenter),
+                topDock = isLiveTopBar,
+                modifier = Modifier.align(if (isLiveTopBar) Alignment.TopCenter else Alignment.BottomCenter),
             )
         }
 
@@ -1003,9 +1001,20 @@ fun PlayerHud(
         }
 
         if (controlsVisible && dialog == HudDialog.NONE) {
-            // Top & bottom dark gradient shadow scrims removed in D ONE transparent player.
-
+            // Lightweight pre-rendered top gradient wash ONLY on VODs so poster & metadata read cleanly (zero GPU shader cost).
             if (!isLive && !isRadioActive) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .height(210.dp)
+                        .gradientWash(
+                            vertical = true,
+                            0.0f to Color.Black.copy(alpha = 0.80f),
+                            0.55f to Color.Black.copy(alpha = 0.42f),
+                            1.0f to Color.Transparent,
+                        ),
+                )
                 TopBar(
                     player = player,
                     isLive = isLive,
@@ -1135,7 +1144,7 @@ fun PlayerHud(
                     },
                     onPrevRadioStation = onChannelUp,
                     onNextRadioStation = onChannelDown,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier.align(if (isLiveTopBar) Alignment.TopCenter else Alignment.BottomCenter),
                 )
             }
         }

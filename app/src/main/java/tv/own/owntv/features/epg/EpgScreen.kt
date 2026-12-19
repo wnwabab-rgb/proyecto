@@ -208,6 +208,7 @@ fun EpgScreen(
     val headerPos = tv.own.owntv.player.LiveBarPosition.TOP
     val epgViewMode by tv.own.owntv.player.PlaybackUiPrefs.epgViewMode.collectAsStateWithLifecycle()
     val advancedMode by tv.own.owntv.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
+    val showChannelNumbers by liveVm.showChannelNumbers.collectAsStateWithLifecycle()
     val programmeHits by vm.programmeSearchHits.collectAsStateWithLifecycle()
     val programmeSearching by vm.programmeSearching.collectAsStateWithLifecycle()
 
@@ -532,7 +533,7 @@ fun EpgScreen(
         val epgHeaderBlock: @Composable () -> Unit = {
             if (topChannel != null) {
                 val chName = ProviderTags.parse(topChannel.name).name
-                val chNum = topChannel.number?.let { "CH $it · " }.orEmpty()
+                val chNum = if (showChannelNumbers) topChannel.number?.let { "CH $it · " }.orEmpty() else ""
                 val fmtHdr = tv.own.owntv.ui.format.rememberSystemTimeFormatter()
                 val accentHdr = stageAccent.accent
                 val progIconUrl = remember(topChannel.epgChannelId, shown?.startMs, shown?.title) {
@@ -884,7 +885,7 @@ fun EpgScreen(
                     )
                     state.channels.isEmpty() -> GuideEmpty(title = state.message?.let { epgMessageText(it) } ?: stringResource(R.string.content_epg_no_guide))
                     epgViewMode == tv.own.owntv.player.EpgViewMode.GRID -> {
-                        val numberW = 54.mpx
+                        val numberW = if (showChannelNumbers) 54.mpx else 0.mpx
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -945,6 +946,7 @@ fun EpgScreen(
                                             dot = null,
                                             labelWidth = labelW,
                                             numberWidth = numberW,
+                                            showNumber = showChannelNumbers,
                                             windowStart = state.windowStart,
                                             windowEnd = state.windowEnd,
                                             now = liveNow,
@@ -1076,14 +1078,16 @@ fun EpgScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(12.mpx),
                                             ) {
-                                                channel.number?.let { num ->
-                                                    Text(
-                                                        num.toString(),
-                                                        style = stageText(17, 700),
-                                                        color = if (focused) StageColors.FxText.copy(alpha = 0.75f) else StageColors.Dim,
-                                                        modifier = Modifier.width(44.mpx),
-                                                        maxLines = 1,
-                                                    )
+                                                if (showChannelNumbers) {
+                                                    channel.number?.let { num ->
+                                                        Text(
+                                                            num.toString(),
+                                                            style = stageText(17, 700),
+                                                            color = if (focused) StageColors.FxText.copy(alpha = 0.75f) else StageColors.Dim,
+                                                            modifier = Modifier.width(44.mpx),
+                                                            maxLines = 1,
+                                                        )
+                                                    }
                                                 }
                                                 EpgCleanChannelLogo(
                                                     logoUrl = channel.displayLogoUrl,
@@ -1439,6 +1443,7 @@ private fun GuideRow(
     dot: Color?,
     labelWidth: androidx.compose.ui.unit.Dp,
     numberWidth: androidx.compose.ui.unit.Dp,
+    showNumber: Boolean = true,
     windowStart: Long,
     windowEnd: Long,
     now: Long,
@@ -1481,14 +1486,16 @@ private fun GuideRow(
             horizontalArrangement = Arrangement.spacedBy(10.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                channel.number?.toString().orEmpty(),
-                style = stageText(20, 700),
-                color = if (selectedRow) stageAccent.accent else StageColors.Dim,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.width(numberWidth),
-            )
+            if (showNumber) {
+                Text(
+                    channel.number?.toString().orEmpty(),
+                    style = stageText(20, 700),
+                    color = if (selectedRow) stageAccent.accent else StageColors.Dim,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.width(numberWidth),
+                )
+            }
             EpgCleanChannelLogo(
                 logoUrl = channel.displayLogoUrl,
                 title = name,
