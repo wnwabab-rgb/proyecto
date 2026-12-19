@@ -1704,7 +1704,7 @@ private fun MovieDetailOverlay(
         androidx.compose.foundation.lazy.LazyColumn(
             state = detailListState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 52.mpx, end = 52.mpx, top = 12.mpx, bottom = 24.mpx),
+            contentPadding = PaddingValues(start = 52.mpx, end = 52.mpx, top = 68.mpx, bottom = 24.mpx),
             verticalArrangement = Arrangement.spacedBy(16.mpx),
         ) {
             item(key = "movie_detail_hero") {
@@ -1865,10 +1865,7 @@ private fun MovieDetailOverlay(
                                                 runCatching { playFocus.requestFocus() }
                                                 true
                                             }
-                                            Key.DirectionUp -> {
-                                                onFocusHeader?.invoke()
-                                                true
-                                            }
+                                            Key.DirectionUp -> true
                                             Key.DirectionLeft, Key.DirectionRight -> true
                                             else -> false
                                         }
@@ -1906,8 +1903,6 @@ private fun MovieDetailOverlay(
                                     if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
                                         if (!plot.isNullOrBlank()) {
                                             runCatching { plotFocus.requestFocus() }
-                                        } else {
-                                            onFocusHeader?.invoke()
                                         }
                                         true
                                     } else false

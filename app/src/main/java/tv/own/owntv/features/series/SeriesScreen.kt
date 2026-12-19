@@ -1737,7 +1737,7 @@ private fun EpisodeView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = fx(84), top = 12.mpx, end = fx(64))
+                    .padding(start = fx(84), top = 68.mpx, end = fx(64))
                     .height(400.mpx),
             ) {
             Row(
@@ -1897,10 +1897,7 @@ private fun EpisodeView(
                                         runCatching { heroPlayFocus.requestFocus() }
                                         true
                                     }
-                                    Key.DirectionUp -> {
-                                        onFocusHeader?.invoke()
-                                        true
-                                    }
+                                    Key.DirectionUp -> true
                                     Key.DirectionLeft, Key.DirectionRight -> true
                                     else -> false
                                 }
@@ -1963,8 +1960,6 @@ private fun EpisodeView(
                             } else if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) {
                                 if (seriesPlotClean != null) {
                                     runCatching { plotFocus.requestFocus() }
-                                } else {
-                                    onFocusHeader?.invoke()
                                 }
                                 true
                             } else false

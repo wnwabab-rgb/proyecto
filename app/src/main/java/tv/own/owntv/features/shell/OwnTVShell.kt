@@ -1387,8 +1387,12 @@ fun OwnTVShell(
               selectedSection == MainSection.MOVIES ||
               selectedSection == MainSection.SERIES
           )
+          val detailOverlayOpen = extraTab == null && (
+              (selectedSection == MainSection.MOVIES && openedMovie != null) ||
+              (selectedSection == MainSection.SERIES && openedSeries != null)
+          )
           val overlayHeaderOverContent = isLibrarySection
-          val showHeaderNow = !isLibrarySection || !hideTopHeader || focusedLayer == ShellLayer.SIDEBAR || sideMenuOpen
+          val showHeaderNow = !detailOverlayOpen && (!isLibrarySection || !hideTopHeader || focusedLayer == ShellLayer.SIDEBAR || sideMenuOpen)
           val transparentHeaderBar: @Composable () -> Unit = {
             Row(
                 modifier = Modifier

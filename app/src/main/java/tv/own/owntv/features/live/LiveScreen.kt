@@ -251,7 +251,11 @@ fun LiveScreen(
         vm.paneChannel.value?.let(vm::playPreview)
     }
 
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val initialSavedScroll = remember { vm.savedListScrollOf(selectedKey) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState(
+        initialFirstVisibleItemIndex = initialSavedScroll.first,
+        initialFirstVisibleItemScrollOffset = initialSavedScroll.second,
+    )
     val selFocus = remember { FocusRequester() }
     val firstItemFocus = remember { FocusRequester() }
     // Right from the rail on an empty list: the list's search box, so a search with no results can be cleared.
@@ -272,10 +276,27 @@ fun LiveScreen(
     val perCategoryStates = remember { mutableStateMapOf<LiveKey, androidx.compose.foundation.lazy.LazyListState>() }
     val perCategoryChannelIds = remember { mutableStateMapOf<LiveKey, Long>() }
     val effectiveListState =
-        if (rememberLive) perCategoryStates.getOrPut(selectedKey) { androidx.compose.foundation.lazy.LazyListState() }
+        if (rememberLive) perCategoryStates.getOrPut(selectedKey) {
+            val saved = vm.savedListScrollOf(selectedKey)
+            androidx.compose.foundation.lazy.LazyListState(saved.first, saved.second)
+        }
         else listState
+    var lastResetKey by remember { mutableStateOf(selectedKey) }
     LaunchedEffect(selectedKey, rememberLive) {
-        if (!rememberLive) runCatching { listState.scrollToItem(0) }
+        if (!rememberLive && selectedKey != lastResetKey) {
+            lastResetKey = selectedKey
+            vm.saveListScroll(selectedKey, 0, 0)
+            runCatching { listState.scrollToItem(0) }
+        } else {
+            lastResetKey = selectedKey
+        }
+    }
+    DisposableEffect(selectedKey, effectiveListState, inFolderGrid) {
+        onDispose {
+            if (!inFolderGrid) {
+                vm.saveListScroll(selectedKey, effectiveListState.firstVisibleItemIndex, effectiveListState.firstVisibleItemScrollOffset)
+            }
+        }
     }
     val catListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val categoryQuery by vm.categoryQuery.collectAsStateWithLifecycle()
@@ -509,12 +530,17 @@ fun LiveScreen(
         if (!restoreFocus || inFolderGrid || channels.itemCount == 0) return@LaunchedEffect
         val ch = previewChannel
         var focused = false
-        for (attempt in 0 until 20) {
+        for (attempt in 0 until 16) {
             val snap = channels.itemSnapshotList.items
             val idx = if (ch != null) snap.indexOfFirst { it.id == ch.id } else -1
             if (idx >= 0) {
-                revealRow(idx)
-                withFrameNanos { }
+                val lazyIdx = idx + headerOffset
+                val vis = effectiveListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == lazyIdx }
+                if (vis == null) {
+                    // Only scroll if user zapped inside fullscreen to a channel outside the current viewport
+                    runCatching { effectiveListState.scrollToItem(lazyIdx) }
+                    withFrameNanos { }
+                }
                 focused = runCatching { rowFocus(idx).requestFocus() }.getOrDefault(false) ||
                     runCatching { selFocus.requestFocus() }.getOrDefault(false)
                 if (focused) break
@@ -522,7 +548,7 @@ fun LiveScreen(
                 focused = runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
                 if (focused) break
             }
-            delay(45)
+            withFrameNanos { }
         }
         if (!focused) runCatching { firstItemFocus.requestFocus() }
         onRestored()
@@ -1104,6 +1130,7 @@ fun LiveScreen(
                                         when (okAction(previewOnOk, effectivePreview && previewShown, paneChannel?.id, channel.id)) {
                                             OkAction.PREVIEW -> vm.playPreview(channel)
                                             OkAction.WATCH -> {
+                                                vm.saveListScroll(selectedKey, effectiveListState.firstVisibleItemIndex, effectiveListState.firstVisibleItemScrollOffset)
                                                 vm.watchFullscreen(channel, channels.itemSnapshotList.items.filterNotNull())
                                                 if (!externalPlayerOn) onFullscreen()
                                             }

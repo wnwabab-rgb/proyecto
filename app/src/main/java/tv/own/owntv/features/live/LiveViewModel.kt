@@ -405,6 +405,15 @@ class LiveViewModel(
         _showingFolders.value = true
     }
 
+    /** Preserves exact LazyColumn scroll position across fullscreen player round-trips (eliminates return zig-zag). */
+    private val savedListScroll = java.util.concurrent.ConcurrentHashMap<LiveKey, Pair<Int, Int>>()
+
+    fun saveListScroll(key: LiveKey, index: Int, offset: Int) {
+        savedListScroll[key] = index.coerceAtLeast(0) to offset.coerceAtLeast(0)
+    }
+
+    fun savedListScrollOf(key: LiveKey): Pair<Int, Int> = savedListScroll[key] ?: (0 to 0)
+
     fun clearForPlaylistSwitch() {
         stopPreview()
         _selected.value = LiveKey.All
@@ -413,6 +422,7 @@ class LiveViewModel(
         _categoryQuery.value = ""
         _nowPlaying.value = emptyMap()
         nullCheckedAt.clear()
+        savedListScroll.clear()
     }
 
     // A playlist switch can leave a category of the previous playlist selected. The rail no longer lists

@@ -661,7 +661,7 @@ fun EpgScreen(
                             val eReq = remember(progIconUrl, eCtx) {
                                 coil3.request.ImageRequest.Builder(eCtx)
                                     .data(progIconUrl)
-                                    .size(320, 320)
+                                    .size(480, 270)
                                     .scale(coil3.size.Scale.FIT)
                                     .build()
                             }
@@ -670,8 +670,8 @@ fun EpgScreen(
                                 contentDescription = shown?.title,
                                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                                 modifier = Modifier
-                                    .heightIn(max = 148.mpx)
-                                    .widthIn(max = 220.mpx)
+                                    .heightIn(max = 180.mpx)
+                                    .widthIn(max = 320.mpx)
                                     .clip(RoundedCornerShape(10.mpx)),
                             )
                         }

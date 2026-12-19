@@ -398,7 +398,7 @@ internal fun LiveStagePane(
                     val imgReq = remember(progImageUrl, imgCtx) {
                         coil3.request.ImageRequest.Builder(imgCtx)
                             .data(progImageUrl)
-                            .size(320, 320)
+                            .size(480, 270)
                             .scale(coil3.size.Scale.FIT)
                             .build()
                     }
@@ -407,8 +407,8 @@ internal fun LiveStagePane(
                         contentDescription = now?.title,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .heightIn(max = 172.mpx)
-                            .widthIn(max = 220.mpx)
+                            .heightIn(max = 180.mpx)
+                            .widthIn(max = 280.mpx)
                             .clip(RoundedCornerShape(10.mpx)),
                     )
                 }
