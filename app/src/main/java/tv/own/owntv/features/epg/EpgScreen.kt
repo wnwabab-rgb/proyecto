@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -902,12 +903,34 @@ fun EpgScreen(
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                 )
                             }
+                            val nowLineAccent = stageAccent.accent
+                            val nowLineDensity = androidx.compose.ui.platform.LocalDensity.current
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .drawWithContent {
+                                        drawContent()
+                                        if (liveNow in state.windowStart..state.windowEnd) {
+                                            val labelPx = with(nowLineDensity) { labelW.toPx() }
+                                            val pxPerMin = with(nowLineDensity) { GuideGridDefaults.PxPerMin.toPx() }
+                                            val lineX = labelPx + ((liveNow - state.windowStart) / 60_000f) * pxPerMin - readScrollPx().toFloat()
+                                            if (lineX in labelPx..size.width) {
+                                                drawLine(
+                                                    color = nowLineAccent,
+                                                    start = androidx.compose.ui.geometry.Offset(lineX, 0f),
+                                                    end = androidx.compose.ui.geometry.Offset(lineX, size.height),
+                                                    strokeWidth = with(nowLineDensity) { 2.mpx.toPx() },
+                                                )
+                                            }
+                                        }
+                                    },
+                            ) {
                             CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides edgeScrollSpec) {
                                 LazyColumn(
                                     state = rowListState,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f)
+                                        .fillMaxSize()
                                         .onFocusChanged { gridHasFocus = it.hasFocus }
                                         .focusProperties { onEnter = { runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() } } }
                                         .focusGroup(),
@@ -965,6 +988,7 @@ fun EpgScreen(
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                     }

@@ -158,10 +158,15 @@ internal fun TopBar(
     val effectiveYear = meta.year?.takeIf { it.isNotBlank() } ?: vodYear?.toString()
     val effectiveRating = vodRating?.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.ROOT, "★ %.1f", it) }
 
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 38.dp, vertical = 22.dp),
+            .background(Color.Black.copy(alpha = 0.64f)),
+    ) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 38.dp, vertical = 18.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -249,6 +254,9 @@ internal fun TopBar(
                 )
             }
         }
+        PlayerClock(watchingMs = null, endsAtMs = null)
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
     }
 }
 
@@ -454,22 +462,41 @@ internal fun UnifiedZapBanner(
     zapGuide: (@Composable () -> Unit)?,
     matchLine: (@Composable () -> Unit)?,
     style: PlayerHudStyle,
-    topDock: Boolean = false,
+    topDock: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val meta by player.currentMeta.collectAsStateWithLifecycle()
     val title = zapChannel?.name?.takeIf { it.isNotBlank() } ?: meta.title.orEmpty()
+    val cleanChannel = remember(title) { ProviderTags.parse(title).name.ifBlank { title } }
     val numberLabel = zapChannel?.number?.toString()
         ?: meta.subtitle?.takeIf { it.isNotBlank() }
+    val logoUrl = zapChannel?.logoUrl ?: meta.logoUrl
 
-    Dock(modifier = modifier.fillMaxWidth(), style = PlayerHudStyle.UNIFIED_BAR) {
-        LiveMinimalEpgInfo(
-            title = title,
-            numberLabel = numberLabel,
-            epg = liveEpgNowNext,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.64f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 38.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            ChannelLogo(
+                logoUrl = logoUrl,
+                title = cleanChannel,
+                heightDp = 56,
+            )
+            LiveMinimalEpgInfo(
+                title = title,
+                numberLabel = numberLabel,
+                epg = liveEpgNowNext,
+                modifier = Modifier.weight(1f),
+            )
+            PlayerClock(watchingMs = watchingWallMs)
+        }
         LiveThinProgressBar(epg = liveEpgNowNext)
     }
 }
@@ -631,7 +658,6 @@ internal fun BottomBar(
 
     Column(
         modifier = containerModifier,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Dock(modifier = Modifier.fillMaxWidth(), style = PlayerHudStyle.UNIFIED_BAR) {
             val rowFocusMod = Modifier
@@ -688,31 +714,40 @@ internal fun BottomBar(
                     ) { onOpenDialog(HudDialog.VOLUME) }
                 }
             } else if (isLive) {
-                // Mockup-exact Live TV single horizontal row: CH + Programme + Time on LEFT, transparent icons on RIGHT (emerald pill on focus)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                ) {
-                    LiveMinimalEpgInfo(
-                        title = liveTitle,
-                        numberLabel = liveNum,
-                        epg = liveEpgNowNext,
-                        modifier = Modifier.weight(1f),
-                    )
+                // Live TV bottom edge-to-edge control bar (EPG sits cleanly in the top band).
+                // No Pause button, no Previous Channel button (Canales recientes handles it);
+                // Icons only in idle — emerald pill + white label shown ONLY on focus.
+                if (onScrubLive != null) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            LiveTimelineBar(
+                                offsetSec = timeshiftOffsetSec ?: 0,
+                                programmes = liveProgrammes,
+                                liveEdgeMs = System.currentTimeMillis(),
+                                onScrub = onScrubLive,
+                                focusRequester = seekFocus,
+                                gaps = liveGaps,
+                            )
+                        }
+                        if (timeshiftOffsetSec != null && timeshiftOffsetSec > 1) {
+                            Spacer(Modifier.width(12.dp))
+                            LiveStateBadge(timeshiftOffsetSec)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
 
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = rowFocusMod.fillMaxWidth(),
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = rowFocusMod,
                     ) {
                         if (onGoToLive != null && onScrubLive != null) {
                             GoLivePill(enabled = (timeshiftOffsetSec ?: 0) > 1) { onGoToLive() }
                         }
-                        CircleButton(
-                            icon = if (isPlaying) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
-                            size = 44,
-                        ) { player.togglePlayPause() }
                         if (onOpenChannelList != null) {
                             CtrlButton(
                                 OwnTVIcon.EPG,
@@ -736,6 +771,14 @@ internal fun BottomBar(
                                 modifier = if (recentButtonFocus != null) Modifier.focusRequester(recentButtonFocus) else Modifier,
                             ) { onToggleRecentStrip() }
                         }
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         if (onToggleFavorite != null) {
                             CtrlButton(
                                 OwnTVIcon.FAVORITE,
@@ -757,30 +800,6 @@ internal fun BottomBar(
                             alwaysShowLabel = false,
                         ) { onOpenDialog(HudDialog.PARAMS) }
                     }
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                // Full-width thin emerald progress bar (or interactive timeshift scrubber when available)
-                if (onScrubLive != null) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            LiveTimelineBar(
-                                offsetSec = timeshiftOffsetSec ?: 0,
-                                programmes = liveProgrammes,
-                                liveEdgeMs = System.currentTimeMillis(),
-                                onScrub = onScrubLive,
-                                focusRequester = seekFocus,
-                                gaps = liveGaps,
-                            )
-                        }
-                        if (timeshiftOffsetSec != null && timeshiftOffsetSec > 1) {
-                            Spacer(Modifier.width(12.dp))
-                            LiveStateBadge(timeshiftOffsetSec)
-                        }
-                    }
-                } else {
-                    LiveThinProgressBar(epg = liveEpgNowNext)
                 }
             } else {
                 // Unified 100% transparent VOD layout (Movies & Series)
@@ -884,42 +903,45 @@ internal fun BottomBar(
                     }
                 }
             }
-        }
 
-        // Tightly attached expandable bottom strips (zero big gap!)
-        if (hasRadioStrip && showRecentStrip && onSelectRadioStation != null) {
-            RadioStationsBottomStrip(
-                stations = radioStations,
-                favoriteIds = radioFavoriteIds,
-                onSelect = onSelectRadioStation,
-                firstFocus = recentStripFocus,
-                style = style,
-            )
-        } else if (hasRecent && showRecentStrip && onSelectRecentChannel != null) {
-            RecentChannelsBottomStrip(
-                channels = recentChannels,
-                nowPlaying = recentNowPlaying,
-                nowProgrammes = recentProgrammes,
-                onSelect = onSelectRecentChannel,
-                onNavigateUp = onCloseRecentStrip,
-                firstFocus = recentStripFocus,
-                style = style,
-            )
-        }
+            // Expandable strips rendered seamlessly inside the SAME translucent black bottom band (zero gap!)
+            if (hasRadioStrip && showRecentStrip && onSelectRadioStation != null) {
+                Spacer(Modifier.height(12.dp))
+                RadioStationsBottomStrip(
+                    stations = radioStations,
+                    favoriteIds = radioFavoriteIds,
+                    onSelect = onSelectRadioStation,
+                    firstFocus = recentStripFocus,
+                    style = style,
+                )
+            } else if (hasRecent && showRecentStrip && onSelectRecentChannel != null) {
+                Spacer(Modifier.height(12.dp))
+                RecentChannelsBottomStrip(
+                    channels = recentChannels,
+                    nowPlaying = recentNowPlaying,
+                    nowProgrammes = recentProgrammes,
+                    onSelect = onSelectRecentChannel,
+                    onNavigateUp = onCloseRecentStrip,
+                    firstFocus = recentStripFocus,
+                    style = style,
+                )
+            }
 
-        if (hasEpisodes && showEpisodesStrip && onSelectEpisode != null) {
-            val liveCurrentFrac = if (duration > 0L) (position().toFloat() / duration.toFloat()).coerceIn(0f, 1f) else null
-            EpisodesBottomStrip(
-                episodes = vodEpisodes,
-                episodeProgress = vodEpisodeProgress,
-                completedEpisodeIds = vodCompletedEpisodeIds,
-                currentEpisodeId = currentEpisodeId,
-                currentEpisodeLiveProgress = liveCurrentFrac,
-                onSelect = onSelectEpisode,
-                onNavigateUp = onCloseEpisodesStrip,
-                firstFocus = episodesStripFocus,
-                style = style,
-            )
+            if (hasEpisodes && showEpisodesStrip && onSelectEpisode != null) {
+                Spacer(Modifier.height(12.dp))
+                val liveCurrentFrac = if (duration > 0L) (position().toFloat() / duration.toFloat()).coerceIn(0f, 1f) else null
+                EpisodesBottomStrip(
+                    episodes = vodEpisodes,
+                    episodeProgress = vodEpisodeProgress,
+                    completedEpisodeIds = vodCompletedEpisodeIds,
+                    currentEpisodeId = currentEpisodeId,
+                    currentEpisodeLiveProgress = liveCurrentFrac,
+                    onSelect = onSelectEpisode,
+                    onNavigateUp = onCloseEpisodesStrip,
+                    firstFocus = episodesStripFocus,
+                    style = style,
+                )
+            }
         }
     }
 }
@@ -935,7 +957,7 @@ private fun RecentChannelsBottomStrip(
     style: PlayerHudStyle,
 ) {
     val nowMs = tv.own.owntv.features.live.rememberMinuteClock()
-    Column(modifier = Modifier.fillMaxWidth().padding(start = 38.dp, end = 38.dp, bottom = 12.dp)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             PlayerStyleCopy.recentStripTitle,
             style = tv.own.owntv.ui.theme.stageText(18, 700),
@@ -1132,7 +1154,7 @@ private fun EpisodesBottomStrip(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(start = 38.dp, end = 38.dp, bottom = 12.dp)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         if (seasons.isNotEmpty()) {
             LazyRow(
                 modifier = Modifier

@@ -841,19 +841,11 @@ fun PlayerHud(
 
         val cleanChips = streamChips.ifEmpty { listOfNotNull(videoRes) }
 
-        // Clean floating top-right clock on Live TV whenever zapping banner or controls are visible
+        // Unified TOP edge-to-edge translucent EPG band on Live TV (Channel Logo + CH/Programme + Clock + Progress):
+        // Shown during Zapping (without buttons) AND while OK controls are open at the bottom.
         val showZapBannerNow = isLive && !isRadioActive && !inert && !controlsVisible && error == null && (tuned != null || showFlash)
-        if (isLive && !isRadioActive && !inert && error == null && dialog == HudDialog.NONE && (controlsVisible || showZapBannerNow)) {
-            PlayerClock(
-                watchingMs = watchingWallMs?.invoke(),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 24.dp, end = 38.dp),
-            )
-        }
-
-        // Clean 100% transparent Zapping Banner (exact same bottom layout without buttons until OK is pressed)
-        if (showZapBannerNow) {
+        val showLiveTopEpgBand = isLive && !isRadioActive && !inert && error == null && dialog == HudDialog.NONE && (controlsVisible || showZapBannerNow)
+        if (showLiveTopEpgBand) {
             UnifiedZapBanner(
                 player = player,
                 zapChannel = tuned ?: zapChannel,
@@ -864,8 +856,8 @@ fun PlayerHud(
                 zapGuide = zapGuide,
                 matchLine = matchLine,
                 style = hudStyle,
-                topDock = false,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                topDock = true,
+                modifier = Modifier.align(Alignment.TopCenter),
             )
         }
 
@@ -1013,7 +1005,7 @@ fun PlayerHud(
         if (controlsVisible && dialog == HudDialog.NONE) {
             // Top & bottom dark gradient shadow scrims removed in D ONE transparent player.
 
-            if (!isLiveTopBar && !isLive && !isRadioActive) {
+            if (!isLive && !isRadioActive) {
                 TopBar(
                     player = player,
                     isLive = isLive,

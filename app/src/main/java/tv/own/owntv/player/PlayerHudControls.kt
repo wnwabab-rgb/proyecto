@@ -116,7 +116,9 @@ internal fun CircleButton(icon: OwnTVIcon, size: Int, modifier: Modifier = Modif
 }
 
 /**
- * 100% transparent edge-to-edge floating player area (zero dark box, zero borders, zero scrims).
+ * Unified edge-to-edge translucent black bottom band (TV, VODs & Trailers):
+ * clean translucent dark backing (#000000 @ 64%) with a subtle 1dp top hairline so controls
+ * and timelines never feel floating or washed out over bright video scenes.
  */
 @Composable
 internal fun Dock(
@@ -127,9 +129,16 @@ internal fun Dock(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 38.dp, vertical = 14.dp),
-        content = content,
-    )
+            .background(Color.Black.copy(alpha = 0.64f)),
+    ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 38.dp, vertical = 14.dp),
+            content = content,
+        )
+    }
 }
 
 @Composable
