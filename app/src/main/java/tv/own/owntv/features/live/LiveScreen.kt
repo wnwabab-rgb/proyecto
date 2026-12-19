@@ -28,6 +28,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -64,7 +68,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.focus.FocusRequester as RowFocus
+import tv.own.owntv.ui.theme.StageColors
 import tv.own.owntv.ui.theme.mpx
+import tv.own.owntv.ui.theme.stageAccent
+import tv.own.owntv.ui.theme.stageText
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
@@ -139,6 +146,12 @@ fun LiveScreen(
     }
     val railItems by vm.railItems.collectAsStateWithLifecycle()
     val providerNames by vm.providerNames.collectAsStateWithLifecycle()
+    val showingFolders by vm.showingFolders.collectAsStateWithLifecycle()
+    val hasCategories = remember(railItems, lockedKey) {
+        lockedKey == null && railItems.any { it.key is LiveKey.Folder || it.key is LiveKey.Custom }
+    }
+    val inFolderGrid = hasCategories && showingFolders
+    val headerOffset = if (hasCategories) 1 else 0
     val railFocus = remember { FocusRequester() }
     val selectedKey by vm.selectedKey.collectAsStateWithLifecycle()
     val count by vm.count.collectAsStateWithLifecycle()
@@ -171,13 +184,14 @@ fun LiveScreen(
     // in a large category was a dozen chunked queries a minute to learn nothing new.
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
     // "Seguir viendo" now lives cleanly inside Live TV Categories (LiveKey.History) instead of an extra top strip.
-    val loadedChannels = channels.itemSnapshotList.items.filterNotNull()
-    LaunchedEffect(loadedChannels.size, loadedChannels.firstOrNull()?.id, loadedChannels.lastOrNull()?.id) {
-        vm.ensureNowPlaying(loadedChannels)
+    val loadedChannels = if (inFolderGrid) emptyList() else channels.itemSnapshotList.items.filterNotNull()
+    LaunchedEffect(inFolderGrid, loadedChannels.size, loadedChannels.firstOrNull()?.id, loadedChannels.lastOrNull()?.id) {
+        if (!inFolderGrid && loadedChannels.isNotEmpty()) vm.ensureNowPlaying(loadedChannels)
     }
-    // Fast EPG warm-up after opening Live TV so rows & right pane never stay empty right after cold boot
-    LaunchedEffect(Unit) {
-        for (waitMs in listOf(700L, 1_800L)) {
+    // Fast EPG warm-up after entering a channel list (skipped while browsing the folder grid to save CPU/RAM)
+    LaunchedEffect(inFolderGrid, selectedKey) {
+        if (inFolderGrid) return@LaunchedEffect
+        for (waitMs in listOf(600L, 1_600L)) {
             kotlinx.coroutines.delay(waitMs)
             val snap = channels.itemSnapshotList.items.filterNotNull()
             if (snap.isNotEmpty()) {
@@ -189,9 +203,9 @@ fun LiveScreen(
             }
         }
     }
-    // Turnover happens on the minute, so wait for the next one rather than 60s from mount — otherwise
-    // rows change late and at different instants from each other.
-    LaunchedEffect(Unit) {
+    // Turnover happens on the minute while viewing channels
+    LaunchedEffect(inFolderGrid) {
+        if (inFolderGrid) return@LaunchedEffect
         while (true) {
             val now = System.currentTimeMillis()
             kotlinx.coroutines.delay(60_000 - (now % 60_000))
@@ -207,8 +221,9 @@ fun LiveScreen(
     // this screen, and stopping here would abort the stream that was just started. Playback is
     // stopped on fullscreen exit (shell BackHandler) instead.
 
-    // Auto-select & auto-preview the first TV channel when entering Live TV (and clear any leftover radio).
-    LaunchedEffect(channels.itemCount, previewChannel?.id, effectivePreview) {
+    // Auto-select first TV channel only when inside a channel list (not while browsing the folder grid).
+    LaunchedEffect(inFolderGrid, channels.itemCount, previewChannel?.id, effectivePreview) {
+        if (inFolderGrid) return@LaunchedEffect
         val cur = previewChannel
         val curIsRadio = cur != null && tv.own.owntv.core.parser.OtvMetadataStore.isRadioChannel(cur.sourceId, cur.remoteId, cur.name, cur.streamUrl)
         if (curIsRadio) vm.clearRadioPreviewIfActive()
@@ -318,10 +333,11 @@ fun LiveScreen(
     // Bring row [idx] on screen only when it is not already fully there: returning focus to a row
     // that is visible must not yank the list so that row jumps to the top.
     suspend fun revealRow(idx: Int) {
+        val lazyIdx = idx + headerOffset
         val info = effectiveListState.layoutInfo
-        val row = info.visibleItemsInfo.firstOrNull { it.index == idx }
+        val row = info.visibleItemsInfo.firstOrNull { it.index == lazyIdx }
         val fullyVisible = row != null && row.offset >= info.viewportStartOffset && row.offset + row.size <= info.viewportEndOffset
-        if (!fullyVisible) runCatching { effectiveListState.scrollToItem(idx) }
+        if (!fullyVisible) runCatching { effectiveListState.scrollToItem(lazyIdx) }
     }
     // One requester per row position, for ▲/▼ stepping. Only composed rows are attached.
     val rowRequesters = remember { HashMap<Int, RowFocus>() }
@@ -336,11 +352,12 @@ fun LiveScreen(
         stepTarget = i
         stepJob?.cancel()
         stepJob = scope.launch {
+            val lazyIdx = i + headerOffset
             val info = effectiveListState.layoutInfo
-            val row = info.visibleItemsInfo.firstOrNull { it.index == i }
+            val row = info.visibleItemsInfo.firstOrNull { it.index == lazyIdx }
             val step = ((info.visibleItemsInfo.firstOrNull()?.size ?: 0) + info.mainAxisItemSpacing).toFloat()
             val delta = when {
-                row == null -> if (i > (info.visibleItemsInfo.lastOrNull()?.index ?: 0)) step else -step
+                row == null -> if (lazyIdx > (info.visibleItemsInfo.lastOrNull()?.index ?: 0)) step else -step
                 row.offset - step < info.viewportStartOffset -> row.offset - step - info.viewportStartOffset
                 row.offset + row.size + step > info.viewportEndOffset -> row.offset + row.size + step - info.viewportEndOffset
                 else -> 0f
@@ -352,7 +369,7 @@ fun LiveScreen(
                 } else delta
                 runCatching { effectiveListState.scrollBy(snapped) }
             }
-            if (effectiveListState.layoutInfo.visibleItemsInfo.none { it.index == i }) runCatching { effectiveListState.scrollToItem(i) }
+            if (effectiveListState.layoutInfo.visibleItemsInfo.none { it.index == lazyIdx }) runCatching { effectiveListState.scrollToItem(lazyIdx) }
             withFrameNanos { }
             runCatching { rowFocus(i).requestFocus() }
             stepTarget = null
@@ -488,18 +505,26 @@ fun LiveScreen(
     // Returning from fullscreen: scroll to and focus the channel you were watching (waits for the list to load).
     // Also used by "Startup → Live · Favorites": there's no remembered channel yet, so land on the first row
     // (not the nav panel).
-    LaunchedEffect(restoreFocus, channels.itemCount) {
-        if (!restoreFocus || channels.itemCount == 0) return@LaunchedEffect
+    LaunchedEffect(restoreFocus, channels.itemCount, inFolderGrid) {
+        if (!restoreFocus || inFolderGrid || channels.itemCount == 0) return@LaunchedEffect
         val ch = previewChannel
-        val idx = if (ch != null) channels.itemSnapshotList.items.indexOfFirst { it.id == ch.id } else -1
-        if (idx >= 0) {
-            revealRow(idx)
-            delay(60)
-            runCatching { selFocus.requestFocus() }
-        } else {
-            delay(60)
-            runCatching { firstItemFocus.requestFocus() }
+        var focused = false
+        for (attempt in 0 until 20) {
+            val snap = channels.itemSnapshotList.items
+            val idx = if (ch != null) snap.indexOfFirst { it.id == ch.id } else -1
+            if (idx >= 0) {
+                revealRow(idx)
+                withFrameNanos { }
+                focused = runCatching { rowFocus(idx).requestFocus() }.getOrDefault(false) ||
+                    runCatching { selFocus.requestFocus() }.getOrDefault(false)
+                if (focused) break
+            } else if (attempt >= 4) {
+                focused = runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
+                if (focused) break
+            }
+            delay(45)
         }
+        if (!focused) runCatching { firstItemFocus.requestFocus() }
         onRestored()
     }
     // Search's "Go to channel": scroll to where the channel sits so that part of the list loads, find
@@ -536,22 +561,34 @@ fun LiveScreen(
     val liveLayout by vm.liveLayout.collectAsStateWithLifecycle()
     val nowProgrammes by vm.nowProgrammes.collectAsStateWithLifecycle()
     val playlistMarks by vm.playlistMarks.collectAsStateWithLifecycle()
-    // Always keep Live TV clean without a fixed left category panel; groups open as an overlay sheet on ◀ or Categorías.
+    // Floating categories drawer removed: categories render as a full-width 3-column transparent folder grid.
     val separate = false
     var categoriesOpen by remember { mutableStateOf(false) }
     var sheetHadFocus by remember { mutableStateOf(false) }
-    // The current channel's row. After a long-press that row carries contextFocus instead of selFocus
-    // (gridFocusTarget prefers it), so both are tried before falling back to the first row.
+    val folderGridState = rememberLazyGridState()
+    val folderFocusers = remember { HashMap<LiveKey, FocusRequester>() }
+    fun folderFocusFor(key: LiveKey): FocusRequester = folderFocusers.getOrPut(key) { FocusRequester() }
+    val backToFoldersFocus = remember { FocusRequester() }
+
+    fun focusFolderGrid(): Boolean {
+        val targetKey = railItems.firstOrNull { it.key == selectedKey }?.key ?: railItems.firstOrNull()?.key
+        return (targetKey != null && runCatching { folderFocusFor(targetKey).requestFocus() }.getOrDefault(false)) ||
+            (railItems.firstOrNull()?.key?.let { runCatching { folderFocusFor(it).requestFocus() }.getOrDefault(false) } ?: false)
+    }
+
+    // The current channel's row (or folder grid when browsing folders).
     fun focusCurrentRow(): Boolean =
-        runCatching { selFocus.requestFocus() }.getOrDefault(false) ||
+        if (inFolderGrid) focusFolderGrid()
+        else runCatching { selFocus.requestFocus() }.getOrDefault(false) ||
             runCatching { contextFocus.requestFocus() }.getOrDefault(false) ||
             runCatching { firstItemFocus.requestFocus() }.getOrDefault(false) ||
+            runCatching { backToFoldersFocus.requestFocus() }.getOrDefault(false) ||
             runCatching { listSearchFocus.requestFocus() }.getOrDefault(false)
-    DisposableEffect(onEntryHook) {
+    DisposableEffect(onEntryHook, inFolderGrid, selectedKey) {
         onEntryHook?.invoke { focusCurrentRow() }
         onDispose { onEntryHook?.invoke(null) }
     }
-    val categoriesVisible = lockedKey == null && (separate || categoriesOpen)
+    val categoriesVisible = lockedKey == null && (separate || categoriesOpen || inFolderGrid)
     val railCounts by (if (categoriesVisible) vm.railCounts else remember { kotlinx.coroutines.flow.MutableStateFlow(emptyMap<LiveKey, Int>()) })
         .collectAsStateWithLifecycle()
     // The channel whose Program details page is open; focus returns to its row when it closes.
@@ -590,10 +627,26 @@ fun LiveScreen(
         }
     }
     val listPin = rememberListPinFocus(channels.itemCount, firstItemFocus, { revealRow(0) }) { focusChannelList() }
-    // Back closes the sheet: one level out, to the current row (or the list's way in when a lock emptied it).
-    BackHandler(enabled = categoriesOpen) { categoriesOpen = false; focusListAfterSheet(scope, ::focusCurrentRow, { channelPaneFocused }, ::focusChannelList) }
-    // ◀ Categories, from a row, the search field or a locked category's Enter PIN: the sheet (Stage) or the column (Separate).
-    fun openCategories() { if (separate) runCatching { railFocus.requestFocus() } else categoriesOpen = true }
+    // Back inside a folder's channel list returns straight to the folder grid (remembering the opened folder).
+    BackHandler(
+        enabled = hasCategories && !inFolderGrid &&
+            programmeDetails == null && catchupChannel == null && contextChannel == null &&
+            contextCategory == null && renaming == null && matchingEpg == null &&
+            offsettingEpg == null && moveState == null && categoryMoveState == null &&
+            !lockVm.prompting,
+    ) {
+        vm.showCategoryFolders()
+    }
+    LaunchedEffect(inFolderGrid, railItems.size) {
+        if (inFolderGrid && railItems.isNotEmpty()) {
+            val idx = railItems.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
+            runCatching { folderGridState.scrollToItem(idx) }
+            withFrameNanos { }
+            delay(40)
+            focusFolderGrid()
+        }
+    }
+    fun openCategories() { if (hasCategories) vm.showCategoryFolders() }
 
     val (categoryEntries, groupsHeading) = liveCategoryEntries(railItems, railCounts)
     val headerLabel = if (selectedItem?.key is LiveKey.Folder || selectedItem?.key is LiveKey.Custom) ProviderTags.parse(selectedLabel).name else selectedLabel
@@ -624,9 +677,15 @@ fun LiveScreen(
         )
     val onCategorySelect: (Int) -> Unit = { idx ->
         val item = railItems.getOrNull(idx)
-        item?.let { vm.select(it.key) }
-        if (item?.sealed == true) lockVm.open(tv.own.owntv.core.model.MediaType.LIVE, item.key)
-        else if (categoriesOpen) { categoriesOpen = false; focusChannelList() }
+        if (item != null) {
+            if (item.sealed) {
+                vm.select(item.key)
+                lockVm.open(tv.own.owntv.core.model.MediaType.LIVE, item.key)
+            } else {
+                vm.openCategoryFolder(item.key)
+                focusChannelList()
+            }
+        }
     }
     val onCategoryLongSelect: (Int) -> Unit = { idx ->
         railItems.getOrNull(idx)?.let { item ->
@@ -723,11 +782,86 @@ fun LiveScreen(
 
         val mainTopOffset = 12.mpx
 
-        // The list side, dimmed to 40% while the sheet is over it.
+        if (inFolderGrid) {
+            // Full-width 3-column transparent folder grid (zero vector icons, zero EPG/logo overhead until opened)
+            val accent = stageAccent.accent
+            val cardShape = RoundedCornerShape(14.mpx)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                state = folderGridState,
+                horizontalArrangement = Arrangement.spacedBy(16.mpx),
+                verticalArrangement = Arrangement.spacedBy(14.mpx),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    start = margin,
+                    end = margin,
+                    top = 18.mpx,
+                    bottom = 28.mpx,
+                ),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusGroup(),
+            ) {
+                itemsIndexed(categoryEntries, key = { _, e -> e.item.key.toString() }) { idx, entry ->
+                    val isCurrent = entry.item.key == selectedKey
+                    val countText = entry.count?.takeIf { it >= 0 }?.toString()
+                    tv.own.owntv.ui.stage.StageSurface(
+                        onClick = { onCategorySelect(idx) },
+                        onLongClick = { onCategoryLongSelect(idx) },
+                        radius = 14.mpx,
+                        focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
+                        idle = Modifier.border(
+                            width = 1.mpx,
+                            color = if (isCurrent) accent.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.14f),
+                            shape = cardShape,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(92.mpx)
+                            .focusRequester(folderFocusFor(entry.item.key)),
+                        contentAlignment = Alignment.CenterStart,
+                    ) { focused ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 24.mpx),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                        ) {
+                            Text(
+                                text = entry.label,
+                                style = stageText(22, 700),
+                                color = when {
+                                    focused -> Color.White
+                                    isCurrent -> accent
+                                    else -> Color(0xFFE6EEEC)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (entry.item.sealed) {
+                                Text(
+                                    text = "PIN",
+                                    style = stageText(15, 700),
+                                    color = if (focused) accent else StageColors.Muted,
+                                    maxLines = 1,
+                                )
+                            } else if (countText != null) {
+                                Text(
+                                    text = countText,
+                                    style = stageText(17, 600),
+                                    color = if (focused) accent else StageColors.Muted,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+        // Channel list on the left + detailed EPG pane on the right (no floating categories sheet)
         Box(
-            Modifier
-                .fillMaxSize()
-                .then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.4f } else Modifier),
+            Modifier.fillMaxSize(),
         ) {
             // Clean Live TV list: omit redundant title/toolbar since ◀ opens categories & search and Guía is in top bar.
             Column(
@@ -851,6 +985,54 @@ fun LiveScreen(
                         },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = glowRoom, end = glowRoom, top = 10.mpx, bottom = 16.mpx),
                     ) {
+                        if (hasCategories) {
+                            item(key = "__back_to_categories__", contentType = "back_header") {
+                                val backShape = RoundedCornerShape(12.mpx)
+                                val accentColor = stageAccent.accent
+                                tv.own.owntv.ui.stage.StageSurface(
+                                    onClick = { vm.showCategoryFolders() },
+                                    radius = 12.mpx,
+                                    focusStyle = tv.own.owntv.ui.stage.StageFocus.FX,
+                                    idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.14f), backShape),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(64.mpx)
+                                        .focusRequester(backToFoldersFocus)
+                                        .onPreviewKeyEvent { e ->
+                                            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
+                                                e.key == androidx.compose.ui.input.key.Key.DirectionDown &&
+                                                channels.itemCount > 0
+                                            ) {
+                                                stepTo(0)
+                                                true
+                                            } else false
+                                        },
+                                    contentAlignment = Alignment.CenterStart,
+                                ) { focused ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 20.mpx),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = "← Volver a categorías",
+                                            style = stageText(20, 700),
+                                            color = if (focused) Color.White else accentColor,
+                                            maxLines = 1,
+                                        )
+                                        Text(
+                                            text = headerLabel,
+                                            style = stageText(17, 600),
+                                            color = StageColors.Muted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         items(
                             count = channels.itemCount,
                             key = channels.itemKey { it.id },
@@ -886,22 +1068,25 @@ fun LiveScreen(
                                         when (e.key) {
                                             // The remote's Menu key opens the same menu as holding OK.
                                             androidx.compose.ui.input.key.Key.Menu -> { contextChannel = channel; contextChannelId = channel.id; true }
-                                            // ◀ Categories: the sheet (Stage) or the column (Separate); pinned lists have none.
-                                            androidx.compose.ui.input.key.Key.DirectionLeft -> when {
-                                                lockedKey != null -> false
-                                                else -> { openCategories(); true }
-                                            }
+                                            // Floating categories drawer removed — use Back or "← Volver a categorías" at top.
+                                            androidx.compose.ui.input.key.Key.DirectionLeft -> true
                                             // ▶ or the remote's Info key: this channel's Program details page.
                                             androidx.compose.ui.input.key.Key.DirectionRight, androidx.compose.ui.input.key.Key.Info -> {
                                                 contextChannelId = channel.id; programmeDay = 0; programmeDetails = channel; true
                                             }
-                                            // ▲/▼ step by row number, not by focus search: a held key outran the
-                                            // lazy list at the edge or a page boundary and stopped.
+                                            // ▲/▼ step by row number, not by focus search
                                             androidx.compose.ui.input.key.Key.DirectionDown -> (stepTarget ?: index).let { from -> from + 1 < channels.itemCount && run { stepTo(from + 1); true } }
                                             androidx.compose.ui.input.key.Key.DirectionUp -> {
                                                 val from = stepTarget ?: index
                                                 if (from > 0) {
                                                     stepTo(from - 1)
+                                                    true
+                                                } else if (hasCategories) {
+                                                    scope.launch {
+                                                        runCatching { effectiveListState.scrollToItem(0) }
+                                                        withFrameNanos { }
+                                                        runCatching { backToFoldersFocus.requestFocus() }
+                                                    }
                                                     true
                                                 } else {
                                                     false
@@ -964,32 +1149,6 @@ fun LiveScreen(
             )
         }
 
-        if (categoriesOpen) {
-            LiveCategories(
-                entries = categoryEntries,
-                selectedIndex = selectedIndex,
-                groupsHeading = groupsHeading,
-                sheet = true,
-                listState = catListState,
-                onSelect = onCategorySelect,
-                onLongSelect = onCategoryLongSelect,
-                onNavigateRight = { categoriesOpen = false; focusChannelList() },
-                focusRequester = railFocus,
-                focusRowIndex = railFocusRow,
-                onRowFocused = { railFocusRow = null },
-                onRowFocus = { catFocusIndex = it },
-                searchQuery = categoryQuery,
-                onSearchQueryChange = vm::setCategoryQuery,
-                onContentSearchChange = { q ->
-                    if (q.isNotBlank() && selectedKey != LiveKey.All) vm.select(LiveKey.All)
-                    vm.setSearchQuery(q)
-                },
-                contentSearchHint = "Buscar categoría o canal",
-                modifier = categoriesModifier
-                    .padding(start = fx(24), top = 24.mpx, bottom = 24.mpx)
-                    .width(sheetW)
-                    .fillMaxHeight(),
-            )
         }
     }
 

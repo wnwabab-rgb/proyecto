@@ -682,8 +682,8 @@ fun OwnTVShell(
         showHistoryList = false
         liveVm.hideCategoryBrowser()
         liveVm.onFullscreenExited()
-        // Video preview is disabled in Live TV & EPG: stop previewEngine so it never decodes without a Surface.
-        liveVm.stopPreview()
+        // Stop video engine cleanly, but preserve selected Live TV channel when returning to Live TV so focus lands back on it!
+        if (selectedSection == MainSection.LIVE_TV) liveVm.stopPreviewKeepSelection() else liveVm.stopPreview()
         player.stop()
         subtitleController.clear() // leaving the player drops the OpenSubtitles item context
         if (selectedSection != MainSection.LIVE_TV) liveVm.clearLiveOnExo()
@@ -1244,6 +1244,7 @@ fun OwnTVShell(
                         extraTab = null
                         settingsOpenedFromHub = false
                         inHub = false
+                        liveVm.showCategoryFolders()
                         onSelectSection(MainSection.LIVE_TV)
                     },
                     onOpenLibrary = {
@@ -1320,6 +1321,7 @@ fun OwnTVShell(
                   seriesVm.select(tv.own.owntv.features.series.SeriesViewModel.RECENT_14_DAYS_LIVE_KEY)
               } else if (section == MainSection.LIVE_TV || section == MainSection.EPG) {
                   liveVm.clearRadioPreviewIfActive()
+                  if (section == MainSection.LIVE_TV) liveVm.showCategoryFolders()
               }
               extraTab = null
               onSelectSection(section)
@@ -1361,7 +1363,7 @@ fun OwnTVShell(
               selectedSection == MainSection.MOVIES ||
               selectedSection == MainSection.SERIES
           )
-          val overlayHeaderOverContent = extraTab == null && selectedSection == MainSection.HOME
+          val overlayHeaderOverContent = isLibrarySection
           val showHeaderNow = !isLibrarySection || !hideTopHeader || focusedLayer == ShellLayer.SIDEBAR || sideMenuOpen
           val transparentHeaderBar: @Composable () -> Unit = {
             Row(

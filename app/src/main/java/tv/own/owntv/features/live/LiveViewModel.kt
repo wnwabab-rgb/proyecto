@@ -391,6 +391,20 @@ class LiveViewModel(
     private val _selected = MutableStateFlow<LiveKey>(LiveKey.All)
     val selectedKey: StateFlow<LiveKey> = _selected.asStateFlow()
 
+    // Full-screen category folder grid state: opens in folder grid when real categories exist,
+    // saving GPU & RAM by not loading "All channels" or EPG until the user opens a folder.
+    private val _showingFolders = MutableStateFlow(true)
+    val showingFolders: StateFlow<Boolean> = _showingFolders.asStateFlow()
+
+    fun openCategoryFolder(key: LiveKey) {
+        _showingFolders.value = false
+        select(key)
+    }
+
+    fun showCategoryFolders() {
+        _showingFolders.value = true
+    }
+
     // A playlist switch can leave a category of the previous playlist selected. The rail no longer lists
     // it, so the heading fell back to the rail's first row while the titles kept coming from that old
     // category. Back to All whenever the selected folder is not on one of the playlists now shown.
@@ -1194,6 +1208,7 @@ class LiveViewModel(
      * provider folder. Search keeps its own rule — a result is revealed in its own category.
      */
     fun revealChannel(channel: ChannelEntity, preferRemembered: Boolean = false) {
+        _showingFolders.value = false
         _search.value = ""
         _previewArmed.value = true
         browseTo(channel)
@@ -1439,6 +1454,7 @@ class LiveViewModel(
      * recognizes the new category automatically.
      */
     fun watchFromPeek(channel: ChannelEntity) {
+        _showingFolders.value = false
         val peekKey = peek.key.value
         val targetKey: LiveKey = when {
             peekKey is LiveKey.Folder || peekKey is LiveKey.Custom -> peekKey
@@ -1654,6 +1670,7 @@ class LiveViewModel(
      *  provider category is metadata (used by [previewCategoryName]); it must not replace Favorites,
      *  History, All, a custom category, or the provider folder the user is actually browsing. */
     fun watchFullscreen(channel: ChannelEntity, list: List<ChannelEntity>) {
+        _showingFolders.value = false
         // Opened with no browse list behind it — the catch-up programme dialog does exactly this. Without
         // a zap list, CH+/CH− and the channel-list button are dead for the rest of the session, so rebuild
         // the channel's own category the way the Guide/Search path does.
@@ -1710,6 +1727,7 @@ class LiveViewModel(
      * external-player toggle apply however the channel was found.
      */
     fun watchFromGuide(channel: ChannelEntity, channels: List<ChannelEntity>, key: LiveKey?) {
+        _showingFolders.value = false
         if (channels.size > 1 && channels.any { it.id == channel.id }) {
             zapList.armFromBrowse(
                 channels = channels,
@@ -2421,6 +2439,12 @@ class LiveViewModel(
     fun stopPreview() {
         live.stop() // both engines, every watcher and the give-up alarm, and the reconnect link
         _previewChannel.value = null
+        _paneChannel.value = null
+    }
+
+    /** Stops the video engine on fullscreen exit while preserving [_previewChannel] so Live TV restores focus on the exact channel watched. */
+    fun stopPreviewKeepSelection() {
+        live.stop()
         _paneChannel.value = null
     }
 

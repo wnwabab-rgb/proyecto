@@ -702,8 +702,9 @@ fun MoviesScreen(
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 268.mpx
-            val toolTop = 10.mpx + heroH
+            val heroTop = 76.mpx
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 248.mpx
+            val toolTop = heroTop + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 var showBrowsePlotPopup by remember(titleInfo?.title) { mutableStateOf(false) }
                 VodCinematicBackdrop(titleInfo?.backdropUrl, series = false, Modifier.align(Alignment.TopEnd))
@@ -735,7 +736,7 @@ fun MoviesScreen(
                 titleInfo?.let { info ->
                     VodHero(
                         info = info,
-                        modifier = Modifier.padding(start = fx(84), top = 10.mpx).width(fx(1140)).height(heroH),
+                        modifier = Modifier.padding(start = fx(84), top = heroTop).width(fx(1140)).height(heroH),
                         onClickPlot = null,
                         sectionLabel = stringResource(R.string.common_nav_movies),
                         categoryLabel = headerLabel,
@@ -862,11 +863,11 @@ fun MoviesScreen(
             val cardW = if (!cardShown) 0.dp else p?.preview ?: fx(550)
             val listX = margin + colW + gapCol
             val listW = if (cardShown) (rightEdge - cardW - gapCard - listX) else rightEdge - listX
-            val top = if (locked) 0.mpx else 128.mpx
+            val top = if (locked) 0.mpx else 156.mpx
             if (!locked) {
                 VodHeader(
                     section = stringResource(R.string.common_nav_movies), category = headerLabel, count = vodCount(false, count).takeUnless { sealed },
-                    showChevron = false, modifier = Modifier.padding(start = fx(84), top = 52.mpx).width(fx(860)),
+                    showChevron = false, modifier = Modifier.padding(start = fx(84), top = 80.mpx).width(fx(860)),
                 )
                 LiveCategories(
                     searchQuery = vm.categoryQuery.collectAsStateWithLifecycle().value,
