@@ -161,6 +161,7 @@ fun PlayerHud(
     favorite: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
     liveEpgCard: (@Composable () -> Unit)? = null,
+    liveEpgNowNext: tv.own.owntv.core.live.EpgNowNext? = null,
     zapGuide: (@Composable () -> Unit)? = null,
     zapChannel: DirectTuneChannelInfo? = null,
     watchingWallMs: (() -> Long?)? = null,
@@ -840,19 +841,31 @@ fun PlayerHud(
 
         val cleanChips = streamChips.ifEmpty { listOfNotNull(videoRes) }
 
-        // Clean floating Zapping Banner (zero black gradient shadow over the video!)
-        if (isLive && !isRadioActive && !inert && !controlsVisible && error == null && (tuned != null || showFlash)) {
+        // Clean floating top-right clock on Live TV whenever zapping banner or controls are visible
+        val showZapBannerNow = isLive && !isRadioActive && !inert && !controlsVisible && error == null && (tuned != null || showFlash)
+        if (isLive && !isRadioActive && !inert && error == null && dialog == HudDialog.NONE && (controlsVisible || showZapBannerNow)) {
+            PlayerClock(
+                watchingMs = watchingWallMs?.invoke(),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 24.dp, end = 38.dp),
+            )
+        }
+
+        // Clean 100% transparent Zapping Banner (exact same bottom layout without buttons until OK is pressed)
+        if (showZapBannerNow) {
             UnifiedZapBanner(
                 player = player,
                 zapChannel = tuned ?: zapChannel,
                 chips = cleanChips,
                 watchingWallMs = watchingWallMs?.invoke(),
                 liveEpgCard = liveEpgCard,
+                liveEpgNowNext = liveEpgNowNext,
                 zapGuide = zapGuide,
                 matchLine = matchLine,
                 style = hudStyle,
-                topDock = isLiveTopBar,
-                modifier = Modifier.align(if (isLiveTopBar) Alignment.TopCenter else Alignment.BottomCenter),
+                topDock = false,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
 
@@ -1063,6 +1076,8 @@ fun PlayerHud(
                     chips = cleanChips,
                     watchingWallMs = watchingWallMs?.invoke(),
                     liveEpgCard = liveEpgCard,
+                    liveEpgNowNext = liveEpgNowNext,
+                    zapChannel = zapChannel,
                     matchLine = matchLine,
                     onCycleStyle = null,
                     recentChannels = recentChannels,
@@ -1128,7 +1143,7 @@ fun PlayerHud(
                     },
                     onPrevRadioStation = onChannelUp,
                     onNextRadioStation = onChannelDown,
-                    modifier = Modifier.align(if (isLiveTopBar) Alignment.TopCenter else Alignment.BottomCenter),
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
         }

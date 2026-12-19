@@ -175,11 +175,19 @@ fun LiveScreen(
     LaunchedEffect(loadedChannels.size, loadedChannels.firstOrNull()?.id, loadedChannels.lastOrNull()?.id) {
         vm.ensureNowPlaying(loadedChannels)
     }
-    // Re-check EPG 3s after opening Live TV so channels pick up freshly-synced guide data automatically
+    // Fast EPG warm-up after opening Live TV so rows & right pane never stay empty right after cold boot
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(3_000)
-        val snap = channels.itemSnapshotList.items.filterNotNull()
-        if (snap.isNotEmpty()) vm.refreshNowPlaying(snap)
+        for (waitMs in listOf(700L, 1_800L)) {
+            kotlinx.coroutines.delay(waitMs)
+            val snap = channels.itemSnapshotList.items.filterNotNull()
+            if (snap.isNotEmpty()) {
+                vm.refreshNowPlaying(snap)
+                if (nowNext == null) {
+                    val target = previewChannel ?: snap.firstOrNull()
+                    if (target != null) vm.onChannelFocused(target)
+                }
+            }
+        }
     }
     // Turnover happens on the minute, so wait for the next one rather than 60s from mount — otherwise
     // rows change late and at different instants from each other.

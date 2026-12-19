@@ -109,6 +109,7 @@ internal fun AudioSubtitleDialog(
         eyebrow = null,
         width = 1080.mpx,
         scroll = false,
+        transparent = true,
     ) {
         Row(
             modifier = Modifier
@@ -678,7 +679,7 @@ internal fun VolumeDialog(player: PlaybackEngine, onDismiss: () -> Unit) {
         minusEnabled = volume > 0,
     )
     tv.own.owntv.ui.stage.StagePopup(
-        onDismiss = onDismiss, title = stringResource(R.string.player_volume), eyebrow = null, width = 640.mpx,
+        onDismiss = onDismiss, title = stringResource(R.string.player_volume), eyebrow = null, width = 640.mpx, transparent = true,
         buttons = {
             tv.own.owntv.ui.stage.StageButton(stringResource(if (volume == 0) R.string.player_unmute else R.string.player_mute), onClick = { player.toggleMute() }, height = 56.mpx, textSize = 19)
             tv.own.owntv.ui.stage.StageButton(stringResource(R.string.common_done), onClick = onDismiss, height = 56.mpx, textSize = 19, tinted = true)
@@ -730,7 +731,7 @@ private fun DialogScaffold(
     state: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
-    tv.own.owntv.ui.stage.StagePopup(onDismiss = onDismiss, title = title, eyebrow = null, width = 640.mpx, scroll = false) {
+    tv.own.owntv.ui.stage.StagePopup(onDismiss = onDismiss, title = title, eyebrow = null, width = 640.mpx, scroll = false, transparent = true) {
         LazyColumn(state = state, modifier = Modifier.weight(1f, fill = false).then(modifier), verticalArrangement = Arrangement.spacedBy(4.mpx), content = content)
     }
 }

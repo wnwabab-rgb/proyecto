@@ -2068,6 +2068,10 @@ fun OwnTVShell(
                             tv.own.owntv.player.DirectTuneChannelInfo(seqNum.takeIf { directTuneEnabled }, ch.name, ch.logoUrl)
                         }
                     } else null,
+                    liveEpgNowNext = if (isLiveChannel && !(previewChannel != null && (radioChannels.any { it.id == previewChannel?.id } || previewChannel?.name?.contains("radio", ignoreCase = true) == true || previewChannel?.name?.contains("fm ", ignoreCase = true) == true || previewChannel?.name?.contains("am ", ignoreCase = true) == true))) {
+                        val liveEpgSnap by liveVm.nowNext.collectAsStateWithLifecycle()
+                        liveEpgSnap
+                    } else null,
                     // Guide card for the playing channel (never for Radio stations).
                     liveEpgCard = if (isLiveChannel && !(previewChannel != null && (radioChannels.any { it.id == previewChannel?.id } || previewChannel?.name?.contains("radio", ignoreCase = true) == true || previewChannel?.name?.contains("fm ", ignoreCase = true) == true || previewChannel?.name?.contains("am ", ignoreCase = true) == true))) {
                         {

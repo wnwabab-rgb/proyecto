@@ -105,20 +105,18 @@ internal fun CircleButton(icon: OwnTVIcon, size: Int, modifier: Modifier = Modif
         OwnTVIcon(
             icon,
             tint = when {
-                focused -> hudOnAccent
+                focused -> Color.White
                 primary -> hudAccent
-                else -> Color.White.copy(alpha = 0.90f)
+                else -> Color.White.copy(alpha = 0.94f)
             },
             filled = true,
-            modifier = Modifier.size((size * 0.48f).dp),
+            modifier = Modifier.size((size * 0.50f).dp),
         )
     }
 }
 
 /**
- * Single unified edge-to-edge transparent player dock (TV, VODs & Trailers):
- * - Full-width edge-to-edge translucent black over video (zero rounded floating card, zero top/bottom scrims).
- * - Thin top hairline separates cleanly without heavy boxes or GPU overdraw.
+ * 100% transparent edge-to-edge floating player area (zero dark box, zero borders, zero scrims).
  */
 @Composable
 internal fun Dock(
@@ -129,16 +127,9 @@ internal fun Dock(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.48f)),
-    ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 36.dp, vertical = 14.dp),
-            content = content,
-        )
-    }
+            .padding(horizontal = 38.dp, vertical = 14.dp),
+        content = content,
+    )
 }
 
 @Composable
@@ -263,12 +254,12 @@ internal fun CtrlButton(
         val showText = focused
         val pad = if (showText) 14.dp else 0.dp
         val tint = when {
-            focused -> hudOnAccent
+            focused -> Color.White
             active -> activeTint
-            else -> Color.White.copy(alpha = 0.88f)
+            else -> Color.White.copy(alpha = 0.94f)
         }
         Row(Modifier.padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) {
-            OwnTVIcon(icon, tint = tint, filled = true, modifier = Modifier.size(22.dp))
+            OwnTVIcon(icon, tint = tint, filled = true, modifier = Modifier.size(23.dp))
             ExpandingLabel(showText, label, value, tint)
         }
     }

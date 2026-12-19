@@ -75,13 +75,26 @@ internal fun WizardFrame(
     val a = stageAccent
     BoxWithConstraints(Modifier.fillMaxSize().stageBackground(a.accent)) {
         // The OwnTV lockup: the play mark on its cream tile, the name beside it.
-        Text(
-            text = "D ONE",
-            style = stageText(30, 800),
-            color = StageColors.Text,
-            maxLines = 1,
-            modifier = Modifier.padding(start = 64.mpx, top = 56.mpx),
-        )
+        Row(
+            Modifier.padding(start = 64.mpx, top = 56.mpx),
+            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_play_mark),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(a.accent),
+                modifier = Modifier.size(32.mpx),
+            )
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_wordmark),
+                contentDescription = "ONE",
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(StageColors.Text),
+                modifier = Modifier.height(24.mpx),
+            )
+        }
         StepDots(step, Modifier.align(Alignment.TopEnd).padding(end = 64.mpx, top = 66.mpx))
 
         Column(

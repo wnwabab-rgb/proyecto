@@ -124,12 +124,25 @@ fun DOneHubScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "D ONE",
-                style = stageText(32, 800),
-                color = Color.White,
-                maxLines = 1,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_play_mark),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(accent),
+                    modifier = Modifier.size(40.mpx),
+                )
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(tv.own.owntv.R.drawable.d_one_wordmark),
+                    contentDescription = "ONE",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
+                    modifier = Modifier.height(31.mpx),
+                )
+            }
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.mpx),

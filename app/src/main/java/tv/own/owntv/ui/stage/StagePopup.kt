@@ -1,6 +1,8 @@
 package tv.own.owntv.ui.stage
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,25 +72,35 @@ fun StagePopup(
     width: Dp = 880.mpx,
     scroll: Boolean = true,
     dismissOnBackPress: Boolean = true,
+    transparent: Boolean = false,
     buttons: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     OwnTVPopup(onDismissRequest = onDismiss, dismissOnBackPress = dismissOnBackPress, stageLayout = true) {
         val ime = LocalTvImeMetrics.current
         val density = LocalDensity.current
+        val backdropColor = if (transparent) Color.Black.copy(alpha = 0.36f) else StageColors.Scrim
         BoxWithConstraints(
-            Modifier.fillMaxSize().background(StageColors.Scrim).longPressMenuGuard().trapAllFocusExit().focusGroup(),
+            Modifier.fillMaxSize().background(backdropColor).longPressMenuGuard().trapAllFocusExit().focusGroup(),
             contentAlignment = if (ime.visible) Alignment.TopCenter else Alignment.Center,
         ) {
             val edge = 40.mpx
             // Room above the keyboard, less a gap; the whole height when it is down.
             val room = if (ime.visible) with(density) { ime.keyboardTopPx.toDp() } - edge - 24.mpx else maxHeight - edge * 2
+            val surfaceMod = if (transparent) {
+                val shape = RoundedCornerShape(22.mpx)
+                Modifier
+                    .background(Color.Black.copy(alpha = 0.66f), shape)
+                    .border(1.mpx, Color.White.copy(alpha = 0.16f), shape)
+            } else {
+                Modifier.stageGlass(30.mpx, overContent = true)
+            }
             Column(
                 modifier
                     .padding(top = if (ime.visible) edge else 0.mpx)
                     .width(width.coerceAtMost(maxWidth - edge * 2))
                     .heightIn(max = room.coerceAtLeast(120.mpx))
-                    .stageGlass(30.mpx, overContent = true)
+                    .then(surfaceMod)
                     .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(30.mpx),
             ) {

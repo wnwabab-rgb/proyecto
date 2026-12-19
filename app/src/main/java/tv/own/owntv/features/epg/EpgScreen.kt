@@ -604,7 +604,7 @@ fun EpgScreen(
                                 Text(
                                     text = desc,
                                     style = stageText(19, 400).copy(lineHeight = 26.mpxSp),
-                                    color = StageColors.Muted,
+                                    color = Color(0xFFE6EEEC),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1447,13 +1447,13 @@ private fun GuideRow(
             modifier = Modifier
                 .width(labelWidth)
                 .fillMaxHeight()
-                .padding(end = 10.mpx, top = 3.mpx, bottom = 3.mpx)
+                .padding(end = 8.mpx)
                 .border(
                     width = if (selectedRow) 2.mpx else 1.mpx,
-                    color = if (selectedRow) stageAccent.accent else Color.White.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(10.mpx),
+                    color = if (selectedRow) stageAccent.accent else Color.White.copy(alpha = 0.13f),
+                    shape = RoundedCornerShape(14.mpx),
                 )
-                .padding(horizontal = 10.mpx),
+                .padding(horizontal = 12.mpx),
             horizontalArrangement = Arrangement.spacedBy(10.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -2493,7 +2493,7 @@ class LiveViewModel(
             val entry = known[ch.id]
             when {
                 entry != null -> entry.stopMs <= nowMs
-                else -> (nowMs - (nullCheckedAt[ch.id] ?: 0L)) >= 5_000L
+                else -> (nowMs - (nullCheckedAt[ch.id] ?: 0L)) >= 1_200L
             }
         }
         if (missing.isEmpty()) return

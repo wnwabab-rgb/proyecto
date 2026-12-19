@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,7 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -40,36 +40,34 @@ internal fun PlayerClock(
             nowMs = System.currentTimeMillis()
         }
     }
+    val textShadow = remember { Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 1.5f), 4f) }
 
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(hudInk.copy(alpha = 0.08f))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (watchingMs != null) {
             Text(
                 formatTime(watchingMs),
-                style = tv.own.owntv.ui.theme.stageText(22, 700),
+                style = tv.own.owntv.ui.theme.stageText(26, 700).copy(shadow = textShadow),
                 color = hudAccent,
                 fontWeight = FontWeight.Bold,
             )
-            Box(Modifier.height(16.dp).width(1.dp).background(hudInk.copy(alpha = 0.22f)))
+            Box(Modifier.height(18.dp).width(1.dp).background(hudInk.copy(alpha = 0.30f)))
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 formatTime(nowMs),
-                style = tv.own.owntv.ui.theme.stageText(22, 700),
-                color = hudInk,
-                fontWeight = FontWeight.SemiBold,
+                style = tv.own.owntv.ui.theme.stageText(28, 700).copy(shadow = textShadow),
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
             )
             if (endsAtMs != null && endsAtMs > nowMs) {
                 Text(
                     "${PlayerStyleCopy.endsAtPrefix} ${formatTime(endsAtMs)}",
-                    style = tv.own.owntv.ui.theme.stageText(16, 500),
-                    color = hudInk.copy(alpha = 0.62f),
+                    style = tv.own.owntv.ui.theme.stageText(15, 600).copy(shadow = textShadow),
+                    color = Color.White.copy(alpha = 0.80f),
                 )
             }
         }

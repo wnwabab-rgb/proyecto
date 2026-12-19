@@ -828,12 +828,25 @@ private fun ModernCatalogImportScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 72.mpx),
         ) {
-            Text(
-                text = "D ONE",
-                style = stageText(44, 800),
-                color = StageColors.Text,
-                maxLines = 1,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.d_one_play_mark),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    colorFilter = ColorFilter.tint(stageAccent.accent),
+                    modifier = Modifier.size(46.mpx),
+                )
+                Image(
+                    painter = painterResource(R.drawable.d_one_wordmark),
+                    contentDescription = "ONE",
+                    contentScale = ContentScale.Fit,
+                    colorFilter = ColorFilter.tint(StageColors.Text),
+                    modifier = Modifier.height(34.mpx),
+                )
+            }
 
             Spacer(Modifier.height(28.mpx))
 

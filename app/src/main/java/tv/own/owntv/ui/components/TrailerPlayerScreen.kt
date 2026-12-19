@@ -1136,8 +1136,7 @@ fun TrailerPlayerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.TopCenter)
-                            .background(Color.Black.copy(alpha = 0.48f))
-                            .padding(horizontal = 36.dp, vertical = 16.dp),
+                            .padding(horizontal = 38.dp, vertical = 22.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
