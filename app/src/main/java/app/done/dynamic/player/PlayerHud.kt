@@ -876,36 +876,9 @@ fun PlayerHud(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF06080E)),
+                    .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!ambientArt.isNullOrBlank()) {
-                    val blurMod = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                        Modifier.blur(64.dp)
-                    } else Modifier
-                    AsyncImage(
-                        model = ambientArt,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(0.36f)
-                            .then(blurMod),
-                    )
-                }
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    hudAccent.copy(alpha = 0.24f),
-                                    Color(0xC6070A12),
-                                    Color(0xF705070C),
-                                ),
-                            ),
-                        ),
-                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(18.dp),

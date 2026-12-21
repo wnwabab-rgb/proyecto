@@ -729,50 +729,55 @@ fun EpgScreen(
                         val isCurrent = entry.item.key == categoryKey
                         val epgCount = folderEpgCounts[entry.item.key] ?: 0
                         val subtitleText = if (epgCount == 1) "1 canal" else "$epgCount canales"
-                        app.done.dynamic.ui.stage.StageSurface(
-                            onClick = {
-                                focusedRow = 0
-                                scope.launch { runCatching { rowListState.scrollToItem(0) } }
-                                vm.openCategoryFolder(entry.item.key)
-                            },
-                            radius = 14.mpx,
-                            focusStyle = app.done.dynamic.ui.stage.StageFocus.FX,
-                            idle = Modifier.border(
-                                width = 1.mpx,
-                                color = if (isCurrent) accent.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.14f),
-                                shape = cardShape,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(96.mpx)
-                                .focusRequester(folderFocusFor(entry.item.key)),
-                            contentAlignment = Alignment.CenterStart,
-                        ) { focused ->
-                            Column(
+                        Column(Modifier.fillMaxWidth()) {
+                            app.done.dynamic.ui.stage.StageSurface(
+                                onClick = {
+                                    focusedRow = 0
+                                    scope.launch { runCatching { rowListState.scrollToItem(0) } }
+                                    vm.openCategoryFolder(entry.item.key)
+                                },
+                                radius = 12.mpx,
+                                focusStyle = app.done.dynamic.ui.stage.StageFocus.FX,
+                                idle = Modifier,
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 24.mpx),
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Text(
-                                    text = entry.label,
-                                    style = stageText(21, 700),
-                                    color = when {
-                                        focused -> Color.White
-                                        isCurrent -> accent
-                                        else -> Color(0xFFE6EEEC)
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(Modifier.height(4.mpx))
-                                Text(
-                                    text = subtitleText,
-                                    style = stageText(15, 600),
-                                    color = if (focused) accent else StageColors.Muted,
-                                    maxLines = 1,
-                                )
+                                    .fillMaxWidth()
+                                    .height(92.mpx)
+                                    .focusRequester(folderFocusFor(entry.item.key)),
+                                contentAlignment = Alignment.CenterStart,
+                            ) { focused ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 20.mpx),
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(
+                                        text = entry.label,
+                                        style = stageText(21, 700),
+                                        color = when {
+                                            focused -> Color.White
+                                            isCurrent -> accent
+                                            else -> Color(0xFFE6EEEC)
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(4.mpx))
+                                    Text(
+                                        text = subtitleText,
+                                        style = stageText(15, 600),
+                                        color = if (focused) accent else StageColors.Muted,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.mpx)
+                                    .height(1.mpx)
+                                    .background(if (isCurrent) accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.12f)),
+                            )
                         }
                     }
                 }

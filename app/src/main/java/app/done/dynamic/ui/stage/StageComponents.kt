@@ -96,7 +96,6 @@ private fun Modifier.stageFocusDecor(style: StageFocus, radius: Dp, a: StageAcce
         // `.mine.light`: the accent is the ring, set off from the item by a page-coloured gap.
         when (style) {
             StageFocus.FX -> {
-                drawBoxShadow(a.accent.copy(alpha = 0.18f), 30 * px, r, dy = 10 * px)
                 drawRoundRect(
                     Brush.horizontalGradient(listOf(a.accent.copy(alpha = 0.18f), a.accent.copy(alpha = 0.06f))),
                     cornerRadius = CornerRadius(r),
@@ -104,13 +103,11 @@ private fun Modifier.stageFocusDecor(style: StageFocus, radius: Dp, a: StageAcce
                 drawInnerRing(a.accent, 2.5f * px, r)
             }
             StageFocus.FILLED, StageFocus.PRIMARY -> {
-                drawBoxShadow(a.accent.copy(alpha = 0.3f), 30 * px, r, dy = 12 * px)
                 drawRoundRect(a.accent, cornerRadius = CornerRadius(r))
                 drawOuterRing(palette.page, 2.5f * px, r)
                 drawOuterRing(a.accent, 2.5f * px, r, inset = 2.5f * px)
             }
             StageFocus.POSTER -> {
-                drawBoxShadow(a.accent.copy(alpha = 0.3f), 44 * px, r, dy = 20 * px)
                 drawOuterRing(palette.page, 3 * px, r)
                 drawOuterRing(a.accent, 4 * px, r, inset = 3 * px)
             }
@@ -190,7 +187,6 @@ fun StageSelectedDot() {
         Modifier
             .size(7.mpx)
             .drawBehind {
-                drawBoxShadow(accent, 8.mpx.toPx(), size.minDimension / 2f)
                 drawCircle(accent)
             },
     )
@@ -205,7 +201,6 @@ fun Modifier.stageSelectedBar(accent: Color, verticalInset: Dp) = drawBehind {
     if (size.height <= inset * 2f) return@drawBehind
     val bar = Rect(0f, inset, 4.mpx.toPx(), size.height - inset)
     val r = 3.mpx.toPx()
-    drawBoxShadow(accent, 10.mpx.toPx(), r, bounds = bar)
     drawRoundRect(accent, topLeft = bar.topLeft, size = bar.size, cornerRadius = CornerRadius(r))
 }
 
@@ -420,7 +415,6 @@ fun StageTab(label: String, count: String, selected: Boolean, onClick: () -> Uni
                             val h = 4.mpx.toPx()
                             val bar = Rect(0f, size.height - h, size.width, size.height)
                             val r = 2.mpx.toPx()
-                            if (!focused) drawBoxShadow(a.accent.copy(alpha = 0.7f), 12.mpx.toPx(), r, bounds = bar)
                             drawRoundRect(
                                 if (focused) a.onAccent else a.accent, topLeft = bar.topLeft, size = bar.size,
                                 cornerRadius = CornerRadius(r),

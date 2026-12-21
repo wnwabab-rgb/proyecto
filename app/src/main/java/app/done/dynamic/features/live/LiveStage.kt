@@ -90,7 +90,6 @@ import app.done.dynamic.ui.stage.StageSheetItem
 import app.done.dynamic.ui.stage.StageSpecChip
 import app.done.dynamic.ui.stage.StageSurface
 import app.done.dynamic.ui.stage.StageTag
-import app.done.dynamic.ui.stage.drawBoxShadow
 import app.done.dynamic.ui.stage.drawInnerRing
 import app.done.dynamic.ui.stage.stageGlass
 import app.done.dynamic.ui.stage.stageSelectedBar
@@ -153,15 +152,16 @@ internal fun LiveStageRow(
     modifier: Modifier = Modifier,
     nowMs: Long = System.currentTimeMillis(),
     trailing: (@Composable () -> Unit)? = null,
+    showBottomDivider: Boolean = true,
 ) {
-    val rowShape = RoundedCornerShape(12.mpx)
     val formatTime = rememberSystemTimeFormatter()
+    Column(Modifier.fillMaxWidth()) {
     StageSurface(
         onClick = onClick,
         onLongClick = onLongClick,
         radius = 12.mpx,
         focusStyle = StageFocus.FX,
-        idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.09f), rowShape),
+        idle = Modifier,
         modifier = modifier
             .fillMaxWidth()
             .height(104.mpx)
@@ -233,6 +233,16 @@ internal fun LiveStageRow(
             }
         }
     }
+    if (showBottomDivider) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.mpx)
+                .height(1.mpx)
+                .background(Color.White.copy(alpha = 0.10f)),
+        )
+    }
+    }
 }
 
 /**
@@ -249,31 +259,27 @@ internal fun LivePlate(
 ) {
     val primaryUrl = logoUrl?.trim()?.takeIf { it.isNotEmpty() }
     val secondaryUrl = fallbackLogoUrl?.trim()?.takeIf { it.isNotEmpty() && it != primaryUrl }
-    // 0 = primary clean logo, 1 = primary raw without transform, 2 = secondary playlist URL, 3 = TV icon fallback
+    // 0 = primary URL, 1 = secondary playlist URL, 2 = TV icon fallback (single shared 112x76 cache)
     var attempt by remember(primaryUrl, secondaryUrl) {
-        mutableIntStateOf(if (primaryUrl != null) 0 else if (secondaryUrl != null) 2 else 3)
+        mutableIntStateOf(if (primaryUrl != null) 0 else if (secondaryUrl != null) 1 else 2)
     }
     val activeUrl = when (attempt) {
-        0, 1 -> primaryUrl
-        2 -> secondaryUrl
+        0 -> primaryUrl
+        1 -> secondaryUrl
         else -> null
     }
-    val model = if (attempt == 0) app.done.dynamic.ui.components.rememberCleanLogoModel(activeUrl) else app.done.dynamic.ui.components.rememberSizedLogoModel(activeUrl)
+    val model = app.done.dynamic.ui.components.rememberSizedLogoModel(activeUrl)
     Box(
         modifier = Modifier.size(width, height),
         contentAlignment = Alignment.Center,
     ) {
-        if (model != null && attempt < 3) {
+        if (model != null && attempt < 2) {
             AsyncImage(
                 model = model,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 onError = {
-                    attempt = when {
-                        attempt == 0 -> 1
-                        attempt == 1 && secondaryUrl != null -> 2
-                        else -> 3
-                    }
+                    attempt = if (attempt == 0 && secondaryUrl != null) 1 else 2
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -350,12 +356,11 @@ internal fun LiveStagePane(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(14.mpx),
     ) {
-        // Main card: 100% transparent with subtle border + optional square EPG artwork (no cropping)
+        // Borderless programme info on pure black (separated from upcoming list by a 1.mpx hairline)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.mpx, Color.White.copy(alpha = 0.10f), panelShape)
-                .padding(horizontal = 24.mpx, vertical = 20.mpx),
+                .padding(horizontal = 24.mpx, vertical = 14.mpx),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -398,9 +403,10 @@ internal fun LiveStagePane(
                     val imgReq = remember(progImageUrl, imgCtx) {
                         coil3.request.ImageRequest.Builder(imgCtx)
                             .data(progImageUrl)
-                            .size(384, 216)
+                            .size(288, 162)
                             .scale(coil3.size.Scale.FIT)
                             .precision(coil3.size.Precision.INEXACT)
+                            .allowHardware(true)
                             .build()
                     }
                     AsyncImage(
@@ -460,11 +466,17 @@ internal fun LiveStagePane(
             nowNext?.upcoming?.forEach { if (size < 6) add(it) }
         }
         if (upcomingList.isNotEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.mpx)
+                    .height(1.mpx)
+                    .background(Color.White.copy(alpha = 0.12f)),
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.mpx, Color.White.copy(alpha = 0.10f), panelShape)
-                    .padding(horizontal = 22.mpx, vertical = 16.mpx),
+                    .padding(horizontal = 24.mpx, vertical = 12.mpx),
                 verticalArrangement = Arrangement.spacedBy(12.mpx),
             ) {
                 upcomingList.forEach { prog ->

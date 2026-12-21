@@ -732,49 +732,54 @@ fun LiveScreen(
                             if (entry.count == 1) "1 canal" else "${entry.count} canales"
                         else -> null
                     }
-                    app.done.dynamic.ui.stage.StageSurface(
-                        onClick = { if (railIdx >= 0) onCategorySelect(railIdx) },
-                        onLongClick = { if (railIdx >= 0) onCategoryLongSelect(railIdx) },
-                        radius = 14.mpx,
-                        focusStyle = app.done.dynamic.ui.stage.StageFocus.FX,
-                        idle = Modifier.border(
-                            width = 1.mpx,
-                            color = if (isCurrent) accent.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.14f),
-                            shape = cardShape,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(96.mpx)
-                            .focusRequester(folderFocusFor(entry.item.key)),
-                        contentAlignment = Alignment.CenterStart,
-                    ) { focused ->
-                        Column(
+                    Column(Modifier.fillMaxWidth()) {
+                        app.done.dynamic.ui.stage.StageSurface(
+                            onClick = { if (railIdx >= 0) onCategorySelect(railIdx) },
+                            onLongClick = { if (railIdx >= 0) onCategoryLongSelect(railIdx) },
+                            radius = 12.mpx,
+                            focusStyle = app.done.dynamic.ui.stage.StageFocus.FX,
+                            idle = Modifier,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 24.mpx),
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(
-                                text = entry.label,
-                                style = stageText(21, 700),
-                                color = when {
-                                    focused -> Color.White
-                                    isCurrent -> accent
-                                    else -> Color(0xFFE6EEEC)
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (subtitleText != null) {
-                                Spacer(Modifier.height(4.mpx))
+                                .fillMaxWidth()
+                                .height(92.mpx)
+                                .focusRequester(folderFocusFor(entry.item.key)),
+                            contentAlignment = Alignment.CenterStart,
+                        ) { focused ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 20.mpx),
+                                verticalArrangement = Arrangement.Center,
+                            ) {
                                 Text(
-                                    text = subtitleText,
-                                    style = stageText(15, 600),
-                                    color = if (focused) accent else StageColors.Muted,
+                                    text = entry.label,
+                                    style = stageText(21, 700),
+                                    color = when {
+                                        focused -> Color.White
+                                        isCurrent -> accent
+                                        else -> Color(0xFFE6EEEC)
+                                    },
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
+                                if (subtitleText != null) {
+                                    Spacer(Modifier.height(4.mpx))
+                                    Text(
+                                        text = subtitleText,
+                                        style = stageText(15, 600),
+                                        color = if (focused) accent else StageColors.Muted,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.mpx)
+                                .height(1.mpx)
+                                .background(if (isCurrent) accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.12f)),
+                        )
                     }
                 }
             }
@@ -893,7 +898,7 @@ fun LiveScreen(
                     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides edgeScrollSpec) {
                     LazyColumn(
                         state = effectiveListState,
-                        verticalArrangement = Arrangement.spacedBy(8.mpx),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
                         modifier = Modifier.fillMaxWidth().weight(1f).layout { measurable, constraints ->
                             val extra = glowRoom.roundToPx()
                             val placeable = measurable.measure(
@@ -907,13 +912,13 @@ fun LiveScreen(
                     ) {
                         if (hasCategories) {
                             item(key = "__back_to_categories__", contentType = "back_header") {
-                                val backShape = RoundedCornerShape(12.mpx)
                                 val accentColor = stageAccent.accent
+                                Column(Modifier.fillMaxWidth()) {
                                 app.done.dynamic.ui.stage.StageSurface(
                                     onClick = { vm.showCategoryFolders() },
                                     radius = 12.mpx,
                                     focusStyle = app.done.dynamic.ui.stage.StageFocus.FX,
-                                    idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.14f), backShape),
+                                    idle = Modifier,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(64.mpx)
@@ -951,6 +956,14 @@ fun LiveScreen(
                                         )
                                     }
                                 }
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.mpx)
+                                        .height(1.mpx)
+                                        .background(Color.White.copy(alpha = 0.14f)),
+                                )
+                                }
                             }
                         }
                         items(
@@ -969,6 +982,7 @@ fun LiveScreen(
                                 val parsed = remember(channel.name) { ProviderTags.parse(channel.name) }
                                 LiveStageRow(
                                     nowMs = rowClockMs,
+                                    showBottomDivider = index < channels.itemCount - 1,
                                     channel = channel,
                                     name = parsed,
                                     // The channel under the cursor answers from the preview itself, so the row

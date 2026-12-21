@@ -65,7 +65,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.layout.ContentScale
 import app.done.dynamic.ui.stage.StageFocus
 import app.done.dynamic.ui.stage.StageSurface
-import app.done.dynamic.ui.stage.drawBoxShadow
 import app.done.dynamic.ui.stage.drawInnerRing
 import app.done.dynamic.ui.stage.stageFocusLook
 import app.done.dynamic.ui.stage.stageGlass
@@ -355,7 +354,6 @@ private fun LiveRow() {
         val alpha = if (animationsOn) pulse() else 1f
         Box(
             Modifier.size(7.mpx).alpha(alpha).drawBehind {
-                drawBoxShadow(red, 8.mpx.toPx(), size.minDimension / 2f)
                 drawCircle(red)
             },
         )

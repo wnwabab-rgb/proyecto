@@ -37,14 +37,7 @@ fun ChannelLogoTile(
     val showLogo = !logoUrl.isNullOrBlank() && loaded != false
     val background = if (!showLogo) fill else Color.Transparent
 
-    val platformContext = LocalPlatformContext.current
-    val request = remember(logoUrl, platformContext) {
-        ImageRequest.Builder(platformContext)
-            .data(logoUrl)
-            .size(180, 110)
-            .allowHardware(true)
-            .build()
-    }
+    val request = rememberSizedLogoModel(logoUrl)
 
     Box(modifier.background(background), contentAlignment = Alignment.Center) {
         if (showLogo) {

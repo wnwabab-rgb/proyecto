@@ -14,6 +14,8 @@ import coil3.size.Precision
 import coil3.size.Scale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -427,7 +429,6 @@ fun FavouritesPage(
     }
 
     val accent = stageAccent.accent
-    val pillShape = RoundedCornerShape(999.mpx)
     val filterOptions = listOf(
         FavFilter.LIVE to "${stringResource(R.string.common_nav_live_tv)} ($liveCount)",
         FavFilter.MOVIES to "${stringResource(R.string.common_nav_movies)} ($moviesCount)",
@@ -441,42 +442,54 @@ fun FavouritesPage(
             .focusGroup(),
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+            horizontalArrangement = Arrangement.spacedBy(26.mpx),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.mpx, bottom = 12.mpx),
+                .padding(start = 6.mpx, top = 4.mpx, bottom = 12.mpx),
         ) {
             filterOptions.forEach { (fOption, label) ->
                 val active = filter == fOption
-                StageSurface(
-                    onClick = {
-                        userPickedTab = true
-                        filter = fOption
-                        focusedVodLabel = null
-                    },
-                    radius = 999.mpx,
-                    focusStyle = StageFocus.FX,
-                    idle = Modifier.border(
-                        width = 1.mpx,
-                        color = Color.White.copy(alpha = if (active) 0.24f else 0.12f),
-                        shape = pillShape,
-                    ),
-                    contentAlignment = Alignment.Center,
+                val interaction = remember(fOption) { MutableInteractionSource() }
+                val focused by interaction.collectIsFocusedAsState()
+                val lineColor = when {
+                    focused -> accent
+                    active -> accent.copy(alpha = 0.55f)
+                    else -> Color.Transparent
+                }
+                Column(
                     modifier = Modifier
+                        .width(IntrinsicSize.Max)
                         .focusRequester(filterFocus.getValue(fOption))
-                        .onFocusChanged { if (it.isFocused) focusedVodLabel = null },
-                ) { focused ->
+                        .onFocusChanged { if (it.isFocused) focusedVodLabel = null }
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = {
+                                userPickedTab = true
+                                filter = fOption
+                                focusedVodLabel = null
+                            },
+                        )
+                        .padding(vertical = 6.mpx),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(
                         text = label,
-                        style = stageText(17, if (active || focused) 700 else 500),
+                        style = stageText(19, if (active || focused) 700 else 500),
                         color = when {
                             focused -> Color.White
                             active -> accent
                             else -> StageColors.Muted
                         },
                         maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 16.mpx, vertical = 8.mpx),
+                    )
+                    Spacer(Modifier.height(6.mpx))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(2.5.mpx)
+                            .background(lineColor, RoundedCornerShape(999.mpx)),
                     )
                 }
             }

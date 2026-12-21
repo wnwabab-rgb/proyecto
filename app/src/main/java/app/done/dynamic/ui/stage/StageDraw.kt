@@ -48,11 +48,6 @@ private fun roundRectPath(rect: RoundRect) = Path().apply { addRoundRect(rect) }
  * sigma = 0.57735 × radius + 0.5, hence the conversion. Hardware shadow layers need API 28, which every
  * TV this app supports has. [bounds] is the box, when it is not the element itself.
  */
-private val boxShadowPaint = object : ThreadLocal<android.graphics.Paint>() {
-    override fun initialValue(): android.graphics.Paint =
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-}
-
 fun DrawScope.drawBoxShadow(
     color: Color,
     blur: Float,

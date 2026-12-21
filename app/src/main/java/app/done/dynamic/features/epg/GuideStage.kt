@@ -115,31 +115,27 @@ internal fun GuideFramelessLogo(
     val a = stageAccent
     val primaryUrl = logoUrl?.trim()?.takeIf { it.isNotEmpty() }
     val secondaryUrl = fallbackLogoUrl?.trim()?.takeIf { it.isNotEmpty() && it != primaryUrl }
-    // 0 = primary clean logo, 1 = primary raw without transform, 2 = secondary fallback URL, 3 = monogram text
-    var attempt by remember(primaryUrl, secondaryUrl) { mutableIntStateOf(if (primaryUrl != null) 0 else if (secondaryUrl != null) 2 else 3) }
+    // 0 = primary URL, 1 = secondary fallback URL, 2 = monogram text (single shared 112x76 cache)
+    var attempt by remember(primaryUrl, secondaryUrl) { mutableIntStateOf(if (primaryUrl != null) 0 else if (secondaryUrl != null) 1 else 2) }
     val activeUrl = when (attempt) {
-        0, 1 -> primaryUrl
-        2 -> secondaryUrl
+        0 -> primaryUrl
+        1 -> secondaryUrl
         else -> null
     }
-    val cleanModel = if (attempt == 0) app.done.dynamic.ui.components.rememberCleanLogoModel(activeUrl) else app.done.dynamic.ui.components.rememberSizedLogoModel(activeUrl)
+    val cleanModel = app.done.dynamic.ui.components.rememberSizedLogoModel(activeUrl)
     Box(
         modifier = modifier
             .width(maxWidth)
             .height(height),
         contentAlignment = Alignment.Center,
     ) {
-        if (cleanModel != null && attempt < 3) {
+        if (cleanModel != null && attempt < 2) {
             AsyncImage(
                 model = cleanModel,
                 contentDescription = title,
                 contentScale = ContentScale.Fit,
                 onError = {
-                    attempt = when {
-                        attempt == 0 -> 1
-                        attempt == 1 && secondaryUrl != null -> 2
-                        else -> 3
-                    }
+                    attempt = if (attempt == 0 && secondaryUrl != null) 1 else 2
                 },
                 modifier = Modifier.fillMaxSize(),
             )
