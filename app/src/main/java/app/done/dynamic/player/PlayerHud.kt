@@ -1377,8 +1377,9 @@ fun PlayerHud(
                         delay(260)
                         val latest = player.audioTracks()
                         if (latest.isNotEmpty()) {
-                            audioTracks = if (latest.any { it.selected }) latest
+                            val next = if (latest.any { it.selected }) latest
                             else latest.map { t -> t.copy(selected = t.mpvId == picked.mpvId) }
+                            if (next != audioTracks) audioTracks = next
                         }
                     }
                 },
@@ -1389,7 +1390,7 @@ fun PlayerHud(
                     hudScope.launch {
                         delay(260)
                         val latest = player.textTracks()
-                        if (latest.isNotEmpty()) subTracks = latest
+                        if (latest.isNotEmpty() && latest != subTracks) subTracks = latest
                     }
                 },
                 onSubOff = {

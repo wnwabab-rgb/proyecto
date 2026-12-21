@@ -222,8 +222,6 @@ fun EpgScreen(
         }
     }
     val query by vm.query.collectAsStateWithLifecycle()
-    val review by vm.review.collectAsStateWithLifecycle()
-    val matchSummary by vm.matchSummary.collectAsStateWithLifecycle()
     val sortGuide by vm.sortGuide.collectAsStateWithLifecycle()
     val categoryFilter by vm.categoryFilter.collectAsStateWithLifecycle()
     val guideWidthShares by vm.guideWidthShares.collectAsStateWithLifecycle()
@@ -407,7 +405,6 @@ fun EpgScreen(
     }
 
     var askPlayerFor by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
-    var matchingChannel by remember { mutableStateOf<ChannelEntity?>(null) }
     var offsetChannel by remember { mutableStateOf<ChannelEntity?>(null) }
     var orderOpen by remember { mutableStateOf(false) }
     var dayOpen by remember { mutableStateOf(false) }
@@ -416,8 +413,8 @@ fun EpgScreen(
     var searchOpen by remember { mutableStateOf(false) }
     var searchHadFocus by remember { mutableStateOf(false) }
     var returnTo by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val anyOverlay = askPlayerFor != null || matchingChannel != null ||
-        offsetChannel != null || orderOpen || dayOpen || headerStyleOpen || review.isNotEmpty()
+    val anyOverlay = askPlayerFor != null ||
+        offsetChannel != null || orderOpen || dayOpen || headerStyleOpen
     var hadOverlay by remember { mutableStateOf(false) }
     LaunchedEffect(anyOverlay) {
         if (anyOverlay) { hadOverlay = true; return@LaunchedEffect }
@@ -994,7 +991,6 @@ fun EpgScreen(
                     state.channels.isEmpty() && state.message == EpgMessage.MismatchedIds -> GuideEmpty(
                         title = stringResource(R.string.content_epg_no_guide),
                         body = epgMessageText(EpgMessage.MismatchedIds),
-                        action = stringResource(R.string.content_epg_match_button), actionIcon = DOneIcon.SPARKLE, onAction = vm::autoMatchEpg,
                     )
                     state.channels.isEmpty() -> GuideEmpty(title = state.message?.let { epgMessageText(it) } ?: stringResource(R.string.content_epg_no_guide))
                     epgViewMode == app.done.dynamic.player.EpgViewMode.GRID -> {
@@ -1429,37 +1425,6 @@ fun EpgScreen(
             globalMinutes = vm.globalEpgShift(),
             onSet = { vm.setEpgShift(channel, it) },
             onDismiss = { offsetChannel = null },
-        )
-    }
-    matchingChannel?.let { channel ->
-        app.done.dynamic.features.live.EpgMatchDialog(
-            channelName = channel.name,
-            currentMatch = vm.currentEpgMatch(channel),
-            loadChannels = { vm.availableEpgChannels(channel.name, it) },
-            onPick = { vm.setEpgMatch(channel, it); matchingChannel = null },
-            onClear = { vm.setEpgMatch(channel, null); matchingChannel = null },
-            onDismiss = { matchingChannel = null },
-        )
-    }
-    if (review.isNotEmpty()) {
-        val includeLogos by vm.includeGuideLogos.collectAsStateWithLifecycle()
-        val settingsVm: app.done.dynamic.features.settings.SettingsViewModel = koinViewModel()
-        val chNavEnabled by settingsVm.chNavEnabled.collectAsStateWithLifecycle()
-        val chNavUpSkip by settingsVm.chNavUpSkip.collectAsStateWithLifecycle()
-        val chNavDownSkip by settingsVm.chNavDownSkip.collectAsStateWithLifecycle()
-        GuideReviewPopup(
-            suggestions = review,
-            matchedCount = (matchSummary as? EpgMatchSummary.AutoMatched)?.applied,
-            includeLogos = includeLogos,
-            onIncludeLogos = vm::setIncludeGuideLogos,
-            onAccept = vm::acceptSuggestion,
-            onSkip = vm::dismissSuggestion,
-            onAcceptAll = vm::acceptAllSuggestions,
-            onSkipAll = vm::clearReview,
-            onDone = vm::clearReview,
-            chNavEnabled = chNavEnabled,
-            chNavUpSkip = chNavUpSkip,
-            chNavDownSkip = chNavDownSkip,
         )
     }
     app.done.dynamic.ui.components.InAppToast(epgToast)

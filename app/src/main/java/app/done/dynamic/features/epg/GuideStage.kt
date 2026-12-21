@@ -486,8 +486,6 @@ internal class GuideProgrammeActions(
     val onRecordFromCatchup: (() -> Unit)?,
     val isFavorite: Boolean,
     val onFavorite: () -> Unit,
-    val onPickEpg: (() -> Unit)?,
-    val onAutoMatch: (() -> Unit)?,
     val epgOffsetValue: String?,
     val onEpgOffset: (() -> Unit)?,
 )
@@ -500,9 +498,7 @@ internal fun guideProgrammeActions(
     now: Long,
     onWatch: () -> Unit,
     onPlayFromStart: () -> Unit,
-    onPickEpg: () -> Unit,
     onEpgOffset: () -> Unit,
-    autoMatch: Boolean = true,
 ): GuideProgrammeActions {
     val recordingRows by vm.recordingRows.collectAsStateWithLifecycle()
     val reminderRows by vm.reminderRows.collectAsStateWithLifecycle()
@@ -540,8 +536,6 @@ internal fun guideProgrammeActions(
         onRecordFromCatchup = if (!upcoming && canCatchup && recording == null) ({ vm.record(ch, p) }) else null,
         isFavorite = ch.id in favoriteIds,
         onFavorite = { vm.toggleFavoriteChannel(ch) },
-        onPickEpg = onPickEpg,
-        onAutoMatch = if (autoMatch) ({ vm.autoMatchOne(ch) }) else null,
         epgOffsetValue = vm.currentEpgShift(ch)?.let { app.done.dynamic.features.live.liveEpgShiftLabel(it) }
             ?: stringResource(R.string.content_epg_offset_global_short),
         onEpgOffset = onEpgOffset,
@@ -690,158 +684,6 @@ internal fun GuideCatchupChooser(onInternal: () -> Unit, onExternal: () -> Unit,
         StageMenuHeader(title = stringResource(R.string.settings_catchup_player), subtitle = stringResource(R.string.content_epg_player_choice_description))
         StageMenuItem(text = stringResource(R.string.content_epg_own_player), icon = DOneIcon.PLAY, onClick = { onDismiss(); onInternal() }, modifier = Modifier.focusRequester(focus))
         StageMenuItem(text = stringResource(R.string.content_epg_external_player), icon = DOneIcon.EXTERNAL, onClick = { onDismiss(); onExternal() })
-    }
-}
-
-@Composable
-internal fun GuideReviewPopup(
-    suggestions: List<EpgViewModel.EpgMatchSuggestion>,
-    matchedCount: Int?,
-    includeLogos: Boolean,
-    onIncludeLogos: (Boolean) -> Unit,
-    onAccept: (EpgViewModel.EpgMatchSuggestion) -> Unit,
-    onSkip: (EpgViewModel.EpgMatchSuggestion) -> Unit,
-    onAcceptAll: () -> Unit,
-    onSkipAll: () -> Unit,
-    onDone: () -> Unit,
-    chNavEnabled: Boolean,
-    chNavUpSkip: Int,
-    chNavDownSkip: Int,
-) {
-    val a = stageAccent
-    BackHandler { onDone() }
-    val rowFocus = remember { HashMap<Int, FocusRequester>() }
-    fun acceptFocus(i: Int) = rowFocus.getOrPut(i) { FocusRequester() }
-    val bulkFocus = remember { FocusRequester() }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var focusedRow by remember { mutableStateOf(0) }
-    var listFocused by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(60); runCatching { acceptFocus(0).requestFocus() } }
-    DOnePopup(onDismissRequest = onDone, stageLayout = true) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(StageColors.Scrim)) {
-            Column(
-                Modifier
-                    .padding(start = maxWidth * (420f / 1920f), top = 150.mpx, bottom = 24.mpx)
-                    .width(1080.mpx)
-                    .stageGlass(30.mpx, overContent = true)
-                    .padding(30.mpx)
-                    .trapAllFocusExit()
-                    .focusGroup(),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.mpx), verticalAlignment = Alignment.CenterVertically) {
-                    DOneIcon(DOneIcon.SPARKLE, a.accent, Modifier.size(18.mpx))
-                    Text(
-                        listOfNotNull(
-                            stringResource(R.string.content_epg_match_button),
-                            matchedCount?.let { pluralStringResource(R.plurals.content_epg_channels_matched, it, it) },
-                        ).joinToString(" · "),
-                        style = stageText(18, 700, 0.02.em), color = a.accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    pluralStringResource(R.plurals.content_epg_review_count, suggestions.size, suggestions.size),
-                    style = stageText(38, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 8.mpx, bottom = 6.mpx),
-                )
-                Text(
-                    stringResource(R.string.content_epg_review_description),
-                    style = stageText(18, 400), color = StageColors.Muted,
-                    modifier = Modifier.padding(bottom = 18.mpx),
-                )
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = (78 * 5).mpx)
-                        .onFocusChanged { listFocused = it.hasFocus }
-                        .then(
-                            Modifier.chNavPaging(
-                                enabled = chNavEnabled,
-                                upSkip = chNavUpSkip,
-                                downSkip = chNavDownSkip,
-                                isFocused = { listFocused },
-                                lastIndex = { suggestions.lastIndex },
-                                currentTargetIndex = { focusedRow },
-                                onJumpToIndex = { i -> scope.jumpLazyListTo(listState, i) { acceptFocus(i).requestFocus() } },
-                            ),
-                        ),
-                ) {
-                    itemsIndexed(suggestions, key = { _, s -> s.channel.id }) { index, s ->
-                        GuideReviewRow(
-                            s, onAccept = { onAccept(s) }, onSkip = { onSkip(s) },
-                            acceptFocus = acceptFocus(index), bulkFocus = bulkFocus,
-                            onFocused = { focusedRow = index },
-                        )
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 22.mpx),
-                    horizontalArrangement = Arrangement.spacedBy(12.mpx),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    StageSurface(onClick = { onIncludeLogos(!includeLogos) }, radius = 15.mpx) { focused ->
-                        Row(
-                            Modifier.height(56.mpx).padding(horizontal = 16.mpx),
-                            horizontalArrangement = Arrangement.spacedBy(12.mpx),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(stringResource(R.string.content_epg_include_logos), style = stageText(18, 700), color = if (focused) a.onAccent else StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            StageSwitch(includeLogos)
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (suggestions.size > 1) {
-                        StageButton(stringResource(R.string.content_epg_skip_all), onClick = onSkipAll, height = 56.mpx, textSize = 19)
-                        StageButton(stringResource(R.string.content_epg_accept_all), onClick = onAcceptAll, height = 56.mpx, textSize = 19, modifier = Modifier.focusRequester(bulkFocus))
-                    }
-                    StageButton(
-                        stringResource(R.string.common_done), onClick = onDone, height = 56.mpx, textSize = 19, tinted = true,
-                        modifier = if (suggestions.size > 1) Modifier else Modifier.focusRequester(bulkFocus),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GuideReviewRow(
-    s: EpgViewModel.EpgMatchSuggestion,
-    onAccept: () -> Unit,
-    onSkip: () -> Unit,
-    acceptFocus: FocusRequester,
-    bulkFocus: FocusRequester,
-    onFocused: () -> Unit,
-) {
-    var hasFocus by remember { mutableStateOf(false) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(78.mpx)
-            .onFocusChanged { hasFocus = it.hasFocus; if (it.hasFocus) onFocused() }
-            .then(if (hasFocus) Modifier.stageFocusLook(StageFocus.FX, 18.mpx) else Modifier)
-            .padding(horizontal = 14.mpx),
-        horizontalArrangement = Arrangement.spacedBy(16.mpx),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GuideFramelessLogo(s.channel.displayLogoUrl, s.channel.name, height = 46.mpx, maxWidth = 76.mpx)
-        Text(s.channel.name, style = stageText(20, 700), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(300.mpx))
-        Text("→", style = stageText(22, 400), color = StageColors.Dim)
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically) {
-            Text(s.epgName ?: s.epgChannelId, style = stageText(18, 400), color = stageTone(Color(0xFFD3DCD8), StageColors.Body), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Text(
-                stringResource(R.string.common_percent, (s.score * 100).toInt()),
-                style = stageText(15, 800), color = LocalStagePalette.current.chipWarnText, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.background(LocalStagePalette.current.chipWarnFill, RoundedCornerShape(8.mpx))
-                    .padding(horizontal = 9.mpx, vertical = 4.mpx),
-            )
-        }
-        StageTool(text = stringResource(R.string.content_epg_accept), icon = DOneIcon.CHECK, onClick = onAccept, modifier = Modifier.focusRequester(acceptFocus))
-        StageTool(
-            text = stringResource(R.string.content_epg_skip), icon = DOneIcon.CLOSE, onClick = onSkip,
-            modifier = Modifier.focusProperties { right = bulkFocus },
-        )
     }
 }
 

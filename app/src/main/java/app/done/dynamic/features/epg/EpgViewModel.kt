@@ -1384,16 +1384,7 @@ class EpgViewModel(
         lastLoadedCategory = _categoryFilter.value
         lastLoadedQuery = q
         lastLoadedAtElapsed = android.os.SystemClock.elapsedRealtime()
-        // Silently apply high-confidence name matches even when a fresh XMLTV had 0 exact tvg-id matches (unmatchedGuide)
-        if (!silentAutoMatchDone && (stored > 0 || unmatchedGuide) && playlistIds.isNotEmpty() && epgActivity.active.value.isEmpty()) {
-            silentAutoMatchDone = true
-            viewModelScope.launch(Dispatchers.IO) {
-                val outcome = runCatching { autoMatcher.run(cust, playlistIds) }.getOrNull() ?: return@launch
-                if (outcome.applied.isNotEmpty()) {
-                    matchInBackground(pid, outcome.applied.toMap())
-                }
-            }
-        }
+        // Manual/auto EPG name-matching disabled: guide binds strictly by tvg-id.
 
         app.done.dynamic.core.CorePerf.log {
             "guide_load channels=${channels.size} rawChannels=${rawChannels.size} " +

@@ -2505,28 +2505,6 @@ fun DOneShell(
         }
     }
 
-    // A Guide auto-match keeps running when the Guide is left, and its review waits there for the
-    // Guide to come back — but finishing off the Guide said nothing at all. Say how it went, here
-    // because this layer is on screen everywhere, the player included. Not on the Guide itself:
-    // there the line beside the button, or the review window, already says it.
-    val epgMatchToast = app.done.dynamic.ui.components.rememberInAppToast()
-    val shellLiveView by liveVm.liveView.collectAsStateWithLifecycle()
-    val guideOnScreen = playerMode != PlayerMode.FULLSCREEN &&
-        (selectedSection == MainSection.EPG ||
-            (selectedSection == MainSection.LIVE_TV && shellLiveView == app.done.dynamic.core.settings.SettingsRepository.LiveView.GUIDE))
-    val currentGuideOnScreen by rememberUpdatedState(guideOnScreen)
-    var finishedMatch by remember { mutableStateOf<app.done.dynamic.features.epg.EpgMatchSummary?>(null) }
-    LaunchedEffect(epgVm) {
-        epgVm.matchFinished.collect { if (!currentGuideOnScreen) finishedMatch = it }
-    }
-    finishedMatch?.let { summary ->
-        val text = app.done.dynamic.features.epg.epgMatchSummaryText(summary)
-        LaunchedEffect(summary) {
-            epgMatchToast.show(text, durationMs = EPG_MATCH_TOAST_MS)
-            finishedMatch = null
-        }
-    }
-    app.done.dynamic.ui.components.InAppToast(epgMatchToast)
 
     // The shell's own notices — subtitle loads, a refused recording, the remote's Favorite and Record
     // keys, a film or catch-up that could not be opened — on this layer, which is on screen everywhere,

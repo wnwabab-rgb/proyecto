@@ -140,8 +140,16 @@ class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Confi
             scope = appScope,
             settings = GlobalContext.get().get(),
         )
-        // The Stage UI's own defaults, once per install, plus one-time UI zoom bump to 100%.
+        // The Stage UI's own defaults, once per install, plus one-time UI zoom bump to 100%,
+        // and clean any leftover raw XMLTV cache files from older builds.
         appScope.launch {
+            runCatching {
+                cacheDir.listFiles()?.forEach { f ->
+                    if (f.name.startsWith("epg_") && (f.name.endsWith(".xmltv") || f.name.endsWith(".xmltv.tmp"))) {
+                        f.delete()
+                    }
+                }
+            }
             runCatching {
                 val repo = GlobalContext.get().get<app.done.dynamic.core.settings.SettingsRepository>()
                 repo.applyStageDefaults()

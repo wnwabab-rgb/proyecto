@@ -81,9 +81,12 @@ internal fun AudioSubtitleDialog(
     onResetSubDelay: () -> Unit = {},
 ) {
     val audioFocus = remember { FocusRequester() }
+    val audioFirstFocus = remember { FocusRequester() }
     val subFocus = remember { FocusRequester() }
+    val subFirstFocus = remember { FocusRequester() }
     val audioListState = rememberLazyListState()
     val subListState = rememberLazyListState()
+    var didInitialFocus by remember { mutableStateOf(false) }
     BackHandler { onDismiss() }
 
     val audioLabels = disambiguatedTrackLabels(audioTracks)
@@ -91,14 +94,46 @@ internal fun AudioSubtitleDialog(
     val selectedAudioIdx = audioTracks.indexOfFirst { it.selected }
     val selectedSubIdx = subTracks.indexOfFirst { it.selected }
 
-    LaunchedEffect(audioTracks.size, subTracks.size, initialFocusSubs) {
-        val targetRequester = if (initialFocusSubs) subFocus else audioFocus
+    fun jumpToSubs(): Boolean =
+        runCatching { subFocus.requestFocus() }.getOrDefault(false) ||
+            runCatching { subFirstFocus.requestFocus() }.getOrDefault(false)
+
+    fun jumpToAudio(): Boolean =
+        runCatching { audioFocus.requestFocus() }.getOrDefault(false) ||
+            runCatching { audioFirstFocus.requestFocus() }.getOrDefault(false)
+
+    val rightToSubs = Modifier.onPreviewKeyEvent { e ->
+        if (e.key == Key.DirectionRight) {
+            if (e.type == KeyEventType.KeyDown) jumpToSubs()
+            true
+        } else {
+            false
+        }
+    }
+    val leftToAudio = Modifier.onPreviewKeyEvent { e ->
+        if (e.key == Key.DirectionLeft) {
+            if (e.type == KeyEventType.KeyDown) jumpToAudio()
+            true
+        } else {
+            false
+        }
+    }
+
+    LaunchedEffect(audioTracks.isNotEmpty(), subTracks.isNotEmpty(), initialFocusSubs) {
+        if (didInitialFocus) return@LaunchedEffect
         repeat(10) {
             androidx.compose.runtime.withFrameNanos { }
             if (selectedAudioIdx >= 0) runCatching { audioListState.scrollToItem(selectedAudioIdx) }
             if (selectedSubIdx >= 0) runCatching { subListState.scrollToItem(selectedSubIdx + 1) }
-            if (runCatching { targetRequester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-            if (runCatching { (if (initialFocusSubs) audioFocus else subFocus).requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            val focused = if (initialFocusSubs) {
+                jumpToSubs() || jumpToAudio()
+            } else {
+                jumpToAudio() || jumpToSubs()
+            }
+            if (focused) {
+                didInitialFocus = true
+                return@LaunchedEffect
+            }
             delay(50)
         }
     }
@@ -129,7 +164,7 @@ internal fun AudioSubtitleDialog(
                     verticalArrangement = Arrangement.spacedBy(4.mpx),
                 ) {
                     if (audioTracks.isEmpty()) {
-                        item {
+                        item(key = "audio_empty") {
                             Text(
                                 stringResource(R.string.player_no_tracks),
                                 style = stageText(18, 400),
@@ -138,24 +173,26 @@ internal fun AudioSubtitleDialog(
                             )
                         }
                     }
-                    items(audioTracks.size) { index ->
+                    items(audioTracks.size, key = { idx -> "audio_${idx}_${audioTracks[idx].mpvId}" }) { index ->
                         val track = audioTracks[index]
                         val isTarget = index == selectedAudioIdx || (selectedAudioIdx < 0 && index == 0)
                         OptionRow(
                             label = audioLabels[index],
                             selected = track.selected,
-                            modifier = if (isTarget) Modifier.focusRequester(audioFocus) else Modifier,
+                            modifier = rightToSubs
+                                .then(if (index == 0) Modifier.focusRequester(audioFirstFocus) else Modifier)
+                                .then(if (isTarget) Modifier.focusRequester(audioFocus) else Modifier),
                             onClick = { onSelectAudio(track) },
                         )
                     }
                     if (onAdjustAudioDelay != null) {
-                        item {
+                        item(key = "audio_adjust_hdr") {
                             app.done.dynamic.ui.stage.StagePopupLabel(
                                 stringResource(R.string.player_adjust),
                                 Modifier.padding(top = 12.mpx),
                             )
                         }
-                        item {
+                        item(key = "audio_av_sync") {
                             StepperRow(
                                 title = stringResource(R.string.player_av_sync),
                                 value = formatDelay(audioDelayMs ?: 0),
@@ -166,10 +203,11 @@ internal fun AudioSubtitleDialog(
                             )
                         }
                         if (onToggleRememberAudioDelay != null) {
-                            item {
+                            item(key = "audio_av_sync_remember") {
                                 app.done.dynamic.ui.stage.StagePopupOption(
                                     title = stringResource(R.string.player_av_sync_remember),
                                     onClick = onToggleRememberAudioDelay,
+                                    modifier = rightToSubs,
                                     leading = { f -> app.done.dynamic.ui.stage.StagePopupCheck(audioDelayRemembered, f) },
                                 )
                             }
@@ -196,48 +234,51 @@ internal fun AudioSubtitleDialog(
                     modifier = Modifier.weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(4.mpx),
                 ) {
-                    item {
+                    item(key = "sub_off") {
                         OptionRow(
                             label = stringResource(R.string.common_off),
                             selected = selectedSubIdx < 0,
-                            modifier = if (selectedSubIdx < 0) Modifier.focusRequester(subFocus) else Modifier,
+                            modifier = leftToAudio
+                                .focusRequester(subFirstFocus)
+                                .then(if (selectedSubIdx < 0) Modifier.focusRequester(subFocus) else Modifier),
                             onClick = onSubOff,
                         )
                     }
-                    items(subTracks.size) { index ->
+                    items(subTracks.size, key = { idx -> "sub_${idx}_${subTracks[idx].mpvId}" }) { index ->
                         val track = subTracks[index]
                         OptionRow(
                             label = subLabels[index],
                             selected = track.selected,
-                            modifier = if (index == selectedSubIdx) Modifier.focusRequester(subFocus) else Modifier,
+                            modifier = leftToAudio
+                                .then(if (index == selectedSubIdx) Modifier.focusRequester(subFocus) else Modifier),
                             onClick = { onSelectSub(track) },
                         )
                     }
                     if (onSearchSubtitles != null || onSelectLocalSubtitle != null || onFindSubtitleInFolder != null) {
-                        item {
+                        item(key = "sub_add_hdr") {
                             app.done.dynamic.ui.stage.StagePopupLabel(
                                 stringResource(R.string.player_add_subtitles),
                                 Modifier.padding(top = 12.mpx),
                             )
                         }
                         if (onSearchSubtitles != null) {
-                            item { ActionRow(stringResource(R.string.player_search_subtitles), DOneIcon.SEARCH, onSearchSubtitles) }
+                            item(key = "sub_search") { ActionRow(stringResource(R.string.player_search_subtitles), DOneIcon.SEARCH, onSearchSubtitles, modifier = leftToAudio) }
                         }
                         if (onSelectLocalSubtitle != null) {
-                            item { ActionRow(stringResource(R.string.player_select_local_subtitle), DOneIcon.FOLDER, onSelectLocalSubtitle) }
+                            item(key = "sub_local") { ActionRow(stringResource(R.string.player_select_local_subtitle), DOneIcon.FOLDER, onSelectLocalSubtitle, modifier = leftToAudio) }
                         }
                         if (onFindSubtitleInFolder != null) {
-                            item { ActionRow(stringResource(R.string.player_subtitle_find_in_folder), DOneIcon.FOLDER, onFindSubtitleInFolder) }
+                            item(key = "sub_folder") { ActionRow(stringResource(R.string.player_subtitle_find_in_folder), DOneIcon.FOLDER, onFindSubtitleInFolder, modifier = leftToAudio) }
                         }
                     }
                     if (onAdjustSubDelay != null) {
-                        item {
+                        item(key = "sub_delay_hdr") {
                             app.done.dynamic.ui.stage.StagePopupLabel(
                                 stringResource(R.string.player_adjust),
                                 Modifier.padding(top = 12.mpx),
                             )
                         }
-                        item {
+                        item(key = "sub_delay") {
                             StepperRow(
                                 title = stringResource(R.string.player_subtitle_timing),
                                 value = formatSubDelay(subDelayMs),
@@ -752,8 +793,8 @@ private fun OptionRow(label: String, selected: Boolean, modifier: Modifier = Mod
 }
 
 @Composable
-private fun ActionRow(label: String, icon: DOneIcon, onClick: () -> Unit) {
-    app.done.dynamic.ui.stage.StagePopupOption(title = label, onClick = onClick, leading = { app.done.dynamic.ui.stage.StagePopupIcon(icon) })
+private fun ActionRow(label: String, icon: DOneIcon, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    app.done.dynamic.ui.stage.StagePopupOption(title = label, onClick = onClick, modifier = modifier, leading = { app.done.dynamic.ui.stage.StagePopupIcon(icon) })
 }
 
 
