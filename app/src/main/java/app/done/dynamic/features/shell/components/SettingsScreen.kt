@@ -473,149 +473,15 @@ fun SettingsScreen(
             focus = rowFocus.getValue(SettingsTab.EPG),
             onClick = { open(SettingsTab.EPG) },
         ),
-        // The guide's own settings, under a divider of their own: they tune the guide, they are not
-        // sources, and sitting straight under the two source lists they read as if they were.
-        RootRow(
-            "epg_offset", TileTone.SECONDARY, DOneIcon.EPG,
-            heading = stringResource(R.string.settings_part_guide_catchup),
-            title = stringResource(R.string.content_epg_time_offset),
-            desc = stringResource(R.string.settings_epg_offset_root_description),
-            chip = epgShiftLabel(epgOffset),
-            chipTone = if (epgOffset == 0) TileTone.SECONDARY else TileTone.PRIMARY,
-            focus = epgOffsetRowFocus,
-            onClick = { saveScroll(); dialogReturn = epgOffsetRowFocus; showEpgOffset = true },
-        ),
-        *stageGuideRows(settingsVm, stageSettings) { saveScroll(); dialogReturn = it }.toTypedArray(),
-        // How far ahead the guide is stored. Global rather than per-source: it is one horizon that
-        // every feed is trimmed to, so it sits beside the other guide-wide setting, not inside a feed.
-        RootRow(
-            "guide_days", TileTone.SECONDARY, DOneIcon.EPG,
-            title = stringResource(R.string.settings_epg_guide_days),
-            chip = pluralStringResource(R.plurals.settings_epg_guide_days_value, guideDays, guideDays),
-            chipTone = TileTone.PRIMARY,
-            focus = guideDaysRowFocus,
-            onClick = { saveScroll(); dialogReturn = guideDaysRowFocus; showGuideDays = true },
-        ),
-        // Sits with the EPG offset, not with Playback: both answer "the guide/archive clock is wrong",
-        // and a user fixing one almost always looks at the other next.
-        RootRow(
-            "catchup", TileTone.SECONDARY, DOneIcon.CATCHUP,
-            title = stringResource(R.string.settings_catchup),
-            desc = if (catchupChannels > 0) pluralStringResource(R.plurals.settings_catchup_supported, catchupChannels, catchupChannels)
-                else stringResource(R.string.settings_catchup_unavailable),
-            chip = when (catchupTz) {
-                SettingsRepository.CatchupTimezone.AUTOMATIC -> stringResource(R.string.settings_catchup_timezone_automatic)
-                SettingsRepository.CatchupTimezone.DEVICE -> stringResource(R.string.settings_device)
-                SettingsRepository.CatchupTimezone.MANUAL -> utcOffsetLabel(catchupOffset)
-            },
-            chipTone = TileTone.PRIMARY,
-            focus = catchupRowFocus,
-            onClick = { saveScroll(); dialogReturn = catchupRowFocus; showCatchupTime = true },
-        ),
-        if (playlistSources.isNotEmpty()) RootRow(
-            "catchup_sources", TileTone.SECONDARY, DOneIcon.CATCHUP,
-            title = stringResource(R.string.settings_catchup_timezone_per_playlist),
-            desc = stringResource(R.string.settings_catchup_timezone_per_playlist_description),
-            chip = if (catchupOverrides == 0) stringResource(R.string.common_off)
-                else pluralStringResource(R.plurals.settings_live_preroll_overrides, catchupOverrides, catchupOverrides),
-            chipTone = if (catchupOverrides > 0) TileTone.PRIMARY else TileTone.SECONDARY,
-            focus = catchupSourcesRowFocus,
-            onClick = { saveScroll(); dialogReturn = catchupSourcesRowFocus; showCatchupSources = true },
-        ) else null,
-        RootGroup("group_appearance", stringResource(R.string.settings_appearance_group), DOneIcon.PALETTE, stringResource(R.string.settings_group_summary_appearance)),
-        RootRow(
-            "ui_zoom", TileTone.SECONDARY, DOneIcon.ZOOM,
-            title = stringResource(R.string.settings_ui_zoom), desc = stringResource(R.string.settings_ui_zoom_description),
-            chip = stringResource(R.string.common_percent, uiZoomPercent), chipTone = TileTone.SECONDARY,
-            focus = zoomRowFocus,
-            onClick = { saveScroll(); dialogReturn = zoomRowFocus; showZoom = true },
-        ),
-        RootGroup("group_layout", stringResource(R.string.settings_group_layout), DOneIcon.LIST_GRID, stringResource(R.string.settings_group_summary_layout)),
-        RootRow(
-            "vod_layout", TileTone.PRIMARY, DOneIcon.LIST_GRID,
-            title = stringResource(R.string.settings_vod_layout),
-            desc = stringResource(R.string.settings_vod_layout_description),
-            chip = stringResource(vodLayoutLabelRes(vodLayout)),
-            chipTone = if (vodLayout == app.done.dynamic.core.settings.SettingsRepository.VodLayout.CINEMATIC) TileTone.PRIMARY else TileTone.SECONDARY,
-            focus = vodLayoutRowFocus,
-            onClick = { saveScroll(); dialogReturn = vodLayoutRowFocus; showVodLayout = true },
-        ),
-        RootRow(
-            tabRowKey(SettingsTab.PANEL_WIDTH), TileTone.PRIMARY, DOneIcon.PANEL_WIDTH,
-            title = stringResource(R.string.settings_panel_width),
-            desc = stringResource(R.string.settings_panel_width_description),
-            chip = if (panelWidthCustom) stringResource(R.string.settings_live_latency_custom) else stringResource(R.string.settings_subtitle_default),
-            chipTone = if (panelWidthCustom) TileTone.PRIMARY else TileTone.SECONDARY,
-            focus = rowFocus.getValue(SettingsTab.PANEL_WIDTH),
-            onClick = { open(SettingsTab.PANEL_WIDTH) },
-        ),
-        RootRow(
-            tabRowKey(SettingsTab.GUIDE_WIDTH), TileTone.PRIMARY, DOneIcon.EPG,
-            title = stringResource(R.string.settings_guide_width),
-            desc = stringResource(R.string.settings_guide_width_description),
-            chip = if (guideWidthCustom) stringResource(R.string.settings_live_latency_custom) else stringResource(R.string.settings_subtitle_default),
-            chipTone = if (guideWidthCustom) TileTone.PRIMARY else TileTone.SECONDARY,
-            focus = rowFocus.getValue(SettingsTab.GUIDE_WIDTH),
-            onClick = { open(SettingsTab.GUIDE_WIDTH) },
-        ),
-        RootRow(
-            "browsing_lists", TileTone.PRIMARY, DOneIcon.LIST_GRID,
-            title = stringResource(R.string.settings_browsing_lists), desc = stringResource(R.string.settings_browsing_description),
-            chevron = true,
-            focus = rowFocus.getValue(SettingsTab.BROWSING),
-            onClick = { open(SettingsTab.BROWSING) },
-        ),
-        RootRow(
-            tabRowKey(SettingsTab.HOME), TileTone.SECONDARY, DOneIcon.HOME,
-            title = stringResource(R.string.settings_home_root), desc = stringResource(R.string.settings_home_root_description),
-            focus = rowFocus.getValue(SettingsTab.HOME),
-            onClick = { open(SettingsTab.HOME) },
-        ),
-        RootRow(
-            tabRowKey(SettingsTab.CONTENT_MENUS), TileTone.PRIMARY, DOneIcon.MENU,
-            title = stringResource(R.string.settings_content_menus_title),
-            desc = stringResource(R.string.settings_content_menus_description),
-            focus = rowFocus.getValue(SettingsTab.CONTENT_MENUS),
-            onClick = { open(SettingsTab.CONTENT_MENUS) },
-        ),
-        RootRow(
-            tabRowKey(SettingsTab.CH_NAV), TileTone.PRIMARY, DOneIcon.CH_NAV,
-            title = "Control remoto y teclas",
-            desc = "Asigná las teclas del control remoto para cada función, botones del reproductor y atajos rápidos.",
-            chip = if (chNavEnabled) stringResource(R.string.common_on) else stringResource(R.string.common_off),
-            chipTone = if (chNavEnabled) TileTone.PRIMARY else TileTone.SECONDARY,
-            focus = rowFocus.getValue(SettingsTab.CH_NAV),
-            onClick = { open(SettingsTab.CH_NAV) },
-        ),
-        RootGroup("group_content_metadata", stringResource(R.string.settings_group_content_metadata), DOneIcon.IMAGE, stringResource(R.string.settings_group_summary_content_metadata)),
         RootRow(
             tabRowKey(SettingsTab.CUSTOMIZE), TileTone.PRIMARY, DOneIcon.SORT,
             title = stringResource(R.string.settings_customize), desc = stringResource(R.string.settings_customize_nav_description),
             focus = rowFocus.getValue(SettingsTab.CUSTOMIZE),
             onClick = { open(SettingsTab.CUSTOMIZE) },
         ),
-        RootRow(
-            tabRowKey(SettingsTab.METADATA), TileTone.PRIMARY, DOneIcon.IMAGE,
-            title = stringResource(R.string.settings_tmdb), desc = stringResource(R.string.settings_metadata_root_description),
-            focus = rowFocus.getValue(SettingsTab.METADATA),
-            onClick = { open(SettingsTab.METADATA) },
-            // Two services feed the library's details: TMDB (posters, plots, cast) and TheIntroDB (skip
-            // times). Each has its own screen under one heading.
-            heading = stringResource(R.string.settings_heading_metadata),
-        ),
-        RootRow(
-            tabRowKey(SettingsTab.THEINTRODB), TileTone.PRIMARY, DOneIcon.SKIP_NEXT,
-            title = stringResource(R.string.settings_theintrodb), desc = stringResource(R.string.settings_theintrodb_root_description),
-            focus = rowFocus.getValue(SettingsTab.THEINTRODB),
-            onClick = { open(SettingsTab.THEINTRODB) },
-        ),
-        RootRow(
-            tabRowKey(SettingsTab.OPEN_SUBTITLES), TileTone.PRIMARY, DOneIcon.SUBTITLE,
-            title = stringResource(R.string.settings_open_subtitles), desc = stringResource(R.string.settings_open_subtitles_description),
-            heading = stringResource(R.string.player_subtitles),
-            focus = rowFocus.getValue(SettingsTab.OPEN_SUBTITLES),
-            onClick = { open(SettingsTab.OPEN_SUBTITLES) },
-        ),
+        RootGroup("group_appearance", stringResource(R.string.settings_appearance_group), DOneIcon.PALETTE, stringResource(R.string.settings_group_summary_appearance)),
+        RootGroup("group_layout", stringResource(R.string.settings_group_layout), DOneIcon.LIST_GRID, stringResource(R.string.settings_group_summary_layout)),
+        RootGroup("group_content_metadata", stringResource(R.string.settings_group_content_metadata), DOneIcon.IMAGE, stringResource(R.string.settings_group_summary_content_metadata)),
         RootGroup("group_player", stringResource(R.string.settings_vp_cat_player), DOneIcon.PLAY, ""),
         RootGroup("group_picture", stringResource(R.string.settings_vp_cat_picture), DOneIcon.VIDEO, ""),
         RootGroup("group_sound", stringResource(R.string.settings_group_sound_subtitles), DOneIcon.HEADPHONES, ""),
@@ -646,22 +512,16 @@ fun SettingsScreen(
             focus = startupRowFocus,
             onClick = { saveScroll(); dialogReturn = startupRowFocus; showStartup = true },
         ),
-        *autoStartRootRows(autoStart).toTypedArray(),
+        RootRow(
+            tabRowKey(SettingsTab.CH_NAV), TileTone.PRIMARY, DOneIcon.CH_NAV,
+            title = "Control remoto y teclas",
+            desc = "Asigná las teclas del control remoto para cada función, botones del reproductor y atajos rápidos.",
+            chip = if (chNavEnabled) stringResource(R.string.common_on) else stringResource(R.string.common_off),
+            chipTone = if (chNavEnabled) TileTone.PRIMARY else TileTone.SECONDARY,
+            focus = rowFocus.getValue(SettingsTab.CH_NAV),
+            onClick = { open(SettingsTab.CH_NAV) },
+        ),
         *app.done.dynamic.features.settings.lock.settingsLockRootRows(settingsLock, settingsLockVm) { saveScroll(); dialogReturn = settingsLock.rowFocus }.toTypedArray(),
-        RootRow(
-            tabRowKey(SettingsTab.NETWORK), TileTone.SECONDARY, DOneIcon.NETWORK,
-            heading = stringResource(R.string.settings_group_network),
-            title = stringResource(R.string.common_proxy), desc = stringResource(R.string.settings_proxy_description),
-            focus = rowFocus.getValue(SettingsTab.NETWORK),
-            onClick = { open(SettingsTab.NETWORK) },
-        ),
-        RootRow(
-            tabRowKey(SettingsTab.DNS), TileTone.SECONDARY, DOneIcon.DNS,
-            title = stringResource(R.string.settings_dns),
-            desc = stringResource(R.string.settings_dns_description),
-            focus = rowFocus.getValue(SettingsTab.DNS),
-            onClick = { open(SettingsTab.DNS) },
-        ),
         // About and the error log live in More. A page of facts and a log are
         // not preferences; both are More rows now, opening the very same dialogs.
     )
@@ -968,23 +828,55 @@ fun SettingsScreen(
                 listOf(R.string.settings_catchup_player), R.string.settings_search_keywords_catchup, DOneIcon.CATCHUP) { saveScroll(); dialogReturn = searchFieldFocus; showCatchupTime = true }
         // A setting is found by its own name only: "play" lists every setting with "play" in its name.
         val needle = searchQuery.trim().lowercase()
-        val standardGroupPrefixes = if (advancedSettingsOn) emptySet() else setOf(
-            stringResource(R.string.settings_group_profile).lowercase(),
-            stringResource(R.string.settings_group_sources).lowercase(),
-            stringResource(R.string.settings_group_appearance).lowercase(),
-            stringResource(R.string.settings_group_layout).lowercase(),
-            stringResource(R.string.settings_group_content_metadata).lowercase(),
-            stringResource(R.string.settings_vp_cat_player).lowercase(),
-            stringResource(R.string.settings_group_sound_subtitles).lowercase(),
-            stringResource(R.string.settings_live_tv).lowercase(),
-            stringResource(R.string.settings_group_app).lowercase(),
-            stringResource(R.string.settings_app_group).lowercase(),
+        val allowedVideoKeys = setOf(
+            "vp_channel_numbers", "vp_live_preview", "vp_preview_audio", "vp_preview_on_ok",
+            "vp_audio_sync", "vp_audio_lang", "vp_sub_lang", "vp_sub_style",
         )
-        (entries + videoEntries + screenRowEntries)
-            .filter { e ->
-                e.title.lowercase().contains(needle) &&
-                    (advancedSettingsOn || standardGroupPrefixes.any { pref -> e.group.lowercase().startsWith(pref) })
-            }
+        val activeSearchEntries = listOfNotNull(
+            SettingsSearchEntry(stringResource(R.string.settings_group_sources), stringResource(R.string.settings_playlists), stringResource(R.string.settings_search_keywords_playlists), DOneIcon.PLAYLIST, TileTone.PRIMARY) { open(SettingsTab.SOURCES) },
+            SettingsSearchEntry(stringResource(R.string.settings_group_sources), stringResource(R.string.settings_epg_sources), stringResource(R.string.settings_search_keywords_epg), DOneIcon.EPG, TileTone.PRIMARY) { open(SettingsTab.EPG) },
+            SettingsSearchEntry(stringResource(R.string.settings_group_sources), stringResource(R.string.settings_customize), stringResource(R.string.settings_search_keywords_customize), DOneIcon.SORT, TileTone.PRIMARY) { open(SettingsTab.CUSTOMIZE) },
+            SettingsSearchEntry(stringResource(R.string.settings_app_group), stringResource(R.string.settings_language), stringResource(R.string.settings_search_keywords_language), DOneIcon.LANGUAGE, TileTone.PRIMARY,
+                chip = languageChip, chipTone = TileTone.PRIMARY) { open(SettingsTab.LANGUAGE) },
+            SettingsSearchEntry(stringResource(R.string.settings_group_app), stringResource(R.string.settings_app_startup), stringResource(R.string.settings_search_keywords_startup), DOneIcon.POWER, TileTone.SECONDARY,
+                chip = startupLabel(startupMode)) { saveScroll(); dialogReturn = searchFieldFocus; showStartup = true },
+            SettingsSearchEntry(stringResource(R.string.settings_group_app), "Control remoto y teclas", stringResource(R.string.settings_search_keywords_ch), DOneIcon.CH_NAV, TileTone.PRIMARY,
+                chip = if (chNavEnabled) stringResource(R.string.common_on) else stringResource(R.string.common_off), chipTone = if (chNavEnabled) TileTone.PRIMARY else TileTone.SECONDARY) { open(SettingsTab.CH_NAV) },
+            *app.done.dynamic.features.settings.lock.settingsLockSearchEntries(settingsLock, settingsLockVm) { saveScroll(); dialogReturn = searchFieldFocus }.toTypedArray(),
+            SettingsSearchEntry(app.done.dynamic.features.settings.videoRowPath("vp_live_preview"), stringResource(R.string.settings_quick_live_preview), stringResource(R.string.settings_search_keywords_live_preview), DOneIcon.LIVE_TV, TileTone.TERTIARY,
+                chip = if (livePreview) stringResource(R.string.common_on) else stringResource(R.string.common_off), chipTone = if (livePreview) TileTone.PRIMARY else TileTone.SECONDARY, showChevron = false) { toggleLivePreview(searchFieldFocus) },
+            SettingsSearchEntry(app.done.dynamic.features.settings.videoRowPath("vp_preview_audio"), stringResource(R.string.settings_preview_audio), stringResource(R.string.settings_search_keywords_sound), DOneIcon.AUDIO, TileTone.SECONDARY,
+                chip = if (previewAudio) stringResource(R.string.common_on) else stringResource(R.string.common_off), chipTone = if (previewAudio) TileTone.PRIMARY else TileTone.SECONDARY, showChevron = false) { settingsVm.setLivePreviewAudio(!previewAudio) },
+            SettingsSearchEntry(app.done.dynamic.features.settings.videoRowPath("vp_channel_numbers"), stringResource(R.string.settings_quick_channel_numbers), stringResource(R.string.settings_search_keywords_channel_numbers), DOneIcon.LIVE_TV, TileTone.PRIMARY,
+                chip = if (channelNumbers) stringResource(R.string.common_on) else stringResource(R.string.common_off), chipTone = if (channelNumbers) TileTone.PRIMARY else TileTone.SECONDARY, showChevron = false) { settingsVm.setDirectTune(!channelNumbers) },
+            SettingsSearchEntry(app.done.dynamic.features.settings.videoRowPath("vp_sub_style"), stringResource(R.string.settings_subtitle_appearance), stringResource(R.string.settings_search_keywords_subtitle_appearance), DOneIcon.SUBTITLE, TileTone.TERTIARY) { open(SettingsTab.SUBTITLE_STYLE) },
+        ) + app.done.dynamic.features.settings.VIDEO_QUICK_ROWS
+            .filter { it.key in allowedVideoKeys && it.key !in setOf("vp_live_preview", "vp_preview_audio", "vp_channel_numbers", "vp_sub_style") }
+            .map { ref ->
+                val binding = androidx.compose.runtime.key(ref.key) {
+                    app.done.dynamic.features.settings.videoQuickBinding(ref.key, settingsVm)
+                }
+                SettingsSearchEntry(
+                    app.done.dynamic.features.settings.videoRowPath(ref.key),
+                    stringResource(ref.titleRes),
+                    if (ref.section == app.done.dynamic.features.settings.SECTION_SOUND || ref.key == "vp_audio_lang") audioKeywords else videoKeywords,
+                    ref.icon,
+                    TileTone.TERTIARY,
+                    chip = binding?.chip,
+                    chipTone = if (binding?.primaryChip == true) TileTone.PRIMARY else TileTone.SECONDARY,
+                    showChevron = binding?.onToggle == null,
+                    onClick = binding?.onToggle ?: jumpTo(ref),
+                )
+            } + rowsOf(
+                stringResource(R.string.settings_breadcrumb, app.done.dynamic.features.settings.videoRowPath("vp_sub_style"), stringResource(R.string.settings_subtitle_appearance)),
+                app.done.dynamic.features.settings.SUBTITLE_APPEARANCE_SEARCH_ROWS, R.string.settings_search_keywords_subtitle_appearance, DOneIcon.SUBTITLE, jumpTo(subStyleRef),
+            ) + rowsOf(
+                stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_group_app), "Control remoto y teclas"),
+                app.done.dynamic.features.settings.PLAYER_BUTTONS_SEARCH_ROWS, R.string.settings_search_keywords_ch, DOneIcon.CH_NAV,
+            ) { open(SettingsTab.CH_NAV) }
+        if (false) (entries + videoEntries + screenRowEntries).size
+        activeSearchEntries
+            .filter { e -> e.title.lowercase().contains(needle) }
             .distinctBy { it.group + it.title }
     }
     val searching = searchQuery.isNotBlank() || searchMode
@@ -998,14 +890,14 @@ fun SettingsScreen(
     val pageCount = when {
         searching && searchQuery.isBlank() -> ""
         searching -> pluralStringResource(R.plurals.settings_match_count, searchResults.size, searchResults.size)
+        group == SettingsGroup.PLAYER -> pluralStringResource(R.plurals.settings_setting_count, 8, 8)
         group.video != null -> videoGroupCount(group.video, settingsVm).let { n ->
-            val all = n + if (group == SettingsGroup.WATCHING) 4 + app.done.dynamic.features.settings.PROFILE_WATCHING_ROW_COUNT else 0
-            pluralStringResource(R.plurals.settings_setting_count, all, all)
+            pluralStringResource(R.plurals.settings_setting_count, n, n)
         }
         group == SettingsGroup.PROFILE -> app.done.dynamic.features.settings.profileCount().let { n ->
             pluralStringResource(R.plurals.settings_profile_count, n, n)
         }
-        else -> (selectedRows.size + if (group == SettingsGroup.APP) videoGroupCount(VideoGroup.DIAGNOSTICS, settingsVm) else 0).let { n ->
+        else -> (selectedRows.size + if (group == SettingsGroup.APP) 3 else 0).let { n ->
             pluralStringResource(R.plurals.settings_setting_count, n, n)
         }
     }
@@ -1042,16 +934,15 @@ fun SettingsScreen(
                 searching -> searchResults.forEach { e ->
                     StageSearchResultRow(e.icon, e.group, e.title, e.chip, onClick = e.onClick)
                 }
+                group == SettingsGroup.PLAYER -> {
+                    CustomPlaybackPreferencesRows()
+                }
                 group.video != null -> {
-                    if (group.titleRes == R.string.settings_vp_cat_player) {
-                        CustomPlaybackPreferencesRows()
-                    }
                     VideoPlayerGroupRows(
                         group.video, pageScroll,
                         openMiniPlayer = openMiniPlayer,
                         focusRowKey = videoRowKey,
                     )
-                    // Recording settings removed.
                 }
                 group == SettingsGroup.PROFILE -> app.done.dynamic.features.settings.ProfileSettingsRows(onOpenBackup = { open(SettingsTab.BACKUP) })
                 // Only Quick can be empty, and only because the user emptied it.
@@ -1072,13 +963,9 @@ fun SettingsScreen(
                             focus = if (row.key == menuReturnKey) menuReturnFocus else null,
                         )
                     }
-                    if (group == SettingsGroup.APPEARANCE) {
-                        TvSafeAreaSettingsRow()
-                    }
                     if (group == SettingsGroup.APP) {
                         AppModeAndDiagnosticRows()
                         ImageCacheMaintenanceRows()
-                        VideoPlayerGroupRows(VideoGroup.DIAGNOSTICS, pageScroll, firstHeading = false)
                     }
                 }
             }
@@ -2220,18 +2107,15 @@ private fun CustomPlaybackPreferencesRows() {
     val context = androidx.compose.ui.platform.LocalContext.current
     remember(context) { app.done.dynamic.player.PlaybackUiPrefs.init(context) }
     val audioDecoder by app.done.dynamic.player.PlaybackUiPrefs.audioDecoderMode.collectAsStateWithLifecycle()
-    val amlogicFix by app.done.dynamic.player.PlaybackUiPrefs.amlogicResolutionFix.collectAsStateWithLifecycle()
-    val smartLatam by app.done.dynamic.player.PlaybackUiPrefs.smartLatamAudioSubs.collectAsStateWithLifecycle()
     val barPos by app.done.dynamic.player.PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
     val liveZoom by app.done.dynamic.player.PlaybackUiPrefs.liveZoomMode.collectAsStateWithLifecycle()
     val vodZoom by app.done.dynamic.player.PlaybackUiPrefs.vodZoomMode.collectAsStateWithLifecycle()
     val seriesZoom by app.done.dynamic.player.PlaybackUiPrefs.seriesZoomMode.collectAsStateWithLifecycle()
     val endCardOn by app.done.dynamic.player.PlaybackUiPrefs.endCardEnabled.collectAsStateWithLifecycle()
     val endCardSecs by app.done.dynamic.player.PlaybackUiPrefs.endCardSeconds.collectAsStateWithLifecycle()
-    val showBitrate by app.done.dynamic.player.PlaybackUiPrefs.showStreamBitrate.collectAsStateWithLifecycle()
-    val trailerHeight by app.done.dynamic.player.PlaybackUiPrefs.trailerMaxHeight.collectAsStateWithLifecycle()
+    val epLayout by app.done.dynamic.player.PlaybackUiPrefs.episodeLayoutMode.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Reproductor y códecs", 11, first = true)
+    StageSettingsHeading("Reproductor", 8, first = true)
 
     val decoderModes = app.done.dynamic.player.AudioDecoderMode.entries
     StageSettingRow(
@@ -2246,54 +2130,6 @@ private fun CustomPlaybackPreferencesRows() {
         onStep = { d ->
             val nextIdx = (decoderModes.indexOf(audioDecoder) + d + decoderModes.size) % decoderModes.size
             app.done.dynamic.player.PlaybackUiPrefs.setAudioDecoderMode(context, decoderModes[nextIdx])
-        },
-    )
-
-    StageSettingRow(
-        icon = DOneIcon.VIDEO,
-        title = "Corrección de resolución (AmLogic)",
-        desc = "Reinicia el decodificador y la superficie al cambiar de canal. Dejalo apagado para zapping instantáneo; activalo solo si notás tirones al cambiar de resolución.",
-        value = SettingValue.Switch(amlogicFix),
-        onClick = { app.done.dynamic.player.PlaybackUiPrefs.setAmlogicResolutionFix(context, !amlogicFix) },
-    )
-
-    StageSettingRow(
-        icon = DOneIcon.SUBTITLE,
-        title = "Prioridad inteligente Español Latino (es-419)",
-        desc = "Elige automáticamente audio Español Latino; si solo hay idioma original, activa subtítulos en español (o forzados si hay doblaje).",
-        value = SettingValue.Switch(smartLatam),
-        onClick = { app.done.dynamic.player.PlaybackUiPrefs.setSmartLatamAudioSubs(context, !smartLatam) },
-    )
-
-    StageSettingRow(
-        icon = DOneIcon.PLAY_CIRCLE,
-        title = "Resolución de tráilers",
-        desc = "Calidad máxima al reproducir tráilers en audio original sin doblajes (1080p por defecto; 720p si la conexión es lenta).",
-        value = SettingValue.Segmented(
-            listOf("720p", "1080p"),
-            if (trailerHeight <= 720) 0 else 1,
-        ),
-        onClick = {
-            val next = if (trailerHeight <= 720) 1080 else 720
-            app.done.dynamic.player.PlaybackUiPrefs.setTrailerMaxHeight(context, next)
-            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "TRAILER_RES=${next}p")
-        },
-        onStep = { d ->
-            val next = if (d < 0) 720 else 1080
-            app.done.dynamic.player.PlaybackUiPrefs.setTrailerMaxHeight(context, next)
-            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "TRAILER_RES=${next}p")
-        },
-    )
-
-    StageSettingRow(
-        icon = DOneIcon.VIDEO,
-        title = "Mostrar velocidad de bits (Mb/s)",
-        desc = "Muestra la tasa de bits del video en tiempo real en la barra del reproductor (estilo OTT Navigator).",
-        value = SettingValue.Switch(showBitrate),
-        onClick = {
-            val next = !showBitrate
-            app.done.dynamic.player.PlaybackUiPrefs.setShowStreamBitrate(context, next)
-            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "SHOW_BITRATE=$next")
         },
     )
 
@@ -2385,6 +2221,27 @@ private fun CustomPlaybackPreferencesRows() {
             val next = endSecChoices[(curIdx + d).coerceIn(0, endSecChoices.lastIndex)]
             app.done.dynamic.player.PlaybackUiPrefs.setEndCardSeconds(context, next)
             app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "END_CARD_SEC=$next")
+        },
+    )
+
+    StageSettingRow(
+        icon = DOneIcon.LIST_GRID,
+        title = "Vista de episodios en Series",
+        desc = "Elige cómo se muestran los capítulos en todas las series: Lista, Grilla o Carrusel.",
+        value = SettingValue.Segmented(
+            listOf("Lista", "Grilla", "Carrusel"),
+            epLayout.ordinal,
+        ),
+        onClick = {
+            val next = epLayout.next()
+            app.done.dynamic.player.PlaybackUiPrefs.setEpisodeLayoutMode(context, next)
+            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "EPISODE_LAYOUT=${next.key}")
+        },
+        onStep = { d ->
+            val vals = app.done.dynamic.player.EpisodeLayoutMode.entries
+            val next = vals[(epLayout.ordinal + d).mod(vals.size)]
+            app.done.dynamic.player.PlaybackUiPrefs.setEpisodeLayoutMode(context, next)
+            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "EPISODE_LAYOUT=${next.key}")
         },
     )
 }
@@ -2543,27 +2400,10 @@ private fun TvSafeAreaSettingsRow() {
 private fun AppModeAndDiagnosticRows() {
     val context = LocalContext.current
     remember(context) { app.done.dynamic.player.PlaybackUiPrefs.init(context) }
-    val advancedMode by app.done.dynamic.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
     val silentSync by app.done.dynamic.player.PlaybackUiPrefs.silentSyncMode.collectAsStateWithLifecycle()
-    var showQrDialog by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
 
-    StageSettingsHeading("Perfil de ajustes y diagnóstico", 3, first = false)
-    StageSettingRow(
-        icon = DOneIcon.SPARKLE,
-        title = "Modo de configuración",
-        desc = "Estándar muestra los ajustes esenciales; Avanzado desbloquea las 12 secciones completas (TMDB, imagen, red, grabaciones y opciones técnicas).",
-        value = SettingValue.Segmented(
-            listOf("Estándar", "Avanzado"),
-            if (advancedMode) 1 else 0,
-        ),
-        onClick = {
-            app.done.dynamic.player.PlaybackUiPrefs.setAdvancedSettingsMode(context, !advancedMode)
-            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "USER_MODE=${if (!advancedMode) "AVANZADO" else "ESTANDAR"}")
-        },
-        onStep = {
-            app.done.dynamic.player.PlaybackUiPrefs.setAdvancedSettingsMode(context, !advancedMode)
-        },
-    )
+    StageSettingsHeading("Sincronización y diagnóstico", 2, first = false)
     StageSettingRow(
         icon = DOneIcon.REFRESH,
         title = "Sincronización silenciosa de listas",
@@ -2573,12 +2413,12 @@ private fun AppModeAndDiagnosticRows() {
     )
     StageSettingRow(
         icon = DOneIcon.INFO,
-        title = "Reporte detallado de actividad (QR)",
-        desc = "Genera un código QR local para bajar en tu celular el registro completo de acciones, pantalla, reproductor y errores (no ocupa caché).",
-        value = SettingValue.Action("Abrir QR"),
-        onClick = { showQrDialog = true },
+        title = "Reporte de actividad local",
+        desc = "Muestra la dirección local (Wi-Fi o Ethernet) para bajar en tu PC o celular el registro de actividad, pantalla, reproductor y errores (no ocupa caché).",
+        value = SettingValue.Action("Ver enlace"),
+        onClick = { showReportDialog = true },
     )
-    if (showQrDialog) {
-        app.done.dynamic.features.diagnostics.QrDiagnosticDialog(onDismiss = { showQrDialog = false })
+    if (showReportDialog) {
+        app.done.dynamic.features.diagnostics.QrDiagnosticDialog(onDismiss = { showReportDialog = false })
     }
 }

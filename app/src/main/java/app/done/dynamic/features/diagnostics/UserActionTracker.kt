@@ -425,17 +425,14 @@ fun QrDiagnosticDialog(onDismiss: () -> Unit) {
         onDispose { srv.stop() }
     }
 
-    val qrBitmap = remember(url) {
-        url?.let { MiniQrEncoder.encodeToBitmap(it, pixelSize = 320) }
-    }
     val recent = remember(refreshTick) { UserActionTracker.recentPreview(6) }
     val totalEvents = remember(refreshTick) { UserActionTracker.eventCount() }
 
     StagePopup(
         onDismiss = onDismiss,
-        title = "Descargar reporte (PC o QR)",
-        body = "Escribí esta dirección en el navegador de tu PC (cable Ethernet o Wi-Fi) para descargar el archivo .txt directo, o escaneá el QR con el celular. Guardado fuera de la caché.",
-        width = 880.mpx,
+        title = "Descargar reporte local",
+        body = "Escribí esta dirección en el navegador de tu PC o celular (misma red Wi-Fi o Ethernet) para descargar el archivo .txt directo. Guardado fuera de la caché.",
+        width = 820.mpx,
         buttons = {
             StageButton(
                 text = "Limpiar registro",
@@ -459,27 +456,9 @@ fun QrDiagnosticDialog(onDismiss: () -> Unit) {
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.mpx),
-            horizontalArrangement = Arrangement.spacedBy(24.mpx),
+            horizontalArrangement = Arrangement.spacedBy(16.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(216.mpx)
-                    .clip(RoundedCornerShape(16.mpx))
-                    .background(Color.White)
-                    .padding(12.mpx),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (qrBitmap != null) {
-                    Image(
-                        bitmap = qrBitmap.asImageBitmap(),
-                        contentDescription = "QR de descarga de reporte",
-                        modifier = Modifier.size(192.mpx),
-                    )
-                } else {
-                    Text("Sin red local", style = stageText(16, 700), color = Color.Black)
-                }
-            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.mpx)) {
                 Text(
                     url ?: "Conectá el TV por cable Ethernet o Wi-Fi para generar el enlace local",

@@ -187,7 +187,7 @@ fun Onboarding(
                             WizardCard(
                                 DOneIcon.PHONE,
                                 "Agregar una lista nueva",
-                                "Escaneá el QR desde tu celular o PC para elegir nombre, avatar y cargar la nueva lista",
+                                "Abrí la dirección local desde tu celular o PC para elegir nombre, avatar y cargar la nueva lista",
                             ) { step = Step.ADD_SOURCE_REMOTE },
                         )
                     }

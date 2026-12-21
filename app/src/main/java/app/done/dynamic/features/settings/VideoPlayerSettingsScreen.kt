@@ -98,15 +98,15 @@ internal fun videoSectionCounts(vm: SettingsViewModel): List<Int> {
     val multiview by vm.multiviewEnabled.collectAsStateWithLifecycle()
     val perPlaylist = sources.isNotEmpty()
     return listOf(
-        5 + (if (perPlaylist) 2 else 0),
-        5 + (if (vm.tunnelingSupported) 1 else 0),
-        3,
-        3,
-        4 + (if (livePreview) 2 else 0) + (if (timeshift) 1 else 0),
-        3 + (if (perPlaylist) 3 else 0),
-        2,
-        2 + (if (multiview) 1 else 0) + (if (app.done.dynamic.features.pip.PictureInPicture.supported()) 1 else 0),
-        9, 3, 2, 2,
+        0,
+        0,
+        0,
+        0,
+        2 + (if (livePreview) 2 else 0),
+        0,
+        0,
+        0,
+        1, 3, 0, 0,
     )
 }
 
@@ -750,7 +750,7 @@ internal fun VideoPlayerGroupRows(
         ),
     ) {
         group.parts.forEachIndexed { partIndex, (headingRes, sections) ->
-            if (!advancedMode && sections.all { it == SECTION_STREAMING || it == SECTION_LIVE_TUNING }) {
+            if (sections.all { it == SECTION_PLAYER || it == SECTION_STREAMING || it == SECTION_LIVE_TUNING || it == SECTION_DIAGNOSTICS }) {
                 return@forEachIndexed
             }
             StageSettingsHeading(stringResource(headingRes), sections.sumOf { counts[it] }, first = firstHeading && partIndex == 0)
@@ -1035,46 +1035,6 @@ internal fun VideoPlayerGroupRows(
                 onClick = { savedScroll = scrollState.value; dialog = Dialog.PREVIEW_ON_OK },
             )
         }
-        KeyedSettingRow(
-            quickKey = "vp_timeshift",
-            icon = DOneIcon.REWIND,
-            title = stringResource(R.string.settings_timeshift),
-            desc = stringResource(R.string.settings_timeshift_description),
-            value = SettingValue.Switch(timeshiftEnabled),
-            onClick = { vm.setTimeshiftEnabled(!timeshiftEnabled) },
-        )
-        // The length means nothing while saving is off, so it appears with the switch.
-        if (timeshiftEnabled) KeyedSettingRow(
-            quickKey = "vp_timeshift_window",
-            choices = app.done.dynamic.core.timeshift.TimeshiftRules.WINDOW_CHOICES_MINUTES.map { stringResource(R.string.player_duration_minutes, it) },
-            chosen = app.done.dynamic.core.timeshift.TimeshiftRules.WINDOW_CHOICES_MINUTES.indexOf(timeshiftWindowMinutes),
-            recommended = app.done.dynamic.core.timeshift.TimeshiftRules.WINDOW_CHOICES_MINUTES.indexOf(app.done.dynamic.core.timeshift.TimeshiftRules.DEFAULT_WINDOW_MINUTES),
-            icon = DOneIcon.REWIND,
-            title = stringResource(R.string.settings_timeshift_window),
-            desc = stringResource(R.string.settings_timeshift_window_description),
-            value = SettingValue.Choice(stringResource(R.string.player_duration_minutes, timeshiftWindowMinutes)),
-            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.TIMESHIFT_WINDOW)),
-            onClick = { savedScroll = scrollState.value; dialog = Dialog.TIMESHIFT_WINDOW },
-        )
-        if (timeshiftEnabled) KeyedSettingRow(
-            quickKey = "vp_timeshift_resume",
-            choices = app.done.dynamic.core.settings.SettingsRepository.ResumeMode.entries.map { stringResource(resumeModeLabelRes(it)) },
-            chosen = timeshiftResumeMode.ordinal,
-            icon = DOneIcon.PLAY,
-            title = stringResource(R.string.settings_timeshift_resume),
-            desc = stringResource(R.string.settings_timeshift_resume_description),
-            value = SettingValue.Choice(stringResource(resumeModeLabelRes(timeshiftResumeMode))),
-            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.TIMESHIFT_RESUME)),
-            onClick = { savedScroll = scrollState.value; dialog = Dialog.TIMESHIFT_RESUME },
-        )
-        KeyedSettingRow(
-            quickKey = "vp_live_left_right",
-            icon = DOneIcon.SEEK_BACK,
-            title = stringResource(R.string.settings_live_left_right_rewinds),
-            desc = stringResource(R.string.settings_live_left_right_rewinds_description),
-            value = SettingValue.Switch(liveLeftRightRewinds),
-            onClick = { vm.setLiveLeftRightRewinds(!liveLeftRightRewinds) },
-        )
                     }
                     SECTION_LIVE_TUNING -> {
         KeyedSettingRow(
@@ -1242,58 +1202,6 @@ internal fun VideoPlayerGroupRows(
                     }
                     SECTION_SOUND -> {
         KeyedSettingRow(
-            quickKey = "vp_volume",
-            onStep = { vm.setDefaultVolume((defaultVolume + it * 5).coerceIn(0, 150)) },
-            icon = DOneIcon.VOLUME_HIGH,
-            title = stringResource(R.string.settings_default_volume),
-            desc = stringResource(R.string.settings_default_volume_description, *NO_ARGS),
-            value = SettingValue.Stepper(stringResource(R.string.player_percent, defaultVolume)),
-            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.VOLUME)),
-            onClick = { savedScroll = scrollState.value; dialog = Dialog.VOLUME },
-        )
-        KeyedSettingRow(
-            quickKey = "vp_reset_volume",
-            icon = DOneIcon.VOLUME_HIGH,
-            title = stringResource(R.string.settings_reset_saved_volume),
-            desc = stringResource(R.string.settings_reset_saved_volume_description),
-            value = SettingValue.Saved(if (savedVolume == 0) stringResource(R.string.settings_reset_player_choices_none)
-                else pluralStringResource(R.plurals.settings_reset_player_choices_count, savedVolume, savedVolume), savedVolume > 0),
-            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.RESET_SAVED_VOLUME)),
-            onClick = { savedScroll = scrollState.value; dialog = Dialog.RESET_SAVED_VOLUME },
-        )
-        KeyedSettingRow(
-            quickKey = "vp_surround",
-            choices = SurroundMode.entries.map { surroundModeLabel(it) },
-            chosen = surroundMode.ordinal,
-            recommended = SurroundMode.AUTO.ordinal,
-            icon = DOneIcon.AUDIO,
-            title = stringResource(R.string.settings_surround_sound),
-            desc = when (surroundMode) {
-                    SurroundMode.AUTO -> stringResource(R.string.settings_surround_auto_description)
-                    SurroundMode.STEREO -> stringResource(R.string.settings_surround_stereo_description)
-                    SurroundMode.SURROUND -> stringResource(R.string.settings_surround_forced_description)
-                },
-            value = SettingValue.Choice(surroundModeLabel(surroundMode)),
-            onClick = { savedScroll = scrollState.value; dialog = Dialog.SURROUND },
-        )
-        // Replaced by instant AudioDecoderMode selector in Reproductor y códecs (no restart required).
-        KeyedSettingRow(
-            quickKey = "vp_night_mode",
-            icon = DOneIcon.VOLUME_HIGH,
-            title = stringResource(R.string.settings_night_mode),
-            desc = stringResource(R.string.settings_night_mode_description),
-            value = SettingValue.Switch(nightMode),
-            onClick = { vm.setNightMode(!nightMode) },
-        )
-        KeyedSettingRow(
-            quickKey = "vp_volume_leveling",
-            icon = DOneIcon.VOLUME_HIGH,
-            title = stringResource(R.string.settings_volume_leveling),
-            desc = stringResource(R.string.settings_volume_leveling_description),
-            value = SettingValue.Switch(volumeLevelling),
-            onClick = { vm.setVolumeLevelling(!volumeLevelling) },
-        )
-        KeyedSettingRow(
             quickKey = "vp_audio_sync",
             onStep = { vm.setAudioDelayMs((audioDelay + it * 25).coerceIn(-5000, 5000)) },
             icon = DOneIcon.AUDIO,
@@ -1302,26 +1210,6 @@ internal fun VideoPlayerGroupRows(
             value = SettingValue.Stepper(stringResource(R.string.settings_audio_delay_value, audioDelay)),
             modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.AUDIO_SYNC)),
             onClick = { savedScroll = scrollState.value; dialog = Dialog.AUDIO_SYNC },
-        )
-        KeyedSettingRow(
-            quickKey = "vp_output_audio_delay",
-            onStep = { vm.setOutputAudioDelay(audioOutput, (outputAudioDelay + it * 25).coerceIn(-5000, 5000)) },
-            icon = DOneIcon.AUDIO,
-            title = stringResource(R.string.settings_output_audio_delay),
-            desc = stringResource(R.string.settings_output_audio_delay_description),
-            value = SettingValue.Stepper(outputAudioDelayValue(audioOutput, outputAudioDelay)),
-            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.OUTPUT_AUDIO_DELAY)),
-            onClick = { savedScroll = scrollState.value; dialog = Dialog.OUTPUT_AUDIO_DELAY },
-        )
-        KeyedSettingRow(
-            quickKey = "vp_reset_audio_delay",
-            icon = DOneIcon.AUDIO,
-            title = stringResource(R.string.settings_reset_saved_audio_delay),
-            desc = stringResource(R.string.settings_reset_saved_audio_delay_description),
-            value = SettingValue.Saved(if (savedAudioDelay == 0) stringResource(R.string.settings_reset_player_choices_none)
-                else pluralStringResource(R.plurals.settings_reset_player_choices_count, savedAudioDelay, savedAudioDelay), savedAudioDelay > 0),
-            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.RESET_SAVED_AUDIO_DELAY)),
-            onClick = { savedScroll = scrollState.value; dialog = Dialog.RESET_SAVED_AUDIO_DELAY },
         )
                     }
                     SECTION_LANGUAGES -> {

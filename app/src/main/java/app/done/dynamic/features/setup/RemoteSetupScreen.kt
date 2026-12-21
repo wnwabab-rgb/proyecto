@@ -116,7 +116,7 @@ fun RemoteSetupScreen(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "Escaneá el QR o abrí la dirección en tu navegador (misma red Wi-Fi) e ingresá el PIN.",
+                text = "Abrí la dirección en tu navegador (misma red Wi-Fi) e ingresá el PIN.",
                 style = stageText(18, 500),
                 color = StageColors.Muted,
                 textAlign = TextAlign.Center,
@@ -147,54 +147,37 @@ fun RemoteSetupScreen(
                     )
                 }
                 is CompanionServerState.Listening -> {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(36.mpx),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.mpx),
                         modifier = Modifier
                             .border(1.mpx, Color.White.copy(alpha = 0.14f), cardShape)
-                            .padding(30.mpx),
+                            .padding(horizontal = 44.mpx, vertical = 30.mpx),
                     ) {
-                        state.qr?.let { qr ->
-                            val qrBitmap = remember(qr) { qr.asImageBitmap() }
-                            Box(
-                                Modifier
-                                    .size(220.mpx)
-                                    .background(Color.White, qrShape)
-                                    .padding(12.mpx),
-                            ) {
-                                Image(
-                                    bitmap = qrBitmap,
-                                    contentDescription = stringResource(R.string.common_qr_code_companion_url),
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(10.mpx)) {
+                        Text(
+                            text = "Dirección local (host)",
+                            style = stageText(16, 600),
+                            color = StageColors.Muted,
+                        )
+                        state.urls.forEach { url ->
                             Text(
-                                text = "Dirección local",
-                                style = stageText(15, 600),
-                                color = StageColors.Muted,
-                            )
-                            state.urls.forEach { url ->
-                                Text(
-                                    text = url,
-                                    style = stageText(24, 800),
-                                    color = Color.White,
-                                )
-                            }
-                            Spacer(Modifier.height(6.mpx))
-                            Text(
-                                text = "PIN de acceso",
-                                style = stageText(15, 600),
-                                color = StageColors.Muted,
-                            )
-                            Text(
-                                text = state.pin,
-                                style = stageText(38, 800, 0.35.em),
-                                color = accent,
+                                text = url,
+                                style = stageText(28, 800),
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
                             )
                         }
+                        Spacer(Modifier.height(8.mpx))
+                        Text(
+                            text = "PIN de acceso",
+                            style = stageText(16, 600),
+                            color = StageColors.Muted,
+                        )
+                        Text(
+                            text = state.pin,
+                            style = stageText(44, 800, 0.35.em),
+                            color = accent,
+                        )
                     }
                 }
             }

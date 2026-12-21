@@ -281,11 +281,7 @@ private data class SideSettingsMenuEntry(
 
 private val SideSettingsEntries = listOf(
     SideSettingsMenuEntry(SettingsGroup.SOURCES.ordinal, DOneIcon.LIST, app.done.dynamic.R.string.settings_group_sources),
-    SideSettingsMenuEntry(SettingsGroup.APPEARANCE.ordinal, DOneIcon.PALETTE, app.done.dynamic.R.string.settings_group_appearance),
-    SideSettingsMenuEntry(SettingsGroup.LAYOUT.ordinal, DOneIcon.GRID, app.done.dynamic.R.string.settings_group_layout),
-    SideSettingsMenuEntry(SettingsGroup.CONTENT.ordinal, DOneIcon.MOVIES, app.done.dynamic.R.string.settings_group_content_metadata),
     SideSettingsMenuEntry(SettingsGroup.PLAYER.ordinal, DOneIcon.PLAY_CIRCLE, app.done.dynamic.R.string.settings_vp_cat_player),
-    SideSettingsMenuEntry(SettingsGroup.PICTURE.ordinal, DOneIcon.EXPAND, app.done.dynamic.R.string.settings_vp_cat_picture, advancedOnly = true),
     SideSettingsMenuEntry(SettingsGroup.SOUND.ordinal, DOneIcon.HEADPHONES, app.done.dynamic.R.string.settings_group_sound_subtitles),
     SideSettingsMenuEntry(SettingsGroup.LIVE.ordinal, DOneIcon.LIVE_TV, app.done.dynamic.R.string.settings_live_tv),
     SideSettingsMenuEntry(SettingsGroup.APP.ordinal, DOneIcon.INFO, app.done.dynamic.R.string.settings_group_app),
@@ -471,19 +467,6 @@ internal fun DOneSideMenuDrawer(
                     label = stringResource(app.done.dynamic.R.string.common_search),
                     active = false,
                     onClick = { onOpenSettingsGroup(null, true) },
-                )
-                SideMenuItem(
-                    icon = DOneIcon.SPARKLE,
-                    label = if (advancedMode) "Modo: Avanzado" else "Modo: Estándar",
-                    active = advancedMode,
-                    onClick = {
-                        val next = !advancedMode
-                        app.done.dynamic.player.PlaybackUiPrefs.setAdvancedSettingsMode(context, next)
-                        app.done.dynamic.features.diagnostics.UserActionTracker.record(
-                            "CFG",
-                            "USER_MODE=${if (next) "AVANZADO" else "ESTANDAR"}",
-                        )
-                    },
                 )
             } else {
                 var assignedFirst = false

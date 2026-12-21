@@ -221,16 +221,16 @@ private data class SettingsGroupCard(val icon: DOneIcon, val nameRes: Int, val s
 private val SettingsCards = listOf(
     SettingsGroupCard(DOneIcon.SPARKLE, R.string.settings_group_quick, R.string.settings_group_summary_quick, null),
     SettingsGroupCard(DOneIcon.PERSON, R.string.settings_group_profile, R.string.settings_card_profile, 3),
-    SettingsGroupCard(DOneIcon.LIST, R.string.settings_group_sources, R.string.settings_card_sources, 8),
-    SettingsGroupCard(DOneIcon.PALETTE, R.string.settings_group_appearance, R.string.settings_card_appearance, 9),
-    SettingsGroupCard(DOneIcon.GRID, R.string.settings_group_layout, R.string.settings_card_layout, 10),
-    SettingsGroupCard(DOneIcon.MOVIES, R.string.settings_group_content_metadata, R.string.settings_card_content, 4),
-    SettingsGroupCard(DOneIcon.PLAY_CIRCLE, R.string.settings_vp_cat_player, R.string.settings_card_player, 10),
-    SettingsGroupCard(DOneIcon.EXPAND, R.string.settings_vp_cat_picture, R.string.settings_card_picture, 9),
-    SettingsGroupCard(DOneIcon.HEADPHONES, R.string.settings_group_sound_subtitles, R.string.settings_card_sound, 12),
-    SettingsGroupCard(DOneIcon.LIVE_TV, R.string.settings_live_tv, R.string.settings_card_live, 12),
-    SettingsGroupCard(DOneIcon.REC, R.string.settings_group_watching_recording, R.string.settings_card_watching, 13),
-    SettingsGroupCard(DOneIcon.INFO, R.string.settings_group_app, R.string.settings_card_app, 10),
+    SettingsGroupCard(DOneIcon.LIST, R.string.settings_group_sources, R.string.settings_card_sources, 3),
+    SettingsGroupCard(DOneIcon.PALETTE, R.string.settings_group_appearance, R.string.settings_card_appearance, 0),
+    SettingsGroupCard(DOneIcon.GRID, R.string.settings_group_layout, R.string.settings_card_layout, 0),
+    SettingsGroupCard(DOneIcon.MOVIES, R.string.settings_group_content_metadata, R.string.settings_card_content, 0),
+    SettingsGroupCard(DOneIcon.PLAY_CIRCLE, R.string.settings_vp_cat_player, R.string.settings_card_player, 8),
+    SettingsGroupCard(DOneIcon.EXPAND, R.string.settings_vp_cat_picture, R.string.settings_card_picture, 0),
+    SettingsGroupCard(DOneIcon.HEADPHONES, R.string.settings_group_sound_subtitles, R.string.settings_card_sound, 4),
+    SettingsGroupCard(DOneIcon.LIVE_TV, R.string.settings_live_tv, R.string.settings_card_live, 4),
+    SettingsGroupCard(DOneIcon.REC, R.string.settings_group_watching_recording, R.string.settings_card_watching, 0),
+    SettingsGroupCard(DOneIcon.INFO, R.string.settings_group_app, R.string.settings_card_app, 7),
 )
 
 /** The card last opened, so Back from its group lands on it again rather than on the search field. */
@@ -238,32 +238,17 @@ private var lastOpenedCard: Int? = null
 
 @Composable
 internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int) -> Unit, onSearch: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    remember(context) { app.done.dynamic.player.PlaybackUiPrefs.init(context) }
-    val advancedMode by app.done.dynamic.player.PlaybackUiPrefs.advancedSettingsMode.collectAsStateWithLifecycle()
     val back = lastOpenedCard
     val profiles = app.done.dynamic.features.settings.profileCount()
-    val visibleEntries = remember(advancedMode) {
-        val removedIndices = setOf(0, 1, 10)
-        val standardIndices = setOf(2, 3, 4, 5, 6, 8, 9, 11)
+    val visibleEntries = remember {
+        val activeIndices = setOf(2, 6, 8, 9, 11)
         SettingsCards.mapIndexedNotNull { idx, card ->
-            if (idx !in removedIndices && (advancedMode || idx in standardIndices)) idx to card else null
+            if (idx in activeIndices) idx to card else null
         }
     }
     Column(Modifier.fillMaxSize().focusGroup()) {
         PageHead(stringResource(R.string.common_nav_settings)) {
             Spacer(Modifier.weight(1f))
-            StageTool(
-                text = if (advancedMode) "Modo: Avanzado" else "Modo: Estándar",
-                icon = DOneIcon.SPARKLE,
-                boxed = true,
-                valueAccent = advancedMode,
-                onClick = {
-                    app.done.dynamic.player.PlaybackUiPrefs.setAdvancedSettingsMode(context, !advancedMode)
-                    app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "USER_MODE=${if (!advancedMode) "AVANZADO" else "ESTANDAR"}")
-                },
-            )
-            Spacer(Modifier.width(10.mpx))
             StageTool(
                 text = stringResource(R.string.common_search),
                 icon = DOneIcon.SEARCH,
