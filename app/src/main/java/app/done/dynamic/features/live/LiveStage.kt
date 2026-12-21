@@ -5,6 +5,7 @@ import app.done.dynamic.ui.theme.stageShadow
 import androidx.compose.foundation.background
 import app.done.dynamic.ui.stage.StageFocus
 import coil3.compose.AsyncImage
+import coil3.request.allowHardware
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
