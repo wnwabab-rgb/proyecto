@@ -1,0 +1,381 @@
+package app.done.dynamic.features.shell
+
+import android.util.Log
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import app.done.dynamic.core.customize.CategoryUnlockSession
+import app.done.dynamic.core.customize.CustomizationStore
+import app.done.dynamic.core.nav.MainSection
+import app.done.dynamic.core.nav.NavVisibility
+import app.done.dynamic.core.network.ConnectivityObserver
+import app.done.dynamic.core.weather.WeatherInfo
+import app.done.dynamic.core.weather.WeatherRepository
+import app.done.dynamic.core.database.dao.resolveExistingProfileId
+import app.done.dynamic.core.repository.SourceRepository
+import app.done.dynamic.core.launcher.LauncherIntegrationRepository
+import app.done.dynamic.core.settings.SettingsRepository
+import app.done.dynamic.core.theme.AccentColor
+import app.done.dynamic.core.theme.FontCustomization
+import app.done.dynamic.core.theme.ThemeMode
+import app.done.dynamic.core.theme.UiFontScale
+import app.done.dynamic.core.theme.UiZoom
+import app.done.dynamic.core.categorylock.CategoryRelock
+import app.done.dynamic.core.categorylock.SealedPlaybackGuard
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class ShellViewModel(
+    private val settings: SettingsRepository,
+    private val sourceRepository: SourceRepository,
+    private val profileDao: app.done.dynamic.core.database.dao.ProfileDao,
+    connectivity: ConnectivityObserver,
+    private val launcherIntegrationRepository: LauncherIntegrationRepository,
+    private val epgMigration: app.done.dynamic.core.epg.EpgMigration,
+    private val autoRefresh: app.done.dynamic.core.sync.AutoRefresh,
+    private val weatherRepository: WeatherRepository,
+    private val navVisibility: NavVisibility,
+    private val profiles: app.done.dynamic.core.profile.ProfileManager,
+    private val catalogSyncScheduler: app.done.dynamic.core.sync.work.CatalogSyncScheduler,
+    private val importFinalizer: app.done.dynamic.core.sync.ImportFinalizer,
+    private val categoryUnlocks: CategoryUnlockSession,
+    private val customize: CustomizationStore,
+) : ViewModel() {
+
+    companion object {
+        private const val TAG = "OwnTVHome"
+    }
+
+    /** Which player presentation is on screen, and which section armed it. Held here rather than in
+     *  the composition so a recreation of the Activity (a script-family language switch) does not
+     *  close a film that is playing. */
+    internal val playerMode = mutableStateOf(PlayerMode.NONE)
+    internal val zapSource = mutableStateOf<MainSection?>(null)
+
+    /** Once-per-launch startup loading overlay dismissed flag. */
+    var startupOverlayDismissed = false
+
+    /** Relocks the categories the PIN opened when the app leaves the screen or the profile changes. */
+    private val relock = CategoryRelock(viewModelScope, settings, customize, categoryUnlocks)
+
+    init {
+        // One-time: move any existing playlist EPG into the new standalone EPG sources (v2.2.0).
+        viewModelScope.launch { runCatching { epgMigration.run() } }
+        // The one-shot settings migrations run from core at process start (PlaybackStartup).
+        viewModelScope.launch {
+            settings.activeProfileId
+                .distinctUntilChanged()
+                .collect { pid ->
+                    // What the PIN opened belongs to the profile that entered it.
+                    relock.profileChanged(pid)
+                    Log.d(TAG, "activeProfileChanged profile=$pid androidTvHomeEnabled=${settings.androidTvHomeEnabled.first()}")
+                    if (pid >= 0) {
+                        // Clean up any duplicate "Kids" profiles; creating/removing Kids is now an
+                        // explicit opt-in switch in Settings › Profile.
+                        runCatching { profiles.deduplicateKidsProfiles() }
+                    }
+                    if (pid >= 0 && settings.androidTvHomeEnabled.first()) {
+                        runCatching { launcherIntegrationRepository.refreshProfile(pid, allowBrowsableRequest = true) }
+                    }
+                }
+        }
+    }
+
+    /**
+     * Set by the shell while it is up: leaves the player and Multiview and stops the preview. The profile
+     * gate calls it before it takes the screen, because the player's state lives here and outlives the
+     * shell — the profile would otherwise come back to a player whose stream the gate already freed.
+     */
+    internal var leavePlayback: (() -> Unit)? = null
+
+    /** Set by the shell while it is up: stops what plays from a category a relock seals. */
+    internal var sealedPlayback: SealedPlaybackGuard?
+        get() = relock.guard
+        set(value) { relock.guard = value }
+
+    /**
+     * Closes every category the PIN opened; the app does this whenever it leaves the screen. Call it
+     * before the engines free their streams: what is playing is read first, then stopped if now sealed.
+     */
+    fun relockCategories() = relock.leftApp()
+
+    /** Back in front: [resume] what was freed only once the relock check has stopped what it sealed. */
+    fun afterSealCheck(resume: () -> Unit) = relock.afterSealCheck(resume)
+
+    /** Whether the device currently has internet (drives the offline banner). */
+    val isOnline: StateFlow<Boolean> = connectivity.isOnline
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())
+
+    /** The Auto refresh settings — core's [app.done.dynamic.core.sync.AutoRefresh], shared with the phone. */
+    fun checkAutoRefresh(includeStartup: Boolean) {
+        viewModelScope.launch { autoRefresh.check(includeStartup) }
+    }
+
+    /**
+     * The playlist menu's "Resync now": the same sync as Settings › Sources › Resync now, for
+     * [sources]. KEEP, so a playlist already syncing carries on instead of starting over.
+     */
+    fun resync(sources: List<app.done.dynamic.core.database.entity.SourceEntity>) {
+        viewModelScope.launch {
+            sources.forEach { source ->
+                Log.d(TAG, "resync enqueue sourceId=${source.id} from=playlist_menu")
+                val counts = importFinalizer.contentCounts(source.id)
+                catalogSyncScheduler.enqueueSync(
+                    source.id,
+                    reason = "manual_resync",
+                    contentTypes = app.done.dynamic.core.sync.SyncContentTypes.enabledOf(source),
+                    baseItemCount = counts.channels + counts.movies + counts.series,
+                    policy = androidx.work.ExistingWorkPolicy.KEEP,
+                )
+            }
+        }
+    }
+
+    val themeMode: StateFlow<ThemeMode> = settings.themeMode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.DARK)
+
+    val uiZoomPercent: StateFlow<Int> = settings.uiZoomPercent
+        .stateIn(viewModelScope, SharingStarted.Eagerly, UiZoom.DEFAULT)
+
+    val fontCustomization: StateFlow<FontCustomization> = settings.fontCustomization
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FontCustomization())
+
+    val animationLevel: StateFlow<app.done.dynamic.core.theme.AnimationLevel> = settings.animationLevel
+        .stateIn(viewModelScope, SharingStarted.Eagerly, app.done.dynamic.core.theme.AnimationLevel.FULL)
+
+    val accent: StateFlow<AccentColor> = settings.accent
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AccentColor.TEAL)
+
+    /** Custom accent hex ("#52DBC8"); blank = the preset above is in effect. */
+    val customAccent: StateFlow<String> = settings.customAccent
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    /** Focus ring color hex; blank = follow the accent. */
+    val focusHighlight: StateFlow<String> = settings.focusHighlight
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    /** Focus ring width in dp. */
+    val focusHighlightWidth: StateFlow<Int> = settings.focusHighlightWidth
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 2)
+
+    /** Background picture path (app-private); blank = no background (panels solid). */
+    val bgImagePath: StateFlow<String> = settings.bgImagePath
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    /** Resolved glass config (which surfaces + alpha). Empty scope = feature off. */
+    val glassConfig: StateFlow<app.done.dynamic.core.theme.GlassConfig> = settings.glassConfig
+        .stateIn(viewModelScope, SharingStarted.Eagerly, app.done.dynamic.core.theme.GlassConfig())
+
+    /** Glass & background: what sits behind every screen. */
+    val backgroundConfig: StateFlow<app.done.dynamic.core.theme.BackgroundConfig> = settings.backgroundConfig
+        .stateIn(viewModelScope, SharingStarted.Eagerly, app.done.dynamic.core.theme.BackgroundConfig())
+
+    /** The active profile's avatar (so the sidebar reflects profile edits, not a separate setting). */
+    val avatarId: StateFlow<Int> = settings.activeProfileId
+        .flatMapLatest { pid -> if (pid < 0) flowOf(0) else profileDao.observeById(pid).map { it?.avatarId ?: 0 } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /**
+     * The active profile's own picture, when it has one — blank means the drawn tile named by
+     * [avatarId]. Every surface that draws an avatar reads this alongside the id, so a picture set
+     * here shows up in the sidebar, the profile gate and the profile list without any of them
+     * knowing where it came from.
+     */
+    val avatarPath: StateFlow<String> = settings.activeProfileId
+        .flatMapLatest { pid -> if (pid < 0) flowOf("") else profileDao.observeById(pid).map { it?.avatarPath.orEmpty() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    /** The active profile's name, shown in the sidebar profile card. */
+    val profileName: StateFlow<String> = settings.activeProfileId
+        .flatMapLatest { pid -> if (pid < 0) flowOf("") else profileDao.observeById(pid).map { it?.name ?: "" } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    /** Whether the currently active profile is a Kids profile (hides Sports/Radio & filters catalog). */
+    val isKidsProfile: StateFlow<Boolean> = settings.activeProfileId
+        .flatMapLatest { pid -> if (pid < 0) flowOf(false) else profileDao.observeById(pid).map { it?.isKids == true } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** The active (default) source's name for the sidebar; null means the profile has none. */
+    val sourceSummary: StateFlow<String?> = settings.activeProfileId
+        .flatMapLatest { pid -> if (pid < 0) flowOf(emptyList<app.done.dynamic.core.database.entity.SourceEntity>()) else sourceRepository.observeSources(pid) }
+        .combine(settings.defaultSourceId) { sources, defaultId ->
+            when {
+                sources.isEmpty() -> null
+                else -> (sources.firstOrNull { it.id == defaultId } ?: sources.first()).name
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The active profile's playlists, for the top-bar quick switcher (empty when the profile has none). */
+    val playlists: StateFlow<List<app.done.dynamic.core.database.entity.SourceEntity>> = settings.activeProfileId
+        .flatMapLatest { pid -> if (pid < 0) flowOf(emptyList()) else sourceRepository.observeSources(pid) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The chosen active-playlist filter: -1 = All playlists (merged view), else a single playlist id. */
+    val activePlaylistId: StateFlow<Long> = settings.defaultSourceId
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), -1L)
+
+    /**
+     * Switch the exclusive active playlist (OTT Navigator-style): hibernates all other playlists
+     * in this profile (preserving their favorites, watch history, resume positions and custom
+     * ordering in the durable pending store), compacts SQLite, and automatically syncs the chosen
+     * playlist if it is currently hibernated.
+     */
+    fun setActivePlaylist(id: Long) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val pid = currentProfileId() ?: return@launch
+            val all = sourceRepository.observeSources(pid).first()
+            if (all.isEmpty()) return@launch
+            val target = all.firstOrNull { it.id == id } ?: all.first()
+            settings.setDefaultSource(target.id)
+            sourceRepository.isolateActiveSource(
+                activeSourceId = target.id,
+                allProfileSourceIds = all.map { it.id },
+                cancelSync = catalogSyncScheduler::cancelSync,
+            )
+            if (!sourceRepository.hasImportedContent(target.id)) {
+                Log.i(TAG, "Activating hibernated playlist sourceId=${target.id} (${target.name}) — enqueuing sync")
+                catalogSyncScheduler.enqueueSync(
+                    target.id,
+                    reason = "playlist_switch",
+                    contentTypes = app.done.dynamic.core.sync.SyncContentTypes.enabledOf(target),
+                    baseItemCount = 0,
+                    policy = androidx.work.ExistingWorkPolicy.REPLACE,
+                )
+            }
+        }
+    }
+
+    /**
+     * Weather chip. Refreshes when connectivity returns, cached 30 min by repository.
+     * Gated by the "Show weather" setting (OFF hides the chip) and honouring a manual location
+     * override so users on a VPN get their real city instead of the VPN server's.
+     */
+    val weather: StateFlow<WeatherInfo?> = MutableStateFlow<WeatherInfo?>(null).asStateFlow()
+
+    /** °F display for the weather chip (default °C). */
+    val weatherFahrenheit: StateFlow<Boolean> = settings.weatherFahrenheit
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** null = still loading; < 0 = first run (show setup wizard); >= 0 = active profile (show shell). */
+    val activeProfileId: StateFlow<Long?> = settings.activeProfileId
+        .map<Long, Long?> { it }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _selectedSection = MutableStateFlow(MainSection.HOME)
+    val selectedSection: StateFlow<MainSection> = _selectedSection.asStateFlow()
+
+    // The section Settings was opened from, for Back out of its PIN prompt.
+    private var sectionBeforeSettings = MainSection.MORE
+
+    fun selectSection(section: MainSection) {
+        if (section == MainSection.SETTINGS && _selectedSection.value != MainSection.SETTINGS) {
+            sectionBeforeSettings = _selectedSection.value
+        }
+        _selectedSection.value = section
+    }
+
+    /** Where to go when Settings stays locked: see [sectionAfterLockedSettings]. */
+    fun sectionToLeaveLockedSettings(): MainSection =
+        sectionAfterLockedSettings(sectionBeforeSettings, visibleSections.value)
+
+    /** Which browse sections currently show as icons in the rail (v4.3.0 — Nav menu customization).
+     *  The rule itself lives in core's [NavVisibility], shared with the mobile app's bottom bar. */
+    val visibleSections: StateFlow<Set<MainSection>> = combine(navVisibility.visibleSections(), isKidsProfile) { sections, kids ->
+        if (kids) sections - MainSection.SPORTS else sections
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MainSection.allBrowse)
+
+    init {
+        // v4.3.0 — if the section the user is viewing becomes hidden (in either mode), jump to the first
+        // still-visible browse item; if every browse item is hidden, fall back to Settings (always pinned).
+        // SEARCH and SETTINGS are never auto-redirected away from.
+        visibleSections
+            .onEach { visible ->
+                val current = _selectedSection.value
+                // MORE is exempt for the same reason SETTINGS is: it is a pinned rail item, not a
+                // browse section, so it is never in `visible` and would otherwise be redirected away
+                // from the moment the user changed anything in Nav menu customization.
+                if (current in visible ||
+                    current == MainSection.SETTINGS ||
+                    current == MainSection.SEARCH ||
+                    current == MainSection.MORE
+                ) {
+                    return@onEach
+                }
+                _selectedSection.value = MainSection.browseOrder.firstOrNull { it in visible } ?: MainSection.SETTINGS
+            }
+            .launchIn(viewModelScope)
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { settings.setThemeMode(mode) }
+    }
+
+    fun setUiZoom(percent: Int) {
+        viewModelScope.launch { settings.setUiZoomPercent(UiZoom.clamp(percent)) }
+    }
+
+    fun setFontCustomization(value: FontCustomization) {
+        viewModelScope.launch {
+            settings.setFontCustomization(
+                value.copy(
+                    sizePercent = UiFontScale.clamp(value.sizePercent),
+                    popupFontSizePercent = app.done.dynamic.core.theme.PopupFontScale.clamp(value.popupFontSizePercent),
+                    popupSizePercent = app.done.dynamic.core.theme.PopupSizeScale.clamp(value.popupSizePercent),
+                ),
+            )
+        }
+    }
+
+    fun setAccent(accent: AccentColor) {
+        viewModelScope.launch { settings.setAccent(accent) }
+    }
+
+    fun setAvatar(id: Int) {
+        viewModelScope.launch {
+            val pid = currentProfileId() ?: return@launch
+            profileDao.setAvatar(pid, id)
+        }
+    }
+
+    /**
+     * Give the active profile a picture of its own, from a file the user picked on this device or
+     * one a phone sent over the local network. [onResult] reports whether the file was a readable
+     * image, so the caller can say so rather than leaving a dialog that appears to have done nothing.
+     */
+    fun setCustomAvatar(source: java.io.File, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val pid = currentProfileId()
+            val profile = pid?.let { profileDao.getById(it) }
+            onResult(profile != null && profiles.setCustomAvatar(profile, source))
+        }
+    }
+
+    /** Drop the active profile's own picture; the drawn tile it already had comes back. */
+    fun clearCustomAvatar() {
+        viewModelScope.launch {
+            val pid = currentProfileId() ?: return@launch
+            profileDao.getById(pid)?.let { profiles.clearCustomAvatar(it) }
+        }
+    }
+
+    private suspend fun currentProfileId(): Long? {
+        val preferred = settings.activeProfileId.first()
+        return profileDao.resolveExistingProfileId(preferred)
+    }
+}

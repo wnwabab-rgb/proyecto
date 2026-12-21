@@ -1,0 +1,107 @@
+package app.done.dynamic.features.settings
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import app.done.dynamic.R
+import app.done.dynamic.core.nav.MainSection
+import app.done.dynamic.core.settings.SettingsRepository.NavLength
+import app.done.dynamic.core.settings.SettingsRepository.NavMenuMode
+import app.done.dynamic.core.settings.SettingsRepository.NavSize
+import app.done.dynamic.core.settings.SettingsRepository.NavStyle
+import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.stage.StagePill
+import app.done.dynamic.ui.stage.StagePopup
+import app.done.dynamic.ui.stage.StagePopupOption
+import app.done.dynamic.ui.theme.StageColors
+import app.done.dynamic.ui.theme.mpx
+
+/**
+ * Settings › Layout › Navigation: Menu items (Dynamic / Static; Static lists the top-bar sections
+ * as toggles). Obsolete sidebar options (Floating/Docked, Size, Length, Widen, Hide delay) removed.
+ */
+@Composable
+fun NavigationSettingsPopup(
+    style: NavStyle,
+    onStyle: (NavStyle) -> Unit,
+    size: NavSize,
+    onSize: (NavSize) -> Unit,
+    length: NavLength,
+    onLength: (NavLength) -> Unit,
+    widen: NavSize?,
+    onWiden: (NavSize?) -> Unit,
+    hideAfterMs: Int,
+    onHideAfterMs: (Int) -> Unit,
+    menuMode: NavMenuMode,
+    onMenuMode: (NavMenuMode) -> Unit,
+    hiddenSections: Set<MainSection>,
+    onSectionHidden: (MainSection, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    BackHandler { onDismiss() }
+    val locale = LocalConfiguration.current.locales[0]
+    val eyebrow = stringResource(
+        R.string.settings_breadcrumb_eyebrow,
+        stringResource(R.string.settings_title),
+        stringResource(R.string.settings_group_layout),
+    ).uppercase(locale)
+
+    StagePopup(onDismiss = onDismiss, title = stringResource(R.string.settings_navigation), eyebrow = eyebrow) {
+        val static = menuMode == NavMenuMode.STATIC
+        StagePopupOption(
+            title = stringResource(R.string.settings_nav_menu_items),
+            subtitle = stringResource(R.string.settings_nav_menu_items_desc),
+            value = stringResource(if (static) R.string.settings_static else R.string.settings_dynamic),
+            onClick = { onMenuMode(if (static) NavMenuMode.DYNAMIC else NavMenuMode.STATIC) },
+            modifier = Modifier.focusRequester(first),
+            leading = { OwnTVIcon(OwnTVIcon.GRID, StageColors.Text, Modifier.size(21.mpx)) },
+        )
+        if (static) {
+            FlowRow(
+                Modifier.padding(start = 61.mpx, end = 22.mpx, top = 6.mpx, bottom = 14.mpx),
+                horizontalArrangement = Arrangement.spacedBy(12.mpx),
+                verticalArrangement = Arrangement.spacedBy(12.mpx),
+            ) {
+                MenuSections.forEach { (section, icon) ->
+                    val shown = section !in hiddenSections
+                    StagePill(
+                        text = stringResource(section.labelRes),
+                        onClick = { onSectionHidden(section, shown) },
+                        icon = icon,
+                        trailingIcon = if (shown) OwnTVIcon.CHECK else OwnTVIcon.EYE_OFF,
+                        dimmed = !shown,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val MenuSections = listOf(
+    MainSection.HOME to OwnTVIcon.HOME,
+    MainSection.LIVE_TV to OwnTVIcon.LIVE_TV,
+    MainSection.SPORTS to OwnTVIcon.SPORTS,
+    MainSection.EPG to OwnTVIcon.EPG,
+    MainSection.MOVIES to OwnTVIcon.MOVIES,
+    MainSection.SERIES to OwnTVIcon.SERIES,
+)
+
+internal val NavSize.labelRes: Int
+    get() = when (this) {
+        NavSize.COMPACT -> R.string.settings_nav_size_compact
+        NavSize.NORMAL -> R.string.settings_nav_size_normal
+        NavSize.WIDE -> R.string.settings_nav_size_wide
+        NavSize.EXTRA_WIDE -> R.string.settings_nav_size_extra_wide
+    }

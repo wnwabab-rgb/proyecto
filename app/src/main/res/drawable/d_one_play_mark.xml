@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Clean emerald Play icon (#10B981) with softly rounded corners -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M11.5,6.8 C9.2,5.5 6.5,7.1 6.5,9.7 V38.3 C6.5,40.9 9.2,42.5 11.5,41.2 L39.2,26.9 C41.6,25.6 41.6,22.4 39.2,21.1 Z" />
+</vector>

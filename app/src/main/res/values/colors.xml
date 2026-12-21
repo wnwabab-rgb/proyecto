@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- D ONE launch-window & icon background (#000000) so cold start is seamless. -->
+    <color name="owntv_window_bg">#000000</color>
+    <color name="d_one_bg">#000000</color>
+</resources>
