@@ -1889,10 +1889,13 @@ private fun EpisodeView(
                             modifier = Modifier.focusRequester(suggestionsBtnFocus),
                         )
                     }
-                    val seriesDirectors = seriesTagsOtv?.director.orEmpty().filter { it.isNotBlank() }
-                        .ifEmpty { tmdbSeriesExtra?.directors.orEmpty() }
+                    val tmdbCastExtra = remember(seriesMeta?.tmdbId) {
+                        app.done.dynamic.core.metadata.TmdbExtraStore.get("tv", seriesMeta?.tmdbId)
+                    }
+                    val seriesDirectors = seriesOtv?.director.orEmpty().filter { it.isNotBlank() }
+                        .ifEmpty { tmdbCastExtra?.directors.orEmpty() }
                         .take(4)
-                    val seriesCast = seriesTagsOtv?.cast.orEmpty().filter { it.isNotBlank() }
+                    val seriesCast = seriesOtv?.cast.orEmpty().filter { it.isNotBlank() }
                         .ifEmpty { app.done.dynamic.core.metadata.MetadataCast.names(seriesMeta?.castJson) }
                         .take(12)
                     if (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty()) {
