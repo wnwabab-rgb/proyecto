@@ -1021,13 +1021,23 @@ class HomeViewModel(
             if (ts <= 0L) return@filter false
             val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
             sec >= cutoffSec
-        }.take(24)
+        }.sortedWith(
+            compareByDescending<MovieEntity> { m ->
+                val ts = m.addedAt ?: 0L
+                if (ts > 10_000_000_000L) ts / 1000L else ts
+            }.thenBy { it.sortOrder }.thenBy { it.id },
+        ).take(24)
         val recentSeries = poolSeries.filter { s ->
             val ts = s.addedAt ?: return@filter false
             if (ts <= 0L) return@filter false
             val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
             sec >= cutoffSec
-        }.take(24)
+        }.sortedWith(
+            compareByDescending<SeriesEntity> { s ->
+                val ts = s.addedAt ?: 0L
+                if (ts > 10_000_000_000L) ts / 1000L else ts
+            }.thenBy { it.sortOrder }.thenBy { it.id },
+        ).take(24)
         // Personalized taste profile from watched history, in-progress items & favorites (genres, directors, cast, categories)
         val movieHistIds = runCatching { historyDao.getForProfileType(profileId, MediaType.MOVIE).map { it.itemId } }.getOrDefault(emptyList())
         val movieProgRows = runCatching { progressDao.getForProfileType(profileId, MediaType.MOVIE) }.getOrDefault(emptyList())

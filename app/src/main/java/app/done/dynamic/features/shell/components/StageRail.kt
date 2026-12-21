@@ -283,7 +283,6 @@ private val SideSettingsEntries = listOf(
     SideSettingsMenuEntry(SettingsGroup.SOURCES.ordinal, DOneIcon.LIST, app.done.dynamic.R.string.settings_group_sources),
     SideSettingsMenuEntry(SettingsGroup.PLAYER.ordinal, DOneIcon.PLAY_CIRCLE, app.done.dynamic.R.string.settings_vp_cat_player),
     SideSettingsMenuEntry(SettingsGroup.SOUND.ordinal, DOneIcon.HEADPHONES, app.done.dynamic.R.string.settings_group_sound_subtitles),
-    SideSettingsMenuEntry(SettingsGroup.LIVE.ordinal, DOneIcon.LIVE_TV, app.done.dynamic.R.string.settings_live_tv),
     SideSettingsMenuEntry(SettingsGroup.APP.ordinal, DOneIcon.INFO, app.done.dynamic.R.string.settings_group_app),
 )
 

@@ -1,5 +1,6 @@
 package app.done.dynamic.features.live
 
+import coil3.request.allowHardware
 import app.done.dynamic.ui.components.onDpadLeft
 import app.done.dynamic.core.epg.displayLogoUrl
 import androidx.activity.compose.BackHandler
@@ -181,14 +182,16 @@ fun LiveScreen(
         if (!inFolderGrid && loadedChannels.isNotEmpty()) {
             vm.ensureNowPlaying(loadedChannels)
             val loader = coil3.SingletonImageLoader.get(liveLogoCtx)
-            loadedChannels.take(30).forEach { ch ->
+            loadedChannels.take(24).forEach { ch ->
                 val u = (ch.displayLogoUrl ?: ch.logoUrl)?.trim()?.takeIf { it.isNotEmpty() } ?: return@forEach
                 loader.enqueue(
                     coil3.request.ImageRequest.Builder(liveLogoCtx)
                         .data(u)
-                        .size(120, 80)
+                        .size(112, 76)
                         .scale(coil3.size.Scale.FIT)
                         .precision(coil3.size.Precision.INEXACT)
+                        .memoryCacheKey("logo_hw_112_$u")
+                        .allowHardware(true)
                         .build(),
                 )
             }

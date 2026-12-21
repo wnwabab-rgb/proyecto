@@ -468,12 +468,6 @@ fun SettingsScreen(
             onClick = { open(SettingsTab.SOURCES) },
         ),
         RootRow(
-            tabRowKey(SettingsTab.EPG), TileTone.PRIMARY, DOneIcon.EPG,
-            title = stringResource(R.string.settings_epg_sources), desc = stringResource(R.string.settings_epg_sources_nav_description),
-            focus = rowFocus.getValue(SettingsTab.EPG),
-            onClick = { open(SettingsTab.EPG) },
-        ),
-        RootRow(
             tabRowKey(SettingsTab.CUSTOMIZE), TileTone.PRIMARY, DOneIcon.SORT,
             title = stringResource(R.string.settings_customize), desc = stringResource(R.string.settings_customize_nav_description),
             focus = rowFocus.getValue(SettingsTab.CUSTOMIZE),
@@ -834,7 +828,6 @@ fun SettingsScreen(
         )
         val activeSearchEntries = listOfNotNull(
             SettingsSearchEntry(stringResource(R.string.settings_group_sources), stringResource(R.string.settings_playlists), stringResource(R.string.settings_search_keywords_playlists), DOneIcon.PLAYLIST, TileTone.PRIMARY) { open(SettingsTab.SOURCES) },
-            SettingsSearchEntry(stringResource(R.string.settings_group_sources), stringResource(R.string.settings_epg_sources), stringResource(R.string.settings_search_keywords_epg), DOneIcon.EPG, TileTone.PRIMARY) { open(SettingsTab.EPG) },
             SettingsSearchEntry(stringResource(R.string.settings_group_sources), stringResource(R.string.settings_customize), stringResource(R.string.settings_search_keywords_customize), DOneIcon.SORT, TileTone.PRIMARY) { open(SettingsTab.CUSTOMIZE) },
             SettingsSearchEntry(stringResource(R.string.settings_app_group), stringResource(R.string.settings_language), stringResource(R.string.settings_search_keywords_language), DOneIcon.LANGUAGE, TileTone.PRIMARY,
                 chip = languageChip, chipTone = TileTone.PRIMARY) { open(SettingsTab.LANGUAGE) },
@@ -1882,7 +1875,6 @@ private fun stageRowExtras(
     return mapOf(
         "tab_SOURCES" to RowExtra(
             SettingValue.Opens(playlistsKnown?.let { pluralStringResource(R.plurals.more_playlist_count, it.size, it.size) }),
-            extra = { app.done.dynamic.features.settings.PlaylistSyncList(playlists) },
         ),
         "theme" to RowExtra(
             SettingValue.Segmented(themeNames, themes.indexOf(themeMode)),
@@ -1924,86 +1916,7 @@ private fun stageRowExtras(
 
 /** EPG Sources, Metadata, OpenSubtitles, Proxy and DNS: what each is set to, and the details in the panel. */
 @Composable
-private fun serviceRowExtras(vm: SettingsViewModel): Map<String, RowExtra> {
-    val epgVm: app.done.dynamic.features.settings.EpgSourcesViewModel = org.koin.androidx.compose.koinViewModel()
-    val feeds by epgVm.sources.collectAsStateWithLifecycle()
-    val mode by vm.metadataMode.collectAsStateWithLifecycle()
-    val tmdbKey by vm.tmdbApiKey.collectAsStateWithLifecycle()
-    val osVm: app.done.dynamic.features.settings.OpenSubtitlesViewModel = org.koin.androidx.compose.koinViewModel()
-    val os by osVm.state.collectAsStateWithLifecycle()
-    val introKey by vm.theIntroDbApiKey.collectAsStateWithLifecycle()
-    val introStatus by vm.theIntroDbStatus.collectAsStateWithLifecycle()
-    val introQuota by vm.theIntroDbQuota.collectAsStateWithLifecycle()
-    // The allowance is only known once the service has answered; ask once if nothing has this session.
-    LaunchedEffect(Unit) { if (vm.theIntroDbQuota.value == null && vm.theIntroDbStatus.value == null) vm.checkTheIntroDb() }
-    val proxy by vm.proxyConfig.collectAsStateWithLifecycle()
-    val dns by vm.dnsConfig.collectAsStateWithLifecycle()
-    val on = stringResource(R.string.common_on)
-    val off = stringResource(R.string.common_off)
-    val small = app.done.dynamic.ui.theme.stageText(17, 600)
-    @Composable fun line(label: String, value: String) = Row(Modifier.padding(top = 10.mpx)) {
-        Text(label, style = small, color = app.done.dynamic.ui.theme.StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text(value, style = small, color = app.done.dynamic.ui.theme.StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    val signedIn = os as? app.done.dynamic.features.settings.OpenSubtitlesViewModel.UiState.SignedIn
-    val dnsHost = dns.dohUrl.ifBlank { dns.host }.removePrefix("https://").substringBefore('/')
-    return mapOf(
-        "tab_EPG" to RowExtra(
-            SettingValue.Opens(pluralStringResource(R.plurals.settings_epg_feed_count, feeds.size, feeds.size)),
-            extra = {
-                // As Playlists draws its list: the name in bold, when it last synced in small muted type.
-                Column(Modifier.padding(top = 18.mpx), verticalArrangement = Arrangement.spacedBy(10.mpx)) {
-                    feeds.forEach { f ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(f.name, style = app.done.dynamic.ui.theme.stageText(18, 700), color = app.done.dynamic.ui.theme.StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            f.lastSyncAt?.let {
-                                Text(
-                                    stringResource(R.string.settings_synced_at, app.done.dynamic.ui.format.formatRelativeWhen(it)),
-                                    style = app.done.dynamic.ui.theme.stageText(15, 500), color = app.done.dynamic.ui.theme.StageColors.Muted,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-        ),
-        "tab_METADATA" to RowExtra(
-            SettingValue.Opens(if (!mode.enrich) off else if (tmdbKey.isBlank()) "Sin clave" else "Clave API"),
-            extra = {
-                if (mode.enrich) Column(Modifier.padding(top = 8.mpx)) {
-                    line("Estado", if (tmdbKey.isBlank()) "Falta clave API de TMDB" else "Clave API propia activa")
-                    if (tmdbKey.isNotBlank()) {
-                        line("Clave", app.done.dynamic.features.settings.maskSecret(tmdbKey))
-                    }
-                }
-            },
-        ),
-        "tab_THEINTRODB" to RowExtra(
-            SettingValue.Opens(if (introKey.isBlank()) stringResource(R.string.settings_shared) else app.done.dynamic.features.settings.maskSecret(introKey)),
-            extra = {
-                Column(Modifier.padding(top = 8.mpx)) {
-                    app.done.dynamic.features.settings.TheIntroDbStatusLines(introStatus, introKey, introQuota)
-                }
-            },
-        ),
-        "tab_OPEN_SUBTITLES" to RowExtra(
-            SettingValue.Opens(stringResource(if (signedIn != null) R.string.settings_open_subtitles_connected else R.string.settings_signed_out)),
-            extra = {
-                signedIn?.session?.let { s ->
-                    Column(Modifier.padding(top = 8.mpx)) {
-                        line(stringResource(R.string.player_subtitles_connected_as), s.username)
-                        s.remainingDownloads?.let { r ->
-                            line(stringResource(R.string.player_subtitles_downloads), pluralStringResource(R.plurals.player_subtitles_remaining_short, r, r))
-                        }
-                    }
-                }
-            },
-        ),
-        "tab_NETWORK" to RowExtra(SettingValue.Opens(if (proxy.usable) "${proxy.host}:${proxy.port}" else off)),
-        "tab_DNS" to RowExtra(SettingValue.Opens(if (dns.enabled && dnsHost.isNotBlank()) dnsHost else if (dns.enabled) on else off)),
-    )
-}
+private fun serviceRowExtras(@Suppress("UNUSED_PARAMETER") vm: SettingsViewModel): Map<String, RowExtra> = emptyMap()
 
 
 @Composable

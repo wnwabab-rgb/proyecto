@@ -2,6 +2,7 @@
 
 package app.done.dynamic.features.movies
 
+import coil3.request.allowHardware
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -1482,6 +1483,8 @@ private fun MovieDetailOverlay(
         .ifEmpty { app.done.dynamic.core.metadata.MetadataCast.names(meta?.castJson) }
         .take(8)
     var showFullPlotDialog by remember(movie.id) { mutableStateOf(false) }
+    var showCastDialog by remember(movie.id) { mutableStateOf(false) }
+    val castBtnFocus = remember { FocusRequester() }
     val accent = stageAccent.accent
 
     // Never shove the hero poster off-screen when Play button takes initial focus
@@ -1544,7 +1547,12 @@ private fun MovieDetailOverlay(
                     if (!posterUrl.isNullOrBlank()) {
                         val mpCtx = coil3.compose.LocalPlatformContext.current
                         val mpReq = remember(posterUrl, mpCtx) {
-                            coil3.request.ImageRequest.Builder(mpCtx).data(posterUrl).size(200, 300).build()
+                            coil3.request.ImageRequest.Builder(mpCtx)
+                                .data(posterUrl)
+                                .size(200, 300)
+                                .precision(coil3.size.Precision.INEXACT)
+                                .allowHardware(true)
+                                .build()
                         }
                         AsyncImage(
                             model = mpReq,
@@ -1625,45 +1633,6 @@ private fun MovieDetailOverlay(
                                     style = stageText(18, 700),
                                     color = StageColors.RatingStar,
                                 )
-                            }
-                        }
-                        if (directorList.isNotEmpty() || castList.isNotEmpty()) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(3.mpx),
-                                modifier = Modifier
-                                    .padding(top = 6.mpx)
-                                    .widthIn(max = 1060.mpx),
-                            ) {
-                                val labelStyle = androidx.compose.ui.text.SpanStyle(
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                    color = accent,
-                                )
-                                val valueStyle = androidx.compose.ui.text.SpanStyle(
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                                    color = Color.White.copy(alpha = 0.90f),
-                                )
-                                if (directorList.isNotEmpty()) {
-                                    Text(
-                                        text = androidx.compose.ui.text.buildAnnotatedString {
-                                            pushStyle(labelStyle); append("Dirección: "); pop()
-                                            pushStyle(valueStyle); append(directorList.joinToString(", ")); pop()
-                                        },
-                                        style = stageText(17.5f, 500),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (castList.isNotEmpty()) {
-                                    Text(
-                                        text = androidx.compose.ui.text.buildAnnotatedString {
-                                            pushStyle(labelStyle); append("Reparto: "); pop()
-                                            pushStyle(valueStyle); append(castList.joinToString(", ")); pop()
-                                        },
-                                        style = stageText(17.5f, 500),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
                             }
                         }
                         plot?.let { rawPlot ->
@@ -1824,6 +1793,17 @@ private fun MovieDetailOverlay(
                                     modifier = Modifier.focusRequester(suggestionsBtnFocus),
                                 )
                             }
+                            if (directorList.isNotEmpty() || castList.isNotEmpty()) {
+                                app.done.dynamic.features.shell.components.VodActionCircleButton(
+                                    icon = DOneIcon.PERSON,
+                                    label = "Elenco",
+                                    active = showCastDialog,
+                                    onClick = { showCastDialog = true },
+                                    height = 62.mpx,
+                                    textSize = 21,
+                                    modifier = Modifier.focusRequester(castBtnFocus),
+                                )
+                            }
                 }
                 }
 
@@ -1906,6 +1886,43 @@ private fun MovieDetailOverlay(
                     style = stageText(22f, 400).copy(lineHeight = 32.mpxSp),
                     color = StageColors.Text,
                 )
+            }
+        }
+        if (showCastDialog && (directorList.isNotEmpty() || castList.isNotEmpty())) {
+            app.done.dynamic.ui.stage.StagePopup(
+                onDismiss = {
+                    showCastDialog = false
+                    detailScope.launch {
+                        withFrameNanos { }
+                        runCatching { castBtnFocus.requestFocus() }
+                    }
+                },
+                title = "Elenco",
+                eyebrow = movie.name,
+                width = 860.mpx,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(18.mpx)) {
+                    if (directorList.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
+                            Text("DIRECCIÓN", style = stageText(14, 800), color = accent)
+                            Text(
+                                text = directorList.joinToString(", "),
+                                style = stageText(22f, 600).copy(lineHeight = 30.mpxSp),
+                                color = StageColors.Text,
+                            )
+                        }
+                    }
+                    if (castList.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
+                            Text("REPARTO", style = stageText(14, 800), color = accent)
+                            Text(
+                                text = castList.joinToString("  ·  "),
+                                style = stageText(21f, 500).copy(lineHeight = 30.mpxSp),
+                                color = StageColors.Text,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

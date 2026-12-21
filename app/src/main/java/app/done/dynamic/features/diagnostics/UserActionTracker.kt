@@ -153,7 +153,7 @@ object UserActionTracker {
             if (!pendingFlush) {
                 pendingFlush = true
                 io.execute {
-                    runCatching { Thread.sleep(1_200L) }
+                    runCatching { Thread.sleep(10_000L) }
                     flushSync()
                 }
             }

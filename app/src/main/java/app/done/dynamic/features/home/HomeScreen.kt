@@ -1,5 +1,6 @@
 package app.done.dynamic.features.home
 
+import coil3.request.allowHardware
 import app.done.dynamic.ui.theme.stageTone
 import app.done.dynamic.ui.stage.backdropLeftWash
 import android.graphics.SurfaceTexture
@@ -481,14 +482,14 @@ fun HomeScreen(
             state.recentlyAddedSeries.forEach { merged.add(normalizedAdded(it.addedAt) to it) }
             merged.sortWith(
                 compareByDescending<Pair<Long, Any>> { it.first }
-                    .thenByDescending { (_, item) ->
+                    .thenBy { (_, item) ->
                         when (item) {
                             is MovieEntity -> item.sortOrder
                             is SeriesEntity -> item.sortOrder
                             else -> 0
                         }
                     }
-                    .thenByDescending { (_, item) ->
+                    .thenBy { (_, item) ->
                         when (item) {
                             is MovieEntity -> item.id
                             is SeriesEntity -> item.id
@@ -1413,7 +1414,14 @@ private fun TrendingBackdrop(item: TrendingHomeItem, folded: Boolean, modifier: 
                 .dissolveEdges(start = 0.34f, bottom = 0.38f, wash = StageColors.Wash),
         ) {
             val heroCtx = LocalPlatformContext.current
-            val heroReq = remember(url, heroCtx) { ImageRequest.Builder(heroCtx).data(url).size(854, 480).build() }
+            val heroReq = remember(url, heroCtx) {
+                ImageRequest.Builder(heroCtx)
+                    .data(url)
+                    .size(854, 480)
+                    .precision(coil3.size.Precision.INEXACT)
+                    .allowHardware(true)
+                    .build()
+            }
             AsyncImage(model = heroReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (!folded) {
                 Box(Modifier.fillMaxSize().backdropLeftWash(0f to 0.70f, 0.30f to 0.35f, 0.60f to 0f, 1f to 0f))
@@ -1869,16 +1877,16 @@ private fun StillArtwork(still: HomeStill) {
     when (still) {
         is HomeStill.Picture -> {
             val req = remember(still.url, platformCtx) {
-                ImageRequest.Builder(platformCtx).data(still.url).size(480, 270).build()
+                ImageRequest.Builder(platformCtx).data(still.url).size(480, 270).precision(coil3.size.Precision.INEXACT).allowHardware(true).build()
             }
             AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
         is HomeStill.Poster -> Box(Modifier.fillMaxSize().background(app.done.dynamic.ui.stage.stageStillBack), contentAlignment = Alignment.Center) {
             val bgReq = remember(still.url, platformCtx) {
-                ImageRequest.Builder(platformCtx).data(still.url).size(160, 240).build()
+                ImageRequest.Builder(platformCtx).data(still.url).size(160, 240).precision(coil3.size.Precision.INEXACT).allowHardware(true).build()
             }
             val fgReq = remember(still.url, platformCtx) {
-                ImageRequest.Builder(platformCtx).data(still.url).size(260, 390).build()
+                ImageRequest.Builder(platformCtx).data(still.url).size(260, 390).precision(coil3.size.Precision.INEXACT).allowHardware(true).build()
             }
             AsyncImage(model = bgReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(0.24f))
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
@@ -2469,7 +2477,7 @@ private fun RecentlyAddedHeroCarousel(
                     icon = if (isMovie) DOneIcon.MOVIES else DOneIcon.SERIES,
                     label = secondaryLabel,
                     onClick = { onOpenDetail(item) },
-                    alwaysExpanded = true,
+                    alwaysExpanded = false,
                     height = 58.mpx,
                     textSize = 20,
                     modifier = Modifier.tracked(track = track),

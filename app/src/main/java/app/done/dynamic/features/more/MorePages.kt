@@ -223,7 +223,7 @@ private data class SettingsGroupCard(val icon: DOneIcon, val nameRes: Int, val s
 private val SettingsCards = listOf(
     SettingsGroupCard(DOneIcon.SPARKLE, R.string.settings_group_quick, R.string.settings_group_summary_quick, null),
     SettingsGroupCard(DOneIcon.PERSON, R.string.settings_group_profile, R.string.settings_card_profile, 3),
-    SettingsGroupCard(DOneIcon.LIST, R.string.settings_group_sources, R.string.settings_card_sources, 3),
+    SettingsGroupCard(DOneIcon.LIST, R.string.settings_group_sources, R.string.settings_card_sources, 2),
     SettingsGroupCard(DOneIcon.PALETTE, R.string.settings_group_appearance, R.string.settings_card_appearance, 0),
     SettingsGroupCard(DOneIcon.GRID, R.string.settings_group_layout, R.string.settings_card_layout, 0),
     SettingsGroupCard(DOneIcon.MOVIES, R.string.settings_group_content_metadata, R.string.settings_card_content, 0),

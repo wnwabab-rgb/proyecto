@@ -851,23 +851,16 @@ fun StagePoster(
             artwork()
             if (rating != null) StageRatingChip(rating, Modifier.padding(8.mpx), small = compact)
             if (favorite || watched) {
-                val badgeSize = if (compact) 24.mpx else 28.mpx
                 Row(
                     modifier = Modifier.align(Alignment.TopEnd).padding(8.mpx),
-                    horizontalArrangement = Arrangement.spacedBy(5.mpx),
+                    horizontalArrangement = Arrangement.spacedBy(6.mpx),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (favorite) {
-                        Box(
-                            Modifier.size(badgeSize).background(Color.Black.copy(alpha = 0.86f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { StageIcon(DOneIcon.FAVORITE, accent.accent, if (compact) 13.mpx else 15.mpx, filled = true) }
+                        StageIcon(DOneIcon.FAVORITE, accent.accent, if (compact) 18.mpx else 20.mpx, filled = true)
                     }
                     if (watched) {
-                        Box(
-                            Modifier.size(badgeSize).background(Color.Black.copy(alpha = 0.86f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { StageIcon(DOneIcon.CHECK, accent.accent, if (compact) 15.mpx else 17.mpx) }
+                        StageIcon(DOneIcon.CHECK, accent.accent, if (compact) 18.mpx else 20.mpx)
                     }
                 }
             }

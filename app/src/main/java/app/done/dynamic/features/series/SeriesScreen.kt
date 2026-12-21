@@ -2,6 +2,7 @@
 
 package app.done.dynamic.features.series
 
+import coil3.request.allowHardware
 import app.done.dynamic.ui.components.onDpadLeft
 import app.done.dynamic.ui.stage.backdropLeftWash
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -1571,6 +1572,8 @@ private fun EpisodeView(
             }
             val ageBadge = seriesOtv?.ageRating?.takeIf { it.isNotBlank() } ?: if (seriesOtv?.adult == true) "+18" else null
             var showFullSeriesPlot by remember(series.id) { mutableStateOf(false) }
+            var showSeriesCastDialog by remember(series.id) { mutableStateOf(false) }
+            val seriesCastBtnFocus = remember { FocusRequester() }
             val seriesPlotClean = info.plot?.takeIf { it.isNotBlank() }?.replace(Regex("""\s+"""), " ")?.trim()
             Column(
                 modifier = Modifier
@@ -1589,7 +1592,12 @@ private fun EpisodeView(
                 if (seriesPosterUrl != null) {
                     val spCtx = coil3.compose.LocalPlatformContext.current
                     val spReq = remember(seriesPosterUrl, spCtx) {
-                        coil3.request.ImageRequest.Builder(spCtx).data(seriesPosterUrl).size(200, 300).build()
+                        coil3.request.ImageRequest.Builder(spCtx)
+                            .data(seriesPosterUrl)
+                            .size(200, 300)
+                            .precision(coil3.size.Precision.INEXACT)
+                            .allowHardware(true)
+                            .build()
                     }
                     AsyncImage(
                         model = spReq,
@@ -1673,51 +1681,6 @@ private fun EpisodeView(
                     highlightParts = setOfNotNull(info.year?.toString(), seasonsLabel),
                     modifier = Modifier.padding(top = 4.mpx, bottom = 4.mpx),
                 )
-                val seriesDirectors = seriesTagsOtv?.director.orEmpty().filter { it.isNotBlank() }
-                    .ifEmpty { tmdbSeriesExtra?.directors.orEmpty() }
-                    .take(3)
-                val seriesCast = seriesTagsOtv?.cast.orEmpty().filter { it.isNotBlank() }
-                    .ifEmpty { app.done.dynamic.core.metadata.MetadataCast.names(seriesMeta?.castJson) }
-                    .take(7)
-                if (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty()) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(3.mpx),
-                        modifier = Modifier
-                            .padding(bottom = 6.mpx)
-                            .widthIn(max = 1280.mpx),
-                    ) {
-                        val labelStyle = androidx.compose.ui.text.SpanStyle(
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            color = app.done.dynamic.ui.theme.stageAccent.accent,
-                        )
-                        val valueStyle = androidx.compose.ui.text.SpanStyle(
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.90f),
-                        )
-                        if (seriesDirectors.isNotEmpty()) {
-                            Text(
-                                text = androidx.compose.ui.text.buildAnnotatedString {
-                                    pushStyle(labelStyle); append("Dirección: "); pop()
-                                    pushStyle(valueStyle); append(seriesDirectors.joinToString(", ")); pop()
-                                },
-                                style = stageText(17.5f, 500),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (seriesCast.isNotEmpty()) {
-                            Text(
-                                text = androidx.compose.ui.text.buildAnnotatedString {
-                                    pushStyle(labelStyle); append("Reparto: "); pop()
-                                    pushStyle(valueStyle); append(seriesCast.joinToString(", ")); pop()
-                                },
-                                style = stageText(17.5f, 500),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
                 if (seriesPlotClean != null) {
                     var plotOverflows by remember(seriesPlotClean) { mutableStateOf(false) }
                     app.done.dynamic.ui.stage.StageSurface(
@@ -1925,6 +1888,61 @@ private fun EpisodeView(
                             textSize = 21,
                             modifier = Modifier.focusRequester(suggestionsBtnFocus),
                         )
+                    }
+                    val seriesDirectors = seriesTagsOtv?.director.orEmpty().filter { it.isNotBlank() }
+                        .ifEmpty { tmdbSeriesExtra?.directors.orEmpty() }
+                        .take(4)
+                    val seriesCast = seriesTagsOtv?.cast.orEmpty().filter { it.isNotBlank() }
+                        .ifEmpty { app.done.dynamic.core.metadata.MetadataCast.names(seriesMeta?.castJson) }
+                        .take(12)
+                    if (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty()) {
+                        app.done.dynamic.features.shell.components.VodActionCircleButton(
+                            icon = DOneIcon.PERSON,
+                            label = "Elenco",
+                            active = showSeriesCastDialog,
+                            onClick = { showSeriesCastDialog = true },
+                            height = 62.mpx,
+                            textSize = 21,
+                            modifier = Modifier.focusRequester(seriesCastBtnFocus),
+                        )
+                    }
+                    if (showSeriesCastDialog && (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty())) {
+                        val accent = app.done.dynamic.ui.theme.stageAccent.accent
+                        app.done.dynamic.ui.stage.StagePopup(
+                            onDismiss = {
+                                showSeriesCastDialog = false
+                                scope.launch {
+                                    withFrameNanos { }
+                                    runCatching { seriesCastBtnFocus.requestFocus() }
+                                }
+                            },
+                            title = "Elenco",
+                            eyebrow = series.name,
+                            width = 860.mpx,
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(18.mpx)) {
+                                if (seriesDirectors.isNotEmpty()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
+                                        Text("DIRECCIÓN", style = stageText(14, 800), color = accent)
+                                        Text(
+                                            text = seriesDirectors.joinToString(", "),
+                                            style = stageText(22f, 600).copy(lineHeight = 30.mpxSp),
+                                            color = StageColors.Text,
+                                        )
+                                    }
+                                }
+                                if (seriesCast.isNotEmpty()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
+                                        Text("REPARTO", style = stageText(14, 800), color = accent)
+                                        Text(
+                                            text = seriesCast.joinToString("  ·  "),
+                                            style = stageText(21f, 500).copy(lineHeight = 30.mpxSp),
+                                            color = StageColors.Text,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
             }
             }
@@ -2406,6 +2424,8 @@ private fun EpisodesBackdrop(url: String?, modifier: Modifier = Modifier) {
                     .data(url)
                     .size(720, 405)
                     .scale(coil3.size.Scale.FIT)
+                    .precision(coil3.size.Precision.INEXACT)
+                    .allowHardware(true)
                     .build()
             }
             AsyncImage(

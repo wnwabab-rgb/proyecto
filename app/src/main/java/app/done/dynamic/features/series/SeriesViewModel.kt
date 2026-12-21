@@ -1822,7 +1822,12 @@ class SeriesViewModel(
                         if (ts <= 0L) return@filter false
                         val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
                         sec >= cutoffSec
-                    }
+                    }.sortedWith(
+                        compareByDescending<SeriesEntity> { s ->
+                            val ts = s.addedAt ?: 0L
+                            if (ts > 10_000_000_000L) ts / 1000L else ts
+                        }.thenBy { it.sortOrder }.thenBy { it.id },
+                    )
                     if (within14d.isEmpty() && _selected.value == RECENT_14_DAYS_LIVE_KEY) {
                         _selected.value = LiveKey.All
                     }

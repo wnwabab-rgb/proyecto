@@ -517,22 +517,7 @@ fun EpgScreen(
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .then(
-                if (transparentOverlay) {
-                    Modifier
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color(0xCC060912),
-                                0.5f to Color(0xBA090F1D),
-                                1f to Color(0xD9050810),
-                            ),
-                        )
-                        .padding(horizontal = 28.mpx, vertical = 18.mpx)
-                        .clip(RoundedCornerShape(26.mpx))
-                        .background(Color(0xA60B1120))
-                        .border(1.mpx, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.mpx))
-                } else Modifier,
-            )
+            .background(Color.Black)
             .focusGroup(),
     ) {
         val screenW = maxWidth
@@ -685,16 +670,6 @@ fun EpgScreen(
             }
         }
 
-        val agendaProgrammeFocus = remember { FocusRequester() }
-        val activeChannel = state.channels.getOrNull(focusedRow.coerceIn(0, (state.channels.size - 1).coerceAtLeast(0)))
-        val agendaProgrammes by produceState<List<EpgProgrammeEntity>?>(
-            initialValue = activeChannel?.let { vm.cachedProgrammes(it) },
-            activeChannel?.id,
-            cacheRevision,
-        ) {
-            val ch = activeChannel ?: run { value = emptyList(); return@produceState }
-            value = vm.cachedProgrammes(ch) ?: vm.programmesFor(ch)
-        }
         val agendaFormatTime = app.done.dynamic.ui.format.rememberSystemTimeFormatter()
 
         if (inFolderGrid) {
@@ -784,72 +759,7 @@ fun EpgScreen(
             }
         } else {
         Column(Modifier.fillMaxSize()) {
-            if (transparentOverlay) {
-                val accentColor = stageAccent.accent
-                val fmtOverlay = agendaFormatTime
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 28.mpx, end = 28.mpx, top = 16.mpx, bottom = 6.mpx)
-                        .clip(RoundedCornerShape(18.mpx))
-                        .background(Color(0x9910182B))
-                        .border(1.mpx, Color.White.copy(alpha = 0.10f), RoundedCornerShape(18.mpx))
-                        .padding(horizontal = 18.mpx, vertical = 12.mpx),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.mpx),
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.mpx)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                        ) {
-                            Text(
-                                text = topChannel?.let {
-                                    listOfNotNull(it.number?.toString()?.let { n -> "#$n" }, ProviderTags.parse(it.name).name).joinToString(" · ")
-                                } ?: "Guía de TV",
-                                style = stageText(16, 700),
-                                color = accentColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            shown?.let { p ->
-                                Text(
-                                    text = "${fmtOverlay(p.startMs)} – ${fmtOverlay(p.stopMs)}",
-                                    style = stageText(14, 600),
-                                    color = StageColors.Muted,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                        Text(
-                            text = shown?.title ?: "Sin información de programa",
-                            style = stageText(22, 800),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (programmeProgress != null) {
-                            Box(
-                                Modifier
-                                    .padding(top = 3.mpx)
-                                    .fillMaxWidth(0.55f)
-                                    .height(4.mpx)
-                                    .clip(RoundedCornerShape(999.mpx))
-                                    .background(Color.White.copy(alpha = 0.16f)),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth(programmeProgress)
-                                        .fillMaxHeight()
-                                        .clip(RoundedCornerShape(999.mpx))
-                                        .background(accentColor),
-                                )
-                            }
-                        }
-                    }
-                    GuideHeaderClock()
-                }
-            } else if (headerPos == app.done.dynamic.player.LiveBarPosition.TOP) {
+            if (headerPos == app.done.dynamic.player.LiveBarPosition.TOP) {
                 epgHeaderBlock()
             }
 
@@ -998,7 +908,7 @@ fun EpgScreen(
                         body = epgMessageText(EpgMessage.MismatchedIds),
                     )
                     state.channels.isEmpty() -> GuideEmpty(title = state.message?.let { epgMessageText(it) } ?: stringResource(R.string.content_epg_no_guide))
-                    epgViewMode == app.done.dynamic.player.EpgViewMode.GRID -> {
+                    else -> {
                         val numberW = if (showChannelNumbers) 54.mpx else 0.mpx
                         Column(
                             modifier = Modifier
@@ -1103,276 +1013,6 @@ fun EpgScreen(
                             }
                         }
                     }
-                    else -> {
-                        val accent = stageAccent.accent
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = fx(64)),
-                            horizontalArrangement = Arrangement.spacedBy(18.mpx),
-                        ) {
-                            // Left column: Channels
-                            CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides edgeScrollSpec) {
-                                LazyColumn(
-                                    state = rowListState,
-                                    modifier = Modifier
-                                        .weight(0.46f)
-                                        .fillMaxHeight()
-                                        .onFocusChanged { gridHasFocus = it.hasFocus }
-                                        .focusProperties { onEnter = { runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() } } }
-                                        .focusGroup(),
-                                    verticalArrangement = Arrangement.spacedBy(6.mpx),
-                                    contentPadding = PaddingValues(bottom = 16.mpx),
-                                ) {
-                                    itemsIndexed(state.channels, key = { _, ch -> ch.id }) { index, channel ->
-                                        val isCurrent = index == focusedRow
-                                        val rowProgs by produceState(
-                                            initialValue = vm.cachedProgrammes(channel),
-                                            channel.id,
-                                            cacheRevision,
-                                        ) {
-                                            value = vm.cachedProgrammes(channel) ?: vm.programmesFor(channel)
-                                        }
-                                        val nowShow = remember(rowProgs, liveNow) {
-                                            programmeAt(rowProgs, liveNow)
-                                        }
-                                        val chName = rowName(channel)
-                                        app.done.dynamic.ui.stage.StageSurface(
-                                            onClick = {
-                                                if (!transparentOverlay && okPreviews(channel)) liveVm.onChannelFocused(channel)
-                                                else onOk(channel, nowShow)
-                                            },
-                                            onLongClick = { toggleFavoriteDirect(channel) },
-                                            radius = 14.mpx,
-                                            focusStyle = app.done.dynamic.ui.stage.StageFocus.FX,
-                                            idle = Modifier.background(
-                                                if (isCurrent) accent.copy(alpha = 0.14f) else Color(0xAA10131A),
-                                                RoundedCornerShape(14.mpx),
-                                            ),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(84.mpx)
-                                                .focusRequester(rowFocus(index))
-                                                .onFocusChanged {
-                                                    if (it.isFocused) {
-                                                        focusedRow = index
-                                                        inCellMode = false
-                                                        selected = channel to nowShow
-                                                        if (!transparentOverlay && (!effectivePreview || !previewOnOk)) liveVm.onChannelFocused(channel)
-                                                    }
-                                                }
-                                                .onPreviewKeyEvent { e ->
-                                                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                                    when (e.key) {
-                                                        Key.DirectionRight -> {
-                                                            inCellMode = true
-                                                            runCatching { agendaProgrammeFocus.requestFocus() }
-                                                            true
-                                                        }
-                                                        Key.DirectionDown -> {
-                                                            val to = (stepTarget ?: index) + 1
-                                                            if (to < state.channels.size) { stepTo(to); true } else true
-                                                        }
-                                                        Key.DirectionUp -> {
-                                                            val to = (stepTarget ?: index) - 1
-                                                            if (to >= 0) { stepTo(to); true } else false
-                                                        }
-                                                        Key.Menu -> { toggleFavoriteDirect(channel); true }
-                                                        else -> false
-                                                    }
-                                                },
-                                        ) { focused ->
-                                            Row(
-                                                Modifier.fillMaxSize().padding(horizontal = 14.mpx),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(12.mpx),
-                                            ) {
-                                                if (showChannelNumbers) {
-                                                    channel.number?.let { num ->
-                                                        Text(
-                                                            num.toString(),
-                                                            style = stageText(17, 700),
-                                                            color = if (focused) StageColors.FxText.copy(alpha = 0.75f) else StageColors.Dim,
-                                                            modifier = Modifier.width(44.mpx),
-                                                            maxLines = 1,
-                                                        )
-                                                    }
-                                                }
-                                                Column(Modifier.weight(1f)) {
-                                                    Text(
-                                                        chName,
-                                                        style = stageText(21, 800),
-                                                        color = if (focused) StageColors.FxText else StageColors.Text,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = if (focused) Modifier.basicMarquee() else Modifier,
-                                                    )
-                                                    nowShow?.let { ns ->
-                                                        Text(
-                                                            ns.title,
-                                                            style = stageText(16, 500),
-                                                            color = if (focused) StageColors.FxText.copy(alpha = 0.82f) else StageColors.Muted,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = if (focused) Modifier.basicMarquee() else Modifier,
-                                                        )
-                                                    }
-                                                }
-                                                if (channel.id in favoriteChannelIds) {
-                                                    DOneIcon(DOneIcon.FAVORITE, accent, Modifier.size(18.mpx), filled = true)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Right column: Full readable vertical schedule of focused channel
-                            val dayStart = localMidnight(cursorTime)
-                            val dayEnd = dayStart + 24L * 3_600_000L
-                            val visibleProgs = remember(agendaProgrammes, dayStart, dayEnd, liveNow) {
-                                val all = agendaProgrammes.orEmpty()
-                                val sameDay = all.filter { it.stopMs > dayStart && it.startMs < dayEnd }
-                                val filtered = if (dayStart == localMidnight(liveNow)) {
-                                    sameDay.filter { it.stopMs > liveNow - 30 * 60_000L }.ifEmpty { sameDay }
-                                } else sameDay
-                                filtered.ifEmpty { all.filter { it.stopMs > liveNow - 30 * 60_000L }.take(30) }
-                            }
-                            val progListState = rememberLazyListState()
-                            LaunchedEffect(activeChannel?.id, dayStart) {
-                                val nowIdx = visibleProgs.indexOfFirst { liveNow in it.startMs until it.stopMs }.coerceAtLeast(0)
-                                runCatching { progListState.scrollToItem(nowIdx) }
-                            }
-
-                            Column(
-                                modifier = Modifier
-                                    .weight(0.54f)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(18.mpx))
-                                    .background(Color(0xAA0D1017))
-                                    .border(1.mpx, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.mpx))
-                                    .padding(14.mpx),
-                            ) {
-                                if (visibleProgs.isEmpty()) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = if (agendaProgrammes == null) "Cargando programación…" else stringResource(R.string.content_epg_no_programme),
-                                            style = stageText(18, 500),
-                                            color = StageColors.Muted,
-                                        )
-                                    }
-                                } else {
-                                    val firstAirIdx = visibleProgs.indexOfFirst { liveNow in it.startMs until it.stopMs }.coerceAtLeast(0)
-                                    LazyColumn(
-                                        state = progListState,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .onFocusChanged { if (it.hasFocus) inCellMode = true }
-                                            .focusGroup(),
-                                        verticalArrangement = Arrangement.spacedBy(8.mpx),
-                                        contentPadding = PaddingValues(bottom = 14.mpx),
-                                    ) {
-                                        itemsIndexed(visibleProgs, key = { _, p -> "${p.id}_${p.startMs}" }) { pIdx, prog ->
-                                            val airingNow = liveNow in prog.startMs until prog.stopMs
-                                            val span = (prog.stopMs - prog.startMs).coerceAtLeast(1L)
-                                            val progFrac = ((liveNow - prog.startMs).toFloat() / span.toFloat()).coerceIn(0f, 1f)
-                                            val mins = ((prog.stopMs - prog.startMs) / 60_000L).toInt().coerceAtLeast(1)
-                                            app.done.dynamic.ui.stage.StageSurface(
-                                                onClick = { activeChannel?.let { ch -> onOk(ch, prog) } },
-                                                onLongClick = { activeChannel?.let(toggleFavoriteDirect) },
-                                                radius = 14.mpx,
-                                                focusStyle = app.done.dynamic.ui.stage.StageFocus.FX,
-                                                idle = Modifier.background(
-                                                    if (airingNow) accent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f),
-                                                    RoundedCornerShape(14.mpx),
-                                                ),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .then(if (pIdx == firstAirIdx) Modifier.focusRequester(agendaProgrammeFocus) else Modifier)
-                                                    .onFocusChanged {
-                                                        if (it.isFocused && activeChannel != null) {
-                                                            selected = activeChannel to prog
-                                                        }
-                                                    }
-                                                    .onPreviewKeyEvent { e ->
-                                                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) {
-                                                            inCellMode = false
-                                                            runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() }
-                                                            true
-                                                        } else false
-                                                    },
-                                            ) { focused ->
-                                                Column(Modifier.fillMaxWidth().padding(horizontal = 16.mpx, vertical = 12.mpx)) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.mpx),
-                                                    ) {
-                                                        if (airingNow) {
-                                                            Text(
-                                                                "AHORA",
-                                                                style = stageText(12, 800),
-                                                                color = if (focused) StageColors.FxText else accent,
-                                                                modifier = Modifier
-                                                                    .clip(RoundedCornerShape(5.mpx))
-                                                                    .background(if (focused) Color.White.copy(alpha = 0.18f) else accent.copy(alpha = 0.18f))
-                                                                    .padding(horizontal = 7.mpx, vertical = 2.mpx),
-                                                            )
-                                                        }
-                                                        Text(
-                                                            "${agendaFormatTime(prog.startMs)} – ${agendaFormatTime(prog.stopMs)}",
-                                                            style = stageText(16.5f, 700),
-                                                            color = if (focused) StageColors.FxText else StageColors.Muted,
-                                                        )
-                                                        Text(
-                                                            "· $mins min",
-                                                            style = stageText(15.5f, 500),
-                                                            color = if (focused) StageColors.FxText.copy(alpha = 0.78f) else StageColors.Dim,
-                                                        )
-                                                    }
-                                                    Spacer(Modifier.height(5.mpx))
-                                                    Text(
-                                                        prog.title,
-                                                        style = stageText(22, 800),
-                                                        color = if (focused) StageColors.FxText else StageColors.Text,
-                                                        maxLines = if (focused) 1 else 2,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = if (focused) Modifier.basicMarquee() else Modifier,
-                                                    )
-                                                    prog.description?.takeIf { it.isNotBlank() }?.let { desc ->
-                                                        Spacer(Modifier.height(4.mpx))
-                                                        Text(
-                                                            desc,
-                                                            style = stageText(15.5f, 400),
-                                                            color = if (focused) StageColors.FxText.copy(alpha = 0.82f) else StageColors.Muted,
-                                                            maxLines = 2,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                    }
-                                                    if (airingNow) {
-                                                        Spacer(Modifier.height(8.mpx))
-                                                        Box(
-                                                            Modifier
-                                                                .fillMaxWidth()
-                                                                .height(3.mpx)
-                                                                .clip(RoundedCornerShape(2.mpx))
-                                                                .background(Color.White.copy(alpha = 0.16f)),
-                                                        ) {
-                                                            Box(
-                                                                Modifier
-                                                                    .fillMaxWidth(progFrac)
-                                                                    .fillMaxHeight()
-                                                                    .background(if (focused) StageColors.FxText else accent),
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
@@ -1466,7 +1106,13 @@ private fun GuideRow(
 ) {
     val cacheRevision by vm.cacheRevision.collectAsStateWithLifecycle()
     val programmes by produceState(initialValue = vm.cachedProgrammes(channel), channel.id, windowStart, cacheRevision) {
-        value = vm.cachedProgrammes(channel) ?: vm.programmesFor(channel)
+        val cached = vm.cachedProgrammes(channel)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        delay(80)
+        value = vm.programmesFor(channel)
     }
     var focused by remember { mutableStateOf(false) }
     var okDown by remember { mutableStateOf(false) }
@@ -1478,11 +1124,6 @@ private fun GuideRow(
                 .width(labelWidth)
                 .fillMaxHeight()
                 .padding(end = 8.mpx)
-                .border(
-                    width = 1.mpx,
-                    color = Color.White.copy(alpha = 0.13f),
-                    shape = RoundedCornerShape(14.mpx),
-                )
                 .padding(horizontal = 12.mpx),
             horizontalArrangement = Arrangement.spacedBy(10.mpx),
             verticalAlignment = Alignment.CenterVertically,

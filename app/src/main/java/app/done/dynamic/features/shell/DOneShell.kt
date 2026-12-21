@@ -470,9 +470,28 @@ fun DOneShell(
     // favorite their parent series). Picked by the section that armed the stream. Hoisted here because
     // the audio capsule in the top bar carries the same control as the fullscreen HUD.
     val favToggle: (() -> Unit)? = when (zapSource) {
-        MainSection.LIVE_TV -> previewChannel?.let { ch -> { liveVm.toggleFavorite(ch) } }
-        MainSection.MOVIES -> playingMovie?.let { m -> { movieVm.toggleFavorite(m) } }
-        MainSection.SERIES -> playingSeries?.let { s -> { seriesVm.toggleFavorite(s) } }
+        MainSection.LIVE_TV -> previewChannel?.let { ch ->
+            {
+                val wasFav = liveFavoriteIds.contains(ch.id)
+                liveVm.toggleFavorite(ch)
+                val clean = app.done.dynamic.core.live.ProviderTags.parse(ch.name).name.ifBlank { ch.name }
+                localSubToast.show(if (wasFav) "Quitado de Mi lista · $clean" else "Agregado a Mi lista · $clean")
+            }
+        }
+        MainSection.MOVIES -> playingMovie?.let { m ->
+            {
+                val wasFav = movieFavoriteIds.contains(m.id)
+                movieVm.toggleFavorite(m)
+                localSubToast.show(if (wasFav) "Quitado de Mi lista · ${m.name}" else "Agregado a Mi lista · ${m.name}")
+            }
+        }
+        MainSection.SERIES -> playingSeries?.let { s ->
+            {
+                val wasFav = seriesFavoriteIds.contains(s.id)
+                seriesVm.toggleFavorite(s)
+                localSubToast.show(if (wasFav) "Quitado de Mi lista · ${s.name}" else "Agregado a Mi lista · ${s.name}")
+            }
+        }
         else -> null
     }
     val favActive = when (zapSource) {

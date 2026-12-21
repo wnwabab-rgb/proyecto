@@ -1,5 +1,6 @@
 package app.done.dynamic.features.shell.components
 
+import coil3.request.allowHardware
 import app.done.dynamic.ui.theme.stageTone
 import app.done.dynamic.ui.stage.StageTitleArt
 import app.done.dynamic.ui.stage.backdropLeftWash
@@ -223,24 +224,25 @@ internal fun VodCinematicBackdrop(
     }
     Box(boxMod) {
         val platformCtx = LocalPlatformContext.current
-        Crossfade(targetState = settled, animationSpec = dOneTween(120), label = "vodBackdrop") { u ->
-            if (!u.isNullOrBlank()) {
-                val req = remember(u, platformCtx) {
-                    ImageRequest.Builder(platformCtx)
-                        .data(u)
-                        .size(720, 405)
-                        .scale(coil3.size.Scale.FIT)
-                        .build()
-                }
-                AsyncImage(
-                    model = req,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.TopEnd,
-                    alpha = 0.90f,
-                    modifier = Modifier.fillMaxSize(),
-                )
+        val u = settled
+        if (!u.isNullOrBlank()) {
+            val req = remember(u, platformCtx) {
+                ImageRequest.Builder(platformCtx)
+                    .data(u)
+                    .size(720, 405)
+                    .scale(coil3.size.Scale.FIT)
+                    .precision(coil3.size.Precision.INEXACT)
+                    .allowHardware(true)
+                    .build()
             }
+            AsyncImage(
+                model = req,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.TopEnd,
+                alpha = 0.90f,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
         Box(
             Modifier.fillMaxSize().gradientWash(
@@ -610,6 +612,8 @@ internal fun VodPosterArt(url: String?, placeholder: DOneIcon, fallbackTitle: St
                 ImageRequest.Builder(platformCtx)
                     .data(url)
                     .size(180, 270)
+                    .precision(coil3.size.Precision.INEXACT)
+                    .allowHardware(true)
                     .apply {
                         if (retryAttempt > 0) memoryCacheKey("${url}_r$retryAttempt")
                     }
@@ -958,28 +962,12 @@ internal fun VodGenresSidebar(
                                         }
                                     }
                                 }
-                                if (!focused) {
-                                    Box(
-                                        Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.mpx)
-                                            .height(1.mpx)
-                                            .background(Color.White.copy(alpha = 0.10f)),
-                                    )
-                                }
                             }
                         }
                     }
                 }
             }
         }
-        Box(
-            Modifier
-                .width(1.mpx)
-                .fillMaxHeight()
-                .background(Color.White.copy(alpha = 0.10f)),
-        )
     }
 }
 
