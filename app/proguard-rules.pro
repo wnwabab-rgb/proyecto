@@ -5,8 +5,6 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# --- libmpv JNI: native code resolves MPVLib and its event callbacks by name ---
--keep class dev.jdtech.mpv.** { *; }
 
 # --- WorkManager: workers are re-instantiated by FQCN string (KoinWorkerFactory matches
 #     workerClassName against ::class.java.name, and WorkManager persists the name in its DB

@@ -128,7 +128,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           ./gradlew :app:assembleStandardRelease \
-            -Powntv.corePath=../D-ONE-Core \
+            -Pdone.corePath=../D-ONE-Core \
             -x :app:lintVitalStandardRelease \
             -x :app:lintVitalAnalyzeStandardRelease \
             -x :D-ONE-Core:core:lintVitalAnalyzeRelease \
@@ -146,7 +146,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           ./gradlew :app:assembleX86_64Release \
-            -Powntv.corePath=../D-ONE-Core \
+            -Pdone.corePath=../D-ONE-Core \
             -x :app:lintVitalX86_64Release \
             -x :app:lintVitalAnalyzeX86_64Release \
             -x :D-ONE-Core:core:lintVitalAnalyzeRelease \

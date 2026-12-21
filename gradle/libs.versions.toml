@@ -78,7 +78,7 @@ espressoCore = "3.7.0"
 
 # --- OwnTV core library (https://github.com/ahXN00/OwnTV_Core) ---
 # Both artifacts always ship on the same version; never split them. Bumping this is how the TV app
-# takes a core change. For local work, owntv.corePath in ~/.gradle/gradle.properties substitutes
+# takes a core change. For local work, done.corePath in ~/.gradle/gradle.properties substitutes
 # core's source for these artifacts, and this number is then ignored.
 doneCore = "1.0.72"
 

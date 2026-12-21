@@ -202,7 +202,7 @@ object UserActionTracker {
     private fun fmtMb(bytes: Long): String = String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
 
     private fun buildStorageBreakdown(app: Context): String = runCatching {
-        val dbFile = app.getDatabasePath("owntv.db")
+        val dbFile = app.getDatabasePath("done.db")
         val walFile = File(dbFile.path + "-wal")
         val otvGz = File(app.filesDir, "otv_sidecar_meta_v1.json.gz")
         val otvLegacy = File(app.filesDir, "otv_sidecar_meta_v1.json")
