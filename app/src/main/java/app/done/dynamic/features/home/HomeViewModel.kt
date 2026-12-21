@@ -592,7 +592,7 @@ class HomeViewModel(
             isLoading = false,
         )
         app.done.dynamic.core.util.Perf.stamp("home-data")
-        val emptyNow = mergedHeroItems.isEmpty() && rec.recentMovies.isEmpty() && rec.recentSeries.isEmpty() && data.recentLive.isEmpty() && rec.fallbackLive.isEmpty()
+        val emptyNow = mergedHeroItems.isEmpty() && rec.featured.isEmpty() && rec.recentMovies.isEmpty() && rec.recentSeries.isEmpty() && rec.topRatedMovies.isEmpty() && rec.topRatedSeries.isEmpty() && data.recentLive.isEmpty() && rec.fallbackLive.isEmpty()
         if (emptyNow && emptyRetryCount < 5) {
             emptyRetryCount++
             val backoffMs = 1_000L * emptyRetryCount
@@ -1015,8 +1015,19 @@ class HomeViewModel(
         val poolMovies = base.poolMovies
         val poolSeries = base.poolSeries
 
-        val recentMovies = poolMovies.take(24)
-        val recentSeries = poolSeries.take(24)
+        val cutoffSec = System.currentTimeMillis() / 1000L - 14L * 86_400L
+        val recentMovies = poolMovies.filter { m ->
+            val ts = m.addedAt ?: return@filter false
+            if (ts <= 0L) return@filter false
+            val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
+            sec >= cutoffSec
+        }.take(24)
+        val recentSeries = poolSeries.filter { s ->
+            val ts = s.addedAt ?: return@filter false
+            if (ts <= 0L) return@filter false
+            val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
+            sec >= cutoffSec
+        }.take(24)
         // Personalized taste profile from watched history, in-progress items & favorites (genres, directors, cast, categories)
         val movieHistIds = runCatching { historyDao.getForProfileType(profileId, MediaType.MOVIE).map { it.itemId } }.getOrDefault(emptyList())
         val movieProgRows = runCatching { progressDao.getForProfileType(profileId, MediaType.MOVIE) }.getOrDefault(emptyList())
@@ -1106,7 +1117,7 @@ class HomeViewModel(
                 .take(15)
         }
 
-        val fallbackLive = if (recentMovies.isEmpty() && recentSeries.isEmpty() && heroItems.isEmpty()) {
+        val fallbackLive = if (poolMovies.isEmpty() && poolSeries.isEmpty() && heroItems.isEmpty()) {
             val liveSources = runCatching {
                 app.done.dynamic.core.repository.activeSourceIds(settings, sourceDao, profileId, MediaType.LIVE)
             }.getOrDefault(emptyList())
@@ -1114,7 +1125,9 @@ class HomeViewModel(
             else runCatching { channelDao.snapshotAll(liveSources, 15) }.getOrDefault(emptyList())
         } else emptyList()
 
-        val movieHeroCandidates = recentMovies.take(5).map { m ->
+        val heroMoviePool = recentMovies.ifEmpty { poolMovies }
+        val heroSeriesPool = recentSeries.ifEmpty { poolSeries }
+        val movieHeroCandidates = heroMoviePool.take(5).map { m ->
             val otv = app.done.dynamic.core.parser.OtvMetadataStore.findForItem(m.streamUrl, m.name, "movie")
             HomeFeaturedItem.Movie(
                 movie = m,
@@ -1123,7 +1136,7 @@ class HomeViewModel(
                 bgUrl = otv?.backdropUrl ?: otv?.bgUrl,
             )
         }
-        val seriesHeroCandidates = recentSeries.take(5).map { s ->
+        val seriesHeroCandidates = heroSeriesPool.take(5).map { s ->
             val otv = app.done.dynamic.core.parser.OtvMetadataStore.findByTitle("series", s.name)
             HomeFeaturedItem.Series(
                 series = s,

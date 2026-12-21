@@ -2688,7 +2688,7 @@ class LiveViewModel(
         const val ZAP_LIST_LIMIT = 2_000
 
         // The CH+/- timing constants (ZAP_TUNE_DELAY_MS, ZAP_ISOLATED_PRESS_MS) live in ZapTuneDelay.kt.
-        const val HISTORY_LIST_LIMIT = 7
+        const val HISTORY_LIST_LIMIT = 5
         /** How long a remembered category may wait for the complete rail before the channel's own
          *  folder is used instead — a startup must not hold the list on a slow, large playlist. */
         private const val RAIL_WAIT_MS = 2_000L

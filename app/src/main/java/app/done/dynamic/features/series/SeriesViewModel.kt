@@ -315,7 +315,8 @@ class SeriesViewModel(
     }
 
     fun selectRecentlyAdded() {
-        select(RECENT_14_DAYS_LIVE_KEY)
+        if (recent14dCount.value == 0) select(LiveKey.All)
+        else select(RECENT_14_DAYS_LIVE_KEY)
     }
 
     /** Recommends related series from the local catalog ("Más como esto") using OTV genres/director/title + category. */
@@ -624,6 +625,46 @@ class SeriesViewModel(
         }
     }
 
+    /** Strict 14-day recent count (null while loading, 0 when empty so we hide Recent & jump to All). */
+    private val recent14dCount: StateFlow<Int?> = combine(ctx, hiddenCategoryIds, isKidsProfile, _listRefresh) { c, hidden, kids, _ ->
+        Triple(c, hidden, kids)
+    }.flatMapLatest { (c, hidden, kids) ->
+        flow {
+            val ids = c.sourceIds
+            if (c.profileId < 0 || ids.isEmpty()) {
+                emit(0)
+                return@flow
+            }
+            val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val catNames = categoryNamesById.value
+                val res = runCatching {
+                    seriesDao.pagingAllDateAdded(ids).load(
+                        androidx.paging.PagingSource.LoadParams.Refresh(key = null, loadSize = if (kids) 300 else 120, placeholdersEnabled = false),
+                    )
+                }.getOrNull()
+                val raw = (res as? androidx.paging.PagingSource.LoadResult.Page)?.data.orEmpty()
+                val data = if (!kids) raw else raw.filter { s ->
+                    if (s.categoryId != null && s.categoryId in hidden) return@filter false
+                    val otv = app.done.dynamic.core.parser.OtvMetadataStore.findForItem(null, s.name, "series")
+                    app.done.dynamic.core.content.AdultCategoryClassifier.isKidsAllowedTitle(
+                        ageRating = otv?.ageRating,
+                        adult = otv?.adult == true,
+                        genres = otv?.genre.orEmpty(),
+                        categoryName = s.categoryId?.let { catNames[it] },
+                    )
+                }
+                val cutoffSec = System.currentTimeMillis() / 1000L - 14L * 86_400L
+                data.count { s ->
+                    val ts = s.addedAt ?: return@count false
+                    if (ts <= 0L) return@count false
+                    val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
+                    sec >= cutoffSec
+                }
+            }
+            emit(n)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     val railItems: StateFlow<List<LiveRailItem>> = ctx
         .flatMapLatest { c ->
             if (c.profileId < 0) flowOf(defaultRail)
@@ -632,7 +673,8 @@ class SeriesViewModel(
                 customize.observeVisible(c.profileId, MediaType.SERIES),
                 sortMode,
                 profileDao.observeById(c.profileId),
-            ) { cats, cust, sort, profile ->
+                recent14dCount,
+            ) { cats, cust, sort, profile, recentCount ->
                 // The categories follow the sort chip too (A–Z by shown name, custom categories
                 // included); a category the user moved keeps its place in either sort. Custom categories
                 // ride the SAME customization keys, so renames/hides/reorders apply to them too.
@@ -643,7 +685,12 @@ class SeriesViewModel(
                 )
                 val multiSourceNames = c.sourceNames.takeIf { it.size > 1 }.orEmpty()
                 val categoriesById = cats.associateBy { it.id }
-                defaultRail + folders.map { e ->
+                val baseRail = if (recentCount == 0) {
+                    defaultRail.filterNot { it.key == RECENT_14_DAYS_LIVE_KEY }
+                } else {
+                    defaultRail
+                }
+                baseRail + folders.map { e ->
                     LiveRailItem(
                         key = e.categoryId?.let { LiveKey.Folder(it) } ?: LiveKey.Custom(e.customId!!),
                         title = e.displayName, locked = e.locked, sealed = e.sealed,
@@ -1776,7 +1823,10 @@ class SeriesViewModel(
                         val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
                         sec >= cutoffSec
                     }
-                    if (within14d.isNotEmpty()) within14d else data.take(30)
+                    if (within14d.isEmpty() && _selected.value == RECENT_14_DAYS_LIVE_KEY) {
+                        _selected.value = LiveKey.All
+                    }
+                    within14d
                 }
                 return LoadResult.Page(data = recent, prevKey = null, nextKey = null)
             }
@@ -1816,7 +1866,7 @@ class SeriesViewModel(
                         val sec = if (ts > 10_000_000_000L) ts / 1000L else ts
                         sec >= cutoffSec
                     }
-                    if (within14d > 0) within14d else data.size.coerceAtMost(30)
+                    within14d
                 }
                 emit(recentCount)
             }
@@ -1832,6 +1882,15 @@ class SeriesViewModel(
     }
 
     init {
+        // v153: if no series were added in the last 14 days, automatically switch to Todas las series.
+        viewModelScope.launch {
+            combine(_selected, recent14dCount) { sel, n -> sel to n }.collect { (sel, n) ->
+                if (n == 0) {
+                    if (sel == RECENT_14_DAYS_LIVE_KEY) _selected.value = LiveKey.All
+                    if (previousKey == RECENT_14_DAYS_LIVE_KEY) previousKey = LiveKey.All
+                }
+            }
+        }
         viewModelScope.launch {
             ctx.filter { it.profileId >= 0 }
                 .distinctUntilChanged { a, b -> a.profileId == b.profileId && a.sourceIds == b.sourceIds }
@@ -1841,17 +1900,26 @@ class SeriesViewModel(
                         stored = {
                             val saved = if (settings.rememberCategorySeries.first()) settings.lastSeriesCategory.first() else null
                             hadSavedCategory = !saved.isNullOrBlank()
-                            saved
+                            val recentCount = kotlinx.coroutines.withTimeoutOrNull(2_000L) {
+                                recent14dCount.filterNotNull().first()
+                            }
+                            if (recentCount == 0 && (saved.isNullOrBlank() || parseLiveKey(saved) == RECENT_14_DAYS_LIVE_KEY)) {
+                                LiveKey.All.serialize()
+                            } else {
+                                saved
+                            }
                         },
                         // A folder of the new profile's playlists may take a moment to reach the rail.
                         rail = {
                             val wanted = parseLiveKey(settings.lastSeriesCategory.first())
+                            val waitTarget = if (wanted == RECENT_14_DAYS_LIVE_KEY && recent14dCount.value == 0) LiveKey.All else wanted
                             kotlinx.coroutines.withTimeoutOrNull(RESTORE_WAIT_MS) {
-                                railItems.first { list -> wanted == null || list.any { it.key == wanted } }
+                                railItems.first { list -> waitTarget == null || list.any { it.key == waitTarget } }
                             } ?: railItems.value
                         },
                         show = { key ->
-                            if (lockedKey != null) previousKey = key else _selected.value = key
+                            val resolved = if (key == RECENT_14_DAYS_LIVE_KEY && recent14dCount.value == 0) LiveKey.All else key
+                            if (lockedKey != null) previousKey = resolved else _selected.value = resolved
                         },
                     )
                 }

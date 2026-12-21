@@ -173,12 +173,12 @@ fun CustomizeItemsScreen(
                 app.done.dynamic.ui.stage.StageTool(
                     stringResource(R.string.settings_customize_rename_items),
                     onClick = { dialogReturn = renameItemsFocus; vm.bulkRenameAll(autocleanup = false) },
-                    icon = DOneIcon.PENCIL, boxed = true, modifier = Modifier.focusRequester(renameItemsFocus),
+                    icon = DOneIcon.PENCIL, boxed = false, modifier = Modifier.focusRequester(renameItemsFocus),
                 )
                 app.done.dynamic.ui.stage.StageTool(
                     stringResource(R.string.settings_bulk_rename_auto_cleanup),
                     onClick = { dialogReturn = autoCleanupFocus; vm.bulkRenameAll(autocleanup = true) },
-                    icon = DOneIcon.SPARKLE, boxed = true, modifier = Modifier.focusRequester(autoCleanupFocus),
+                    icon = DOneIcon.SPARKLE, boxed = false, modifier = Modifier.focusRequester(autoCleanupFocus),
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -194,7 +194,7 @@ fun CustomizeItemsScreen(
                     ),
                 ),
                 onClick = { dialogReturn = filterFocus; showFilterPicker = true },
-                icon = DOneIcon.EYE_OFF, boxed = true,
+                icon = DOneIcon.EYE_OFF, boxed = false,
                 modifier = Modifier.focusRequester(filterFocus).focusRequester(backFocus),
             )
         },
@@ -222,7 +222,7 @@ fun CustomizeItemsScreen(
                 }
                 LazyColumn(
                     state = listState,
-                    verticalArrangement = Arrangement.spacedBy(6.mpx),
+                    verticalArrangement = Arrangement.spacedBy(0.mpx),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 40.mpx),
                     modifier = Modifier
                         .fillMaxSize()

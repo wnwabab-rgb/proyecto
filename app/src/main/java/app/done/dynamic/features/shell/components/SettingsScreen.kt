@@ -829,7 +829,7 @@ fun SettingsScreen(
         // A setting is found by its own name only: "play" lists every setting with "play" in its name.
         val needle = searchQuery.trim().lowercase()
         val allowedVideoKeys = setOf(
-            "vp_channel_numbers", "vp_live_preview", "vp_preview_audio", "vp_preview_on_ok",
+            "vp_channel_numbers",
             "vp_audio_sync", "vp_audio_lang", "vp_sub_lang", "vp_sub_style",
         )
         val activeSearchEntries = listOfNotNull(
@@ -843,15 +843,11 @@ fun SettingsScreen(
             SettingsSearchEntry(stringResource(R.string.settings_group_app), "Control remoto y teclas", stringResource(R.string.settings_search_keywords_ch), DOneIcon.CH_NAV, TileTone.PRIMARY,
                 chip = if (chNavEnabled) stringResource(R.string.common_on) else stringResource(R.string.common_off), chipTone = if (chNavEnabled) TileTone.PRIMARY else TileTone.SECONDARY) { open(SettingsTab.CH_NAV) },
             *app.done.dynamic.features.settings.lock.settingsLockSearchEntries(settingsLock, settingsLockVm) { saveScroll(); dialogReturn = searchFieldFocus }.toTypedArray(),
-            SettingsSearchEntry(app.done.dynamic.features.settings.videoRowPath("vp_live_preview"), stringResource(R.string.settings_quick_live_preview), stringResource(R.string.settings_search_keywords_live_preview), DOneIcon.LIVE_TV, TileTone.TERTIARY,
-                chip = if (livePreview) stringResource(R.string.common_on) else stringResource(R.string.common_off), chipTone = if (livePreview) TileTone.PRIMARY else TileTone.SECONDARY, showChevron = false) { toggleLivePreview(searchFieldFocus) },
-            SettingsSearchEntry(app.done.dynamic.features.settings.videoRowPath("vp_preview_audio"), stringResource(R.string.settings_preview_audio), stringResource(R.string.settings_search_keywords_sound), DOneIcon.AUDIO, TileTone.SECONDARY,
-                chip = if (previewAudio) stringResource(R.string.common_on) else stringResource(R.string.common_off), chipTone = if (previewAudio) TileTone.PRIMARY else TileTone.SECONDARY, showChevron = false) { settingsVm.setLivePreviewAudio(!previewAudio) },
-            SettingsSearchEntry(app.done.dynamic.features.settings.videoRowPath("vp_channel_numbers"), stringResource(R.string.settings_quick_channel_numbers), stringResource(R.string.settings_search_keywords_channel_numbers), DOneIcon.LIVE_TV, TileTone.PRIMARY,
+            SettingsSearchEntry(stringResource(R.string.settings_vp_cat_player), stringResource(R.string.settings_channel_numbers), stringResource(R.string.settings_search_keywords_channel_numbers), DOneIcon.LIVE_TV, TileTone.PRIMARY,
                 chip = if (channelNumbers) stringResource(R.string.common_on) else stringResource(R.string.common_off), chipTone = if (channelNumbers) TileTone.PRIMARY else TileTone.SECONDARY, showChevron = false) { settingsVm.setDirectTune(!channelNumbers) },
             SettingsSearchEntry(app.done.dynamic.features.settings.videoRowPath("vp_sub_style"), stringResource(R.string.settings_subtitle_appearance), stringResource(R.string.settings_search_keywords_subtitle_appearance), DOneIcon.SUBTITLE, TileTone.TERTIARY) { open(SettingsTab.SUBTITLE_STYLE) },
         ) + app.done.dynamic.features.settings.VIDEO_QUICK_ROWS
-            .filter { it.key in allowedVideoKeys && it.key !in setOf("vp_live_preview", "vp_preview_audio", "vp_channel_numbers", "vp_sub_style") }
+            .filter { it.key in allowedVideoKeys && it.key !in setOf("vp_channel_numbers", "vp_sub_style") }
             .map { ref ->
                 val binding = androidx.compose.runtime.key(ref.key) {
                     app.done.dynamic.features.settings.videoQuickBinding(ref.key, settingsVm)
@@ -935,7 +931,7 @@ fun SettingsScreen(
                     StageSearchResultRow(e.icon, e.group, e.title, e.chip, onClick = e.onClick)
                 }
                 group == SettingsGroup.PLAYER -> {
-                    CustomPlaybackPreferencesRows()
+                    CustomPlaybackPreferencesRows(settingsVm)
                 }
                 group.video != null -> {
                     VideoPlayerGroupRows(
@@ -955,11 +951,10 @@ fun SettingsScreen(
                         }
                         RootRowStage(
                             row,
-                            // Inside Quick every row is pinned by definition — the dot would say nothing.
                             pinned = false,
                             inQuick = false,
                             extra = extras[row.key],
-                            onLongClick = { menuRow = row },
+                            onLongClick = null,
                             focus = if (row.key == menuReturnKey) menuReturnFocus else null,
                         )
                     }
@@ -974,43 +969,7 @@ fun SettingsScreen(
 
     // Every dialog below shares the page's panel: the simple ones open there instead of as a popup.
     CompositionLocalProvider(app.done.dynamic.features.settings.LocalSettingsPanel provides panel) {
-    menuRow?.let { row ->
-        val at = quickPinned.indexOf(row.key)
-        // Order is a property of the Quick list, so it is only offered where that list is on screen.
-        // In a row's home group the only thing the menu can usefully say is whether it is pinned.
-        SettingsRowMenu(
-            title = row.title,
-            pinned = at >= 0,
-            canMoveUp = inQuick && at > 0,
-            canMoveDown = inQuick && at >= 0 && at < quickPinned.size - 1,
-            onPinToggle = {
-                // Unpinning from inside Quick takes the row out from under the cursor, so hand focus
-                // to the row that slides into its place — the one below, or the one above when it was
-                // last. Without this the sheet has nothing focused and the highlight drops to the spine.
-                if (at >= 0 && inQuick) {
-                    unpinReturnKey = quickPinned.getOrNull(at + 1) ?: quickPinned.getOrNull(at - 1)
-                }
-                settingsVm.setQuickPinnedKeys(
-                    if (at >= 0) quickPinned - row.key else quickPinned + row.key,
-                )
-            },
-            onMoveUp = {
-                settingsVm.setQuickPinnedKeys(
-                    quickPinned.toMutableList().apply { add(at - 1, removeAt(at)) },
-                )
-            },
-            onMoveDown = {
-                settingsVm.setQuickPinnedKeys(
-                    quickPinned.toMutableList().apply { add(at + 1, removeAt(at)) },
-                )
-            },
-            onDismiss = {
-                menuReturnKey = unpinReturnKey ?: row.key
-                unpinReturnKey = null
-                menuRow = null
-            },
-        )
-    }
+    // v152: menu muerto 'Fijar en Rapido' eliminado.
 
     if (showCatchupTime) CatchupTimeHost(settingsVm, catchupTz, catchupOffset, catchupPlayer) { showCatchupTime = false }
     if (showCatchupSources) {
@@ -1823,7 +1782,7 @@ private fun tabRowKey(tab: SettingsTab) = "tab_${tab.name}"
 private fun RootRowStage(
     item: RootRow,
     pinned: Boolean,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     /** Takes precedence over the row's own requester: used to give focus back after its menu closes. */
     focus: FocusRequester? = null,
     /** On Quick: the panel still explains the focused row; its hold-OK hint says Unpin. */
@@ -1832,8 +1791,6 @@ private fun RootRowStage(
 ) {
     val on = stringResource(R.string.common_on)
     val off = stringResource(R.string.common_off)
-    val pin = stringResource(R.string.settings_row_menu_pin)
-    val unpin = stringResource(R.string.settings_key_unpin)
     val value = extra?.value ?: item.value ?: when {
         item.showChevron || item.key == "catchup_sources" -> SettingValue.Opens(item.chip)
         item.key == "epg_offset" -> SettingValue.Choice(item.chip.orEmpty())
@@ -1841,9 +1798,7 @@ private fun RootRowStage(
         item.chip != null -> SettingValue.Choice(item.chip)
         else -> null
     }
-    val words = app.done.dynamic.features.settings.settingWords(item.key, item.title, item.desc).let {
-        if (inQuick && item.key.startsWith("vp_")) app.done.dynamic.features.settings.SettingWords(it.title, item.desc) else it
-    }
+    val words = app.done.dynamic.features.settings.settingWords(item.key, item.title, item.desc)
     StageSettingRow(
         icon = item.icon,
         title = words.title,
@@ -1852,65 +1807,14 @@ private fun RootRowStage(
         onClick = extra?.onClick ?: item.onClick,
         onLongClick = onLongClick,
         onStep = extra?.onStep ?: item.onStep,
-        pinned = pinned,
-        help = settingHelp(item.key, words.title, item.desc, value, extra?.choices ?: item.choices, chosen = extra?.chosen ?: -1, recommended = extra?.recommended ?: item.recommended).let { h ->
-            val hints = (extra?.hints ?: h.hints).map { if (inQuick && it.second == pin) it.first to unpin else it }
-            h.copy(text = extra?.help ?: h.text, hints = hints, extra = extra?.extra)
+        pinned = false,
+        help = settingHelp(item.key, words.title, item.desc, value, extra?.choices ?: item.choices, chosen = extra?.chosen ?: -1, recommended = extra?.recommended ?: item.recommended, pinnable = false).let { h ->
+            h.copy(text = extra?.help ?: h.text, hints = extra?.hints ?: h.hints, extra = extra?.extra)
         },
         modifier = (focus ?: item.focus)?.let { Modifier.focusRequester(it) } ?: Modifier,
     )
 }
-/**
- * Hold OK on a sheet row: pin it to Quick, take it back out, or move it within Quick. Actions that
- * cannot apply are left out rather than greyed — a focusable row that refuses to do anything is worse
- * on a remote than one that is simply not there.
- */
-@Composable
-internal fun SettingsRowMenu(
-    title: String,
-    pinned: Boolean,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onPinToggle: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    BackHandler { onDismiss() }
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
-    // The Stage menu (playbook 11), as every other hold-OK menu.
-    app.done.dynamic.ui.components.DOnePopup(onDismissRequest = onDismiss, stageLayout = true) {
-        Box(
-            Modifier.fillMaxSize().background(app.done.dynamic.ui.theme.StageColors.Scrim).longPressMenuGuard(),
-            contentAlignment = Alignment.Center,
-        ) {
-            app.done.dynamic.ui.stage.StageMenu(Modifier.width(520.mpx).trapAllFocusExit().focusGroup()) {
-                app.done.dynamic.ui.stage.StageMenuHeader(title = title, subtitle = null)
-                app.done.dynamic.ui.stage.StageMenuItem(
-                    stringResource(if (pinned) R.string.settings_row_menu_unpin else R.string.settings_row_menu_pin),
-                    onClick = { onPinToggle(); onDismiss() },
-                    icon = DOneIcon.SPARKLE,
-                    modifier = Modifier.focusRequester(first),
-                )
-                if (canMoveUp) {
-                    app.done.dynamic.ui.stage.StageMenuItem(
-                        stringResource(R.string.settings_row_menu_move_up),
-                        onClick = { onMoveUp(); onDismiss() },
-                        icon = DOneIcon.CHEVRON_UP,
-                    )
-                }
-                if (canMoveDown) {
-                    app.done.dynamic.ui.stage.StageMenuItem(
-                        stringResource(R.string.settings_row_menu_move_down),
-                        onClick = { onMoveDown(); onDismiss() },
-                        icon = DOneIcon.CHEVRON_DOWN,
-                    )
-                }
-            }
-        }
-    }
-}
+// v152: popup de fijado en Rapido eliminado.
 
 /** What a root row shows and does on its Stage page beyond its chip. */
 private class RowExtra(
@@ -2103,7 +2007,7 @@ private fun serviceRowExtras(vm: SettingsViewModel): Map<String, RowExtra> {
 
 
 @Composable
-private fun CustomPlaybackPreferencesRows() {
+private fun CustomPlaybackPreferencesRows(settingsVm: SettingsViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     remember(context) { app.done.dynamic.player.PlaybackUiPrefs.init(context) }
     val audioDecoder by app.done.dynamic.player.PlaybackUiPrefs.audioDecoderMode.collectAsStateWithLifecycle()
@@ -2113,7 +2017,7 @@ private fun CustomPlaybackPreferencesRows() {
     val seriesZoom by app.done.dynamic.player.PlaybackUiPrefs.seriesZoomMode.collectAsStateWithLifecycle()
     val endCardOn by app.done.dynamic.player.PlaybackUiPrefs.endCardEnabled.collectAsStateWithLifecycle()
     val endCardSecs by app.done.dynamic.player.PlaybackUiPrefs.endCardSeconds.collectAsStateWithLifecycle()
-    val epLayout by app.done.dynamic.player.PlaybackUiPrefs.episodeLayoutMode.collectAsStateWithLifecycle()
+    val directTune by settingsVm.directTune.collectAsStateWithLifecycle()
 
     StageSettingsHeading("Reproductor", 8, first = true)
 
@@ -2225,24 +2129,11 @@ private fun CustomPlaybackPreferencesRows() {
     )
 
     StageSettingRow(
-        icon = DOneIcon.LIST_GRID,
-        title = "Vista de episodios en Series",
-        desc = "Elige cómo se muestran los capítulos en todas las series: Lista, Grilla o Carrusel.",
-        value = SettingValue.Segmented(
-            listOf("Lista", "Grilla", "Carrusel"),
-            epLayout.ordinal,
-        ),
-        onClick = {
-            val next = epLayout.next()
-            app.done.dynamic.player.PlaybackUiPrefs.setEpisodeLayoutMode(context, next)
-            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "EPISODE_LAYOUT=${next.key}")
-        },
-        onStep = { d ->
-            val vals = app.done.dynamic.player.EpisodeLayoutMode.entries
-            val next = vals[(epLayout.ordinal + d).mod(vals.size)]
-            app.done.dynamic.player.PlaybackUiPrefs.setEpisodeLayoutMode(context, next)
-            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "EPISODE_LAYOUT=${next.key}")
-        },
+        icon = DOneIcon.LIVE_TV,
+        title = stringResource(R.string.settings_channel_numbers),
+        desc = stringResource(R.string.settings_channel_numbers_description),
+        value = SettingValue.Switch(directTune),
+        onClick = { settingsVm.setDirectTune(!directTune) },
     )
 }
 
@@ -2333,9 +2224,8 @@ private fun TvSafeAreaSettingsRow() {
     val safePct by app.done.dynamic.player.PlaybackUiPrefs.tvSafeAreaPct.collectAsStateWithLifecycle()
     val showPosterTitles by app.done.dynamic.player.PlaybackUiPrefs.showPosterTitles.collectAsStateWithLifecycle()
     val showFocusedPosterTitle by app.done.dynamic.player.PlaybackUiPrefs.showFocusedPosterTitle.collectAsStateWithLifecycle()
-    val epLayout by app.done.dynamic.player.PlaybackUiPrefs.episodeLayoutMode.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Pósters y encuadre", 4, first = false)
+    StageSettingsHeading("Pósters y encuadre", 3, first = false)
     StageSettingRow(
         icon = DOneIcon.GRID,
         title = "Títulos debajo de los pósters",
@@ -2356,26 +2246,6 @@ private fun TvSafeAreaSettingsRow() {
             val next = !showFocusedPosterTitle
             app.done.dynamic.player.PlaybackUiPrefs.setShowFocusedPosterTitle(context, next)
             app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "FOCUSED_POSTER_TITLE=$next")
-        },
-    )
-    StageSettingRow(
-        icon = DOneIcon.LIST_GRID,
-        title = "Vista de episodios en Series",
-        desc = "Elige cómo se muestran los capítulos en todas las series: Lista, Grilla o Carrusel.",
-        value = SettingValue.Segmented(
-            listOf("Lista", "Grilla", "Carrusel"),
-            epLayout.ordinal,
-        ),
-        onClick = {
-            val next = epLayout.next()
-            app.done.dynamic.player.PlaybackUiPrefs.setEpisodeLayoutMode(context, next)
-            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "EPISODE_LAYOUT=${next.key}")
-        },
-        onStep = { d ->
-            val vals = app.done.dynamic.player.EpisodeLayoutMode.entries
-            val next = vals[(epLayout.ordinal + d).mod(vals.size)]
-            app.done.dynamic.player.PlaybackUiPrefs.setEpisodeLayoutMode(context, next)
-            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "EPISODE_LAYOUT=${next.key}")
         },
     )
     StageSettingRow(

@@ -607,10 +607,7 @@ internal fun BottomBar(
     val timeshiftOffsetSec = timeshiftOffset()
     val meta by player.currentMeta.collectAsStateWithLifecycle()
     val seekStep by player.seekStepMs.collectAsStateWithLifecycle()
-    val posNow = position()
-    val vodEndsAtMs = if (!isLive && duration > 0L) {
-        System.currentTimeMillis() + (duration - posNow).coerceAtLeast(0L)
-    } else null
+    // v153: do NOT read position() here — avoids recomposing all VOD buttons on every playback tick.
 
     val hasRadioStrip = isRadioMedia && radioStations.size > 1 && onSelectRadioStation != null
     val hasRecent = hasRadioStrip || (isLive && recentChannels.isNotEmpty() && onSelectRecentChannel != null)
@@ -787,7 +784,7 @@ internal fun BottomBar(
                             VodTimeline(player, position, duration, seekFocus, seekUpFocus)
                         }
                         Spacer(Modifier.width(16.dp))
-                        PlayerClock(watchingMs = null, endsAtMs = vodEndsAtMs)
+                        PlayerClock(watchingMs = null, remainingMs = { (duration - position()).coerceAtLeast(0L) })
                     }
                     Spacer(Modifier.height(10.dp))
                 } else {
@@ -803,7 +800,7 @@ internal fun BottomBar(
                             icon = DOneIcon.SKIP_PREVIOUS,
                             size = 44,
                         ) {
-                            if (hasEpisodes && nav.hasPrev && posNow <= 10_000L) {
+                            if (hasEpisodes && nav.hasPrev && position() <= 10_000L) {
                                 player.previous()
                             } else {
                                 player.seekTo(0L)
@@ -900,13 +897,13 @@ internal fun BottomBar(
 
             if (hasEpisodes && showEpisodesStrip && onSelectEpisode != null) {
                 Spacer(Modifier.height(12.dp))
-                val liveCurrentFrac = if (duration > 0L) (position().toFloat() / duration.toFloat()).coerceIn(0f, 1f) else null
-                EpisodesBottomStrip(
+                EpisodesStripHost(
+                    position = position,
+                    duration = duration,
                     episodes = vodEpisodes,
                     episodeProgress = vodEpisodeProgress,
                     completedEpisodeIds = vodCompletedEpisodeIds,
                     currentEpisodeId = currentEpisodeId,
-                    currentEpisodeLiveProgress = liveCurrentFrac,
                     onSelect = onSelectEpisode,
                     onNavigateUp = onCloseEpisodesStrip,
                     firstFocus = episodesStripFocus,
@@ -1363,6 +1360,33 @@ private fun VodTimeline(player: PlaybackEngine, position: () -> Long, duration: 
 }
 
 @Composable
+private fun EpisodesStripHost(
+    position: () -> Long,
+    duration: Long,
+    episodes: List<EpisodeEntity>,
+    episodeProgress: Map<Long, Float>,
+    completedEpisodeIds: Set<Long>,
+    currentEpisodeId: Long?,
+    onSelect: (EpisodeEntity) -> Unit,
+    onNavigateUp: (() -> Unit)?,
+    firstFocus: FocusRequester?,
+    style: PlayerHudStyle,
+) {
+    val liveCurrentFrac = if (duration > 0L) (position().toFloat() / duration.toFloat()).coerceIn(0f, 1f) else null
+    EpisodesBottomStrip(
+        episodes = episodes,
+        episodeProgress = episodeProgress,
+        completedEpisodeIds = completedEpisodeIds,
+        currentEpisodeId = currentEpisodeId,
+        currentEpisodeLiveProgress = liveCurrentFrac,
+        onSelect = onSelect,
+        onNavigateUp = onNavigateUp,
+        firstFocus = firstFocus,
+        style = style,
+    )
+}
+
+@Composable
 private fun EndCardActionButton(
     text: String,
     icon: DOneIcon,
@@ -1370,38 +1394,29 @@ private fun EndCardActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
     StageSurface(
         onClick = onClick,
-        radius = 12.dp,
-        focusStyle = if (primary) StageFocus.FILLED else StageFocus.FX,
-        idle = Modifier
-            .background(
-                if (primary) hudAccent.copy(alpha = 0.24f) else hudInk.copy(alpha = 0.09f),
-                shape,
-            )
-            .border(
-                width = 1.dp,
-                color = if (primary) hudAccent.copy(alpha = 0.65f) else hudInk.copy(alpha = 0.20f),
-                shape = shape,
-            ),
+        radius = 999.dp,
+        focusStyle = StageFocus.FX,
+        idle = Modifier,
         accent = hudFocus(ring = hudAccent),
-        modifier = modifier.height(40.dp),
+        modifier = modifier.height(42.dp),
         contentAlignment = Alignment.Center,
     ) { focused ->
         val fg = when {
-            focused && primary -> app.done.dynamic.ui.theme.hudOnAccent
-            else -> hudInk
+            focused -> Color.White
+            primary -> hudAccent
+            else -> Color.White.copy(alpha = 0.78f)
         }
         Row(
             modifier = Modifier.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            DOneIcon(icon, tint = if (primary && !focused) hudAccent else fg, filled = primary, modifier = Modifier.size(16.dp))
+            DOneIcon(icon, tint = fg, filled = primary, modifier = Modifier.size(16.dp))
             Text(
                 text = text,
-                style = app.done.dynamic.ui.theme.stageText(15, 800),
+                style = app.done.dynamic.ui.theme.stageText(15.5f, 800),
                 color = fg,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1427,9 +1442,8 @@ internal fun NextEpisodeCard(
     Row(
         modifier = modifier
             .width(468.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xF20B101C))
-            .border(1.dp, hudInk.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.Black.copy(alpha = 0.80f))
             .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1438,9 +1452,8 @@ internal fun NextEpisodeCard(
             modifier = Modifier
                 .width(148.dp)
                 .height(84.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(Color(0xFF141B2D))
-                .border(1.dp, hudInk.copy(alpha = 0.12f), RoundedCornerShape(11.dp)),
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.White.copy(alpha = 0.06f)),
             contentAlignment = Alignment.Center,
         ) {
             if (!backdropUrl.isNullOrBlank()) {
@@ -1461,7 +1474,7 @@ internal fun NextEpisodeCard(
                     .align(Alignment.BottomEnd)
                     .padding(6.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xCC060912))
+                    .background(Color.Black.copy(alpha = 0.78f))
                     .padding(horizontal = 7.dp, vertical = 2.dp),
             )
         }
@@ -1478,16 +1491,16 @@ internal fun NextEpisodeCard(
             Text(
                 text = title,
                 style = app.done.dynamic.ui.theme.stageText(17.5f, 800),
-                color = hudInk,
+                color = Color.White,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(3.5.dp)
+                    .height(3.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(hudInk.copy(alpha = 0.16f)),
+                    .background(Color.White.copy(alpha = 0.14f)),
             ) {
                 Box(
                     Modifier
@@ -1498,7 +1511,7 @@ internal fun NextEpisodeCard(
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(top = 2.dp).focusGroup(),
             ) {
                 EndCardActionButton(
@@ -1537,9 +1550,8 @@ internal fun RecommendedMovieEndCard(
     Row(
         modifier = modifier
             .width(468.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xF20B101C))
-            .border(1.dp, hudInk.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.Black.copy(alpha = 0.80f))
             .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1548,9 +1560,8 @@ internal fun RecommendedMovieEndCard(
             modifier = Modifier
                 .width(102.dp)
                 .height(153.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF141B2D))
-                .border(1.dp, hudInk.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.White.copy(alpha = 0.06f)),
             contentAlignment = Alignment.Center,
         ) {
             if (!posterUrl.isNullOrBlank()) {
@@ -1576,7 +1587,7 @@ internal fun RecommendedMovieEndCard(
             Text(
                 text = title,
                 style = app.done.dynamic.ui.theme.stageText(19, 800),
-                color = hudInk,
+                color = Color.White,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1584,7 +1595,7 @@ internal fun RecommendedMovieEndCard(
                 Text(
                     text = subtitle,
                     style = app.done.dynamic.ui.theme.stageText(14, 500),
-                    color = hudInk.copy(alpha = 0.72f),
+                    color = Color.White.copy(alpha = 0.72f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1592,9 +1603,9 @@ internal fun RecommendedMovieEndCard(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(3.5.dp)
+                    .height(3.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(hudInk.copy(alpha = 0.16f)),
+                    .background(Color.White.copy(alpha = 0.14f)),
             ) {
                 Box(
                     Modifier
@@ -1605,7 +1616,7 @@ internal fun RecommendedMovieEndCard(
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(top = 2.dp).focusGroup(),
             ) {
                 EndCardActionButton(
@@ -1633,21 +1644,39 @@ internal fun SkipPill(
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    app.done.dynamic.ui.stage.StageButton(
-        stringResource(
-            when (action) {
-                app.done.dynamic.player.SkipAction.SKIP_INTRO -> R.string.player_skip_intro
-                app.done.dynamic.player.SkipAction.SKIP_RECAP -> R.string.player_skip_recap
-                app.done.dynamic.player.SkipAction.SKIP_CREDITS -> R.string.player_skip_credits
-                app.done.dynamic.player.SkipAction.SKIP_PREVIEW -> R.string.player_skip_preview
-                app.done.dynamic.player.SkipAction.NEXT_EPISODE -> R.string.content_action_next_episode
-            },
-        ),
-        onClick = onSkip,
-        modifier = modifier.focusRequester(focus),
-        icon = DOneIcon.SKIP_NEXT,
-        tinted = true,
+    val label = stringResource(
+        when (action) {
+            app.done.dynamic.player.SkipAction.SKIP_INTRO -> R.string.player_skip_intro
+            app.done.dynamic.player.SkipAction.SKIP_RECAP -> R.string.player_skip_recap
+            app.done.dynamic.player.SkipAction.SKIP_CREDITS -> R.string.player_skip_credits
+            app.done.dynamic.player.SkipAction.SKIP_PREVIEW -> R.string.player_skip_preview
+            app.done.dynamic.player.SkipAction.NEXT_EPISODE -> R.string.content_action_next_episode
+        },
     )
+    StageSurface(
+        onClick = onSkip,
+        radius = 999.dp,
+        focusStyle = StageFocus.FX,
+        idle = Modifier.background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(999.dp)),
+        accent = hudFocus(ring = hudAccent),
+        modifier = modifier.height(50.dp).focusRequester(focus),
+        contentAlignment = Alignment.Center,
+    ) { focused ->
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DOneIcon(DOneIcon.SKIP_NEXT, tint = if (focused) Color.White else hudAccent, filled = true, modifier = Modifier.size(20.dp))
+            Text(
+                text = label,
+                style = app.done.dynamic.ui.theme.stageText(18, 800),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable
@@ -1655,9 +1684,8 @@ internal fun NextEpisodeNotice(title: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .widthIn(max = 360.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xE0101218))
-            .border(1.dp, hudInk.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.Black.copy(alpha = 0.80f))
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         Text(

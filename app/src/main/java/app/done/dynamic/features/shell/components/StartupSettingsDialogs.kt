@@ -111,10 +111,22 @@ internal fun startupLabel(mode: app.done.dynamic.core.settings.StartupMode): Str
 
 @Composable
 internal fun StartupDialogHost(settingsVm: SettingsViewModel, startupMode: app.done.dynamic.core.settings.StartupMode, onClose: () -> Unit, onPickChannel: () -> Unit) {
+    val allowedModes = listOf(
+        app.done.dynamic.core.settings.StartupMode.HOME,
+        app.done.dynamic.core.settings.StartupMode.LAST_CHANNEL,
+        app.done.dynamic.core.settings.StartupMode.FAVORITES,
+        app.done.dynamic.core.settings.StartupMode.SPECIFIC_CHANNEL,
+    )
+    val effectiveSelected = when (startupMode) {
+        app.done.dynamic.core.settings.StartupMode.LAST_CHANNEL_GUIDE,
+        app.done.dynamic.core.settings.StartupMode.LAST_CHANNEL_LIVE,
+        -> app.done.dynamic.core.settings.StartupMode.LAST_CHANNEL
+        else -> startupMode
+    }
     app.done.dynamic.features.settings.PickerDialog(
         title = stringResource(R.string.settings_app_startup_dialog),
-        options = app.done.dynamic.core.settings.StartupMode.entries.map { it.name to startupLabel(it) },
-        selected = startupMode.name,
+        options = allowedModes.map { it.name to startupLabel(it) },
+        selected = effectiveSelected.name,
         onSelect = {
             val mode = app.done.dynamic.core.settings.StartupMode.valueOf(it)
             onClose()

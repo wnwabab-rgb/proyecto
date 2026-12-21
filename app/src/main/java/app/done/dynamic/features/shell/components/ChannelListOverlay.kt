@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import org.koin.androidx.compose.koinViewModel
+import coil3.request.allowHardware
 import app.done.dynamic.R
 import app.done.dynamic.core.database.entity.ChannelEntity
 import app.done.dynamic.core.database.entity.EpgProgrammeEntity
@@ -126,7 +127,13 @@ fun ChannelListOverlay(
     val overlayClockMs = app.done.dynamic.features.live.rememberMinuteClock()
     val focusedProgrammes by produceState<List<EpgProgrammeEntity>>(emptyList(), focusedChannel?.id) {
         val ch = focusedChannel ?: run { value = emptyList(); return@produceState }
-        value = epgVm.cachedProgrammes(ch) ?: epgVm.programmesFor(ch)
+        val cached = epgVm.cachedProgrammes(ch)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        delay(90)
+        value = epgVm.programmesFor(ch)
     }
 
     Box(
@@ -168,15 +175,21 @@ fun ChannelListOverlay(
                     .weight(0.56f),
             )
 
-            // Unified right EPG column matching Emisiones en directo (LiveStagePane), transparent over live video
+            // Unified right EPG column matching Emisiones en directo & Radio (pure hairlines, zero outer boxes)
             val ch = focusedChannel
             if (ch != null && !history) {
+                Box(
+                    Modifier
+                        .width(1.mpx)
+                        .fillMaxHeight()
+                        .padding(vertical = 18.mpx)
+                        .background(Color.White.copy(alpha = 0.10f)),
+                )
                 val formatTime = rememberSystemTimeFormatter()
                 val accent = stageAccent.accent
                 val nowProg = focusedProgrammes.firstOrNull { overlayClockMs in it.startMs until it.stopMs }
                 val fallbackNow = nowProgrammes[ch.id]
                 val upcoming = focusedProgrammes.filter { it.startMs >= overlayClockMs }.take(5)
-                val cardShape = RoundedCornerShape(16.mpx)
                 val titleNow = nowProg?.title ?: fallbackNow?.title ?: nowPlaying[ch.id]
                 val startMs = nowProg?.startMs ?: fallbackNow?.startMs ?: 0L
                 val stopMs = nowProg?.stopMs ?: fallbackNow?.stopMs ?: 0L
@@ -189,14 +202,13 @@ fun ChannelListOverlay(
                     modifier = Modifier
                         .fillMaxHeight()
                         .weight(0.44f),
-                    verticalArrangement = Arrangement.spacedBy(14.mpx),
+                    verticalArrangement = Arrangement.spacedBy(0.mpx),
                 ) {
-                    // Top transparent bordered card: channel + programme + optional uncropped EPG image + progress
+                    // Top borderless section: channel + programme + optional hardware EPG image + progress
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.mpx, Color.White.copy(alpha = 0.12f), cardShape)
-                            .padding(horizontal = 22.mpx, vertical = 18.mpx),
+                            .padding(horizontal = 22.mpx, vertical = 20.mpx),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -239,9 +251,11 @@ fun ChannelListOverlay(
                                 val imgReq = remember(progImageUrl, imgCtx) {
                                     coil3.request.ImageRequest.Builder(imgCtx)
                                         .data(progImageUrl)
-                                        .size(384, 216)
+                                        .size(288, 162)
                                         .scale(coil3.size.Scale.FIT)
                                         .precision(coil3.size.Precision.INEXACT)
+                                        .memoryCacheKey("epg_hw_288_$progImageUrl")
+                                        .allowHardware(true)
                                         .build()
                                 }
                                 coil3.compose.AsyncImage(
@@ -294,13 +308,19 @@ fun ChannelListOverlay(
                         }
                     }
 
-                    // Bottom transparent bordered upcoming schedule card (up to 5 programmes, large legible titles)
+                    // Bottom borderless upcoming schedule separated by a subtle 1.mpx hairline
                     if (upcoming.isNotEmpty()) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 22.mpx)
+                                .height(1.mpx)
+                                .background(Color.White.copy(alpha = 0.10f)),
+                        )
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.mpx, Color.White.copy(alpha = 0.12f), cardShape)
-                                .padding(horizontal = 22.mpx, vertical = 16.mpx),
+                                .padding(horizontal = 22.mpx, vertical = 18.mpx),
                             verticalArrangement = Arrangement.spacedBy(12.mpx),
                         ) {
                             upcoming.forEach { p ->
@@ -399,7 +419,6 @@ internal fun ChannelListPanel(
     val accent = stageAccent.accent
     Column(
         modifier = modifier
-            .border(1.mpx, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.mpx))
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when {

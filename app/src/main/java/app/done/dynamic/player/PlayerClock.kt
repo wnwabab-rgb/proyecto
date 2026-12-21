@@ -30,16 +30,27 @@ import app.done.dynamic.ui.format.rememberSystemTimeFormatter
 internal fun PlayerClock(
     watchingMs: Long? = null,
     endsAtMs: Long? = null,
+    remainingMs: (() -> Long)? = null,
     modifier: Modifier = Modifier,
 ) {
     val formatTime = rememberSystemTimeFormatter()
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
+    var dynamicEndsAt by remember(remainingMs) {
+        val rem = remainingMs?.invoke()?.coerceAtLeast(0L) ?: 0L
+        mutableLongStateOf(if (rem > 0L) System.currentTimeMillis() + rem else 0L)
+    }
+    LaunchedEffect(remainingMs) {
         while (true) {
+            val now = System.currentTimeMillis()
+            nowMs = now
+            if (remainingMs != null) {
+                val rem = remainingMs().coerceAtLeast(0L)
+                dynamicEndsAt = if (rem > 0L) now + rem else 0L
+            }
             delay(10_000)
-            nowMs = System.currentTimeMillis()
         }
     }
+    val effectiveEndsAt = endsAtMs ?: dynamicEndsAt.takeIf { it > 0L }
     val textShadow = remember { Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 1.5f), 4f) }
 
     Row(
@@ -63,9 +74,9 @@ internal fun PlayerClock(
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
             )
-            if (endsAtMs != null && endsAtMs > nowMs) {
+            if (effectiveEndsAt != null && effectiveEndsAt > nowMs) {
                 Text(
-                    "${PlayerStyleCopy.endsAtPrefix} ${formatTime(endsAtMs)}",
+                    "${PlayerStyleCopy.endsAtPrefix} ${formatTime(effectiveEndsAt)}",
                     style = app.done.dynamic.ui.theme.stageText(15, 600).copy(shadow = textShadow),
                     color = Color.White.copy(alpha = 0.80f),
                 )

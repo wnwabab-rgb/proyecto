@@ -70,11 +70,11 @@ fun ChNavSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     // The switch, the button assignments as rows, the two skip counts; how it works in the panel.
     val back = stringResource(R.string.common_back)
-    val layout = stringResource(R.string.settings_group_layout)
-    val pageHints = listOf(stringResource(R.string.common_ok) to stringResource(R.string.settings_key_change), back to layout)
+    val appGroup = stringResource(R.string.settings_group_app)
+    val pageHints = listOf(stringResource(R.string.common_ok) to stringResource(R.string.settings_key_change), back to appGroup)
     val about = stringResource(R.string.settings_remote_shortcuts_description)
     StageFullPage(
-        parents = listOf(layout),
+        parents = listOf(appGroup),
         title = stringResource(R.string.settings_remote_shortcuts),
         count = "",
         onBack = onBack,
@@ -91,11 +91,7 @@ fun ChNavSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             desc = stringResource(R.string.settings_line_remote_shortcuts_on),
             value = onValue,
             onClick = { vm.setChNavEnabled(!enabled) },
-            help = settingHelp(null, onTitle, stringResource(R.string.settings_remote_shortcuts_enabled_description), onValue, pinnable = false).copy(
-                extra = {
-                    Text(howItWorks, style = stageText(15, 500), color = StageColors.Muted, modifier = Modifier.padding(top = 14.mpx))
-                },
-            ),
+            help = settingHelp(null, onTitle, stringResource(R.string.settings_remote_shortcuts_enabled_description), onValue, pinnable = false),
         )
 
         val sorted = bindings.sortedWith(compareBy<RemoteShortcutBinding> { it.keyCode }.thenBy { it.press.ordinal })
@@ -214,7 +210,15 @@ fun ChNavSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             onDismiss = { dialog = ChNavDialog.NONE },
         )
         ChNavDialog.ACTION -> pendingBinding?.let { binding ->
-            val actionOptions = RemoteShortcutAction.entries.map { it.name to remoteActionLabel(it) }
+            val activeActions = RemoteShortcutAction.entries.filterNot {
+                it == RemoteShortcutAction.OPEN_DOWNLOADS ||
+                    it == RemoteShortcutAction.OPEN_PROFILE_SWITCHER ||
+                    it == RemoteShortcutAction.FOCUS_NOW_PLAYING ||
+                    it == RemoteShortcutAction.EXPAND_NOW_PLAYING ||
+                    it == RemoteShortcutAction.ENTER_MINI_PLAYER ||
+                    it == RemoteShortcutAction.RECORD_OR_DOWNLOAD
+            }
+            val actionOptions = activeActions.map { it.name to remoteActionLabel(it) }
             PickerDialog(
                 title = stringResource(R.string.settings_remote_shortcuts_choose_action),
                 options = if (editingExisting) listOf(String() to stringResource(R.string.common_delete)) + actionOptions else actionOptions,
@@ -222,7 +226,7 @@ fun ChNavSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 searchable = true,
                 leadingIcons = buildMap {
                     if (editingExisting) put(String(), DOneIcon.CLOSE)
-                    RemoteShortcutAction.entries.forEach { put(it.name, remoteActionIcon(it)) }
+                    activeActions.forEach { put(it.name, remoteActionIcon(it)) }
                 },
                 onSelect = { value ->
                     if (value.isEmpty()) vm.removeRemoteShortcutBinding(binding.keyCode, binding.press)

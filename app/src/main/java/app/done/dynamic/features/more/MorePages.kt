@@ -230,7 +230,7 @@ private val SettingsCards = listOf(
     SettingsGroupCard(DOneIcon.PLAY_CIRCLE, R.string.settings_vp_cat_player, R.string.settings_card_player, 8),
     SettingsGroupCard(DOneIcon.EXPAND, R.string.settings_vp_cat_picture, R.string.settings_card_picture, 0),
     SettingsGroupCard(DOneIcon.HEADPHONES, R.string.settings_group_sound_subtitles, R.string.settings_card_sound, 4),
-    SettingsGroupCard(DOneIcon.LIVE_TV, R.string.settings_live_tv, R.string.settings_card_live, 4),
+    SettingsGroupCard(DOneIcon.LIVE_TV, R.string.settings_live_tv, R.string.settings_card_live, 0),
     SettingsGroupCard(DOneIcon.REC, R.string.settings_group_watching_recording, R.string.settings_card_watching, 0),
     SettingsGroupCard(DOneIcon.INFO, R.string.settings_group_app, R.string.settings_card_app, 7),
 )
@@ -243,36 +243,36 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
     val back = lastOpenedCard
     val profiles = app.done.dynamic.features.settings.profileCount()
     val visibleEntries = remember {
-        val activeIndices = setOf(2, 6, 8, 9, 11)
+        val activeIndices = setOf(2, 6, 8, 11)
         SettingsCards.mapIndexedNotNull { idx, card ->
             if (idx in activeIndices) idx to card else null
         }
     }
-    Column(Modifier.fillMaxSize().focusGroup()) {
+    Column(Modifier.fillMaxSize().background(Color.Black).focusGroup()) {
         PageHead(stringResource(R.string.common_nav_settings)) {
             Spacer(Modifier.weight(1f))
             StageTool(
                 text = stringResource(R.string.common_search),
                 icon = DOneIcon.SEARCH,
-                boxed = true,
+                boxed = false,
                 onClick = { lastOpenedCard = null; onSearch() },
             )
         }
         LazyColumn(
             modifier = Modifier.padding(top = 18.mpx).fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(8.mpx),
+            verticalArrangement = Arrangement.spacedBy(0.mpx),
             contentPadding = PaddingValues(bottom = 40.mpx),
         ) {
             itemsIndexed(visibleEntries, key = { _, pair -> pair.first }) { pos, (index, card) ->
                 val isEntry = (back == null && pos == 0) || index == back
                 StageSurface(
                     onClick = { lastOpenedCard = index; onOpenGroup(index) },
-                    radius = 16.mpx,
+                    radius = 12.mpx,
                     focusStyle = StageFocus.FX,
-                    idle = Modifier.background(Color(0xFF111318), RoundedCornerShape(16.mpx)),
+                    idle = Modifier,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(74.mpx)
+                        .height(78.mpx)
                         .then(if (isEntry) Modifier.focusRequester(entry) else Modifier),
                 ) { focused ->
                     Row(
@@ -303,6 +303,16 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
                             color = if (focused) StageColors.FxText.copy(alpha = 0.8f) else StageColors.Dim,
                         )
                         DOneIcon(DOneIcon.CHEVRON, if (focused) StageColors.FxText else StageColors.Dim, Modifier.size(18.mpx))
+                    }
+                    if (!focused) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.mpx)
+                                .height(1.mpx)
+                                .background(Color.White.copy(alpha = 0.10f)),
+                        )
                     }
                 }
             }

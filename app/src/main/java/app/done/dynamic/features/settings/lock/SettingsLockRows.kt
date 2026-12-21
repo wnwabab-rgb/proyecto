@@ -63,13 +63,7 @@ internal fun settingsLockRootRows(state: SettingsLockState, vm: SettingsPinViewM
             focus = state.rowFocus,
             onClick = { onOpen(); state.start(lock.on) },
         ),
-        RootRow(
-            "settings_lock_menus", TileTone.SECONDARY, DOneIcon.LOCK,
-            title = stringResource(R.string.settings_lock_menus), desc = stringResource(R.string.settings_lock_menus_description),
-            chip = stringResource(if (lock.lockMenus) R.string.common_on else R.string.common_off),
-            chipTone = if (lock.lockMenus) TileTone.PRIMARY else TileTone.SECONDARY,
-            onClick = { vm.setLockMenus(!lock.lockMenus) },
-        ).takeIf { lock.on },
+
     )
 }
 
@@ -85,12 +79,7 @@ internal fun settingsLockSearchEntries(state: SettingsLockState, vm: SettingsPin
             chip = stringResource(if (lock.on) R.string.common_on else R.string.common_off),
             chipTone = if (lock.on) TileTone.PRIMARY else TileTone.SECONDARY,
         ) { onOpen(); state.start(lock.on) },
-        SettingsSearchEntry(
-            group, stringResource(R.string.settings_lock_menus), keywords, DOneIcon.LOCK, TileTone.SECONDARY,
-            chip = stringResource(if (lock.lockMenus) R.string.common_on else R.string.common_off),
-            chipTone = if (lock.lockMenus) TileTone.PRIMARY else TileTone.SECONDARY,
-            showChevron = false,
-        ) { vm.setLockMenus(!lock.lockMenus) }.takeIf { lock.on },
+
     )
 }
 

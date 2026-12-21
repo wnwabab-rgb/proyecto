@@ -2,6 +2,11 @@ package app.done.dynamic.features.customize
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -172,24 +177,36 @@ fun CustomizeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     // The band, the tool row above the list, categories as rows and the panel with
     // the focused category's actions and the span help.
     StageFullPage(
-        parents = listOf(stringResource(R.string.settings_group_content_metadata)),
+        parents = listOf(stringResource(R.string.settings_group_sources)),
         title = stringResource(R.string.settings_customize_title),
         count = "",
         onBack = onBack,
         modifier = modifier,
         handleBack = false,
         toolbar = {
-            app.done.dynamic.ui.stage.StageSegmented(
-                options = listOf(stringResource(R.string.settings_live_tv), stringResource(R.string.settings_movies), stringResource(R.string.settings_series)),
-                selected = when (section) { MediaType.LIVE -> 0; MediaType.MOVIE -> 1; else -> 2 },
-                onSelect = { vm.selectSection(listOf(MediaType.LIVE, MediaType.MOVIE, MediaType.SERIES)[it]) },
-                modifier = Modifier.focusRequester(firstFocus),
+            val sectionTabs = listOf(
+                MediaType.LIVE to stringResource(R.string.settings_live_tv),
+                MediaType.MOVIE to stringResource(R.string.settings_movies),
+                MediaType.SERIES to stringResource(R.string.settings_series),
             )
+            androidx.compose.foundation.layout.Row(
+                horizontalArrangement = Arrangement.spacedBy(24.mpx),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                sectionTabs.forEachIndexed { idx, (type, tabLabel) ->
+                    CustomizeUnderlineTab(
+                        label = tabLabel,
+                        active = section == type,
+                        onClick = { vm.selectSection(type) },
+                        modifier = if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                    )
+                }
+            }
             Spacer(Modifier.weight(1f))
             app.done.dynamic.ui.stage.StageTool(
                 stringResource(R.string.settings_customize_sort_button, stringResource(if (currentSort == SettingsRepository.SortMode.PLAYLIST) R.string.content_provider else R.string.settings_sort_alpha)),
                 onClick = { dialogReturn = sortFocus; showSortPicker = true },
-                icon = DOneIcon.SORT, boxed = true, modifier = Modifier.focusRequester(sortFocus),
+                icon = DOneIcon.SORT, boxed = false, modifier = Modifier.focusRequester(sortFocus),
             )
             app.done.dynamic.ui.stage.StageTool(
                 stringResource(
@@ -203,18 +220,18 @@ fun CustomizeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     ),
                 ),
                 onClick = { dialogReturn = filterFocus; showFilterPicker = true },
-                icon = DOneIcon.EYE_OFF, boxed = true, modifier = Modifier.focusRequester(filterFocus),
+                icon = DOneIcon.EYE_OFF, boxed = false, modifier = Modifier.focusRequester(filterFocus),
             )
             // ＋ New category: an empty combined category; items are moved into it from the
             // browse context menus or a category's items.
             app.done.dynamic.ui.stage.StageTool(
                 stringResource(R.string.settings_customize_new_category),
                 onClick = { dialogReturn = newCatPillFocus; creatingCategory = true },
-                boxed = true, modifier = Modifier.focusRequester(newCatPillFocus),
+                boxed = false, modifier = Modifier.focusRequester(newCatPillFocus),
             )
             app.done.dynamic.ui.stage.StageTool(
                 null, onClick = { dialogReturn = moreFocus; showMoreMenu = true },
-                icon = DOneIcon.MORE, boxed = true, modifier = Modifier.focusRequester(moreFocus),
+                icon = DOneIcon.MORE, boxed = false, modifier = Modifier.focusRequester(moreFocus),
             )
         },
         list = { pos ->
@@ -237,7 +254,7 @@ fun CustomizeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 LazyColumn(
                     state = listState,
-                    verticalArrangement = Arrangement.spacedBy(6.mpx),
+                    verticalArrangement = Arrangement.spacedBy(0.mpx),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 40.mpx),
                     modifier = Modifier
                         .fillMaxSize()
@@ -699,4 +716,48 @@ internal fun Modifier.upTo(target: FocusRequester): Modifier = onPreviewKeyEvent
     if (e.key != androidx.compose.ui.input.key.Key.DirectionUp) return@onPreviewKeyEvent false
     if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) runCatching { target.requestFocus() }
     true
+}
+
+
+/** Borderless Radio-style underlined tab for Customize sections (Live TV / Movies / Series). */
+@Composable
+private fun CustomizeUnderlineTab(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val accent = app.done.dynamic.ui.theme.stageAccent.accent
+    val lineColor = when {
+        focused -> accent
+        active -> accent.copy(alpha = 0.55f)
+        else -> androidx.compose.ui.graphics.Color.Transparent
+    }
+    Column(
+        modifier = modifier
+            .width(androidx.compose.foundation.layout.IntrinsicSize.Max)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(vertical = 6.mpx),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = label,
+            style = app.done.dynamic.ui.theme.stageText(19, if (active || focused) 700 else 500),
+            color = when {
+                focused -> androidx.compose.ui.graphics.Color.White
+                active -> accent
+                else -> app.done.dynamic.ui.theme.StageColors.Muted
+            },
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(6.mpx))
+        androidx.compose.foundation.layout.Box(
+            Modifier
+                .fillMaxWidth()
+                .height(2.5.mpx)
+                .background(lineColor, androidx.compose.foundation.shape.RoundedCornerShape(999.mpx)),
+        )
+    }
 }

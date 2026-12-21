@@ -377,7 +377,6 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     }
                 }
                 is SettingsViewModel.ImportState.Failed -> CenterStatus {
-                    val btnShape = RoundedCornerShape(999.mpx)
                     Text(stringResource(R.string.settings_sources_import_failed), style = stageText(34, 800), color = Color.White)
                     Spacer(Modifier.height(12.mpx))
                     Text(s.failure.displayText(), style = stageText(18, 400), color = StageColors.Muted)
@@ -385,9 +384,9 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.mpx)) {
                         StageSurface(
                             onClick = { showAdd = false; vm.resetImport() },
-                            radius = 999.mpx,
+                            radius = 12.mpx,
                             focusStyle = StageFocus.FX,
-                            idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.16f), btnShape),
+                            idle = Modifier,
                             contentAlignment = Alignment.Center,
                         ) { focused ->
                             Text(
@@ -399,9 +398,9 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         }
                         StageSurface(
                             onClick = { vm.resetImport() },
-                            radius = 999.mpx,
+                            radius = 12.mpx,
                             focusStyle = StageFocus.FX,
-                            idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.24f), btnShape),
+                            idle = Modifier,
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.focusRequester(errorFocus),
                         ) { focused ->
@@ -427,7 +426,7 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 toolbar = {
                     app.done.dynamic.ui.stage.StageTool(
                         stringResource(R.string.settings_sources_add), onClick = { showAdd = true },
-                        icon = app.done.dynamic.ui.components.DOneIcon.ADD, boxed = true,
+                        icon = app.done.dynamic.ui.components.DOneIcon.ADD, boxed = false,
                         modifier = Modifier.focusRequester(addFocus),
                     )
                 },
@@ -598,9 +597,6 @@ private fun SourceRow(
             onResyncAllEpg,
         ) else null,
         StageAction(DOneIcon.PENCIL, stringResource(R.string.settings_sources_edit), onEdit),
-        // "Info", not "Test": the expensive measurement lives behind Re-test inside the popup.
-        StageAction(DOneIcon.INFO, stringResource(R.string.settings_sources_info), onTest),
-        StageAction(DOneIcon.SPARKLE, stringResource(R.string.settings_sources_clean_names), onCleanNames),
         StageAction(DOneIcon.TRASH, stringResource(R.string.settings_sources_delete), onDelete, danger = true),
     )
     StageSettingRow(
@@ -684,7 +680,6 @@ private fun CatalogSyncState.Syncing.countsLabel(sourceType: SourceType, stored:
 
 @Composable
 private fun CenterStatus(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    val cardShape = RoundedCornerShape(22.mpx)
     Box(
         Modifier
             .fillMaxSize()
@@ -694,8 +689,6 @@ private fun CenterStatus(content: @Composable androidx.compose.foundation.layout
         Column(
             Modifier
                 .widthIn(max = 920.mpx)
-                .background(Color.Black, cardShape)
-                .border(1.mpx, Color.White.copy(alpha = 0.14f), cardShape)
                 .padding(horizontal = 52.mpx, vertical = 42.mpx),
             horizontalAlignment = Alignment.CenterHorizontally,
             content = content,

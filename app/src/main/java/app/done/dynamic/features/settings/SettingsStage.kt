@@ -253,7 +253,7 @@ fun StageSettingsPage(
     val from = ((if (settingsRoot) listOf(stringResource(R.string.common_nav_settings)) else emptyList()) + parents).lastOrNull()
     val eyebrow = (if (from != null) stringResource(R.string.settings_breadcrumb_eyebrow, from, group) else group).uppercase(locale)
     CompositionLocalProvider(LocalSettingsPanel provides panel, app.done.dynamic.ui.stage.LocalPopupEyebrow provides eyebrow) {
-        BoxWithConstraints(modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier.fillMaxSize().background(Color.Black)) {
             // The 1920 px design frame as fractions of the real width, so other zooms reflow.
             val w = maxWidth / 1920f
             Row(
@@ -293,7 +293,7 @@ fun StageSettingsPage(
             }
             val help = panel.help
             val editor = panel.editor
-            val showRightPanel = editor != null || panelTop != null
+            val showRightPanel = editor != null || panelTop != null || help?.extra != null
             val contentW = if (showRightPanel) w * 1060 else w * 1792
             val rowsTop = if (toolbar != null) 182.mpx else 98.mpx
             if (toolbar != null) {
@@ -315,21 +315,37 @@ fun StageSettingsPage(
                         .focusGroup()
                         .verticalScroll(scroll)
                         .padding(bottom = 40.mpx),
-                    verticalArrangement = Arrangement.spacedBy(6.mpx),
+                    verticalArrangement = Arrangement.spacedBy(0.mpx),
                     content = rows,
                 )
             }
             if (showRightPanel) {
-                Column(
+                Row(
                     Modifier
-                        .padding(start = w * 1160, top = 98.mpx)
-                        .width(w * 696)
-                        .heightIn(max = maxHeight - 130.mpx)
-                        .stageGlass(20.mpx)
-                        .padding(24.mpx),
+                        .padding(start = w * 1144, top = 98.mpx)
+                        .width(w * 712)
+                        .height(maxHeight - 130.mpx),
                 ) {
-                    if (editor != null) SettingPanelEditor(editor, help, onClosed = { panel.opener?.let { r -> runCatching { r.requestFocus() } } })
-                    else if (panelTop != null) panelTop()
+                    Box(
+                        Modifier
+                            .width(1.mpx)
+                            .fillMaxHeight()
+                            .background(Color.White.copy(alpha = 0.10f)),
+                    )
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(Color.Black)
+                            .padding(start = 28.mpx, end = 16.mpx, top = 8.mpx, bottom = 24.mpx),
+                    ) {
+                        if (editor != null) {
+                            SettingPanelEditor(editor, help, onClosed = { panel.opener?.let { r -> runCatching { r.requestFocus() } } })
+                        } else {
+                            if (panelTop != null) panelTop()
+                            if (help?.extra != null) SettingPanelBody(help)
+                        }
+                    }
                 }
             }
         }
@@ -694,6 +710,16 @@ fun StageSettingRow(
             // A disabled row's "−" / "+" must not change it either.
             if (value != null) SettingValueView(value, onStep.takeIf { enabled })
         }
+        if (!focused) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.mpx)
+                    .height(1.mpx)
+                    .background(Color.White.copy(alpha = 0.10f)),
+            )
+        }
     }
 }
 
@@ -797,7 +823,7 @@ fun StageSearchResultRow(icon: DOneIcon, path: String, title: String, value: Str
         radius = StageRadii.Row,
         focusStyle = StageFocus.FX,
         modifier = Modifier.fillMaxWidth().height(84.mpx),
-    ) { _ ->
+    ) { focused ->
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 22.mpx),
             horizontalArrangement = Arrangement.spacedBy(18.mpx),
@@ -812,6 +838,16 @@ fun StageSearchResultRow(icon: DOneIcon, path: String, title: String, value: Str
                 if (!value.isNullOrBlank()) Text(value, style = stageText(18, 600), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 DOneIcon(DOneIcon.CHEVRON, StageColors.Muted, Modifier.size(20.mpx))
             }
+        }
+        if (!focused) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.mpx)
+                    .height(1.mpx)
+                    .background(Color.White.copy(alpha = 0.10f)),
+            )
         }
     }
 }
@@ -1019,6 +1055,16 @@ fun StageFieldRow(
             }
             if (lit && !editing) Text(stringResource(R.string.common_edit), style = stageText(18, 700), color = a.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (!lit) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.mpx)
+                    .height(1.mpx)
+                    .background(Color.White.copy(alpha = 0.10f)),
+            )
+        }
     }
 }
 
@@ -1038,17 +1084,18 @@ class StageAction(
 @Composable
 fun StageActionColumn(actions: List<StageAction>, back: FocusRequester?, first: FocusRequester? = null) {
     val a = stageAccent
-    Column(Modifier.padding(top = 20.mpx), verticalArrangement = Arrangement.spacedBy(8.mpx)) {
+    Column(Modifier.padding(top = 20.mpx), verticalArrangement = Arrangement.spacedBy(0.mpx)) {
         actions.forEachIndexed { i, act ->
             var longAt by remember { mutableLongStateOf(0L) }
             StageSurface(
                 onClick = { if (android.os.SystemClock.uptimeMillis() - longAt > 800) act.onClick() },
-                radius = StageRadii.Pill,
-                idle = Modifier.background(StageColors.ControlFill, RoundedCornerShape(StageRadii.Pill)),
+                radius = 12.mpx,
+                focusStyle = StageFocus.FX,
+                idle = Modifier,
                 onLongClick = act.onLongClick?.let { l -> { longAt = android.os.SystemClock.uptimeMillis(); l() } },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.mpx)
+                    .height(54.mpx)
                     .then(if (i == 0 && first != null) Modifier.focusRequester(first) else Modifier)
                     .focusProperties { if (back != null) left = back }
                     .onPreviewKeyEvent { e ->
@@ -1060,16 +1107,26 @@ fun StageActionColumn(actions: List<StageAction>, back: FocusRequester?, first: 
             ) { focused ->
                 Row(
                     Modifier.padding(horizontal = 18.mpx),
-                    horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                    horizontalArrangement = Arrangement.spacedBy(12.mpx),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val c = when {
-                        focused -> a.onAccent
+                        focused -> StageColors.FxText
                         act.danger -> StageColors.Danger
                         else -> StageColors.Text
                     }
-                    DOneIcon(act.icon, if (focused) a.onAccent else if (act.danger) StageColors.Danger else a.accent, Modifier.size(20.mpx))
+                    DOneIcon(act.icon, if (focused) StageColors.FxText else if (act.danger) StageColors.Danger else a.accent, Modifier.size(20.mpx))
                     Text(act.label, style = stageText(18, 700), color = c, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (!focused) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.mpx)
+                            .height(1.mpx)
+                            .background(Color.White.copy(alpha = 0.10f)),
+                    )
                 }
             }
         }

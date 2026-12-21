@@ -84,12 +84,12 @@ fun EpgSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier, startOnA
         EpgSourceForm(
             initial = editing,
             initialAutoRefresh = editing?.let { autoRefreshMap[it.id] } ?: EpgRefresh.OFF,
-            initialUseLogos = editing?.let { it.id in useLogosIds } ?: false,
-            loadPlaylistOptions = { vm.playlistEpgOptions() },
-            onSave = { name, url, ua, autoRefresh, useLogos ->
+            initialUseLogos = false,
+            loadPlaylistOptions = { emptyList() },
+            onSave = { name, url, ua, autoRefresh, _ ->
                 val e = editing
-                if (e == null) vm.add(name, url, ua, autoRefresh, useLogos)
-                else { vm.update(e, name, url, ua); vm.setAutoRefresh(e, autoRefresh); vm.setUseLogos(e, useLogos) }
+                if (e == null) vm.add(name, url, ua, autoRefresh, false)
+                else { vm.update(e, name, url, ua); vm.setAutoRefresh(e, autoRefresh); vm.setUseLogos(e, false) }
                 adding = false; editing = null
             },
             onCancel = { adding = false; editing = null },
@@ -109,7 +109,7 @@ fun EpgSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier, startOnA
         toolbar = {
             app.done.dynamic.ui.stage.StageTool(
                 stringResource(R.string.content_epg_add), onClick = { adding = true },
-                icon = DOneIcon.ADD, boxed = true, modifier = Modifier.focusRequester(addFocus),
+                icon = DOneIcon.ADD, boxed = false, modifier = Modifier.focusRequester(addFocus),
             )
         },
     ) {

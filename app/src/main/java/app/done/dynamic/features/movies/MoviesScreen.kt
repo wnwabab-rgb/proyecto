@@ -728,7 +728,7 @@ fun MoviesScreen(
                             }
                         },
                         modifier = categoriesModifier
-                            .width(324.mpx)
+                            .width(400.mpx)
                             .fillMaxHeight(),
                     )
                 }

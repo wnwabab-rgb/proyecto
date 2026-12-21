@@ -102,7 +102,7 @@ internal fun videoSectionCounts(vm: SettingsViewModel): List<Int> {
         0,
         0,
         0,
-        2 + (if (livePreview) 2 else 0),
+        0,
         0,
         0,
         0,
@@ -999,42 +999,7 @@ internal fun VideoPlayerGroupRows(
         )
                     }
                     SECTION_LIVE -> {
-        KeyedSettingRow(
-            quickKey = "vp_channel_numbers",
-            icon = DOneIcon.LIVE_TV,
-            title = stringResource(R.string.settings_channel_numbers),
-            desc = stringResource(R.string.settings_channel_numbers_description),
-            value = SettingValue.Switch(directTune),
-            onClick = { vm.setDirectTune(!directTune) },
-        )
-        KeyedSettingRow(
-            quickKey = "vp_live_preview",
-            icon = DOneIcon.LIVE_TV,
-            title = stringResource(R.string.settings_quick_live_preview),
-            desc = stringResource(R.string.settings_live_preview_description),
-            value = SettingValue.Switch(livePreview),
-            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.LIVE_PREVIEW_PANEL)),
-            onClick = toggleLivePreview,
-        )
-        if (livePreview) {
-            KeyedSettingRow(
-                quickKey = "vp_preview_audio",
-                icon = DOneIcon.AUDIO,
-                title = stringResource(R.string.settings_preview_audio),
-                desc = stringResource(R.string.settings_preview_audio_description),
-                value = SettingValue.Switch(previewAudio),
-                onClick = { vm.setLivePreviewAudio(!previewAudio) },
-            )
-            KeyedSettingRow(
-                quickKey = "vp_preview_on_ok",
-                icon = DOneIcon.LIVE_TV,
-                title = stringResource(R.string.settings_preview_on_ok),
-                desc = stringResource(R.string.settings_preview_on_ok_description),
-                value = SettingValue.Opens(previewOnOkChip(guidePreviewOnOk, livePreviewOnOk)),
-                modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.PREVIEW_ON_OK)),
-                onClick = { savedScroll = scrollState.value; dialog = Dialog.PREVIEW_ON_OK },
-            )
-        }
+        // v152: Vista previa en vivo muerta eliminada; Numeros de canal se movio a Reproductor.
                     }
                     SECTION_LIVE_TUNING -> {
         KeyedSettingRow(
@@ -1286,24 +1251,7 @@ internal fun VideoPlayerGroupRows(
         }
     }
 
-    menuKey?.let { key ->
-        val ref = VIDEO_QUICK_ROWS.first { it.key == key }
-        val at = quickPinned.indexOf(key)
-        // Order belongs to the Quick list, which is not on screen here — so this menu only says
-        // whether the row is pinned.
-        app.done.dynamic.features.shell.components.SettingsRowMenu(
-            title = stringResource(ref.titleRes),
-            pinned = at >= 0,
-            canMoveUp = false,
-            canMoveDown = false,
-            onPinToggle = {
-                vm.setQuickPinnedKeys(if (at >= 0) quickPinned - key else quickPinned + key)
-            },
-            onMoveUp = {},
-            onMoveDown = {},
-            onDismiss = { menuReturnKey = key; menuKey = null },
-        )
-    }
+    // v152: menu muerto 'Fijar en Rapido' eliminado.
 
     when (dialog) {
         Dialog.LIVE_ENGINE -> PickerDialog(
@@ -1999,10 +1947,10 @@ internal fun KeyedSettingRow(
         desc = words.line,
         value = value,
         onClick = onClick,
-        onLongClick = pin?.let { p -> { p.onHold(quickKey!!) } },
+        onLongClick = null,
         onStep = onStep,
-        help = settingHelp(key, words.title, desc, value, choices, chosen, recommended, pinnable = pin != null),
-        pinned = pin != null && quickKey in pin.pinned,
+        help = settingHelp(key, words.title, desc, value, choices, chosen, recommended, pinnable = false),
+        pinned = false,
         modifier = modifier.then(if (pin != null && pin.focusKey == quickKey) Modifier.focusRequester(pin.focusRequester) else Modifier),
     )
 }
@@ -2116,7 +2064,6 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val vm: SettingsViewModel = koinViewModel()
     val enabled by vm.subtitleStyleEnabled.collectAsStateWithLifecycle()
     val scaleExo by vm.subtitleScaleExo.collectAsStateWithLifecycle()
-    val scaleMpv by vm.subtitleScaleMpv.collectAsStateWithLifecycle()
     val font by vm.subtitleFont.collectAsStateWithLifecycle()
     val color by vm.subtitleColor.collectAsStateWithLifecycle()
     val position by vm.subtitlePosition.collectAsStateWithLifecycle()
@@ -2161,7 +2108,6 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 icon = DOneIcon.REFRESH, title = reset, desc = null, value = null,
                 onClick = {
                     vm.setSubtitleScaleExo(SubtitleStyle.SCALE_DEFAULT)
-                    vm.setSubtitleScaleMpv(SubtitleStyle.SCALE_DEFAULT)
                     vm.setSubtitleFont(null)
                     vm.setSubtitleColor(SubtitleStyle.COLOR_DEFAULT)
                     vm.setSubtitlePosition(SubtitleStyle.Position.DEFAULT)
@@ -2173,15 +2119,13 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
         val close = { editing = null }
         when (editing) {
-            SubEdit.SIZE_EXO, SubEdit.SIZE_MPV -> {
+            SubEdit.SIZE_EXO -> {
                 PickerDialog(
                     title = stringResource(R.string.settings_subtitle_size),
                     options = sizes,
                     selected = nearestSubSize(scaleExo).first.toString(),
                     onSelect = { v ->
-                        val f = v.toFloat()
-                        vm.setSubtitleScaleExo(f)
-                        vm.setSubtitleScaleMpv(f)
+                        vm.setSubtitleScaleExo(v.toFloat())
                         close()
                     },
                     onDismiss = close,
@@ -2248,7 +2192,7 @@ private fun stepSubOpacity(current: Int, d: Int): Int =
     else (current + d * SubtitleStyle.OPACITY_STEP).coerceIn(SubtitleStyle.OPACITY_MIN, SubtitleStyle.OPACITY_MAX)
 
 /** What the subtitle page is editing in the panel or the colour popup. */
-private enum class SubEdit { SIZE_EXO, SIZE_MPV, FONT, COLOR, POSITION, BACKGROUND }
+private enum class SubEdit { SIZE_EXO, FONT, COLOR, POSITION, BACKGROUND }
 
 @Composable
 private fun subtitleFontFamilyLabel(family: AppFontFamily): String = stringResource(

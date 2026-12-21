@@ -798,11 +798,23 @@ internal fun VodGenresSidebar(
     val accent = stageAccent.accent
     val rowFocusers = remember(entries.size) { List(entries.size) { FocusRequester() } }
     val safeSelected = selectedIndex.coerceIn(0, (entries.size - 1).coerceAtLeast(0))
+    // Todas las peliculas/series y Agregados recientemente no cuentan como genero:
+    // el encabezado GENEROS aparece recien antes del primer genero/carpeta real.
+    val firstGenreIndex = remember(entries) {
+        entries.indexOfFirst { e ->
+            val k = e.item.key
+            k is app.done.dynamic.core.live.LiveKey.Folder ||
+                (k is app.done.dynamic.core.live.LiveKey.Custom && k.id != "__recent_14d__")
+        }
+    }
+    fun listIndexOf(entryIdx: Int): Int =
+        if (firstGenreIndex >= 0 && entryIdx >= firstGenreIndex) entryIdx + 1 else entryIdx
 
     LaunchedEffect(Unit) {
         if (entries.isNotEmpty()) {
-            val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == safeSelected }
-            if (!visible) runCatching { listState.scrollToItem(safeSelected) }
+            val li = listIndexOf(safeSelected)
+            val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == li }
+            if (!visible) runCatching { listState.scrollToItem(li) }
             androidx.compose.runtime.withFrameNanos { }
             runCatching { rowFocusers[safeSelected].requestFocus() }
         }
@@ -810,126 +822,164 @@ internal fun VodGenresSidebar(
     LaunchedEffect(focusRowIndex) {
         val target = focusRowIndex ?: return@LaunchedEffect
         if (target in entries.indices) {
-            val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == target }
-            if (!visible) runCatching { listState.scrollToItem(target) }
+            val li = listIndexOf(target)
+            val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == li }
+            if (!visible) runCatching { listState.scrollToItem(li) }
             androidx.compose.runtime.withFrameNanos { }
             runCatching { rowFocusers[target].requestFocus() }
             onRowFocused()
         }
     }
 
-    Column(
-        modifier = modifier
-            .background(Color.Black)
-            .padding(top = 80.mpx)
-            .focusRequester(focusRequester)
-            .focusProperties {
-                onEnter = {
-                    val target = safeSelected
-                    if (target in rowFocusers.indices) {
-                        runCatching { rowFocusers[target].requestFocus() }
+    Row(modifier = modifier.background(Color.Black)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(top = 74.mpx)
+                .focusRequester(focusRequester)
+                .focusProperties {
+                    onEnter = {
+                        val target = safeSelected
+                        if (target in rowFocusers.indices) {
+                            runCatching { rowFocusers[target].requestFocus() }
+                        }
                     }
                 }
-            }
-            .focusGroup(),
-    ) {
-        Text(
-            text = "GÉNEROS",
-            style = stageText(14, 700, 0.12.em),
-            color = StageColors.Dim,
-            maxLines = 1,
-            modifier = Modifier.padding(start = 24.mpx, end = 12.mpx, top = 12.mpx, bottom = 12.mpx),
-        )
-        androidx.compose.foundation.lazy.LazyColumn(
-            state = listState,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 8.mpx,
-                end = 10.mpx,
-                top = 4.mpx,
-                bottom = 28.mpx,
-            ),
-            verticalArrangement = Arrangement.spacedBy(4.mpx),
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
+                .focusGroup(),
         ) {
-            items(entries.size, key = { i -> entries[i].item.key.toString() }) { idx ->
-                val entry = entries[idx]
-                val isSelected = idx == selectedIndex
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Box(
-                        Modifier
-                            .width(4.mpx)
-                            .height(30.mpx)
-                            .background(
-                                color = if (isSelected) accent else Color.Transparent,
-                                shape = RoundedCornerShape(topEnd = 3.mpx, bottomEnd = 3.mpx),
-                            ),
-                    )
-                    Spacer(Modifier.width(6.mpx))
-                    StageSurface(
-                        onClick = { onSelect(idx) },
-                        onLongClick = { onLongSelect(idx) },
-                        radius = 10.mpx,
-                        focusStyle = StageFocus.FX,
-                        idle = Modifier,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.mpx)
-                            .focusRequester(rowFocusers[idx])
-                            .onFocusChanged { if (it.hasFocus) onRowFocus(idx) }
-                            .onPreviewKeyEvent { e ->
-                                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                when (e.key) {
-                                    androidx.compose.ui.input.key.Key.DirectionRight -> {
-                                        onNavigateRight()
-                                        true
-                                    }
-                                    androidx.compose.ui.input.key.Key.DirectionLeft -> true
-                                    androidx.compose.ui.input.key.Key.Menu -> {
-                                        onLongSelect(idx)
-                                        true
-                                    }
-                                    else -> false
-                                }
-                            },
-                        contentAlignment = Alignment.CenterStart,
-                    ) { focused ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 12.mpx),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.mpx),
-                        ) {
+            androidx.compose.foundation.lazy.LazyColumn(
+                state = listState,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    start = 10.mpx,
+                    end = 14.mpx,
+                    top = 8.mpx,
+                    bottom = 32.mpx,
+                ),
+                verticalArrangement = Arrangement.spacedBy(0.mpx),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                entries.forEachIndexed { idx, entry ->
+                    if (idx == firstGenreIndex) {
+                        item(key = "__genres_heading__") {
                             Text(
-                                text = entry.label,
-                                style = stageText(18.5f, if (isSelected || focused) 700 else 500),
-                                color = when {
-                                    focused -> Color.White
-                                    isSelected -> accent
-                                    else -> Color(0xFFD0D8D5)
-                                },
+                                text = "GÉNEROS",
+                                style = stageText(14, 800, 0.12.em),
+                                color = StageColors.Dim,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.padding(start = 20.mpx, end = 12.mpx, top = 18.mpx, bottom = 10.mpx),
                             )
-                            if (entry.item.sealed) {
-                                Text(
-                                    text = "PIN",
-                                    style = stageText(13, 700),
-                                    color = if (focused) accent else StageColors.Dim,
-                                    maxLines = 1,
-                                )
+                        }
+                    }
+                    item(key = entry.item.key.toString()) {
+                        val isSelected = idx == selectedIndex
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Box(
+                                Modifier
+                                    .width(4.mpx)
+                                    .height(32.mpx)
+                                    .background(
+                                        color = if (isSelected) accent else Color.Transparent,
+                                        shape = RoundedCornerShape(topEnd = 3.mpx, bottomEnd = 3.mpx),
+                                    ),
+                            )
+                            Spacer(Modifier.width(6.mpx))
+                            StageSurface(
+                                onClick = { onSelect(idx) },
+                                onLongClick = { onLongSelect(idx) },
+                                radius = 12.mpx,
+                                focusStyle = StageFocus.FX,
+                                idle = Modifier,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(60.mpx)
+                                    .focusRequester(rowFocusers[idx])
+                                    .onFocusChanged { if (it.hasFocus) onRowFocus(idx) }
+                                    .onPreviewKeyEvent { e ->
+                                        if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                        when (e.key) {
+                                            androidx.compose.ui.input.key.Key.DirectionRight -> {
+                                                onNavigateRight()
+                                                true
+                                            }
+                                            androidx.compose.ui.input.key.Key.DirectionLeft -> true
+                                            androidx.compose.ui.input.key.Key.Menu -> {
+                                                onLongSelect(idx)
+                                                true
+                                            }
+                                            else -> false
+                                        }
+                                    },
+                                contentAlignment = Alignment.CenterStart,
+                            ) { focused ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 14.mpx),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                                ) {
+                                    Text(
+                                        text = entry.label,
+                                        style = stageText(21.5f, if (isSelected || focused) 700 else 500),
+                                        color = when {
+                                            focused -> Color.White
+                                            isSelected -> accent
+                                            else -> Color(0xFFD6DFDC)
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (entry.item.sealed) {
+                                        Text(
+                                            text = "PIN",
+                                            style = stageText(14, 700),
+                                            color = if (focused) accent else StageColors.Dim,
+                                            maxLines = 1,
+                                        )
+                                    } else {
+                                        entry.count?.let { cnt ->
+                                            Text(
+                                                text = app.done.dynamic.ui.components.formatCount(cnt),
+                                                style = stageText(16.5f, 700),
+                                                color = when {
+                                                    focused -> Color.White.copy(alpha = 0.85f)
+                                                    isSelected -> accent.copy(alpha = 0.85f)
+                                                    else -> StageColors.Dim
+                                                },
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (!focused) {
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.mpx)
+                                            .height(1.mpx)
+                                            .background(Color.White.copy(alpha = 0.10f)),
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+        Box(
+            Modifier
+                .width(1.mpx)
+                .fillMaxHeight()
+                .background(Color.White.copy(alpha = 0.10f)),
+        )
     }
 }
 

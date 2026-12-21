@@ -97,7 +97,7 @@ internal object PlayerStyleCopy {
     val audioColumnTitle: String = "Audio"
     val subsColumnTitle: String = "Subtítulos"
     val guideToolLabel: String = "Guía de TV"
-    val channelsToolLabel: String = "Guía de TV"
+    val channelsToolLabel: String = "Canales"
     val recentToolLabel: String = "Recientes"
     val recentStripTitle: String = "Canales recientes"
     val episodesToolLabel: String = "Episodios"
