@@ -57,7 +57,7 @@ internal fun CatchupJumpRows(
                 subtitle = stringResource(R.string.content_catchup_jump_programme_start_at, timeOnly(programmeStart.startMs)),
                 onClick = { onPick(programmeStart.offsetSec(System.currentTimeMillis())) },
                 modifier = Modifier.focusRequester(firstFocus),
-                leading = { app.done.dynamic.ui.stage.StagePopupIcon(app.done.dynamic.ui.components.OwnTVIcon.SKIP_PREVIOUS) },
+                leading = { app.done.dynamic.ui.stage.StagePopupIcon(app.done.dynamic.ui.components.DOneIcon.SKIP_PREVIOUS) },
             )
         }
         items(offsetsSec, key = { it }) { offset ->
@@ -66,13 +66,13 @@ internal fun CatchupJumpRows(
                 title = if (CatchupJumps.crossesDay(offset, nowMs, zone)) withDay(at) else timeOnly(at),
                 onClick = { onPick(offset) },
                 modifier = if (programmeStart == null && offset == offsetsSec.first()) Modifier.focusRequester(firstFocus) else Modifier,
-                leading = { app.done.dynamic.ui.stage.StagePopupIcon(app.done.dynamic.ui.components.OwnTVIcon.CATCHUP) },
+                leading = { app.done.dynamic.ui.stage.StagePopupIcon(app.done.dynamic.ui.components.DOneIcon.CATCHUP) },
             )
         }
         if (onChooseExact != null) item(key = "exact") {
             app.done.dynamic.ui.stage.StagePopupOption(
                 title = stringResource(R.string.content_catchup_jump_exact), onClick = onChooseExact, chosen = true,
-                leading = { app.done.dynamic.ui.stage.StagePopupIcon(app.done.dynamic.ui.components.OwnTVIcon.CLOCK) },
+                leading = { app.done.dynamic.ui.stage.StagePopupIcon(app.done.dynamic.ui.components.DOneIcon.CLOCK) },
             )
         }
     }

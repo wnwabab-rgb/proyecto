@@ -57,15 +57,15 @@ fun BackgroundImageChooserDialog(
     ) {
         app.done.dynamic.ui.stage.StagePopupOption(
             title = stringResource(R.string.setup_from_device), onClick = onPickLocal, modifier = Modifier.focusRequester(first),
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.FOLDER) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.FOLDER) },
         )
         app.done.dynamic.ui.stage.StagePopupOption(
             title = stringResource(R.string.setup_from_phone), onClick = onPickRemote,
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.PHONE) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.PHONE) },
         )
         if (hasImage) app.done.dynamic.ui.stage.StagePopupOption(
             title = stringResource(R.string.common_clear), onClick = onClear, danger = true,
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.TRASH, app.done.dynamic.ui.theme.StageColors.Danger) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.TRASH, app.done.dynamic.ui.theme.StageColors.Danger) },
         )
     }
 }

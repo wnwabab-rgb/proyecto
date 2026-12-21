@@ -17,7 +17,7 @@ import androidx.compose.ui.res.stringResource
 import app.done.dynamic.R
 import androidx.compose.ui.res.pluralStringResource
 import app.done.dynamic.ui.theme.mpx
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 
 /** This screen's rows as Settings search finds them (the host/port fields are found by the proxy keywords). */
 internal val PROXY_SEARCH_ROWS: List<Int> = listOf(R.string.settings_use_proxy, R.string.settings_test_proxy)
@@ -78,7 +78,7 @@ fun NetworkSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val useTitle = stringResource(R.string.settings_use_proxy)
         val useValue = SettingValue.Switch(enabled)
         StageSettingRow(
-            icon = OwnTVIcon.NETWORK,
+            icon = DOneIcon.NETWORK,
             title = useTitle,
             desc = about,
             value = useValue,
@@ -86,19 +86,19 @@ fun NetworkSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             help = settingHelp(null, useTitle, about, useValue, pinnable = false).copy(extra = notes),
         )
         val hostLabel = stringResource(R.string.settings_host)
-        StageFieldRow(OwnTVIcon.PENCIL, hostLabel, host, { host = it }, help = fieldHelp(hostLabel), placeholder = stringResource(R.string.settings_proxy_host_hint), onDone = save)
+        StageFieldRow(DOneIcon.PENCIL, hostLabel, host, { host = it }, help = fieldHelp(hostLabel), placeholder = stringResource(R.string.settings_proxy_host_hint), onDone = save)
         val portLabel = stringResource(R.string.settings_port)
         StageFieldRow(
-            OwnTVIcon.PENCIL, portLabel, port, { port = it.filter { c -> c.isDigit() }.take(5) }, help = fieldHelp(portLabel),
+            DOneIcon.PENCIL, portLabel, port, { port = it.filter { c -> c.isDigit() }.take(5) }, help = fieldHelp(portLabel),
             placeholder = stringResource(R.string.settings_proxy_port_hint), keyboardType = KeyboardType.Number, onDone = save,
         )
         val userLabel = stringResource(R.string.settings_username_optional)
-        StageFieldRow(OwnTVIcon.PENCIL, userLabel, user, { user = it }, help = fieldHelp(userLabel), onDone = save)
+        StageFieldRow(DOneIcon.PENCIL, userLabel, user, { user = it }, help = fieldHelp(userLabel), onDone = save)
         val passLabel = stringResource(R.string.settings_password_optional)
-        StageFieldRow(OwnTVIcon.PENCIL, passLabel, pass, { pass = it }, help = fieldHelp(passLabel), password = true, onDone = save)
+        StageFieldRow(DOneIcon.PENCIL, passLabel, pass, { pass = it }, help = fieldHelp(passLabel), password = true, onDone = save)
         val testTitle = stringResource(if (testState is SettingsViewModel.ProxyTestState.Testing) R.string.settings_testing else R.string.settings_test_proxy)
         StageSettingRow(
-            icon = OwnTVIcon.REFRESH,
+            icon = DOneIcon.REFRESH,
             title = testTitle,
             desc = proxyTestText(testState),
             value = null,

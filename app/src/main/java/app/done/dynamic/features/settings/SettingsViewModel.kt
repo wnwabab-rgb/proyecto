@@ -88,7 +88,7 @@ class SettingsViewModel(
     private val connectionLimits: app.done.dynamic.core.live.ConnectionLimits,
     // The measurement opens streams, so whatever is playing has to stop first — on a
     // single-connection account the measurement IS the thing that cuts the picture off.
-    private val player: app.done.dynamic.player.OwnTVPlayer,
+    private val player: app.done.dynamic.player.DOnePlayer,
     private val livePreview: app.done.dynamic.player.LivePreviewEngine,
     private val enginePool: app.done.dynamic.player.LiveEnginePool,
     // Adding a playlist is core's sequence, not a copy of it — see [importState].

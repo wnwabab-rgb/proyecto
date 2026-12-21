@@ -49,8 +49,8 @@ import androidx.compose.ui.unit.em
 import androidx.tv.material3.Text
 import app.done.dynamic.R
 import app.done.dynamic.core.theme.AccentColor
-import app.done.dynamic.ui.components.OwnTVIcon
-import app.done.dynamic.ui.components.OwnTVPopup
+import app.done.dynamic.ui.components.DOneIcon
+import app.done.dynamic.ui.components.DOnePopup
 import app.done.dynamic.ui.components.hsvToHex
 import app.done.dynamic.ui.components.trapAllFocusExit
 import app.done.dynamic.ui.stage.StageButton
@@ -109,7 +109,7 @@ fun AccentPopup(
                 horizontalArrangement = Arrangement.spacedBy(10.mpx),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OwnTVIcon(OwnTVIcon.PLAY, a.onAccent, Modifier.size(19.mpx), filled = true)
+                DOneIcon(DOneIcon.PLAY, a.onAccent, Modifier.size(19.mpx), filled = true)
                 Text(stringResource(R.string.home_trending_play), style = stageText(19, 700), color = a.onAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             StageProgress(0.6f, Modifier.width(190.mpx))
@@ -158,7 +158,7 @@ fun StageColorPopup(
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
 
-    OwnTVPopup(onDismissRequest = cancel, stageLayout = true) {
+    DOnePopup(onDismissRequest = cancel, stageLayout = true) {
         BackHandler { cancel() }
         Box(
             Modifier.fillMaxSize().background(StageColors.Scrim).trapAllFocusExit().focusGroup(),
@@ -202,7 +202,7 @@ fun StageColorPopup(
                         Swatch(current, stringResource(R.string.settings_accent_yours), chosen = true, onClick = {})
                     }
                     StageFieldRow(
-                        icon = OwnTVIcon.PENCIL,
+                        icon = DOneIcon.PENCIL,
                         label = stringResource(R.string.settings_hex_code),
                         value = hexInput,
                         onValueChange = { s ->

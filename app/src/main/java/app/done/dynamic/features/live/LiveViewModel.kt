@@ -87,8 +87,8 @@ import app.done.dynamic.core.settings.SourceOverrides
 import app.done.dynamic.core.settings.SettingsRepository
 import app.done.dynamic.player.LiveExoWatchdog
 import app.done.dynamic.player.LiveProgramme
-import app.done.dynamic.player.OwnTVPlayer
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.player.DOnePlayer
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.core.live.LiveTimeshift
 import app.done.dynamic.core.live.LiveKey
 import app.done.dynamic.core.live.LiveBuiltIns
@@ -119,7 +119,7 @@ class LiveViewModel(
     private val epgDao: app.done.dynamic.core.database.dao.EpgDao,
     /** Shared with the Guide: one now/next cache, so an invalidation reaches both screens. */
     private val epgReader: LiveEpgReader,
-    val player: OwnTVPlayer,
+    val player: DOnePlayer,
     val previewEngine: app.done.dynamic.player.LivePreviewEngine,
     private val forceMpvStore: app.done.dynamic.core.player.ForceMpvStore,
     private val contentOrderDao: ContentOrderDao,
@@ -2276,7 +2276,7 @@ class LiveViewModel(
      * same switch that carries a series from one episode to the next). Continue down the guide instead
      * of leaving the black screen a finished archive used to leave.
      *
-     * The player raises [OwnTVPlayer.archiveEnded] because it cannot know what "next" is — that lives
+     * The player raises [DOnePlayer.archiveEnded] because it cannot know what "next" is — that lives
      * in the guide. [CatchupContinue] decides between the next programme, the live stream and stopping;
      * everything here is the lookup.
      *
@@ -2303,7 +2303,7 @@ class LiveViewModel(
     }
 
     /**
-     * The archive on screen stopped arriving ([OwnTVPlayer.archiveStalled]). A replay of a programme
+     * The archive on screen stopped arriving ([DOnePlayer.archiveStalled]). A replay of a programme
      * still on air, or a rewind close to now, goes live instead of freezing; anything else stays with
      * the player's own recovery. The rule is core's [CatchupContinue.liveAfterStall].
      */
@@ -2694,8 +2694,8 @@ class LiveViewModel(
         private const val RAIL_WAIT_MS = 2_000L
         val defaultRail = listOf(
             LiveRailItem(LiveKey.All),
-            LiveRailItem(LiveKey.Favorites, icon = OwnTVIcon.FAVORITE),
-            LiveRailItem(LiveKey.History, icon = OwnTVIcon.HISTORY),
+            LiveRailItem(LiveKey.Favorites, icon = DOneIcon.FAVORITE),
+            LiveRailItem(LiveKey.History, icon = DOneIcon.HISTORY),
         )
 
         /** [defaultRail] with Catch-up appended after Favorites when [hasCatchup], minus whichever
@@ -2703,7 +2703,7 @@ class LiveViewModel(
         fun railWithCatchup(hasCatchup: Boolean, builtIns: LiveBuiltIns = LiveBuiltIns()): List<LiveRailItem> {
             val base =
                 if (!hasCatchup) defaultRail
-                else defaultRail + LiveRailItem(LiveKey.Catchup, icon = OwnTVIcon.CATCHUP)
+                else defaultRail + LiveRailItem(LiveKey.Catchup, icon = DOneIcon.CATCHUP)
             return if (builtIns == LiveBuiltIns()) base else base.filter { builtIns.shows(it.key) }
         }
 

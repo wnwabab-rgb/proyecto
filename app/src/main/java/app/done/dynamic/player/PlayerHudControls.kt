@@ -70,15 +70,15 @@ import app.done.dynamic.ui.stage.StageMenu
 import app.done.dynamic.ui.stage.StageMenuHeader
 import app.done.dynamic.ui.stage.StageMenuItem
 import app.done.dynamic.ui.stage.StageSurface
-import app.done.dynamic.ui.components.OwnTVIcon
-import app.done.dynamic.ui.components.OwnTVPopup
+import app.done.dynamic.ui.components.DOneIcon
+import app.done.dynamic.ui.components.DOnePopup
 import app.done.dynamic.ui.components.trapAllFocusExit
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import app.done.dynamic.ui.theme.StageColors
 import app.done.dynamic.ui.theme.mpx
-import app.done.dynamic.ui.theme.ownTvTween
+import app.done.dynamic.ui.theme.dOneTween
 import app.done.dynamic.ui.format.localizedDecimal
 import app.done.dynamic.ui.format.rememberSystemTimeFormatter
 
@@ -92,7 +92,7 @@ internal fun mmss(sec: Int): String = app.done.dynamic.ui.components.formatTimes
 internal fun hudFocus(ring: Color) = app.done.dynamic.ui.theme.StageAccent(hudAccent, hudOnAccent, ring)
 
 @Composable
-internal fun CircleButton(icon: OwnTVIcon, size: Int, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
+internal fun CircleButton(icon: DOneIcon, size: Int, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
     StageSurface(
         onClick = onClick,
         radius = (size / 2f).dp,
@@ -102,7 +102,7 @@ internal fun CircleButton(icon: OwnTVIcon, size: Int, modifier: Modifier = Modif
         accent = hudFocus(ring = hudAccent),
         contentAlignment = Alignment.Center,
     ) { focused ->
-        OwnTVIcon(
+        DOneIcon(
             icon,
             tint = when {
                 focused -> Color.White
@@ -160,8 +160,8 @@ internal fun LiveStateBadge(offsetSec: Int?) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        OwnTVIcon(
-            OwnTVIcon.REWIND,
+        DOneIcon(
+            DOneIcon.REWIND,
             tint = Color(0xFF14110A),
             filled = true,
             modifier = Modifier.size(12.dp),
@@ -191,7 +191,7 @@ internal fun GoLivePill(enabled: Boolean, onClick: () -> Unit) {
     ) { focused ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val tint = if (focused) hudOnAccent else Color.White
-            OwnTVIcon(OwnTVIcon.LIVE_DOT, tint = tint, filled = true, modifier = Modifier.size(14.dp))
+            DOneIcon(DOneIcon.LIVE_DOT, tint = tint, filled = true, modifier = Modifier.size(14.dp))
             Text(stringResource(R.string.player_go_live), style = app.done.dynamic.ui.theme.stageText(22, 700), color = tint, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -232,7 +232,7 @@ internal fun formatSpeed(speed: Double): String = if (speed == 1.0) {
 
 @Composable
 internal fun CtrlButton(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     badge: Int? = null,
     active: Boolean = false,
     activeTint: Color = hudAccent,
@@ -262,7 +262,7 @@ internal fun CtrlButton(
             else -> Color.White.copy(alpha = 0.92f)
         }
         Row(Modifier.padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) {
-            OwnTVIcon(icon, tint = tint, filled = true, modifier = Modifier.size(23.dp))
+            DOneIcon(icon, tint = tint, filled = true, modifier = Modifier.size(23.dp))
             ExpandingLabel(showText, label, value, tint)
         }
     }
@@ -277,7 +277,7 @@ internal fun PlayerStyleDialog(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BackHandler { onDismiss() }
-    OwnTVPopup(onDismissRequest = onDismiss, stageLayout = true) {
+    DOnePopup(onDismissRequest = onDismiss, stageLayout = true) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -299,7 +299,7 @@ internal fun PlayerStyleDialog(
                     val selected = style == current
                     StageMenuItem(
                         text = style.displayName,
-                        icon = OwnTVIcon.SPARKLE,
+                        icon = DOneIcon.SPARKLE,
                         value = style.tagline,
                         checked = selected,
                         onClick = { onSelect(style) },

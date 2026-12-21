@@ -34,7 +34,7 @@ import androidx.tv.material3.Text
 import app.done.dynamic.BuildConfig
 import app.done.dynamic.player.PlaybackErrorLog
 import app.done.dynamic.player.PlaybackUiPrefs
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.stage.StageButton
 import app.done.dynamic.ui.stage.StagePopup
 import app.done.dynamic.ui.theme.StageColors
@@ -438,7 +438,7 @@ fun QrDiagnosticDialog(onDismiss: () -> Unit) {
         buttons = {
             StageButton(
                 text = "Limpiar registro",
-                icon = OwnTVIcon.TRASH,
+                icon = DOneIcon.TRASH,
                 onClick = {
                     UserActionTracker.clear()
                     clearedNotice = true

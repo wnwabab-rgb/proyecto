@@ -29,8 +29,8 @@ import app.done.dynamic.core.settings.EpgAutoRefresh
 import app.done.dynamic.core.settings.EpgRefresh
 import app.done.dynamic.core.settings.PlaylistRefresh
 import app.done.dynamic.ui.components.rememberDialogFocusRestore
-import app.done.dynamic.ui.components.OwnTVIcon
-import app.done.dynamic.ui.components.OwnTVSpinner
+import app.done.dynamic.ui.components.DOneIcon
+import app.done.dynamic.ui.components.DOneSpinner
 import app.done.dynamic.ui.components.trapAllFocusExit
 
 @Composable
@@ -68,7 +68,7 @@ internal fun EpgSourceForm(
     val submitLabel = stringResource(if (initial == null) R.string.settings_epg_sources_add_sync else R.string.settings_epg_sources_save_sync)
     val submitButton: @Composable () -> Unit = {
         if (url.isNotBlank()) {
-            StageActionColumn(listOf(StageAction(OwnTVIcon.DOWNLOADS, submitLabel, { onSave(name, url, ua, autoRefresh, useLogos) })), back = null, first = submitFocus)
+            StageActionColumn(listOf(StageAction(DOneIcon.DOWNLOADS, submitLabel, { onSave(name, url, ua, autoRefresh, useLogos) })), back = null, first = submitFocus)
         }
     }
     val toSubmit = Modifier.focusProperties { right = submitFocus }
@@ -87,13 +87,13 @@ internal fun EpgSourceForm(
     ) {
         val nameLabel = stringResource(R.string.settings_epg_sources_name)
         StageFieldRow(
-            OwnTVIcon.PENCIL, nameLabel, name, { name = it },
+            DOneIcon.PENCIL, nameLabel, name, { name = it },
             help = SettingHelp(nameLabel, stringResource(R.string.settings_help_epg_name) + " " + fieldHelp, extra = submitButton),
             placeholder = stringResource(R.string.settings_epg_sources_name_hint), backLabel = parent, submitHint = submitHint, modifier = toSubmit,
         )
         val urlLabel = stringResource(R.string.settings_epg_sources_url)
         StageFieldRow(
-            OwnTVIcon.PENCIL, urlLabel, url, { url = it },
+            DOneIcon.PENCIL, urlLabel, url, { url = it },
             help = SettingHelp(urlLabel, fieldHelp, extra = submitButton),
             placeholder = stringResource(R.string.settings_epg_sources_url_hint), keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
             backLabel = parent, submitHint = submitHint, modifier = toSubmit,
@@ -101,7 +101,7 @@ internal fun EpgSourceForm(
         val fillTitle = stringResource(R.string.settings_epg_sources_fill_playlist)
         val fillLine = stringResource(R.string.settings_line_fill_from_playlist)
         StageSettingRow(
-            icon = OwnTVIcon.LIST,
+            icon = DOneIcon.LIST,
             title = fillTitle,
             desc = fillLine,
             value = SettingValue.Opens(null),
@@ -111,13 +111,13 @@ internal fun EpgSourceForm(
         )
         val uaLabel = stringResource(R.string.settings_epg_sources_user_agent)
         StageFieldRow(
-            OwnTVIcon.PENCIL, uaLabel, ua, { ua = it },
+            DOneIcon.PENCIL, uaLabel, ua, { ua = it },
             help = SettingHelp(uaLabel, fieldHelp, extra = submitButton),
             placeholder = stringResource(R.string.settings_epg_sources_user_agent_hint), backLabel = parent, submitHint = submitHint, modifier = toSubmit,
         )
         val refreshTitle = stringResource(R.string.settings_epg_sources_auto_refresh_title)
         StageSettingRow(
-            icon = OwnTVIcon.REFRESH,
+            icon = DOneIcon.REFRESH,
             title = refreshTitle,
             desc = stringResource(R.string.settings_line_epg_auto_refresh),
             value = SettingValue.Choice(epgRefreshLabel(autoRefresh)),
@@ -131,7 +131,7 @@ internal fun EpgSourceForm(
         // Per-feed logo override: this guide's <icon src> replaces the playlist's channel logos.
         val logosTitle = stringResource(R.string.settings_epg_sources_use_logos)
         StageSettingRow(
-            icon = OwnTVIcon.LIVE_TV,
+            icon = DOneIcon.LIVE_TV,
             title = logosTitle,
             desc = stringResource(R.string.settings_line_epg_logos),
             value = SettingValue.Switch(useLogos),
@@ -202,7 +202,7 @@ private fun PlaylistEpgPicker(
         LaunchedEffect(options) { if (!options.isNullOrEmpty()) { kotlinx.coroutines.delay(60); runCatching { firstFocus.requestFocus() } } }
         val opts = options
         when {
-            opts == null -> Box(Modifier.fillMaxWidth().height(80.mpx), contentAlignment = Alignment.Center) { OwnTVSpinner(sizeDp = 28) }
+            opts == null -> Box(Modifier.fillMaxWidth().height(80.mpx), contentAlignment = Alignment.Center) { DOneSpinner(sizeDp = 28) }
             opts.isEmpty() -> Text(stringResource(R.string.settings_epg_sources_none_playlist), style = app.done.dynamic.ui.theme.stageText(17, 500), color = app.done.dynamic.ui.theme.StageColors.Muted)
             else -> Column(Modifier.trapAllFocusExit().focusGroup()) {
                 opts.forEach { opt ->
@@ -211,7 +211,7 @@ private fun PlaylistEpgPicker(
                     app.done.dynamic.ui.stage.StagePopupOption(
                         title = opt.name, subtitle = line, onClick = { onPick(opt) },
                         modifier = if (opt == opts.first()) Modifier.focusRequester(firstFocus) else Modifier,
-                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.EPG) },
+                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.EPG) },
                     )
                 }
             }

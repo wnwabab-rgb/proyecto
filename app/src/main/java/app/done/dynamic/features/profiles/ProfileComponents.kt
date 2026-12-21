@@ -32,8 +32,8 @@ import androidx.tv.material3.Text
 import app.done.dynamic.R
 import app.done.dynamic.ui.theme.mpx
 import app.done.dynamic.core.database.entity.ProfileEntity
-import app.done.dynamic.ui.components.OwnTVAvatar
-import app.done.dynamic.ui.components.OwnTVAvatars
+import app.done.dynamic.ui.components.DOneAvatar
+import app.done.dynamic.ui.components.DOneAvatars
 
 /** The profile dialogs' Stage popup: [title], [content], [buttons] bottom right. It scrolls, so small
  *  screens still reach the lower controls; the popup window keeps D-pad focus inside. */
@@ -83,7 +83,7 @@ private fun PinDialogBody(title: String, onSubmit: (String) -> Unit, onDismiss: 
         },
     ) {
         app.done.dynamic.features.settings.StageFieldRow(
-            icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+            icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
             label = stringResource(R.string.profiles_pin),
             value = pin,
             onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it },
@@ -145,7 +145,7 @@ internal fun ProfileEditorDialog(
         },
     ) {
         app.done.dynamic.features.settings.StageFieldRow(
-            icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+            icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
             label = stringResource(R.string.profiles_name),
             value = name,
             onValueChange = { name = it },
@@ -162,7 +162,7 @@ internal fun ProfileEditorDialog(
         app.done.dynamic.ui.stage.StagePopupLabel(stringResource(R.string.profiles_avatar).uppercase(), Modifier.padding(top = 18.mpx))
         val accent = stageAccent.accent
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.mpx), contentPadding = androidx.compose.foundation.layout.PaddingValues(6.mpx)) {
-            items((-1 until OwnTVAvatars.COUNT).toList()) { id -> // includes "no avatar" (-1)
+            items((-1 until DOneAvatars.COUNT).toList()) { id -> // includes "no avatar" (-1)
                 app.done.dynamic.ui.stage.StageSurface(
                     onClick = { avatarId = id },
                     radius = 44.mpx,
@@ -171,7 +171,7 @@ internal fun ProfileEditorDialog(
                     idle = if (id == avatarId) Modifier.border(3.mpx, accent, CircleShape) else Modifier,
                     contentAlignment = Alignment.Center,
                 ) { _ ->
-                    OwnTVAvatar(avatarId = id, modifier = Modifier.size(70.mpx))
+                    DOneAvatar(avatarId = id, modifier = Modifier.size(70.mpx))
                 }
             }
         }
@@ -183,7 +183,7 @@ internal fun ProfileEditorDialog(
         if (!removePin) {
             Spacer(Modifier.height(14.mpx))
             app.done.dynamic.features.settings.StageFieldRow(
-                icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+                icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
                 label = if (initial?.pinHash != null) stringResource(R.string.profiles_change_pin) else stringResource(R.string.profiles_optional_pin),
                 value = pin,
                 onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it },

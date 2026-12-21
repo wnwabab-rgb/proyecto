@@ -21,9 +21,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.Text
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVAvatar
+import app.done.dynamic.ui.components.DOneAvatar
 import app.done.dynamic.ui.components.ProfileIcon
-import app.done.dynamic.ui.components.OwnTVAvatars
+import app.done.dynamic.ui.components.DOneAvatars
 import app.done.dynamic.ui.components.longPressMenuGuard
 
 /** Full-screen avatar picker: a grid of the preset cartoon avatars. Picking one applies & closes. */
@@ -61,7 +61,7 @@ fun AvatarPickerDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(18.mpx), verticalAlignment = Alignment.CenterVertically) {
                     AvatarTile(selected = customPath.isNotBlank(), onClick = onPickCustom) {
                         if (customPath.isNotBlank()) {
-                            OwnTVAvatar(avatarId = selectedId, imagePath = customPath, modifier = Modifier.size(90.mpx))
+                            DOneAvatar(avatarId = selectedId, imagePath = customPath, modifier = Modifier.size(90.mpx))
                         } else {
                             ProfileIcon(color = StageColors.Muted, modifier = Modifier.size(56.mpx))
                         }
@@ -82,12 +82,12 @@ fun AvatarPickerDialog(
                 }
             }
 
-            (0 until OwnTVAvatars.COUNT).toList().chunked(5).forEach { rowIds ->
+            (0 until DOneAvatars.COUNT).toList().chunked(5).forEach { rowIds ->
                 Row(horizontalArrangement = Arrangement.spacedBy(16.mpx)) {
                     rowIds.forEach { id ->
                         val isSelected = id == selectedId
                         AvatarTile(selected = isSelected, onClick = { onSelect(id); onDismiss() }, focus = selectedFocus.takeIf { isSelected }) {
-                            OwnTVAvatar(avatarId = id, modifier = Modifier.size(90.mpx))
+                            DOneAvatar(avatarId = id, modifier = Modifier.size(90.mpx))
                         }
                     }
                 }

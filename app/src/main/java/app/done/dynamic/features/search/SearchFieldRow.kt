@@ -40,7 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.tv.material3.Text
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.stage.StageFocus
 import app.done.dynamic.ui.stage.StageSurface
 import app.done.dynamic.ui.theme.StageColors
@@ -168,8 +168,8 @@ private fun VoiceSearchCircleButton(
             .onFocusChanged { if (it.isFocused) onFocused() }
             .semantics { contentDescription = label },
     ) { focused ->
-        OwnTVIcon(
-            icon = OwnTVIcon.MIC,
+        DOneIcon(
+            icon = DOneIcon.MIC,
             tint = if (focused) Color.White else Color.White.copy(alpha = 0.88f),
             modifier = Modifier.size(26.mpx),
         )

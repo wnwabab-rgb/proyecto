@@ -41,7 +41,7 @@ import app.done.dynamic.core.menu.MenuLayout
 import app.done.dynamic.core.menu.applyMenuOrder
 import app.done.dynamic.core.menu.catalogue
 import app.done.dynamic.core.model.ContentMenu
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.trapAllFocusExit
 
 @Composable
@@ -55,10 +55,10 @@ private fun menuTitle(menu: ContentMenu) = stringResource(
 )
 
 private fun menuIcon(menu: ContentMenu) = when (menu) {
-    ContentMenu.LIVE -> OwnTVIcon.LIVE_TV
-    ContentMenu.MOVIE -> OwnTVIcon.MOVIES
-    ContentMenu.SERIES -> OwnTVIcon.SERIES
-    ContentMenu.EPISODE -> OwnTVIcon.LIST_GRID
+    ContentMenu.LIVE -> DOneIcon.LIVE_TV
+    ContentMenu.MOVIE -> DOneIcon.MOVIES
+    ContentMenu.SERIES -> DOneIcon.SERIES
+    ContentMenu.EPISODE -> DOneIcon.LIST_GRID
 }
 
 /**
@@ -124,7 +124,7 @@ fun ContentMenuSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier)
         }
         val reset = stringResource(R.string.common_reset)
         StageSettingRow(
-            icon = OwnTVIcon.REFRESH,
+            icon = DOneIcon.REFRESH,
             title = reset,
             desc = null,
             value = null,

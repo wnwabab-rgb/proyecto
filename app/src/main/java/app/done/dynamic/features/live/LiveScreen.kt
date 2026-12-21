@@ -97,8 +97,8 @@ import app.done.dynamic.ui.components.trapAllFocusExit
 import app.done.dynamic.core.model.ContentMenu
 import app.done.dynamic.ui.components.MenuAction
 import app.done.dynamic.ui.components.arranged
-import app.done.dynamic.ui.components.OwnTVIcon
-import app.done.dynamic.ui.components.OwnTVSpinner
+import app.done.dynamic.ui.components.DOneIcon
+import app.done.dynamic.ui.components.DOneSpinner
 import app.done.dynamic.ui.components.gridFocusTarget
 import app.done.dynamic.core.live.LiveKey
 import app.done.dynamic.core.live.ProviderTags
@@ -1162,7 +1162,7 @@ internal fun EpgMatchDialog(
     }
 
     // The Stage picker: a menu panel over the scrim, focus trapped inside, the list capped so Close stays reachable.
-    app.done.dynamic.ui.components.OwnTVPopup(onDismissRequest = onDismiss, stageLayout = true) {
+    app.done.dynamic.ui.components.DOnePopup(onDismissRequest = onDismiss, stageLayout = true) {
         androidx.compose.foundation.layout.Box(
             Modifier.fillMaxSize().background(app.done.dynamic.ui.theme.StageColors.Scrim),
             contentAlignment = Alignment.Center,
@@ -1184,7 +1184,7 @@ internal fun EpgMatchDialog(
                 Spacer(Modifier.height(12.mpx))
                 val list = results
                 when {
-                    list == null -> androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(120.mpx), contentAlignment = Alignment.Center) { OwnTVSpinner(sizeDp = 24) }
+                    list == null -> androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(120.mpx), contentAlignment = Alignment.Center) { DOneSpinner(sizeDp = 24) }
                     list.isEmpty() -> Text(
                         if (query.isBlank()) stringResource(R.string.content_no_epg_data) else stringResource(R.string.content_no_guide_channels, query),
                         style = app.done.dynamic.ui.theme.stageText(18, 500), color = app.done.dynamic.ui.theme.StageColors.Muted,
@@ -1270,9 +1270,9 @@ internal fun EpgOffsetDialog(
             contentAlignment = Alignment.Center,
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.mpx), verticalAlignment = Alignment.CenterVertically) {
-                app.done.dynamic.ui.components.OwnTVIcon(app.done.dynamic.ui.components.OwnTVIcon.CHEVRON, app.done.dynamic.ui.theme.StageColors.Muted, Modifier.size(26.mpx).graphicsLayer { rotationZ = 180f })
+                app.done.dynamic.ui.components.DOneIcon(app.done.dynamic.ui.components.DOneIcon.CHEVRON, app.done.dynamic.ui.theme.StageColors.Muted, Modifier.size(26.mpx).graphicsLayer { rotationZ = 180f })
                 Text(liveEpgShiftLabel(minutes), style = app.done.dynamic.ui.theme.stageText(36, 800), color = app.done.dynamic.ui.theme.stageAccent.accent, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
-                app.done.dynamic.ui.components.OwnTVIcon(app.done.dynamic.ui.components.OwnTVIcon.CHEVRON, app.done.dynamic.ui.theme.StageColors.Muted, Modifier.size(26.mpx))
+                app.done.dynamic.ui.components.DOneIcon(app.done.dynamic.ui.components.DOneIcon.CHEVRON, app.done.dynamic.ui.theme.StageColors.Muted, Modifier.size(26.mpx))
             }
         }
         Text(

@@ -18,7 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 
 /**
  * "Audio only" plate, drawn over the (black) video surface while the playing item carries no video track
@@ -48,8 +48,8 @@ fun AudioOnlyBadge(modifier: Modifier = Modifier, compact: Boolean = false) {
                 .background(Color.White.copy(alpha = 0.06f))
                 .padding(horizontal = if (compact) 14.dp else 36.dp, vertical = if (compact) 14.dp else 28.dp),
         ) {
-            OwnTVIcon(
-                icon = OwnTVIcon.AUDIO,
+            DOneIcon(
+                icon = DOneIcon.AUDIO,
                 tint = app.done.dynamic.ui.theme.stageAccent.accent,
                 modifier = Modifier.size(if (compact) 30.dp else 52.dp),
             )

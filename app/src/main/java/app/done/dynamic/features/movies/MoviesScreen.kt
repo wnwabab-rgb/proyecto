@@ -125,7 +125,7 @@ import app.done.dynamic.features.shell.components.RailCategoryMenu
 import app.done.dynamic.ui.components.MoveOrderOverlay
 import app.done.dynamic.ui.components.InAppToast
 import app.done.dynamic.ui.components.rememberInAppToast
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.ResumeDialog
 import app.done.dynamic.ui.components.TrailerPlayerScreen
 import app.done.dynamic.ui.components.chNavPaging
@@ -782,7 +782,7 @@ fun MoviesScreen(
                             if (searchQuery.isNotBlank()) {
                                 MovieOutlinedChip(
                                     text = "Búsqueda: ${searchQuery.trim()} ✕",
-                                    icon = OwnTVIcon.CLOSE,
+                                    icon = DOneIcon.CLOSE,
                                     active = true,
                                     onClick = {
                                         focusCurrentTitle()
@@ -796,7 +796,7 @@ fun MoviesScreen(
                                 val chipText = listOfNotNull(catalogFilter.person, catalogFilter.genre, catalogFilter.year?.toString()).joinToString(" · ")
                                 MovieOutlinedChip(
                                     text = "$chipText ✕",
-                                    icon = OwnTVIcon.CLOSE,
+                                    icon = DOneIcon.CLOSE,
                                     active = true,
                                     onClick = {
                                         focusCurrentTitle()
@@ -878,7 +878,7 @@ fun MoviesScreen(
                                                     else -> false
                                                 }
                                             },
-                                    ) { VodPosterArt(posterOf(movie), OwnTVIcon.MOVIES, fallbackTitle = movie.name) }
+                                    ) { VodPosterArt(posterOf(movie), DOneIcon.MOVIES, fallbackTitle = movie.name) }
                                 }
                             }
                         }
@@ -946,17 +946,17 @@ fun MoviesScreen(
                     if (selectedKey.hasFixedOrder) {
                         VodFixedSortTool(Modifier.focusRequester(sortFocus))
                     } else {
-                        StageTool(text = null, icon = OwnTVIcon.SORT, value = vodSortLabel(sortMode), trailingIcon = OwnTVIcon.CHEVRON_DOWN, onClick = { sortOpen = true }, modifier = Modifier.focusRequester(sortFocus))
+                        StageTool(text = null, icon = DOneIcon.SORT, value = vodSortLabel(sortMode), trailingIcon = DOneIcon.CHEVRON_DOWN, onClick = { sortOpen = true }, modifier = Modifier.focusRequester(sortFocus))
                     }
                     selectedMovie?.takeUnless { sealed || movies.itemCount == 0 }?.let { focusedMovie ->
                         selectedTrailerKey?.let { key ->
-                            StageTool(text = "Tráiler", icon = OwnTVIcon.PLAY_CIRCLE, onClick = { trailerTitle = focusedMovie.name; trailerVideoKey = key })
+                            StageTool(text = "Tráiler", icon = DOneIcon.PLAY_CIRCLE, onClick = { trailerTitle = focusedMovie.name; trailerVideoKey = key })
                         }
                     }
                     StageSegmented(
                         options = listOf(stringResource(R.string.settings_view_grid), stringResource(R.string.settings_view_list)),
                         selected = if (viewMode == SettingsRepository.VodViewMode.LIST) 1 else 0,
-                        icons = listOf(OwnTVIcon.GRID, OwnTVIcon.LIST),
+                        icons = listOf(DOneIcon.GRID, DOneIcon.LIST),
                         onSelect = { i -> if ((i == 1) != (viewMode == SettingsRepository.VodViewMode.LIST)) vm.toggleViewMode() },
                     )
                 }
@@ -989,7 +989,7 @@ fun MoviesScreen(
                                     title = movie.name,
                                     line = vodLine(movie.year, movie.rating, movie.durationSecs),
                                     posterUrl = posterOf(movie),
-                                    placeholder = OwnTVIcon.MOVIES,
+                                    placeholder = DOneIcon.MOVIES,
                                     progress = null,
                                     mark = playlistMarks[movie.sourceId],
                                     onClick = { lastOpenedMovieIndex = index; vm.openMovie(movie) },
@@ -1058,7 +1058,7 @@ fun MoviesScreen(
                                         .onPreviewKeyEvent { e ->
                                             if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) { openMenu(movie, index); true } else false
                                         },
-                                ) { VodPosterArt(posterOf(movie), OwnTVIcon.MOVIES, fallbackTitle = movie.name) }
+                                ) { VodPosterArt(posterOf(movie), DOneIcon.MOVIES, fallbackTitle = movie.name) }
                             }
                         }
                     }
@@ -1754,7 +1754,7 @@ private fun MovieDetailOverlay(
                                 else -> "Ver ahora"
                             }
                             app.done.dynamic.features.shell.components.VodActionCircleButton(
-                                icon = OwnTVIcon.PLAY,
+                                icon = DOneIcon.PLAY,
                                 label = playBtnLabel,
                                 onClick = onPlay,
                                 iconFilled = true,
@@ -1773,7 +1773,7 @@ private fun MovieDetailOverlay(
                             )
                             if (hasResume) {
                                 app.done.dynamic.features.shell.components.VodActionCircleButton(
-                                    icon = OwnTVIcon.REFRESH,
+                                    icon = DOneIcon.REFRESH,
                                     label = "Reiniciar",
                                     onClick = onRestart,
                                     height = 62.mpx,
@@ -1781,7 +1781,7 @@ private fun MovieDetailOverlay(
                                 )
                             }
                             app.done.dynamic.features.shell.components.VodActionCircleButton(
-                                icon = if (isFavorite) OwnTVIcon.CHECK else OwnTVIcon.ADD,
+                                icon = if (isFavorite) DOneIcon.CHECK else DOneIcon.ADD,
                                 label = if (isFavorite) "En mi lista" else "Mi lista",
                                 onClick = onToggleFavorite,
                                 active = isFavorite,
@@ -1790,7 +1790,7 @@ private fun MovieDetailOverlay(
                             )
                             if (!trailerKey.isNullOrBlank()) {
                                 app.done.dynamic.features.shell.components.VodActionCircleButton(
-                                    icon = OwnTVIcon.TRAILER,
+                                    icon = DOneIcon.TRAILER,
                                     label = "Tráiler",
                                     onClick = { onTrailer(trailerKey) },
                                     height = 62.mpx,
@@ -1799,7 +1799,7 @@ private fun MovieDetailOverlay(
                             }
                             if (related.isNotEmpty()) {
                                 app.done.dynamic.features.shell.components.VodActionCircleButton(
-                                    icon = OwnTVIcon.SPARKLE,
+                                    icon = DOneIcon.SPARKLE,
                                     label = "Sugerencias",
                                     active = showSuggestions,
                                     onClick = {
@@ -1884,7 +1884,7 @@ private fun MovieDetailOverlay(
                                     },
                                     modifier = if (idx == 0) Modifier.focusRequester(firstSuggestionFocus) else Modifier,
                                 ) {
-                                    VodPosterArt(rel.posterUrl, OwnTVIcon.MOVIES)
+                                    VodPosterArt(rel.posterUrl, DOneIcon.MOVIES)
                                 }
                             }
                         }
@@ -1915,7 +1915,7 @@ private fun MovieDetailOverlay(
 @Composable
 internal fun MovieOutlinedChip(
     text: String,
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     active: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1946,7 +1946,7 @@ internal fun MovieOutlinedChip(
             horizontalArrangement = Arrangement.spacedBy(8.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OwnTVIcon(icon, fg, Modifier.size(18.mpx))
+            DOneIcon(icon, fg, Modifier.size(18.mpx))
             Text(
                 text = text,
                 style = stageText(17, 700),

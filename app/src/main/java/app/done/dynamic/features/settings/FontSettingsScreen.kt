@@ -16,7 +16,7 @@ import app.done.dynamic.core.theme.AppFontFamily
 import app.done.dynamic.core.theme.FontCustomization
 import app.done.dynamic.core.theme.PopupFontScale
 import app.done.dynamic.core.theme.UiFontScale
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 
 /**
  * Settings › Appearance › Text size: Plus Jakarta Sans is fixed as the sole typeface, so only
@@ -52,7 +52,7 @@ fun FontSettingsScreen(
             )
         }
         StageSettingRow(
-            icon = OwnTVIcon.TEXT_SIZE,
+            icon = DOneIcon.TEXT_SIZE,
             title = sizeTitle,
             desc = stringResource(R.string.settings_font_size_range, UiFontScale.MIN, UiFontScale.MAX),
             value = sizeValue,
@@ -73,7 +73,7 @@ fun FontSettingsScreen(
             )
         }
         StageSettingRow(
-            icon = OwnTVIcon.TEXT_SIZE,
+            icon = DOneIcon.TEXT_SIZE,
             title = popupTitle,
             desc = stringResource(R.string.settings_popup_font_size_description),
             value = popupValue,
@@ -84,7 +84,7 @@ fun FontSettingsScreen(
         val reset = stringResource(R.string.common_reset)
         val resetDesc = "Restablece el tamaño de fuente principal y emergente al 100%."
         StageSettingRow(
-            icon = OwnTVIcon.REFRESH,
+            icon = DOneIcon.REFRESH,
             title = reset,
             desc = resetDesc,
             value = null,

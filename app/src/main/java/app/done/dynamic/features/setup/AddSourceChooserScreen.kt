@@ -11,7 +11,7 @@ import app.done.dynamic.features.settings.SettingHelp
 import app.done.dynamic.features.settings.SettingValue
 import app.done.dynamic.features.settings.StageFullPage
 import app.done.dynamic.features.settings.StageSettingRow
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 
 /**
  * Playlists › Add a source: **From your phone** (fill the form on another device over the LAN)
@@ -42,7 +42,7 @@ fun AddSourceChooserScreen(
     ) {
         val phone = stringResource(R.string.setup_from_phone)
         StageSettingRow(
-            icon = OwnTVIcon.PHONE,
+            icon = DOneIcon.PHONE,
             title = phone,
             desc = stringResource(R.string.settings_line_add_from_phone),
             value = SettingValue.Opens(null),
@@ -51,7 +51,7 @@ fun AddSourceChooserScreen(
         )
         val here = stringResource(R.string.settings_add_type_here)
         StageSettingRow(
-            icon = OwnTVIcon.PENCIL,
+            icon = DOneIcon.PENCIL,
             title = here,
             desc = stringResource(R.string.settings_line_add_type_here),
             value = SettingValue.Opens(null),

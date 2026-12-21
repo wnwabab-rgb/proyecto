@@ -95,8 +95,8 @@ import app.done.dynamic.features.live.liveCategoryEntries
 import app.done.dynamic.features.live.liveEpgShiftLabel
 import app.done.dynamic.player.EpgHeaderStyle
 import app.done.dynamic.player.PlayerStylePrefs
-import app.done.dynamic.ui.components.OwnTVIcon
-import app.done.dynamic.ui.components.OwnTVSpinner
+import app.done.dynamic.ui.components.DOneIcon
+import app.done.dynamic.ui.components.DOneSpinner
 import app.done.dynamic.ui.stage.StageButton
 import app.done.dynamic.ui.stage.shownColor
 import app.done.dynamic.ui.stage.stageFocusLook
@@ -705,7 +705,7 @@ fun EpgScreen(
             val cardShape = RoundedCornerShape(14.mpx)
             if (!folderCountsLoaded && folderEntries.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    OwnTVSpinner(sizeDp = 44)
+                    DOneSpinner(sizeDp = 44)
                 }
             } else if (folderEntries.isEmpty()) {
                 GuideEmpty(
@@ -876,11 +876,11 @@ fun EpgScreen(
                         modifier = Modifier.padding(start = 4.mpx, end = 6.mpx),
                     )
                     StageTool(
-                        text = null, icon = OwnTVIcon.CALENDAR, value = guideDayLabel(viewDay), trailingIcon = OwnTVIcon.CHEVRON_DOWN,
+                        text = null, icon = DOneIcon.CALENDAR, value = guideDayLabel(viewDay), trailingIcon = DOneIcon.CHEVRON_DOWN,
                         onClick = { returnTo = { runCatching { dayTool.requestFocus() } }; dayOpen = true },
                         modifier = Modifier.focusRequester(dayTool),
                     )
-                    StageTool(text = "Ahora", icon = OwnTVIcon.NOW, onClick = { val t = System.currentTimeMillis(); cursorTime = t; showTime(t) })
+                    StageTool(text = "Ahora", icon = DOneIcon.NOW, onClick = { val t = System.currentTimeMillis(); cursorTime = t; showTime(t) })
                     if (hasCategories && !transparentOverlay) {
                         StageTool(
                             text = "← Categorías",
@@ -891,7 +891,7 @@ fun EpgScreen(
                         )
                     }
                     // Single unified transparent Guide design (legacy 3 header styles removed).
-                    if (liveMode && !transparentOverlay) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
+                    if (liveMode && !transparentOverlay) StageTool(text = stringResource(R.string.content_live_list_view), icon = DOneIcon.LIST, onClick = onListView)
                 }
                 if (searchOpen || query.isNotEmpty()) {
                     StageSearchField(
@@ -904,7 +904,7 @@ fun EpgScreen(
                             },
                     )
                 } else {
-                    StageTool(text = null, icon = OwnTVIcon.SEARCH, onClick = { searchOpen = true })
+                    StageTool(text = null, icon = DOneIcon.SEARCH, onClick = { searchOpen = true })
                 }
             }
 
@@ -985,7 +985,7 @@ fun EpgScreen(
             // Default 2-column readable Agenda EPG (handles continuous short programmes like Baby TV effortlessly)
             Box(Modifier.fillMaxWidth().weight(1f).padding(top = 12.mpx, bottom = 8.mpx)) {
                 when {
-                    state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { OwnTVSpinner(sizeDp = 44) }
+                    state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { DOneSpinner(sizeDp = 44) }
                     !state.hasEpgSources && state.channels.isEmpty() -> GuideEmpty(
                         title = stringResource(R.string.content_epg_empty),
                         body = stringResource(R.string.content_epg_add_description),
@@ -994,7 +994,7 @@ fun EpgScreen(
                     state.channels.isEmpty() && state.message == EpgMessage.MismatchedIds -> GuideEmpty(
                         title = stringResource(R.string.content_epg_no_guide),
                         body = epgMessageText(EpgMessage.MismatchedIds),
-                        action = stringResource(R.string.content_epg_match_button), actionIcon = OwnTVIcon.SPARKLE, onAction = vm::autoMatchEpg,
+                        action = stringResource(R.string.content_epg_match_button), actionIcon = DOneIcon.SPARKLE, onAction = vm::autoMatchEpg,
                     )
                     state.channels.isEmpty() -> GuideEmpty(title = state.message?.let { epgMessageText(it) } ?: stringResource(R.string.content_epg_no_guide))
                     epgViewMode == app.done.dynamic.player.EpgViewMode.GRID -> {
@@ -1218,7 +1218,7 @@ fun EpgScreen(
                                                     }
                                                 }
                                                 if (channel.id in favoriteChannelIds) {
-                                                    OwnTVIcon(OwnTVIcon.FAVORITE, accent, Modifier.size(18.mpx), filled = true)
+                                                    DOneIcon(DOneIcon.FAVORITE, accent, Modifier.size(18.mpx), filled = true)
                                                 }
                                             }
                                         }
@@ -1536,7 +1536,7 @@ private fun GuideRow(
                 modifier = Modifier.weight(1f).then(if (selectedRow) Modifier.basicMarquee() else Modifier),
             )
             if (isFavorite) {
-                OwnTVIcon(OwnTVIcon.FAVORITE, stageAccent.accent, Modifier.size(16.mpx), filled = true)
+                DOneIcon(DOneIcon.FAVORITE, stageAccent.accent, Modifier.size(16.mpx), filled = true)
             }
         }
         Box(
@@ -1599,7 +1599,7 @@ private fun GuideRow(
 }
 
 @Composable
-private fun GuideEmpty(title: String, body: String? = null, action: String? = null, actionIcon: OwnTVIcon = OwnTVIcon.ADD, onAction: () -> Unit = {}) {
+private fun GuideEmpty(title: String, body: String? = null, action: String? = null, actionIcon: DOneIcon = DOneIcon.ADD, onAction: () -> Unit = {}) {
     Box(Modifier.fillMaxSize().padding(bottom = 80.mpx), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, style = stageText(24, 700), color = StageColors.Text, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 900.mpx))

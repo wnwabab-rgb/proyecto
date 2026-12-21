@@ -17,7 +17,7 @@ import app.done.dynamic.R
 import androidx.compose.ui.res.pluralStringResource
 import app.done.dynamic.ui.theme.mpx
 import app.done.dynamic.core.network.DohPresets
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 
 /** This screen's rows as Settings search finds them. */
 internal val DNS_SEARCH_ROWS: List<Int> =
@@ -103,7 +103,7 @@ fun DnsSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val useTitle = stringResource(R.string.settings_dns_use_custom)
         val useValue = SettingValue.Switch(effectiveEnabled)
         StageSettingRow(
-            icon = OwnTVIcon.DNS,
+            icon = DOneIcon.DNS,
             title = useTitle,
             desc = if (toggleOn && !serverConfigured) stringResource(R.string.settings_dns_server_missing)
                 else stringResource(R.string.settings_dns_toggle_description),
@@ -122,7 +122,7 @@ fun DnsSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 applySave()
             }
             StageSettingRow(
-                icon = OwnTVIcon.DNS,
+                icon = DOneIcon.DNS,
                 title = presetTitle,
                 desc = null,
                 value = presetValue,
@@ -132,7 +132,7 @@ fun DnsSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             )
             val serverLabel = stringResource(R.string.settings_dns_server)
             StageFieldRow(
-                OwnTVIcon.PENCIL, serverLabel, server, { server = it },
+                DOneIcon.PENCIL, serverLabel, server, { server = it },
                 help = SettingHelp(serverLabel, explanation, extra = notes),
                 placeholder = stringResource(R.string.settings_dns_server_hint),
                 onDone = { applySave() },
@@ -141,7 +141,7 @@ fun DnsSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             // also saves when its keyboard closes).
             val saveTitle = stringResource(R.string.common_save)
             StageSettingRow(
-                icon = OwnTVIcon.CHECK,
+                icon = DOneIcon.CHECK,
                 title = saveTitle,
                 desc = null,
                 value = null,
@@ -150,7 +150,7 @@ fun DnsSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             )
             val testTitle = stringResource(if (dnsTestState is SettingsViewModel.DnsTestState.Testing) R.string.settings_testing else R.string.settings_dns_test)
             StageSettingRow(
-                icon = OwnTVIcon.REFRESH,
+                icon = DOneIcon.REFRESH,
                 title = testTitle,
                 desc = dnsTestText(dnsTestState),
                 value = null,

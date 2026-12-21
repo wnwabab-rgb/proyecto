@@ -46,7 +46,7 @@ import app.done.dynamic.ui.theme.mpx
 import app.done.dynamic.ui.theme.stageText
 import app.done.dynamic.ui.theme.stageAccent
 import app.done.dynamic.ui.theme.StageColors
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.displayLabel
 import app.done.dynamic.ui.components.disambiguatedTrackLabels
 import app.done.dynamic.ui.format.localizedDecimal
@@ -221,13 +221,13 @@ internal fun AudioSubtitleDialog(
                             )
                         }
                         if (onSearchSubtitles != null) {
-                            item { ActionRow(stringResource(R.string.player_search_subtitles), OwnTVIcon.SEARCH, onSearchSubtitles) }
+                            item { ActionRow(stringResource(R.string.player_search_subtitles), DOneIcon.SEARCH, onSearchSubtitles) }
                         }
                         if (onSelectLocalSubtitle != null) {
-                            item { ActionRow(stringResource(R.string.player_select_local_subtitle), OwnTVIcon.FOLDER, onSelectLocalSubtitle) }
+                            item { ActionRow(stringResource(R.string.player_select_local_subtitle), DOneIcon.FOLDER, onSelectLocalSubtitle) }
                         }
                         if (onFindSubtitleInFolder != null) {
-                            item { ActionRow(stringResource(R.string.player_subtitle_find_in_folder), OwnTVIcon.FOLDER, onFindSubtitleInFolder) }
+                            item { ActionRow(stringResource(R.string.player_subtitle_find_in_folder), DOneIcon.FOLDER, onFindSubtitleInFolder) }
                         }
                     }
                     if (onAdjustSubDelay != null) {
@@ -314,7 +314,7 @@ internal fun PlayerParamsDialog(
             app.done.dynamic.ui.stage.StagePopupOption(
                 title = "Formato",
                 value = zoomValue,
-                leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.ASPECT) },
+                leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.ASPECT) },
                 modifier = firstMod(),
                 onClick = { onDismiss(); onOpenZoom() },
             )
@@ -324,7 +324,7 @@ internal fun PlayerParamsDialog(
                 app.done.dynamic.ui.stage.StagePopupOption(
                     title = PlayerStyleCopy.decoderLabel,
                     value = decoderLabel,
-                    leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.SWAP) },
+                    leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.SWAP) },
                     modifier = firstMod(),
                     onClick = { onToggleDecoder(); onDismiss() },
                 )
@@ -335,7 +335,7 @@ internal fun PlayerParamsDialog(
                 app.done.dynamic.ui.stage.StagePopupOption(
                     title = PlayerStyleCopy.audioDecoderLabel,
                     value = audioDecoderValue,
-                    leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.HEADPHONES) },
+                    leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.HEADPHONES) },
                     modifier = firstMod(),
                     onClick = { onCycleAudioDecoder(); onDismiss() },
                 )
@@ -346,7 +346,7 @@ internal fun PlayerParamsDialog(
                 item {
                     app.done.dynamic.ui.stage.StagePopupOption(
                         title = stringResource(R.string.player_tool_sources),
-                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.PLAYLIST) },
+                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.PLAYLIST) },
                         modifier = firstMod(),
                         onClick = { onDismiss(); onOpenSources() },
                     )
@@ -357,7 +357,7 @@ internal fun PlayerParamsDialog(
                     app.done.dynamic.ui.stage.StagePopupOption(
                         title = PlayerStyleCopy.barPositionLabel,
                         value = barPositionValue,
-                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.MOVE) },
+                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.MOVE) },
                         modifier = firstMod(),
                         onClick = { onToggleBarPosition(); onDismiss() },
                     )
@@ -368,7 +368,7 @@ internal fun PlayerParamsDialog(
                 app.done.dynamic.ui.stage.StagePopupOption(
                     title = stringResource(R.string.player_tool_speed),
                     value = speedValue,
-                    leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.FORWARD) },
+                    leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.FORWARD) },
                     modifier = firstMod(),
                     onClick = { onDismiss(); onOpenSpeed() },
                 )
@@ -378,7 +378,7 @@ internal fun PlayerParamsDialog(
             app.done.dynamic.ui.stage.StagePopupOption(
                 title = stringResource(R.string.player_sleep_timer),
                 value = if (sleepRunning) stringResource(R.string.common_on) else null,
-                leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.BEDTIME) },
+                leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.BEDTIME) },
                 modifier = firstMod(),
                 onClick = { onDismiss(); onOpenSleepTimer() },
             )
@@ -387,7 +387,7 @@ internal fun PlayerParamsDialog(
             item {
                 app.done.dynamic.ui.stage.StagePopupOption(
                     title = stringResource(R.string.player_tool_mini),
-                    leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.PIP) },
+                    leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.PIP) },
                     modifier = firstMod(),
                     onClick = { onDismiss(); onPip() },
                 )
@@ -452,13 +452,13 @@ internal fun TrackDialog(
         if (onSearchSubtitles != null || onSelectLocalSubtitle != null || onFindSubtitleInFolder != null) {
             item { app.done.dynamic.ui.stage.StagePopupLabel(stringResource(R.string.player_add_subtitles), Modifier.padding(top = 12.mpx)) }
             if (onSearchSubtitles != null) {
-                item { ActionRow(stringResource(R.string.player_search_subtitles), OwnTVIcon.SEARCH, onSearchSubtitles) }
+                item { ActionRow(stringResource(R.string.player_search_subtitles), DOneIcon.SEARCH, onSearchSubtitles) }
             }
             if (onSelectLocalSubtitle != null) {
-                item { ActionRow(stringResource(R.string.player_select_local_subtitle), OwnTVIcon.FOLDER, onSelectLocalSubtitle) }
+                item { ActionRow(stringResource(R.string.player_select_local_subtitle), DOneIcon.FOLDER, onSelectLocalSubtitle) }
             }
             if (onFindSubtitleInFolder != null) {
-                item { ActionRow(stringResource(R.string.player_subtitle_find_in_folder), OwnTVIcon.FOLDER, onFindSubtitleInFolder) }
+                item { ActionRow(stringResource(R.string.player_subtitle_find_in_folder), DOneIcon.FOLDER, onFindSubtitleInFolder) }
             }
         }
         if (onAdjustSubDelay != null) {
@@ -752,7 +752,7 @@ private fun OptionRow(label: String, selected: Boolean, modifier: Modifier = Mod
 }
 
 @Composable
-private fun ActionRow(label: String, icon: OwnTVIcon, onClick: () -> Unit) {
+private fun ActionRow(label: String, icon: DOneIcon, onClick: () -> Unit) {
     app.done.dynamic.ui.stage.StagePopupOption(title = label, onClick = onClick, leading = { app.done.dynamic.ui.stage.StagePopupIcon(icon) })
 }
 

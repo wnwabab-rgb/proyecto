@@ -27,7 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.tv.material3.Text
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVPopup
+import app.done.dynamic.ui.components.DOnePopup
 import app.done.dynamic.ui.components.longPressMenuGuard
 import app.done.dynamic.ui.components.trapAllFocusExit
 import app.done.dynamic.ui.stage.StageFocus
@@ -58,7 +58,7 @@ fun ExitDialog(
     val pillShape = RoundedCornerShape(999.mpx)
     val accent = stageAccent.accent
 
-    OwnTVPopup(onDismissRequest = onDismiss, dismissOnBackPress = true, stageLayout = true) {
+    DOnePopup(onDismissRequest = onDismiss, dismissOnBackPress = true, stageLayout = true) {
         Box(
             Modifier
                 .fillMaxSize()

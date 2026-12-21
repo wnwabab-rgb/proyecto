@@ -29,7 +29,7 @@ import app.done.dynamic.di.appModule
 import app.done.dynamic.di.playerModule
 import app.done.dynamic.ui.theme.subtitleFontResource
 
-class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Configuration.Provider {
+class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Configuration.Provider {
 
     companion object {
         /** Lightweight OTT-style upper bound for image disk cache (24 MB). */
@@ -126,7 +126,7 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
         app.done.dynamic.player.SubtitleFontAssets.resourceOf = { it.subtitleFontResource }
         startKoin {
             androidLogger(if (BuildConfig.DEBUG) Level.ERROR else Level.NONE)
-            androidContext(this@OwnTVApp)
+            androidContext(this@DOneApp)
             modules(coreModule, appModule, databaseModule, dataModule, playerModule)
         }
         Perf.stamp("koin-started")

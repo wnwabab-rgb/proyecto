@@ -21,7 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import org.koin.androidx.compose.koinViewModel
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.StageColors
 import app.done.dynamic.ui.theme.mpx
 import app.done.dynamic.ui.theme.stageText
@@ -212,7 +212,7 @@ fun OpenSubtitlesAccountScreen(onBack: () -> Unit, modifier: Modifier = Modifier
                 }
                 val signOut = stringResource(R.string.player_subtitles_sign_out)
                 StageSettingRow(
-                    icon = OwnTVIcon.PERSON,
+                    icon = DOneIcon.PERSON,
                     title = signOut,
                     desc = stringResource(R.string.player_subtitles_connected_user, session.username),
                     value = null,
@@ -227,7 +227,7 @@ fun OpenSubtitlesAccountScreen(onBack: () -> Unit, modifier: Modifier = Modifier
                 )
                 val refresh = stringResource(R.string.player_subtitles_refresh)
                 StageSettingRow(
-                    icon = OwnTVIcon.REFRESH,
+                    icon = DOneIcon.REFRESH,
                     title = refresh,
                     desc = resets,
                     value = null,
@@ -236,7 +236,7 @@ fun OpenSubtitlesAccountScreen(onBack: () -> Unit, modifier: Modifier = Modifier
                 )
                 val advTitle = stringResource(R.string.settings_open_subtitles_advanced)
                 StageSettingRow(
-                    icon = OwnTVIcon.GEAR,
+                    icon = DOneIcon.GEAR,
                     title = advTitle,
                     desc = stringResource(R.string.settings_line_os_advanced),
                     value = SettingValue.Opens(connection),
@@ -250,7 +250,7 @@ fun OpenSubtitlesAccountScreen(onBack: () -> Unit, modifier: Modifier = Modifier
                 val signIn = stringResource(R.string.player_subtitles_sign_in)
                 val connect = stringResource(R.string.player_subtitles_connect_description)
                 StageSettingRow(
-                    icon = OwnTVIcon.PERSON,
+                    icon = DOneIcon.PERSON,
                     title = signIn,
                     desc = stringResource(R.string.settings_signed_out),
                     value = SettingValue.Opens(null),
@@ -265,7 +265,7 @@ fun OpenSubtitlesAccountScreen(onBack: () -> Unit, modifier: Modifier = Modifier
         val filterTitle = stringResource(R.string.player_subtitles_filter_title)
         val filterValue = SettingValue.Switch(filterEnabled)
         StageSettingRow(
-            icon = OwnTVIcon.LANGUAGE,
+            icon = DOneIcon.LANGUAGE,
             title = filterTitle,
             desc = stringResource(R.string.settings_line_os_filter),
             value = filterValue,
@@ -280,7 +280,7 @@ fun OpenSubtitlesAccountScreen(onBack: () -> Unit, modifier: Modifier = Modifier
         if (filterEnabled) {
             val langTitle = stringResource(R.string.player_subtitles_search_language)
             StageSettingRow(
-                icon = OwnTVIcon.LANGUAGE,
+                icon = DOneIcon.LANGUAGE,
                 title = langTitle,
                 desc = stringResource(R.string.settings_line_os_search_language),
                 value = SettingValue.Choice(searchLanguageName),
@@ -293,7 +293,7 @@ fun OpenSubtitlesAccountScreen(onBack: () -> Unit, modifier: Modifier = Modifier
         StageSettingsHeading(stringResource(R.string.content_downloads_group_on_tv), null)
         val deleteTitle = stringResource(R.string.settings_delete_subtitles)
         StageSettingRow(
-            icon = OwnTVIcon.TRASH,
+            icon = DOneIcon.TRASH,
             title = deleteTitle,
             desc = pluralStringResource(R.plurals.settings_subtitles_downloaded_count, downloaded, downloaded),
             value = SettingValue.Opens(localizedInteger(downloaded, grouping = false)),
@@ -460,13 +460,13 @@ private fun OpenSubtitlesSetupChooser(onRemote: () -> Unit, onLocal: () -> Unit,
             subtitle = stringResource(R.string.settings_open_subtitles_setup_remote_description),
             onClick = onRemote,
             modifier = Modifier.focusRequester(firstFocus),
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.SHARE) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.SHARE) },
         )
         app.done.dynamic.ui.stage.StagePopupOption(
             title = stringResource(R.string.settings_open_subtitles_setup_local),
             subtitle = stringResource(R.string.settings_open_subtitles_setup_local_description),
             onClick = onLocal,
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.PERSON) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.PERSON) },
         )
     }
 }
@@ -500,11 +500,11 @@ private fun OpenSubtitlesApiPopup(
             subtitle = stringResource(R.string.settings_metadata_key_from_phone_desc),
             onClick = onRemote,
             modifier = Modifier.focusRequester(firstFocus),
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.SHARE) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.SHARE) },
         )
         Column(Modifier.padding(top = 10.mpx), verticalArrangement = Arrangement.spacedBy(12.mpx)) {
             app.done.dynamic.features.settings.StageFieldRow(
-                icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+                icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
                 label = stringResource(R.string.settings_open_subtitles_api_key),
                 value = key,
                 onValueChange = onKeyChange,
@@ -512,7 +512,7 @@ private fun OpenSubtitlesApiPopup(
                 placeholder = stringResource(R.string.settings_metadata_optional),
             )
             app.done.dynamic.features.settings.StageFieldRow(
-                icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+                icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
                 label = stringResource(R.string.settings_worker_server_url),
                 value = url,
                 onValueChange = onUrlChange,
@@ -562,14 +562,14 @@ private fun OpenSubtitlesSignInDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.mpx)) {
             app.done.dynamic.features.settings.StageFieldRow(
-                icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+                icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
                 label = stringResource(R.string.player_subtitles_username),
                 value = username,
                 onValueChange = onUsernameChange,
                 modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus),
             )
             app.done.dynamic.features.settings.StageFieldRow(
-                icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+                icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
                 label = stringResource(R.string.player_subtitles_password),
                 value = password,
                 onValueChange = onPasswordChange,
@@ -589,7 +589,7 @@ private fun OpenSubtitlesSignInDialog(
         Text(stringResource(R.string.settings_open_subtitles_advanced_description), style = app.done.dynamic.ui.theme.stageText(15, 500), color = app.done.dynamic.ui.theme.StageColors.Muted, modifier = Modifier.padding(bottom = 12.mpx))
         Column(verticalArrangement = Arrangement.spacedBy(12.mpx)) {
             app.done.dynamic.features.settings.StageFieldRow(
-                icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+                icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
                 label = stringResource(R.string.settings_open_subtitles_api_key),
                 value = apiKey,
                 onValueChange = onApiKeyChange,
@@ -597,7 +597,7 @@ private fun OpenSubtitlesSignInDialog(
                 placeholder = stringResource(R.string.settings_metadata_optional),
             )
             app.done.dynamic.features.settings.StageFieldRow(
-                icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+                icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
                 label = stringResource(R.string.settings_worker_server_url),
                 value = serverUrl,
                 onValueChange = onServerUrlChange,

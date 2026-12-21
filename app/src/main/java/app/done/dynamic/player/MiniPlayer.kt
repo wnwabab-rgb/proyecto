@@ -47,7 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import app.done.dynamic.ui.stage.StageFocus
 import app.done.dynamic.ui.stage.StageSurface
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 
 /**
  * The docked mini-player (dock-to-corner model). The mpv surface is rendered behind this by the shell;
@@ -144,7 +144,7 @@ fun MiniPlayer(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             MiniBtn(
-                if (isPlaying) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
+                if (isPlaying) DOneIcon.PAUSE else DOneIcon.PLAY,
                 lead = true,
                 modifier = entryFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier,
             ) { player.togglePlayPause() }
@@ -152,34 +152,34 @@ fun MiniPlayer(
             // Volume is a plain mute toggle here on purpose — the three-step ladder belongs to the
             // full player, where there is room to show what step you are on.
             val volumeTile = @Composable {
-                MiniBtn(if (volume <= 0) OwnTVIcon.VOLUME_MUTE else OwnTVIcon.VOLUME_HIGH) { player.toggleMute() }
+                MiniBtn(if (volume <= 0) DOneIcon.VOLUME_MUTE else DOneIcon.VOLUME_HIGH) { player.toggleMute() }
             }
             when {
                 !compact -> {
                     PillSeparator()
                     volumeTile()
-                    MiniBtn(OwnTVIcon.HEADPHONES, onClick = onAudioMode)
+                    MiniBtn(DOneIcon.HEADPHONES, onClick = onAudioMode)
                     PillSeparator()
-                    MiniBtn(OwnTVIcon.ZOOM, onClick = onCycleSize)
-                    MiniBtn(OwnTVIcon.PIP, onClick = onCyclePosition)
+                    MiniBtn(DOneIcon.ZOOM, onClick = onCycleSize)
+                    MiniBtn(DOneIcon.PIP, onClick = onCyclePosition)
                     PillSeparator()
-                    MiniBtn(OwnTVIcon.EXPAND, onClick = onExpand)
-                    MiniBtn(OwnTVIcon.CLOSE, onClick = onClose)
+                    MiniBtn(DOneIcon.EXPAND, onClick = onExpand)
+                    MiniBtn(DOneIcon.CLOSE, onClick = onClose)
                 }
                 windowCluster -> {
                     PillSeparator()
-                    MiniBtn(OwnTVIcon.HEADPHONES, onClick = onAudioMode)
-                    MiniBtn(OwnTVIcon.ZOOM, onClick = onCycleSize)
-                    MiniBtn(OwnTVIcon.PIP, onClick = onCyclePosition)
-                    MiniBtn(OwnTVIcon.MORE, active = true) { windowCluster = false }
+                    MiniBtn(DOneIcon.HEADPHONES, onClick = onAudioMode)
+                    MiniBtn(DOneIcon.ZOOM, onClick = onCycleSize)
+                    MiniBtn(DOneIcon.PIP, onClick = onCyclePosition)
+                    MiniBtn(DOneIcon.MORE, active = true) { windowCluster = false }
                 }
                 else -> {
                     PillSeparator()
                     volumeTile()
                     PillSeparator()
-                    MiniBtn(OwnTVIcon.EXPAND, onClick = onExpand)
-                    MiniBtn(OwnTVIcon.CLOSE, onClick = onClose)
-                    MiniBtn(OwnTVIcon.MORE) { windowCluster = true }
+                    MiniBtn(DOneIcon.EXPAND, onClick = onExpand)
+                    MiniBtn(DOneIcon.CLOSE, onClick = onClose)
+                    MiniBtn(DOneIcon.MORE) { windowCluster = true }
                 }
             }
         }
@@ -194,7 +194,7 @@ private fun PillSeparator() {
 
 @Composable
 private fun MiniBtn(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     modifier: Modifier = Modifier,
     lead: Boolean = false,
     active: Boolean = false,
@@ -214,7 +214,7 @@ private fun MiniBtn(
         accent = hudFocus(ring = if (lead) hudInk else accent),
         contentAlignment = Alignment.Center,
     ) { focusedTile ->
-        OwnTVIcon(
+        DOneIcon(
             icon,
             tint = when {
                 lead -> hudOnAccent

@@ -1,16 +1,16 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.OwnTV" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/owntv_window_bg</item>
-        <item name="android:statusBarColor">@color/owntv_window_bg</item>
-        <item name="android:navigationBarColor">@color/owntv_window_bg</item>
+    <style name="Theme.DOne" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/done_window_bg</item>
+        <item name="android:statusBarColor">@color/done_window_bg</item>
+        <item name="android:navigationBarColor">@color/done_window_bg</item>
         <item name="android:windowNoTitle">true</item>
     </style>
 
-    <style name="Theme.OwnTV.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/owntv_window_bg</item>
+    <style name="Theme.DOne.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/done_window_bg</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/d_one_splash_play_full</item>
-        <item name="postSplashScreenTheme">@style/Theme.OwnTV</item>
+        <item name="postSplashScreenTheme">@style/Theme.DOne</item>
     </style>
 
-    <style name="Theme.OwnTV.Starting.Still" parent="Theme.OwnTV.Starting" />
+    <style name="Theme.DOne.Starting.Still" parent="Theme.DOne.Starting" />
 </resources>

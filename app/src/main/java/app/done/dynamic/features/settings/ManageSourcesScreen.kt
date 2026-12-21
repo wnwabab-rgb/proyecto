@@ -34,7 +34,7 @@ import org.koin.androidx.compose.koinViewModel
 import androidx.tv.material3.Text
 import app.done.dynamic.R
 import androidx.compose.ui.focus.focusProperties
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.mpx
 import androidx.compose.ui.focus.onFocusChanged
 import app.done.dynamic.core.database.entity.SourceEntity
@@ -67,7 +67,7 @@ import androidx.compose.ui.graphics.Color
 import app.done.dynamic.features.setup.ModernCatalogImportScreen
 import app.done.dynamic.ui.stage.StageFocus
 import app.done.dynamic.ui.stage.StageSurface
-import app.done.dynamic.ui.components.OwnTVSpinner
+import app.done.dynamic.ui.components.DOneSpinner
 
 /** List / add / re-sync / delete the active profile's IPTV sources. */
 @Composable
@@ -427,7 +427,7 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 toolbar = {
                     app.done.dynamic.ui.stage.StageTool(
                         stringResource(R.string.settings_sources_add), onClick = { showAdd = true },
-                        icon = app.done.dynamic.ui.components.OwnTVIcon.ADD, boxed = true,
+                        icon = app.done.dynamic.ui.components.DOneIcon.ADD, boxed = true,
                         modifier = Modifier.focusRequester(addFocus),
                     )
                 },
@@ -582,29 +582,29 @@ private fun SourceRow(
     val back = rowFocus ?: remember { FocusRequester() }
     val actions = if (isDeleting) emptyList() else listOfNotNull(
         if (onActivate != null && !syncState.isActive) StageAction(
-            OwnTVIcon.CHECK,
+            DOneIcon.CHECK,
             "Activar lista",
             onActivate,
         ) else null,
         // Re-sync first for the active playlist; a stray press only opens its choice dialog.
         StageAction(
-            OwnTVIcon.REFRESH,
+            DOneIcon.REFRESH,
             stringResource(if (syncState.isActive) R.string.settings_sources_cancel else R.string.settings_sources_resync),
             if (syncState.isActive) onCancelSync else onResync,
         ),
         if (onResyncAllEpg != null && epgCount > 0) StageAction(
-            OwnTVIcon.EPG,
+            DOneIcon.EPG,
             if (epgSyncing) "Sincronizando EPG…" else "Volver a sincronizar EPG",
             onResyncAllEpg,
         ) else null,
-        StageAction(OwnTVIcon.PENCIL, stringResource(R.string.settings_sources_edit), onEdit),
+        StageAction(DOneIcon.PENCIL, stringResource(R.string.settings_sources_edit), onEdit),
         // "Info", not "Test": the expensive measurement lives behind Re-test inside the popup.
-        StageAction(OwnTVIcon.INFO, stringResource(R.string.settings_sources_info), onTest),
-        StageAction(OwnTVIcon.SPARKLE, stringResource(R.string.settings_sources_clean_names), onCleanNames),
-        StageAction(OwnTVIcon.TRASH, stringResource(R.string.settings_sources_delete), onDelete, danger = true),
+        StageAction(DOneIcon.INFO, stringResource(R.string.settings_sources_info), onTest),
+        StageAction(DOneIcon.SPARKLE, stringResource(R.string.settings_sources_clean_names), onCleanNames),
+        StageAction(DOneIcon.TRASH, stringResource(R.string.settings_sources_delete), onDelete, danger = true),
     )
     StageSettingRow(
-        icon = OwnTVIcon.PLAYLIST,
+        icon = DOneIcon.PLAYLIST,
         title = source.name,
         desc = line.ifBlank { typeName },
         value = status?.let { SettingValue.Action(it) },
@@ -786,13 +786,13 @@ internal fun SourceTestDialog(
         val line = app.done.dynamic.ui.theme.stageText(18, 500)
         when (state) {
             is SourceTestUi.Running -> Row(verticalAlignment = Alignment.CenterVertically) {
-                OwnTVSpinner(sizeDp = 22)
+                DOneSpinner(sizeDp = 22)
                 Spacer(Modifier.width(16.mpx))
                 Text(stringResource(R.string.setup_testing), style = line, color = app.done.dynamic.ui.theme.StageColors.Muted)
             }
             // Slow by nature, so it says which stream it is on rather than looking like a hang.
             is SourceTestUi.Measuring -> Row(verticalAlignment = Alignment.CenterVertically) {
-                OwnTVSpinner(sizeDp = 22)
+                DOneSpinner(sizeDp = 22)
                 Spacer(Modifier.width(16.mpx))
                 Text(stringResource(R.string.settings_sources_probe_running, state.progress.stream, state.progress.maxStreams), style = line, color = app.done.dynamic.ui.theme.StageColors.Muted)
             }

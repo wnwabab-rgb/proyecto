@@ -35,5 +35,5 @@ val animationsOn: Boolean
  */
 @Composable
 @ReadOnlyComposable
-fun <T> ownTvTween(durationMs: Int = 200, easing: Easing = FastOutSlowInEasing): TweenSpec<T> =
+fun <T> dOneTween(durationMs: Int = 200, easing: Easing = FastOutSlowInEasing): TweenSpec<T> =
     tween(LocalAnimationLevel.current.scale(durationMs), easing = easing)

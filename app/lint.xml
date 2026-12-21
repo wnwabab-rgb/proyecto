@@ -26,7 +26,7 @@
          against the figure. getAllocatableBytes would count clearable cache, this cache included,
          and costs a binder call on the launch path. -->
     <issue id="UsableSpace">
-        <ignore path="src/main/java/app/done/dynamic/OwnTVApp.kt" />
+        <ignore path="src/main/java/app/done/dynamic/DOneApp.kt" />
     </issue>
 
     <!-- A debug-only host activity for instrumentation tests; it builds the store over its own test

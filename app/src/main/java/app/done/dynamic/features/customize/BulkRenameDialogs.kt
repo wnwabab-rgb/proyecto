@@ -3,7 +3,7 @@ package app.done.dynamic.features.customize
 import app.done.dynamic.ui.theme.StageColors
 import app.done.dynamic.ui.theme.stageAccent
 import app.done.dynamic.ui.theme.stageText
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -99,15 +99,15 @@ private fun BulkRenameChoicePopup(session: BulkRenameSession) {
     ) {
         app.done.dynamic.ui.stage.StagePopupOption(
             title = stringResource(R.string.settings_bulk_rename_add_rule), onClick = { session.openBuilder() },
-            modifier = Modifier.focusRequester(addFocus), leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.ADD) },
+            modifier = Modifier.focusRequester(addFocus), leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.ADD) },
         )
         app.done.dynamic.ui.stage.StagePopupOption(
             title = stringResource(R.string.settings_bulk_rename_auto_cleanup), onClick = { session.autoCleanup() },
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.SPARKLE) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.SPARKLE) },
         )
         app.done.dynamic.ui.stage.StagePopupOption(
             title = stringResource(R.string.settings_bulk_rename_restore_original), onClick = { session.requestRestore() },
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.REFRESH) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.REFRESH) },
         )
     }
 }
@@ -450,7 +450,7 @@ private fun BulkReviewDialog(session: BulkRenameSession) {
                            stringResource(R.string.settings_bulk_rename_apply_all),
                            onClick = { session.applyAll() },
                            modifier = Modifier.fillMaxWidth().then(if (firstChanged == -1) Modifier.focusRequester(firstApplyFocus) else Modifier),
-                           icon = OwnTVIcon.PLAY,
+                           icon = DOneIcon.PLAY,
                            compact = true,
                        )
                        Spacer(Modifier.height(8.mpx))

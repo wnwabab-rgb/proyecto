@@ -80,12 +80,12 @@ espressoCore = "3.7.0"
 # Both artifacts always ship on the same version; never split them. Bumping this is how the TV app
 # takes a core change. For local work, owntv.corePath in ~/.gradle/gradle.properties substitutes
 # core's source for these artifacts, and this number is then ignored.
-owntvCore = "1.0.72"
+doneCore = "1.0.72"
 
 [libraries]
 # The shared engine, from its own repository
-owntv-core = { group = "app.done.dynamic", name = "core", version.ref = "owntvCore" }
-owntv-player-core = { group = "app.done.dynamic", name = "player-core", version.ref = "owntvCore" }
+done-core = { group = "app.done.dynamic", name = "core", version.ref = "doneCore" }
+done-player-core = { group = "app.done.dynamic", name = "player-core", version.ref = "doneCore" }
 
 # Core
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

@@ -16,7 +16,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.LinearEasing
 import app.done.dynamic.ui.theme.hudAccent
-import app.done.dynamic.ui.theme.OwnTVTheme
+import app.done.dynamic.ui.theme.DOneTheme
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.border
@@ -78,8 +78,8 @@ import app.done.dynamic.core.settings.PlayerRemoteOptions
 import app.done.dynamic.core.settings.RemoteShortcutAction
 import app.done.dynamic.core.settings.RemoteShortcutPress
 import app.done.dynamic.ui.components.LocalRemoteShortcuts
-import app.done.dynamic.ui.components.OwnTVIcon
-import app.done.dynamic.ui.components.OwnTVSpinner
+import app.done.dynamic.ui.components.DOneIcon
+import app.done.dynamic.ui.components.DOneSpinner
 import app.done.dynamic.ui.components.displayText
 import app.done.dynamic.ui.theme.gradientWash
 
@@ -350,7 +350,7 @@ fun PlayerHud(
     var showInfo by remember { mutableStateOf(false) }
     var wakeTick by remember { mutableIntStateOf(0) }
     // Sleek inline transport indicator shown right beside the VOD timeline (Play / Pause / -10s / +10s)
-    var transportIndicator by remember { mutableStateOf<Pair<OwnTVIcon, String>?>(null) }
+    var transportIndicator by remember { mutableStateOf<Pair<DOneIcon, String>?>(null) }
     var transportTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(transportTick) {
         if (transportTick > 0) {
@@ -691,7 +691,7 @@ fun PlayerHud(
                     if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
                         val nextPlay = !isPlaying
                         player.togglePlayPause()
-                        transportIndicator = (if (nextPlay) OwnTVIcon.PLAY else OwnTVIcon.PAUSE) to (if (nextPlay) "Play" else "Pausa")
+                        transportIndicator = (if (nextPlay) DOneIcon.PLAY else DOneIcon.PAUSE) to (if (nextPlay) "Play" else "Pausa")
                         transportTick++
                         controlsVisible = true
                         wakeTick++
@@ -777,7 +777,7 @@ fun PlayerHud(
                         val step = player.seekStepMs.value
                         val sec = (step / 1000L).coerceAtLeast(1L)
                         player.seekBy(if (back) -step else step)
-                        transportIndicator = (if (back) OwnTVIcon.REWIND else OwnTVIcon.FORWARD) to (if (back) "-${sec}s" else "+${sec}s")
+                        transportIndicator = (if (back) DOneIcon.REWIND else DOneIcon.FORWARD) to (if (back) "-${sec}s" else "+${sec}s")
                         transportTick++
                         controlsVisible = true
                         wakeTick++
@@ -794,7 +794,7 @@ fun PlayerHud(
                     if ((e.key == Key.MediaPlayPause) || (willPause && isPlaying) || (!willPause && !isPlaying)) {
                         val nextPlay = !isPlaying
                         player.togglePlayPause()
-                        transportIndicator = (if (nextPlay) OwnTVIcon.PLAY else OwnTVIcon.PAUSE) to (if (nextPlay) "Play" else "Pausa")
+                        transportIndicator = (if (nextPlay) DOneIcon.PLAY else DOneIcon.PAUSE) to (if (nextPlay) "Play" else "Pausa")
                         transportTick++
                     }
                     controlsVisible = true
@@ -954,7 +954,7 @@ fun PlayerHud(
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize().padding(24.dp),
                             )
-                            else -> OwnTVIcon(OwnTVIcon.HEADPHONES, hudAccent, Modifier.size(92.dp))
+                            else -> DOneIcon(DOneIcon.HEADPHONES, hudAccent, Modifier.size(92.dp))
                         }
                     }
 
@@ -1276,7 +1276,7 @@ fun PlayerHud(
                             stringResource(R.string.player_keep_watching_stop_recording),
                             onClick = { recordingConflict.stopAndRetry() },
                             modifier = Modifier.focusRequester(retryFocus),
-                            icon = OwnTVIcon.PLAY,
+                            icon = DOneIcon.PLAY,
                             tinted = true,
                         )
                         app.done.dynamic.ui.stage.StageButton(
@@ -1290,21 +1290,21 @@ fun PlayerHud(
                             stringResource(R.string.common_retry),
                             onClick = { player.retry() },
                             modifier = Modifier.focusRequester(retryFocus),
-                            icon = OwnTVIcon.PLAY,
+                            icon = DOneIcon.PLAY,
                             tinted = true,
                         )
                         if (onToggleDecoder != null && decoderLabel != null) {
                             app.done.dynamic.ui.stage.StageButton(
                                 "${PlayerStyleCopy.decoderLabel}: $decoderLabel",
                                 onClick = { onToggleDecoder() },
-                                icon = OwnTVIcon.SWAP,
+                                icon = DOneIcon.SWAP,
                             )
                         }
                     }
                 }
             }
             buffering -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                OwnTVSpinner(sizeDp = 56)
+                DOneSpinner(sizeDp = 56)
                 val stalledSince = stalledSinceMs
                 if (providerBackOff == null && stalledSince != null) {
                     val showNotice by produceState(false, stalledSince) {
@@ -1322,7 +1322,7 @@ fun PlayerHud(
                                 .border(1.dp, hudAccent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
                                 .padding(horizontal = 20.dp, vertical = 10.dp),
                         ) {
-                            OwnTVIcon(OwnTVIcon.REFRESH, tint = hudAccent, modifier = Modifier.size(18.dp))
+                            DOneIcon(DOneIcon.REFRESH, tint = hudAccent, modifier = Modifier.size(18.dp))
                             Text(
                                 stringResource(R.string.player_reconnecting),
                                 style = app.done.dynamic.ui.theme.stageText(19, 600),

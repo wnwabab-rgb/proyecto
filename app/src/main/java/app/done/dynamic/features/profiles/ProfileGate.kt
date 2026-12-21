@@ -33,8 +33,8 @@ import org.koin.androidx.compose.koinViewModel
 import androidx.tv.material3.Text
 import app.done.dynamic.R
 import app.done.dynamic.core.database.entity.ProfileEntity
-import app.done.dynamic.ui.components.OwnTVAvatar
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneAvatar
+import app.done.dynamic.ui.components.DOneIcon
 
 /**
  * The "Who's watching?" launch gate. Shown when more than one profile exists. Picking a
@@ -111,10 +111,10 @@ private fun ProfileTile(profile: ProfileEntity, modifier: Modifier = Modifier, o
             contentAlignment = Alignment.Center,
         ) { _ ->
             Box(contentAlignment = Alignment.TopEnd) {
-                OwnTVAvatar(avatarId = profile.avatarId, imagePath = profile.avatarPath.orEmpty(), modifier = Modifier.size(104.dp))
+                DOneAvatar(avatarId = profile.avatarId, imagePath = profile.avatarPath.orEmpty(), modifier = Modifier.size(104.dp))
                 if (profile.pinHash != null) {
                     Box(Modifier.size(26.dp).clip(CircleShape).background(app.done.dynamic.ui.theme.StageColors.Ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                        OwnTVIcon(OwnTVIcon.SETTINGS, tint = app.done.dynamic.ui.theme.StageColors.Text, modifier = Modifier.size(14.dp))
+                        DOneIcon(DOneIcon.SETTINGS, tint = app.done.dynamic.ui.theme.StageColors.Text, modifier = Modifier.size(14.dp))
                     }
                 }
             }
@@ -141,7 +141,7 @@ private fun AddTile(onClick: () -> Unit) {
                 modifier = Modifier.size(104.dp).clip(CircleShape).background(app.done.dynamic.ui.theme.StageColors.Ink.copy(alpha = 0.08f)),
                 contentAlignment = Alignment.Center,
             ) {
-                OwnTVIcon(OwnTVIcon.ADD, tint = app.done.dynamic.ui.theme.StageColors.Muted, modifier = Modifier.size(40.dp))
+                DOneIcon(DOneIcon.ADD, tint = app.done.dynamic.ui.theme.StageColors.Muted, modifier = Modifier.size(40.dp))
             }
         }
         Spacer(Modifier.height(10.dp))

@@ -14,7 +14,7 @@ import androidx.compose.ui.res.stringResource
 import org.koin.androidx.compose.koinViewModel
 import app.done.dynamic.R
 import app.done.dynamic.core.database.entity.SourceEntity
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.stage.StageButton
 import app.done.dynamic.ui.stage.StagePopup
 import app.done.dynamic.ui.stage.StagePopupOption
@@ -69,7 +69,7 @@ private fun ChannelNameCleanupDialog(
             trailing = { StageSwitch(enabled) },
         )
         StageFieldRow(
-            icon = OwnTVIcon.PENCIL,
+            icon = DOneIcon.PENCIL,
             label = stringResource(R.string.settings_sources_clean_names_custom),
             value = customText,
             onValueChange = { customText = it },

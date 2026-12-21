@@ -42,7 +42,7 @@ import app.done.dynamic.core.model.RecordingStatus
 import app.done.dynamic.core.database.entity.RecordingEntity
 import app.done.dynamic.core.database.entity.EpgProgrammeEntity
 import app.done.dynamic.core.settings.SettingsRepository
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.longPressMenuGuard
 import app.done.dynamic.ui.format.rememberSystemTimeFormatter
 import app.done.dynamic.ui.theme.mpx
@@ -193,14 +193,14 @@ internal fun ProgrammeStripCanvas(
                     var cx = tx + padX
                     val lineTop = 12 * px + title.size.height + 5 * px
                     val icon = 14 * px
-                    fun glyph(g: OwnTVIcon, c: Color, filled: Boolean = false) {
+                    fun glyph(g: DOneIcon, c: Color, filled: Boolean = false) {
                         if (cx + icon > x + w - padX) return
                         drawStageGlyph(g, c, Offset(cx, lineTop + 2 * px), icon, filled)
                         cx += icon + 7 * px
                     }
-                    if (p.startMs in recordingStarts) glyph(OwnTVIcon.REC, recRed.copy(alpha = fade), filled = true)
-                    if (p.startMs in reminderStarts) glyph(OwnTVIcon.BELL, iconColor)
-                    if (p.id in catchupIds) glyph(OwnTVIcon.REWIND, iconColor)
+                    if (p.startMs in recordingStarts) glyph(DOneIcon.REC, recRed.copy(alpha = fade), filled = true)
+                    if (p.startMs in reminderStarts) glyph(DOneIcon.BELL, iconColor)
+                    if (p.id in catchupIds) glyph(DOneIcon.REWIND, iconColor)
                     val timeW = (x + w - padX - cx).toInt()
                     if (timeW > 8) {
                         val time = measurer.measure(
@@ -256,14 +256,14 @@ internal fun ProgrammeStripCanvas(
                 var cx = drawX + padX
                 val lineTop = 12 * px + title.size.height + 5 * px
                 val icon = 14 * px
-                fun glyph(g: OwnTVIcon, c: Color, filled: Boolean = false) {
+                fun glyph(g: DOneIcon, c: Color, filled: Boolean = false) {
                     if (cx + icon > drawX + drawW - padX) return
                     drawStageGlyph(g, c, Offset(cx, lineTop + 2 * px), icon, filled)
                     cx += icon + 7 * px
                 }
-                if (fc.programme.startMs in recordingStarts) glyph(OwnTVIcon.REC, focusedInk, filled = true)
-                if (fc.programme.startMs in reminderStarts) glyph(OwnTVIcon.BELL, focusedInk)
-                if (fc.programme.id in catchupIds) glyph(OwnTVIcon.REWIND, focusedInk)
+                if (fc.programme.startMs in recordingStarts) glyph(DOneIcon.REC, focusedInk, filled = true)
+                if (fc.programme.startMs in reminderStarts) glyph(DOneIcon.BELL, focusedInk)
+                if (fc.programme.id in catchupIds) glyph(DOneIcon.REWIND, focusedInk)
                 val timeW = (drawX + drawW - padX - cx).toInt()
                 if (timeW > 8) {
                     val time = measurer.measure(
@@ -361,10 +361,10 @@ internal fun ProgrammeDetailDialog(
                         SettingsRepository.CatchupPlayer.EXTERNAL -> onPlayCatchupExternal()
                     }
                 }
-                app.done.dynamic.ui.stage.StagePopupButton(stringResource(R.string.content_epg_watch_start), onClick = startCatchup, modifier = Modifier.focusRequester(fr), icon = OwnTVIcon.PLAY, compact = compact)
+                app.done.dynamic.ui.stage.StagePopupButton(stringResource(R.string.content_epg_watch_start), onClick = startCatchup, modifier = Modifier.focusRequester(fr), icon = DOneIcon.PLAY, compact = compact)
                 app.done.dynamic.ui.stage.StagePopupButton(stringResource(R.string.content_epg_watch_channel), onClick = onWatch, primary = false, compact = compact)
             } else {
-                app.done.dynamic.ui.stage.StagePopupButton(stringResource(R.string.content_epg_watch_channel), onClick = onWatch, modifier = Modifier.focusRequester(fr), icon = OwnTVIcon.PLAY, compact = compact)
+                app.done.dynamic.ui.stage.StagePopupButton(stringResource(R.string.content_epg_watch_channel), onClick = onWatch, modifier = Modifier.focusRequester(fr), icon = DOneIcon.PLAY, compact = compact)
             }
             if (canRecord) {
                 when (recording?.status) {
@@ -409,7 +409,7 @@ internal fun ProgrammeDetailDialog(
                 stringResource(if (isFavorite) R.string.content_epg_unfavourite else R.string.content_epg_favourite),
                 onClick = onToggleFavorite,
                 primary = false,
-                icon = OwnTVIcon.FAVORITE,
+                icon = DOneIcon.FAVORITE,
                 compact = compact,
             )
             app.done.dynamic.ui.stage.StagePopupButton(stringResource(R.string.settings_close), onClick = onDismiss, primary = false, compact = compact)
@@ -435,11 +435,11 @@ internal fun CatchupPlayerChooser(
         BackHandler { onDismiss() }
         app.done.dynamic.ui.stage.StagePopupOption(
             title = stringResource(R.string.content_epg_own_player), onClick = onInternal,
-            modifier = Modifier.focusRequester(fr), leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.PLAY) },
+            modifier = Modifier.focusRequester(fr), leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.PLAY) },
         )
         app.done.dynamic.ui.stage.StagePopupOption(
             title = stringResource(R.string.content_epg_external_player), onClick = onExternal,
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.EXTERNAL) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.EXTERNAL) },
         )
     }
 }

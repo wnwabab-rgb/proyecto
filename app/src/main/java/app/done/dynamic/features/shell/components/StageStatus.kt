@@ -34,7 +34,7 @@ import kotlinx.coroutines.delay
 import app.done.dynamic.R
 import app.done.dynamic.core.settings.ClockColors
 import app.done.dynamic.core.weather.WeatherInfo
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.LocalStagePalette
 import app.done.dynamic.ui.theme.StageColors
 import app.done.dynamic.ui.theme.mpx
@@ -44,7 +44,7 @@ import app.done.dynamic.ui.theme.stageAccent
 import app.done.dynamic.ui.theme.stageText
 import java.util.Date
 
-data class ContinuePill(val icon: OwnTVIcon, val iconFilled: Boolean, val action: String, val title: String, val onClick: () -> Unit)
+data class ContinuePill(val icon: DOneIcon, val iconFilled: Boolean, val action: String, val title: String, val onClick: () -> Unit)
 
 /**
  * Clean top-right header cluster: shows ONLY the time, date and weather (plus the audio now-playing

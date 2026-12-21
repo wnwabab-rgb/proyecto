@@ -3,7 +3,7 @@ package app.done.dynamic.features.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 
 /**
  * Move up / Move down for a guide's panel. The EPG Sources order is the guide priority: where two
@@ -14,8 +14,8 @@ import app.done.dynamic.ui.components.OwnTVIcon
 internal fun epgSourceOrderActions(count: Int, onMove: (up: Boolean) -> Unit): List<StageAction> {
     if (count < 2) return emptyList()
     return listOf(
-        StageAction(OwnTVIcon.CHEVRON_UP, stringResource(R.string.settings_row_menu_move_up), { onMove(true) }),
-        StageAction(OwnTVIcon.CHEVRON_DOWN, stringResource(R.string.settings_row_menu_move_down), { onMove(false) }),
+        StageAction(DOneIcon.CHEVRON_UP, stringResource(R.string.settings_row_menu_move_up), { onMove(true) }),
+        StageAction(DOneIcon.CHEVRON_DOWN, stringResource(R.string.settings_row_menu_move_down), { onMove(false) }),
     )
 }
 

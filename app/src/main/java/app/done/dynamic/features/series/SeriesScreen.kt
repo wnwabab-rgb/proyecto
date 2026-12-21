@@ -140,8 +140,8 @@ import app.done.dynamic.features.shell.components.RailCategoryMenu
 import app.done.dynamic.ui.components.MoveOrderOverlay
 import app.done.dynamic.ui.components.InAppToast
 import app.done.dynamic.ui.components.rememberInAppToast
-import app.done.dynamic.ui.components.OwnTVIcon
-import app.done.dynamic.ui.components.OwnTVSpinner
+import app.done.dynamic.ui.components.DOneIcon
+import app.done.dynamic.ui.components.DOneSpinner
 import app.done.dynamic.ui.components.ResumeDialog
 import app.done.dynamic.ui.components.TrailerPlayerScreen
 import app.done.dynamic.ui.components.chNavPaging
@@ -811,7 +811,7 @@ private fun SeriesGrid(
                             if (searchQuery.isNotBlank()) {
                                 app.done.dynamic.features.movies.MovieOutlinedChip(
                                     text = "Búsqueda: ${searchQuery.trim()} ✕",
-                                    icon = OwnTVIcon.CLOSE,
+                                    icon = DOneIcon.CLOSE,
                                     active = true,
                                     onClick = {
                                         focusCurrentTitle()
@@ -825,7 +825,7 @@ private fun SeriesGrid(
                                 val chipText = listOfNotNull(catalogFilter.person, catalogFilter.genre, catalogFilter.year?.toString()).joinToString(" · ")
                                 app.done.dynamic.features.movies.MovieOutlinedChip(
                                     text = "$chipText ✕",
-                                    icon = OwnTVIcon.CLOSE,
+                                    icon = DOneIcon.CLOSE,
                                     active = true,
                                     onClick = {
                                         focusCurrentTitle()
@@ -906,7 +906,7 @@ private fun SeriesGrid(
                                                     else -> false
                                                 }
                                             },
-                                    ) { VodPosterArt(posterOf(show), OwnTVIcon.SERIES, fallbackTitle = show.name) }
+                                    ) { VodPosterArt(posterOf(show), DOneIcon.SERIES, fallbackTitle = show.name) }
                                 }
                             }
                         }
@@ -974,12 +974,12 @@ private fun SeriesGrid(
                     if (selectedKey.hasFixedOrder) {
                         VodFixedSortTool(Modifier.focusRequester(sortFocus))
                     } else {
-                        StageTool(text = null, icon = OwnTVIcon.SORT, value = vodSortLabel(sortMode), trailingIcon = OwnTVIcon.CHEVRON_DOWN, onClick = { sortOpen = true }, modifier = Modifier.focusRequester(sortFocus))
+                        StageTool(text = null, icon = DOneIcon.SORT, value = vodSortLabel(sortMode), trailingIcon = DOneIcon.CHEVRON_DOWN, onClick = { sortOpen = true }, modifier = Modifier.focusRequester(sortFocus))
                     }
                     StageSegmented(
                         options = listOf(stringResource(R.string.settings_view_grid), stringResource(R.string.settings_view_list)),
                         selected = if (viewMode == SettingsRepository.VodViewMode.LIST) 1 else 0,
-                        icons = listOf(OwnTVIcon.GRID, OwnTVIcon.LIST),
+                        icons = listOf(DOneIcon.GRID, DOneIcon.LIST),
                         onSelect = { i -> if ((i == 1) != (viewMode == SettingsRepository.VodViewMode.LIST)) vm.toggleViewMode() },
                     )
                 }
@@ -1010,7 +1010,7 @@ private fun SeriesGrid(
                                     title = show.name,
                                     line = vodLine(show.year, show.rating, null),
                                     posterUrl = posterOf(show),
-                                    placeholder = OwnTVIcon.SERIES,
+                                    placeholder = DOneIcon.SERIES,
                                     progress = null,
                                     mark = playlistMarks[show.sourceId],
                                     onClick = { onOpenAt(index); vm.openSeries(show) },
@@ -1077,7 +1077,7 @@ private fun SeriesGrid(
                                         .onPreviewKeyEvent { e ->
                                             if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) { openMenu(show, index); true } else false
                                         },
-                                ) { VodPosterArt(posterOf(show), OwnTVIcon.SERIES, fallbackTitle = show.name) }
+                                ) { VodPosterArt(posterOf(show), DOneIcon.SERIES, fallbackTitle = show.name) }
                             }
                         }
                     }
@@ -1837,7 +1837,7 @@ private fun EpisodeView(
                             else -> "Ver $epCode"
                         }
                         app.done.dynamic.features.shell.components.VodActionCircleButton(
-                            icon = OwnTVIcon.PLAY,
+                            icon = DOneIcon.PLAY,
                             label = playEpLabel,
                             onClick = { startEpisode(target) },
                             iconFilled = true,
@@ -1850,7 +1850,7 @@ private fun EpisodeView(
                         )
                     }
                     app.done.dynamic.features.shell.components.VodActionCircleButton(
-                        icon = OwnTVIcon.LIST,
+                        icon = DOneIcon.LIST,
                         label = "Episodios",
                         active = openDrawer == 1,
                         onClick = {
@@ -1883,7 +1883,7 @@ private fun EpisodeView(
                     )
                     val favourite = favoriteIds.contains(series.id)
                     app.done.dynamic.features.shell.components.VodActionCircleButton(
-                        icon = if (favourite) OwnTVIcon.CHECK else OwnTVIcon.ADD,
+                        icon = if (favourite) DOneIcon.CHECK else DOneIcon.ADD,
                         label = if (favourite) "En mi lista" else "Mi lista",
                         active = favourite,
                         onClick = { vm.toggleFavorite(series) },
@@ -1892,7 +1892,7 @@ private fun EpisodeView(
                     )
                     if (hasTrailerBtn) {
                         app.done.dynamic.features.shell.components.VodActionCircleButton(
-                            icon = OwnTVIcon.TRAILER,
+                            icon = DOneIcon.TRAILER,
                             label = "Tráiler",
                             onClick = { trailerVideoKey = seriesTrailerKey },
                             height = 62.mpx,
@@ -1901,7 +1901,7 @@ private fun EpisodeView(
                     }
                     if (relatedShows.isNotEmpty()) {
                         app.done.dynamic.features.shell.components.VodActionCircleButton(
-                            icon = OwnTVIcon.SPARKLE,
+                            icon = DOneIcon.SPARKLE,
                             label = "Sugerencias",
                             active = openDrawer == 2,
                             onClick = {
@@ -2169,14 +2169,14 @@ private fun EpisodeView(
                                     },
                                     modifier = if (idx == 0) Modifier.focusRequester(firstRelatedFocus) else Modifier,
                                 ) {
-                                    VodPosterArt(rel.posterUrl, OwnTVIcon.SERIES)
+                                    VodPosterArt(rel.posterUrl, DOneIcon.SERIES)
                                 }
                             }
                         }
                     }
                 }
             }
-            openDrawer == 1 && loading && episodes.isEmpty() -> Box(epArea, contentAlignment = Alignment.Center) { OwnTVSpinner(sizeDp = 48) }
+            openDrawer == 1 && loading && episodes.isEmpty() -> Box(epArea, contentAlignment = Alignment.Center) { DOneSpinner(sizeDp = 48) }
             episodes.isEmpty() -> Box(epArea, contentAlignment = Alignment.Center) {
                 val failure = episodesFailure
                 Text(
@@ -2463,7 +2463,7 @@ private fun EpisodeStill(url: String?, filter: androidx.compose.ui.graphics.Colo
             }
             AsyncImage(model = stReq, contentDescription = null, contentScale = ContentScale.Crop, colorFilter = filter, modifier = Modifier.fillMaxSize())
         } else {
-            OwnTVIcon(OwnTVIcon.SERIES, StageColors.Dim, Modifier.size(40.mpx))
+            DOneIcon(DOneIcon.SERIES, StageColors.Dim, Modifier.size(40.mpx))
         }
     }
 }

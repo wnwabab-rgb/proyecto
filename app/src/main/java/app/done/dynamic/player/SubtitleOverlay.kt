@@ -31,12 +31,12 @@ import app.done.dynamic.ui.theme.asComposeFamily
 
 /**
  * App-drawn subtitles for the direct render path: the decoder owns the video surface there, so mpv
- * can't draw its OSD — instead the player polls the active subtitle line ([OwnTVPlayer.subText])
+ * can't draw its OSD — instead the player polls the active subtitle line ([DOnePlayer.subText])
  * and this overlay renders it Netflix-style. Inactive (empty) in GL mode, where mpv draws its own.
  */
 @Composable
 fun SubtitleOverlay(
-    player: OwnTVPlayer,
+    player: DOnePlayer,
     modifier: Modifier = Modifier,
     /** Shrinks text and insets so the same overlay fits the docked mini-player; 1f = full screen. */
     sizeScale: Float = 1f,

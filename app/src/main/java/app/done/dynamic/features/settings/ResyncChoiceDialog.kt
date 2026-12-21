@@ -8,7 +8,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.mpx
 
 /**
@@ -40,11 +40,11 @@ internal fun ResyncChoiceDialog(
     ) {
         app.done.dynamic.ui.stage.StagePopupOption(
             title = stringResource(R.string.settings_sources_resync_now_full), onClick = onNormal, modifier = Modifier.focusRequester(focus),
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.REFRESH) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.REFRESH) },
         )
         app.done.dynamic.ui.stage.StagePopupOption(
             title = stringResource(R.string.settings_sources_resync_remove_full), onClick = onClean, danger = true,
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.TRASH, app.done.dynamic.ui.theme.StageColors.Danger) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.TRASH, app.done.dynamic.ui.theme.StageColors.Danger) },
         )
     }
 }

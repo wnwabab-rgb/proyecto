@@ -59,8 +59,8 @@ fun StagePlaylistMenu(
             with(density) {
                 app.done.dynamic.ui.stage.StagePill(
                     text = pillLabel,
-                    icon = app.done.dynamic.ui.components.OwnTVIcon.LAYERS,
-                    trailingIcon = app.done.dynamic.ui.components.OwnTVIcon.CHEVRON_DOWN,
+                    icon = app.done.dynamic.ui.components.DOneIcon.LAYERS,
+                    trailingIcon = app.done.dynamic.ui.components.DOneIcon.CHEVRON_DOWN,
                     onClick = {},
                     enabled = false,
                     highlighted = true,
@@ -114,7 +114,7 @@ fun StagePlaylistMenu(
                 ?: playlists.firstOrNull()?.name.orEmpty()
             app.done.dynamic.ui.stage.StageMenuItem(
                 text = stringResource(R.string.settings_sources_resync_now_full),
-                icon = app.done.dynamic.ui.components.OwnTVIcon.REFRESH,
+                icon = app.done.dynamic.ui.components.DOneIcon.REFRESH,
                 value = activeSourceName,
                 onClick = { onResync(); onDismiss() },
             )

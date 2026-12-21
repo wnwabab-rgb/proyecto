@@ -8,9 +8,9 @@ import androidx.tv.material3.Typography
 
 /**
  * Typography tuned for the 10-foot TV experience: larger sizes and generous weights so text
- * stays legible from across the room. The selected family is supplied by [OwnTVTheme].
+ * stays legible from across the room. The selected family is supplied by [DOneTheme].
  */
-fun ownTVTypography(fontFamily: FontFamily = FontFamily.SansSerif): Typography {
+fun dOneTypography(fontFamily: FontFamily = FontFamily.SansSerif): Typography {
     // Preserve TV Material's established metrics for slots OwnTV has not size-tuned, but apply the
     // selected family to every slot. Category rails and Live rows use titleSmall/bodySmall.
     val defaults = Typography()

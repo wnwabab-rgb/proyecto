@@ -37,7 +37,7 @@ import app.done.dynamic.R
 import app.done.dynamic.core.companion.CompanionLink
 import app.done.dynamic.core.i18n.SupportedLocale
 import app.done.dynamic.core.i18n.SupportedLocales
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.StageColors
 import app.done.dynamic.ui.theme.mpx
 import app.done.dynamic.ui.theme.stageText
@@ -65,7 +65,7 @@ fun FirstRunLanguageSelector(modifier: Modifier = Modifier) {
     }
     val rows = viewModel.pickerRows.size
     StageSettingRow(
-        icon = OwnTVIcon.LANGUAGE,
+        icon = DOneIcon.LANGUAGE,
         title = stringResource(R.string.settings_language),
         desc = pluralStringResource(R.plurals.more_about_languages, rows, rows),
         value = SettingValue.Choice(selectedLocale?.endonym ?: stringResource(R.string.settings_language_system_default)),
@@ -176,7 +176,7 @@ fun LanguageSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         val systemLabel = stringResource(R.string.settings_language_system_default)
         LanguageStageRow(
-            icon = OwnTVIcon.CHECK,
+            icon = DOneIcon.CHECK,
             title = systemLabel,
             line = stringResource(R.string.settings_language_system_default_description),
             coverage = null,
@@ -188,7 +188,7 @@ fun LanguageSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         rows.forEach { locale ->
             val selected = locale.languageTag == currentTag
             LanguageStageRow(
-                icon = OwnTVIcon.LANGUAGE,
+                icon = DOneIcon.LANGUAGE,
                 title = locale.endonym,
                 line = locale.englishName,
                 coverage = coverageBadgePercent(locale),
@@ -207,7 +207,7 @@ internal fun coverageBadgePercent(locale: SupportedLocale): Int? =
 /** A language as a settings row: SansSerif so CJK / Arabic / Hebrew endonyms get the platform fallbacks. */
 @Composable
 private fun LanguageStageRow(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     title: String,
     line: String,
     coverage: Int?,

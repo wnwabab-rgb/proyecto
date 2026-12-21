@@ -60,7 +60,7 @@ import app.done.dynamic.core.sync.local.PairedDevice
 import app.done.dynamic.core.sync.local.SyncDirection
 import app.done.dynamic.core.sync.local.SyncFailure
 import app.done.dynamic.core.sync.local.shortCodes
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.rememberDialogFocusRestore
 import app.done.dynamic.ui.components.restoreAfterDialogClose
 import app.done.dynamic.ui.components.trapVerticalFocusExit
@@ -155,24 +155,24 @@ fun LocalSyncScreen(
             horizontalArrangement = Arrangement.spacedBy(20.mpx),
         ) {
             SyncTile(
-                icon = OwnTVIcon.PHONE,
+                icon = DOneIcon.PHONE,
                 title = stringResource(R.string.local_sync_mode),
                 body = stringResource(R.string.more_sync_mode_description),
                 onClick = { if (listening != null) vm.stopHosting() else vm.startHosting() },
                 modifier = Modifier.weight(1f).fillMaxHeight().focusRequester(firstFocus),
             ) { StageSwitch(on = listening != null) }
             SyncTile(
-                icon = OwnTVIcon.SEARCH,
+                icon = DOneIcon.SEARCH,
                 title = stringResource(R.string.local_sync_connect),
                 body = stringResource(R.string.local_sync_connect_description),
                 onClick = { stepFocus.value = connectFocus; vm.beginPairing() },
                 modifier = Modifier.weight(1f).fillMaxHeight().focusRequester(connectFocus),
-            ) { OwnTVIcon(OwnTVIcon.CHEVRON, StageColors.Muted, Modifier.size(20.mpx)) }
+            ) { DOneIcon(DOneIcon.CHEVRON, StageColors.Muted, Modifier.size(20.mpx)) }
         }
         // Whether a paired device can auto-sync with this one while OwnTV is open here, or only while
         // Sync mode is on. Device-local, never backed up: it is about this device's network exposure.
         SyncTile(
-            icon = OwnTVIcon.CLOCK,
+            icon = DOneIcon.CLOCK,
             title = stringResource(R.string.local_auto_sync_listen),
             body = listOfNotNull(
                 stringResource(R.string.local_auto_sync_listen_description),
@@ -203,7 +203,7 @@ fun LocalSyncScreen(
                             onClick = { stepFocus.value = rowFocus; vm.chooseDevice(device) },
                             leading = { focused ->
                                 Box(Modifier.width(60.mpx), contentAlignment = Alignment.Center) {
-                                    OwnTVIcon(OwnTVIcon.PHONE, if (focused) StageColors.Text else StageColors.Muted, Modifier.size(34.mpx))
+                                    DOneIcon(DOneIcon.PHONE, if (focused) StageColors.Text else StageColors.Muted, Modifier.size(34.mpx))
                                 }
                             },
                             title = codes[device.id]?.let { stringResource(R.string.local_sync_device_with_code, device.name, it) } ?: device.name,
@@ -215,9 +215,9 @@ fun LocalSyncScreen(
                                 autoSyncLine(device, agreements[device.id], turnedOff[device.id], autoEvents[device.id]),
                             ).joinToString(sep),
                             actions = listOf(
-                                app.done.dynamic.features.more.RowAction(stringResource(R.string.settings_sync_now), OwnTVIcon.REFRESH) { stepFocus.value = rowFocus; vm.chooseDevice(device) },
-                                app.done.dynamic.features.more.RowAction(stringResource(R.string.local_auto_sync_title), OwnTVIcon.CLOCK) { stepFocus.value = rowFocus; autoSyncFor = device },
-                                app.done.dynamic.features.more.RowAction(stringResource(R.string.more_sync_unpair), OwnTVIcon.CLOSE) { vm.unpair(device) },
+                                app.done.dynamic.features.more.RowAction(stringResource(R.string.settings_sync_now), DOneIcon.REFRESH) { stepFocus.value = rowFocus; vm.chooseDevice(device) },
+                                app.done.dynamic.features.more.RowAction(stringResource(R.string.local_auto_sync_title), DOneIcon.CLOCK) { stepFocus.value = rowFocus; autoSyncFor = device },
+                                app.done.dynamic.features.more.RowAction(stringResource(R.string.more_sync_unpair), DOneIcon.CLOSE) { vm.unpair(device) },
                             ),
                         )
                     }
@@ -265,7 +265,7 @@ fun LocalSyncScreen(
 /** A focusable `.tile2` with an icon, a 21/800 title, a 16 muted line and a control on the right (switch, ›). */
 @Composable
 private fun SyncTile(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     title: String,
     body: String,
     onClick: () -> Unit,
@@ -274,7 +274,7 @@ private fun SyncTile(
 ) {
     StageTile(modifier = modifier, onClick = onClick) { focused ->
         Row(horizontalArrangement = Arrangement.spacedBy(18.mpx), verticalAlignment = Alignment.CenterVertically) {
-            OwnTVIcon(icon, if (focused) StageColors.Text else StageColors.Muted, Modifier.size(30.mpx))
+            DOneIcon(icon, if (focused) StageColors.Text else StageColors.Muted, Modifier.size(30.mpx))
             Column(Modifier.weight(1f)) {
                 Text(title, style = stageText(21, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(body, style = stageText(16, 500), color = if (focused) StageColors.Text.copy(alpha = 0.8f) else StageColors.Muted, modifier = Modifier.padding(top = 2.mpx))
@@ -351,7 +351,7 @@ fun SetupLocalSyncScreen(onRestored: () -> Unit, onBack: () -> Unit, modifier: M
             is LocalSyncViewModel.Step.FindDevice -> {
                 if (vm.found.isEmpty()) {
                     StageSettingRow(
-                        icon = OwnTVIcon.REFRESH,
+                        icon = DOneIcon.REFRESH,
                         title = stringResource(R.string.local_sync_searching),
                         desc = stringResource(R.string.setup_device_appear),
                         value = SettingValue.Custom { Text("…", style = app.done.dynamic.ui.theme.stageText(18, 700), color = app.done.dynamic.ui.theme.StageColors.Dim) },
@@ -364,7 +364,7 @@ fun SetupLocalSyncScreen(onRestored: () -> Unit, onBack: () -> Unit, modifier: M
                         // use for, and opens its actions rather than asking for a PIN it does not need.
                         val known = vm.pairedMatch(device)
                         StageSettingRow(
-                            icon = OwnTVIcon.PHONE,
+                            icon = DOneIcon.PHONE,
                             title = device.name,
                             desc = if (known != null) stringResource(R.string.local_sync_already_paired) else device.address,
                             value = SettingValue.Opens(null),
@@ -375,7 +375,7 @@ fun SetupLocalSyncScreen(onRestored: () -> Unit, onBack: () -> Unit, modifier: M
                 }
                 val addressLabel = stringResource(R.string.local_sync_manual_address_label)
                 StageFieldRow(
-                    OwnTVIcon.PENCIL, addressLabel, manual, { manual = it },
+                    DOneIcon.PENCIL, addressLabel, manual, { manual = it },
                     help = SettingHelp(addressLabel, stringResource(R.string.settings_form_field_help)),
                     placeholder = stringResource(R.string.setup_device_address_hint),
                 )
@@ -462,9 +462,9 @@ private fun BusyRow() {
  * An indeterminate ring. Compose Material3 is not a dependency of this app, so the one spinner this
  * screen needs is drawn rather than dragged in.
  *
- * Gated on [animationsOn], and the repeat uses a plain fixed `tween` — `ownTvTween` collapses to 0 ms
+ * Gated on [animationsOn], and the repeat uses a plain fixed `tween` — `dOneTween` collapses to 0 ms
  * when the user turns Animations off, and a 0 ms iteration inside `infiniteRepeatable` is a
- * divide-by-zero on the main thread. See the warning on `ownTvTween`.
+ * divide-by-zero on the main thread. See the warning on `dOneTween`.
  */
 @Composable
 private fun BusySpinner(modifier: Modifier, color: Color) {
@@ -596,13 +596,13 @@ private fun FindDeviceBlock(vm: LocalSyncViewModel) {
                     title = device.name,
                     subtitle = if (known != null) stringResource(R.string.local_sync_already_paired) else device.address,
                     onClick = { vm.choose(device) },
-                    leading = { StagePopupIcon(OwnTVIcon.PHONE) },
+                    leading = { StagePopupIcon(DOneIcon.PHONE) },
                 )
             }
         }
         Spacer(Modifier.height(14.mpx))
         app.done.dynamic.features.settings.StageFieldRow(
-            icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+            icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
             label = stringResource(R.string.local_sync_manual_address_label),
             value = manual,
             onValueChange = { manual = it },
@@ -624,7 +624,7 @@ private fun PinBlock(vm: LocalSyncViewModel) {
         Text(stringResource(R.string.local_sync_enter_pin_description), style = stageText(18, 400), color = StageColors.Muted)
         Spacer(Modifier.height(14.mpx))
         app.done.dynamic.features.settings.StageFieldRow(
-            icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+            icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
             label = stringResource(R.string.local_sync_pin_label),
             value = pin,
             onValueChange = { pin = it.filter(Char::isDigit).take(PIN_LENGTH) },
@@ -657,13 +657,13 @@ private fun DirectionBlock(vm: LocalSyncViewModel, step: LocalSyncViewModel.Step
             title = stringResource(R.string.local_sync_send_to, name),
             subtitle = stringResource(R.string.local_sync_send_description),
             onClick = { vm.chooseDirection(SyncDirection.SEND) },
-            leading = { StagePopupIcon(OwnTVIcon.SEND) },
+            leading = { StagePopupIcon(DOneIcon.SEND) },
         )
         StagePopupOption(
             title = stringResource(R.string.local_sync_receive_from, name),
             subtitle = stringResource(R.string.local_sync_receive_description),
             onClick = { vm.chooseDirection(SyncDirection.RECEIVE) },
-            leading = { StagePopupIcon(OwnTVIcon.DOWNLOADS) },
+            leading = { StagePopupIcon(DOneIcon.DOWNLOADS) },
         )
         StagePopupOption(
             title = stringResource(R.string.local_sync_merge_with, name),
@@ -671,7 +671,7 @@ private fun DirectionBlock(vm: LocalSyncViewModel, step: LocalSyncViewModel.Step
             onClick = { vm.chooseDirection(SyncDirection.MERGE) },
             // Two arrows say "both ways" at a glance, and it stops REFRESH meaning both
             // "find a device" and "two-way sync" on the same screen.
-            leading = { StagePopupIcon(OwnTVIcon.SWAP) },
+            leading = { StagePopupIcon(DOneIcon.SWAP) },
         )
         // The only destructive row here. The glyph is right; what it lacked was any sign that it is
         // not a fourth way of syncing, sitting one arrow-press under "Merge".
@@ -681,7 +681,7 @@ private fun DirectionBlock(vm: LocalSyncViewModel, step: LocalSyncViewModel.Step
             subtitle = stringResource(R.string.local_sync_unpair_description),
             onClick = { vm.unpair(step.device); vm.cancel() },
             danger = true,
-            leading = { StagePopupIcon(OwnTVIcon.CLOSE, DestructiveRed) },
+            leading = { StagePopupIcon(DOneIcon.CLOSE, DestructiveRed) },
         )
         Row(Modifier.fillMaxWidth().padding(top = 22.mpx), horizontalArrangement = Arrangement.End) {
             app.done.dynamic.ui.stage.StagePopupButton(stringResource(R.string.common_cancel), onClick = vm::cancel, primary = false)
@@ -797,7 +797,7 @@ private fun OnOffOption(title: String, subtitle: String?, on: Boolean, onClick: 
         title = title,
         subtitle = subtitle,
         onClick = onClick,
-        leading = { StagePopupIcon(OwnTVIcon.BACKUP) },
+        leading = { StagePopupIcon(DOneIcon.BACKUP) },
         trailing = {
             Text(
                 stringResource(if (on) R.string.common_on else R.string.common_off),

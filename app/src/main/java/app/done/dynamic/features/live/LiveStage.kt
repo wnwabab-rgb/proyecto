@@ -74,8 +74,8 @@ import app.done.dynamic.core.parser.EpgDetails
 import app.done.dynamic.core.parser.XtEpgEntry
 import app.done.dynamic.features.home.timeLeftText
 import app.done.dynamic.ui.components.ChannelLogoTile
-import app.done.dynamic.ui.components.OwnTVIcon
-import app.done.dynamic.ui.components.OwnTVSpinner
+import app.done.dynamic.ui.components.DOneIcon
+import app.done.dynamic.ui.components.DOneSpinner
 import app.done.dynamic.ui.components.trapVerticalFocusExit
 import app.done.dynamic.ui.format.rememberSystemTimeFormatter
 import app.done.dynamic.ui.stage.shownColor
@@ -119,7 +119,7 @@ internal fun LiveHeader(category: String, count: Int?, showChevron: Boolean, mod
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (showChevron) OwnTVIcon(OwnTVIcon.CHEVRON_LEFT, StageColors.Muted, Modifier.size(20.mpx))
+            if (showChevron) DOneIcon(DOneIcon.CHEVRON_LEFT, StageColors.Muted, Modifier.size(20.mpx))
             Text(
                 category, style = stageText(20, 700), color = stageAccent.accent,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
@@ -225,8 +225,8 @@ internal fun LiveStageRow(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.mpx), verticalAlignment = Alignment.CenterVertically) {
-                        if (channel.catchup) OwnTVIcon(OwnTVIcon.REWIND, StageColors.Dim, Modifier.size(18.mpx))
-                        if (isFavorite) OwnTVIcon(OwnTVIcon.FAVORITE, stageAccent.accent, Modifier.size(18.mpx), filled = true)
+                        if (channel.catchup) DOneIcon(DOneIcon.REWIND, StageColors.Dim, Modifier.size(18.mpx))
+                        if (isFavorite) DOneIcon(DOneIcon.FAVORITE, stageAccent.accent, Modifier.size(18.mpx), filled = true)
                         mark?.let { StagePlaylistMark(it) }
                     }
                 }
@@ -278,7 +278,7 @@ internal fun LivePlate(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.size(height * 0.52f))
+            DOneIcon(DOneIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.size(height * 0.52f))
         }
     }
 }
@@ -546,7 +546,7 @@ internal data class LiveCategoryEntry(
     val item: LiveRailItem,
     val label: String,
     val name: ProviderName?,
-    val icon: OwnTVIcon?,
+    val icon: DOneIcon?,
     val count: Int?,
     val mark: PlaylistMark?,
 )
@@ -566,11 +566,11 @@ internal fun liveCategoryEntries(railItems: List<LiveRailItem>, railCounts: Map<
             label = parsed?.name ?: label,
             name = parsed,
             icon = when (item.key) {
-                app.done.dynamic.core.live.LiveKey.Favorites -> OwnTVIcon.FAVORITE
-                app.done.dynamic.core.live.LiveKey.History -> OwnTVIcon.HISTORY
-                app.done.dynamic.core.live.LiveKey.Catchup -> OwnTVIcon.REWIND
-                app.done.dynamic.core.live.LiveKey.All -> OwnTVIcon.LIVE_TV
-                else -> if (item.locked) OwnTVIcon.LOCK else null
+                app.done.dynamic.core.live.LiveKey.Favorites -> DOneIcon.FAVORITE
+                app.done.dynamic.core.live.LiveKey.History -> DOneIcon.HISTORY
+                app.done.dynamic.core.live.LiveKey.Catchup -> DOneIcon.REWIND
+                app.done.dynamic.core.live.LiveKey.All -> DOneIcon.LIVE_TV
+                else -> if (item.locked) DOneIcon.LOCK else null
             },
             count = if (item.sealed) null else railCounts[item.key],
             mark = null,
@@ -764,7 +764,7 @@ internal fun LiveCategories(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.mpx),
                         ) {
-                            OwnTVIcon(OwnTVIcon.SEARCH, if (focused) StageColors.FxText else stageAccent.accent, Modifier.size(18.mpx))
+                            DOneIcon(DOneIcon.SEARCH, if (focused) StageColors.FxText else stageAccent.accent, Modifier.size(18.mpx))
                             Text(
                                 text = actionText,
                                 style = stageText(16, 700),
@@ -773,7 +773,7 @@ internal fun LiveCategories(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            OwnTVIcon(OwnTVIcon.CHEVRON, if (focused) StageColors.FxText else StageColors.Muted, Modifier.size(16.mpx))
+                            DOneIcon(DOneIcon.CHEVRON, if (focused) StageColors.FxText else StageColors.Muted, Modifier.size(16.mpx))
                         }
                     }
                 }
@@ -845,7 +845,7 @@ private fun LiveColumnItem(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val on = if (focused) a.onAccent else null
-            entry.icon?.let { OwnTVIcon(it, on ?: StageColors.Muted, Modifier.size(20.mpx)) }
+            entry.icon?.let { DOneIcon(it, on ?: StageColors.Muted, Modifier.size(20.mpx)) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.mpx)) {
                 Text(
                     entry.label, style = stageText(22.5f, 700),

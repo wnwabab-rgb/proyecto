@@ -76,9 +76,9 @@ import app.done.dynamic.features.home.durationText
 import app.done.dynamic.features.live.LivePlate
 import app.done.dynamic.player.EpgHeaderStyle
 import app.done.dynamic.player.PlayerStyleCopy
-import app.done.dynamic.ui.components.OwnTVIcon
-import app.done.dynamic.ui.components.OwnTVPopup
-import app.done.dynamic.ui.components.OwnTVSpinner
+import app.done.dynamic.ui.components.DOneIcon
+import app.done.dynamic.ui.components.DOnePopup
+import app.done.dynamic.ui.components.DOneSpinner
 import app.done.dynamic.ui.components.longPressMenuGuard
 import app.done.dynamic.ui.components.trapAllFocusExit
 import app.done.dynamic.ui.format.rememberSystemTimeFormatter
@@ -212,7 +212,7 @@ internal fun GuideVideo(
             )
         }
         if (playing) app.done.dynamic.player.ExoPreviewSurface(engine = previewEngine, modifier = Modifier.fillMaxSize())
-        if (showVideo && previewState == app.done.dynamic.player.LivePreviewEngine.State.LOADING) OwnTVSpinner(sizeDp = 24)
+        if (showVideo && previewState == app.done.dynamic.player.LivePreviewEngine.State.LOADING) DOneSpinner(sizeDp = 24)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.54f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f))))
         Box(Modifier.fillMaxSize().drawBehind { drawInnerRing(Color.White.copy(alpha = 0.10f), 1.mpx.toPx(), r.toPx()) })
         if (channel != null) {
@@ -277,7 +277,7 @@ internal fun GuideProgrammeBlock(
     Column(modifier.clipToBounds()) {
         if (eyebrow != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically) {
-                OwnTVIcon(OwnTVIcon.CLOCK, a.accent, Modifier.size(if (compact || panoramic) 15.mpx else 18.mpx))
+                DOneIcon(DOneIcon.CLOCK, a.accent, Modifier.size(if (compact || panoramic) 15.mpx else 18.mpx))
                 Text(
                     eyebrow,
                     style = stageText(if (compact || panoramic) 16 else 18, 700, 0.02.em),
@@ -440,7 +440,7 @@ internal fun GuideChannelLabel(channel: ChannelEntity, name: String, dot: Color?
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (channel.catchup) OwnTVIcon(OwnTVIcon.REWIND, if (selected) a.accent else StageColors.Dim, Modifier.padding(end = 6.mpx).size(18.mpx))
+        if (channel.catchup) DOneIcon(DOneIcon.REWIND, if (selected) a.accent else StageColors.Dim, Modifier.padding(end = 6.mpx).size(18.mpx))
     }
 }
 
@@ -456,7 +456,7 @@ internal fun Modifier.guideNowLine(accent: Color): Modifier = drawBehind {
 @Composable
 internal fun GuideMenuHost(x: Float, top: Dp, width: Dp, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     BackHandler { onDismiss() }
-    OwnTVPopup(onDismissRequest = onDismiss, stageLayout = true) {
+    DOnePopup(onDismissRequest = onDismiss, stageLayout = true) {
         BoxWithConstraints(Modifier.fillMaxSize().background(StageColors.Scrim).longPressMenuGuard()) {
             StageMenu(
                 Modifier
@@ -578,19 +578,19 @@ internal fun GuideOrderMenu(
         }
         StageGroupLabel(stringResource(R.string.content_menu_group_show).uppercase(androidx.compose.ui.text.intl.Locale.current.platformLocale))
         StageMenuItem(
-            text = stringResource(R.string.content_epg_show_empty), icon = OwnTVIcon.EYE_OFF,
+            text = stringResource(R.string.content_epg_show_empty), icon = DOneIcon.EYE_OFF,
             value = stringResource(if (showEmpty) R.string.common_on else R.string.common_off),
             onClick = { onShowEmpty(!showEmpty); onDismiss() },
         )
         StageMenuItem(
-            text = stringResource(R.string.content_epg_show_preview), icon = OwnTVIcon.VIDEO,
+            text = stringResource(R.string.content_epg_show_preview), icon = DOneIcon.VIDEO,
             value = stringResource(if (showPreview) R.string.common_on else R.string.common_off),
             onClick = { onShowPreview(!showPreview); onDismiss() },
         )
         if (headerStyle != null && onToggleHeaderStyle != null) {
             StageMenuItem(
                 text = PlayerStyleCopy.epgHeaderToolLabel,
-                icon = OwnTVIcon.LIST_GRID,
+                icon = DOneIcon.LIST_GRID,
                 value = headerStyle.shortLabel,
                 onClick = { onToggleHeaderStyle(); onDismiss() },
             )
@@ -620,7 +620,7 @@ internal fun GuideHeaderStyleMenu(
             val selected = style == current
             StageMenuItem(
                 text = style.displayName,
-                icon = OwnTVIcon.LIST_GRID,
+                icon = DOneIcon.LIST_GRID,
                 value = style.tagline,
                 checked = selected,
                 onClick = { onPick(style); onDismiss() },
@@ -631,10 +631,10 @@ internal fun GuideHeaderStyleMenu(
 }
 
 private val GuideSortOrder = listOf(
-    SettingsRepository.GuideSort.PROVIDER to OwnTVIcon.SORT,
-    SettingsRepository.GuideSort.ALPHA to OwnTVIcon.SORT,
-    SettingsRepository.GuideSort.CATCHUP to OwnTVIcon.REWIND,
-    SettingsRepository.GuideSort.FAVORITES to OwnTVIcon.FAVORITE,
+    SettingsRepository.GuideSort.PROVIDER to DOneIcon.SORT,
+    SettingsRepository.GuideSort.ALPHA to DOneIcon.SORT,
+    SettingsRepository.GuideSort.CATCHUP to DOneIcon.REWIND,
+    SettingsRepository.GuideSort.FAVORITES to DOneIcon.FAVORITE,
 )
 
 @Composable
@@ -654,7 +654,7 @@ internal fun GuideDayMenu(days: List<Long>, currentDay: Long, onPick: (Long) -> 
     GuideMenuHost(x = 250f, top = 360.mpx, width = 400.mpx, onDismiss = onDismiss) {
         days.forEach { day ->
             StageMenuItem(
-                text = guideDayLabel(day), icon = OwnTVIcon.CALENDAR, checked = day == currentDay,
+                text = guideDayLabel(day), icon = DOneIcon.CALENDAR, checked = day == currentDay,
                 onClick = { onPick(day); onDismiss() },
                 modifier = if (day == currentDay) Modifier.focusRequester(focus) else Modifier,
             )
@@ -688,8 +688,8 @@ internal fun GuideCatchupChooser(onInternal: () -> Unit, onExternal: () -> Unit,
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     GuideMenuHost(x = 750f, top = 400.mpx, width = 470.mpx, onDismiss = onDismiss) {
         StageMenuHeader(title = stringResource(R.string.settings_catchup_player), subtitle = stringResource(R.string.content_epg_player_choice_description))
-        StageMenuItem(text = stringResource(R.string.content_epg_own_player), icon = OwnTVIcon.PLAY, onClick = { onDismiss(); onInternal() }, modifier = Modifier.focusRequester(focus))
-        StageMenuItem(text = stringResource(R.string.content_epg_external_player), icon = OwnTVIcon.EXTERNAL, onClick = { onDismiss(); onExternal() })
+        StageMenuItem(text = stringResource(R.string.content_epg_own_player), icon = DOneIcon.PLAY, onClick = { onDismiss(); onInternal() }, modifier = Modifier.focusRequester(focus))
+        StageMenuItem(text = stringResource(R.string.content_epg_external_player), icon = DOneIcon.EXTERNAL, onClick = { onDismiss(); onExternal() })
     }
 }
 
@@ -718,7 +718,7 @@ internal fun GuideReviewPopup(
     var focusedRow by remember { mutableStateOf(0) }
     var listFocused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(60); runCatching { acceptFocus(0).requestFocus() } }
-    OwnTVPopup(onDismissRequest = onDone, stageLayout = true) {
+    DOnePopup(onDismissRequest = onDone, stageLayout = true) {
         BoxWithConstraints(Modifier.fillMaxSize().background(StageColors.Scrim)) {
             Column(
                 Modifier
@@ -730,7 +730,7 @@ internal fun GuideReviewPopup(
                     .focusGroup(),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.mpx), verticalAlignment = Alignment.CenterVertically) {
-                    OwnTVIcon(OwnTVIcon.SPARKLE, a.accent, Modifier.size(18.mpx))
+                    DOneIcon(DOneIcon.SPARKLE, a.accent, Modifier.size(18.mpx))
                     Text(
                         listOfNotNull(
                             stringResource(R.string.content_epg_match_button),
@@ -837,9 +837,9 @@ private fun GuideReviewRow(
                     .padding(horizontal = 9.mpx, vertical = 4.mpx),
             )
         }
-        StageTool(text = stringResource(R.string.content_epg_accept), icon = OwnTVIcon.CHECK, onClick = onAccept, modifier = Modifier.focusRequester(acceptFocus))
+        StageTool(text = stringResource(R.string.content_epg_accept), icon = DOneIcon.CHECK, onClick = onAccept, modifier = Modifier.focusRequester(acceptFocus))
         StageTool(
-            text = stringResource(R.string.content_epg_skip), icon = OwnTVIcon.CLOSE, onClick = onSkip,
+            text = stringResource(R.string.content_epg_skip), icon = DOneIcon.CLOSE, onClick = onSkip,
             modifier = Modifier.focusProperties { right = bulkFocus },
         )
     }
@@ -863,7 +863,7 @@ internal fun ReminderPrompt(
     LaunchedEffect(reminder.id) { delay(60); runCatching { focus.requestFocus() } }
     BackHandler { onDismiss() }
     val eyebrow = reminderEyebrow(reminder)
-    OwnTVPopup(onDismissRequest = onDismiss, stageLayout = true) {
+    DOnePopup(onDismissRequest = onDismiss, stageLayout = true) {
         Box(Modifier.fillMaxSize().background(StageColors.Scrim), contentAlignment = Alignment.Center) {
             Column(
                 Modifier
@@ -874,7 +874,7 @@ internal fun ReminderPrompt(
                     .focusGroup(),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.mpx), verticalAlignment = Alignment.CenterVertically) {
-                    OwnTVIcon(OwnTVIcon.BELL, a.accent, Modifier.size(18.mpx))
+                    DOneIcon(DOneIcon.BELL, a.accent, Modifier.size(18.mpx))
                     Text(eyebrow, style = stageText(18, 700, 0.02.em), color = a.accent, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Text(
@@ -883,7 +883,7 @@ internal fun ReminderPrompt(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.mpx)) {
                     StageButton(
-                        stringResource(R.string.content_epg_watch_channel), onClick = onWatch, icon = OwnTVIcon.LIVE_TV,
+                        stringResource(R.string.content_epg_watch_channel), onClick = onWatch, icon = DOneIcon.LIVE_TV,
                         height = 56.mpx, textSize = 19, modifier = Modifier.focusRequester(focus),
                     )
                     StageButton(stringResource(R.string.common_dismiss), onClick = onDismiss, height = 56.mpx, textSize = 19)

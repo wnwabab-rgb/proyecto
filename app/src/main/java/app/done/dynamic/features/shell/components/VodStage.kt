@@ -91,7 +91,7 @@ import app.done.dynamic.features.live.LiveCategoryEntry
 import app.done.dynamic.features.live.LiveRailItem
 import app.done.dynamic.core.live.ProviderTags
 import app.done.dynamic.features.live.displayLabel
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.stage.PlaylistMark
 import app.done.dynamic.ui.stage.StageKeyHints
 import app.done.dynamic.ui.stage.StageMenuHeader
@@ -108,7 +108,7 @@ import app.done.dynamic.ui.theme.dissolveEdges
 import app.done.dynamic.ui.theme.gradientWash
 import app.done.dynamic.ui.theme.mpx
 import app.done.dynamic.ui.theme.mpxSp
-import app.done.dynamic.ui.theme.ownTvTween
+import app.done.dynamic.ui.theme.dOneTween
 import app.done.dynamic.ui.theme.stageAccent
 import app.done.dynamic.ui.theme.stageText
 
@@ -174,7 +174,7 @@ internal fun VodHeader(section: String, category: String, count: String?, showCh
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (showChevron) OwnTVIcon(OwnTVIcon.CHEVRON_LEFT, StageColors.Muted, Modifier.size(20.mpx))
+            if (showChevron) DOneIcon(DOneIcon.CHEVRON_LEFT, StageColors.Muted, Modifier.size(20.mpx))
             Text(
                 category, style = stageText(20, 700), color = stageAccent.accent,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
@@ -223,7 +223,7 @@ internal fun VodCinematicBackdrop(
     }
     Box(boxMod) {
         val platformCtx = LocalPlatformContext.current
-        Crossfade(targetState = settled, animationSpec = ownTvTween(120), label = "vodBackdrop") { u ->
+        Crossfade(targetState = settled, animationSpec = dOneTween(120), label = "vodBackdrop") { u ->
             if (!u.isNullOrBlank()) {
                 val req = remember(u, platformCtx) {
                     ImageRequest.Builder(platformCtx)
@@ -286,7 +286,7 @@ internal fun VodHero(
                 horizontalArrangement = Arrangement.spacedBy(12.mpx),
                 modifier = Modifier.padding(bottom = 6.mpx),
             ) {
-                OwnTVIcon(OwnTVIcon.CHEVRON_LEFT, StageColors.Muted, Modifier.size(21.mpx))
+                DOneIcon(DOneIcon.CHEVRON_LEFT, StageColors.Muted, Modifier.size(21.mpx))
                 if (!sectionLabel.isNullOrBlank()) {
                     Text(
                         sectionLabel + if (!categoryLabel.isNullOrBlank()) " ·" else "",
@@ -557,7 +557,7 @@ internal fun VodListRow(
     title: String,
     line: AnnotatedString,
     posterUrl: String?,
-    placeholder: OwnTVIcon,
+    placeholder: DOneIcon,
     progress: Float?,
     mark: PlaylistMark?,
     onClick: () -> Unit,
@@ -571,7 +571,7 @@ internal fun VodListRow(
                 val rowReq = remember(posterUrl, rowCtx) { ImageRequest.Builder(rowCtx).data(posterUrl).size(140, 210).build() }
                 AsyncImage(model = rowReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                OwnTVIcon(placeholder, StageColors.Dim, Modifier.size(28.mpx))
+                DOneIcon(placeholder, StageColors.Dim, Modifier.size(28.mpx))
             }
         }
         Column(Modifier.weight(1f)) {
@@ -587,7 +587,7 @@ internal fun VodListRow(
 
 /** Poster art for a grid / row card: the artwork, or the section's glyph on a quiet plate. */
 @Composable
-internal fun VodPosterArt(url: String?, placeholder: OwnTVIcon, fallbackTitle: String = "") {
+internal fun VodPosterArt(url: String?, placeholder: DOneIcon, fallbackTitle: String = "") {
     val platformCtx = LocalPlatformContext.current
     var retryAttempt by remember(url) { mutableIntStateOf(0) }
     var failed by remember(url) { mutableStateOf(false) }
@@ -636,7 +636,7 @@ internal fun VodPosterArt(url: String?, placeholder: OwnTVIcon, fallbackTitle: S
                 modifier = Modifier.padding(horizontal = 10.mpx),
             )
         } else {
-            OwnTVIcon(placeholder, StageColors.Dim, Modifier.size(40.mpx))
+            DOneIcon(placeholder, StageColors.Dim, Modifier.size(40.mpx))
         }
     }
 }
@@ -668,8 +668,8 @@ internal fun VodSortTool(mode: SortMode, fixedOrder: Boolean, modifier: Modifier
     // Bold only the order when the language puts it last ("Sort: A–Z"); otherwise the whole phrase.
     val prefix = full.removeSuffix(label).trimEnd().takeIf { full.endsWith(label) && it.isNotBlank() }
     app.done.dynamic.ui.stage.StageTool(
-        text = prefix, icon = OwnTVIcon.SORT, value = if (prefix != null) label else full,
-        trailingIcon = OwnTVIcon.CHEVRON_DOWN, onClick = onClick, modifier = modifier,
+        text = prefix, icon = DOneIcon.SORT, value = if (prefix != null) label else full,
+        trailingIcon = DOneIcon.CHEVRON_DOWN, onClick = onClick, modifier = modifier,
     )
 }
 
@@ -677,7 +677,7 @@ internal fun VodSortTool(mode: SortMode, fixedOrder: Boolean, modifier: Modifier
 @Composable
 internal fun VodFixedSortTool(modifier: Modifier = Modifier) {
     app.done.dynamic.ui.stage.StageTool(
-        text = null, icon = OwnTVIcon.SORT, value = stringResource(R.string.content_newest_first),
+        text = null, icon = DOneIcon.SORT, value = stringResource(R.string.content_newest_first),
         onClick = {}, modifier = modifier, enabled = false,
     )
 }
@@ -695,7 +695,7 @@ internal fun VodSortMenu(series: Boolean, current: SortMode, x: Float, top: Dp, 
         VodSorts.forEach { (mode, label, hint) ->
             val on = mode == current
             StageMenuItem(
-                text = stringResource(label), icon = OwnTVIcon.SORT,
+                text = stringResource(label), icon = DOneIcon.SORT,
                 value = if (on) null else hint?.let { stringResource(it) }, checked = on,
                 onClick = { onPick(mode); onDismiss() },
                 modifier = if (on) Modifier.focusRequester(focus) else Modifier,
@@ -726,10 +726,10 @@ internal fun vodCategoryEntries(
             label = parsed?.let { ProviderTags.groupLabel(it, headingCountry = null) } ?: label,
             name = parsed,
             icon = when (item.key) {
-                LiveKey.Favorites -> OwnTVIcon.FAVORITE
-                LiveKey.History -> OwnTVIcon.HISTORY
-                LiveKey.All -> if (series) OwnTVIcon.SERIES else OwnTVIcon.MOVIES
-                else -> if (item.locked) OwnTVIcon.LOCK else null
+                LiveKey.Favorites -> DOneIcon.FAVORITE
+                LiveKey.History -> DOneIcon.HISTORY
+                LiveKey.All -> if (series) DOneIcon.SERIES else DOneIcon.MOVIES
+                else -> if (item.locked) DOneIcon.LOCK else null
             },
             count = if (item.sealed) null else counts[item.key],
             mark = item.sourceId?.let(marks::get),
@@ -942,7 +942,7 @@ internal fun VodGenresSidebar(
  */
 @Composable
 internal fun VodActionCircleButton(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -981,7 +981,7 @@ internal fun VodActionCircleButton(
             horizontalArrangement = Arrangement.spacedBy(10.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OwnTVIcon(
+            DOneIcon(
                 icon = icon,
                 tint = contentColor,
                 filled = iconFilled,

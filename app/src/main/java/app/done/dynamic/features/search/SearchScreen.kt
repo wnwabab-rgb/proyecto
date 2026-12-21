@@ -76,7 +76,7 @@ import app.done.dynamic.core.database.entity.SeriesEntity
 import app.done.dynamic.core.live.ProviderTags
 import app.done.dynamic.features.live.LiveViewModel
 import app.done.dynamic.features.live.edgeScrollSpec
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.format.rememberSystemTimeFormatter
 import app.done.dynamic.ui.stage.StageFocus
 import app.done.dynamic.ui.stage.StagePoster
@@ -787,8 +787,8 @@ private fun SearchVodPosterArt(url: String?, isSeries: Boolean) {
                 .background(Color(0xFF0A0C10)),
             contentAlignment = Alignment.Center,
         ) {
-            OwnTVIcon(
-                icon = if (isSeries) OwnTVIcon.SERIES else OwnTVIcon.MOVIES,
+            DOneIcon(
+                icon = if (isSeries) DOneIcon.SERIES else DOneIcon.MOVIES,
                 tint = StageColors.Dim,
                 modifier = Modifier.size(38.mpx),
             )

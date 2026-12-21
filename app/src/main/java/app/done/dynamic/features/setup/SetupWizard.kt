@@ -60,9 +60,9 @@ import app.done.dynamic.features.settings.SettingHelp
 import app.done.dynamic.features.shell.PendingShellRequest
 import app.done.dynamic.ui.components.BrandMark
 import app.done.dynamic.ui.components.BrowseMode
-import app.done.dynamic.ui.components.OwnTVAvatar
-import app.done.dynamic.ui.components.OwnTVAvatars
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneAvatar
+import app.done.dynamic.ui.components.DOneAvatars
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.StorageBrowser
 import app.done.dynamic.ui.components.displayText
 import app.done.dynamic.ui.format.localizedInteger
@@ -151,8 +151,8 @@ fun Onboarding(
                 ) {
                     WizardCards(
                         listOf(
-                            WizardCard(OwnTVIcon.PERSON, stringResource(R.string.setup_new_profile), stringResource(R.string.setup_create_profile_add_sources)) { step = Step.CREATE_PROFILE },
-                            WizardCard(OwnTVIcon.DOWNLOADS, stringResource(R.string.setup_restore_a_backup), stringResource(R.string.setup_restore_card_line)) {
+                            WizardCard(DOneIcon.PERSON, stringResource(R.string.setup_new_profile), stringResource(R.string.setup_create_profile_add_sources)) { step = Step.CREATE_PROFILE },
+                            WizardCard(DOneIcon.DOWNLOADS, stringResource(R.string.setup_restore_a_backup), stringResource(R.string.setup_restore_card_line)) {
                                 backupOrigin = Step.SETUP_CHOICE; step = Step.IMPORT_BACKUP_CHOOSER
                             },
                         ),
@@ -177,7 +177,7 @@ fun Onboarding(
                         if (existing.isNotEmpty() || existingProfiles.isNotEmpty()) {
                             add(
                                 WizardCard(
-                                    OwnTVIcon.PLAYLIST,
+                                    DOneIcon.PLAYLIST,
                                     "Usar la misma lista",
                                     "Crea el perfil al instante compartiendo tus listas actuales (favoritos e historial separados)",
                                 ) { showSameListDialog = true },
@@ -185,7 +185,7 @@ fun Onboarding(
                         }
                         add(
                             WizardCard(
-                                OwnTVIcon.PHONE,
+                                DOneIcon.PHONE,
                                 "Agregar una lista nueva",
                                 "Escaneá el QR desde tu celular o PC para elegir nombre, avatar y cargar la nueva lista",
                             ) { step = Step.ADD_SOURCE_REMOTE },
@@ -359,8 +359,8 @@ fun Onboarding(
                 ) {
                     WizardCards(
                         listOf(
-                            WizardCard(OwnTVIcon.PHONE, stringResource(R.string.setup_from_phone), stringResource(R.string.setup_upload_from_wifi_device)) { step = Step.IMPORT_BACKUP_REMOTE },
-                            WizardCard(OwnTVIcon.FOLDER, stringResource(R.string.setup_local_file), stringResource(R.string.setup_pick_backup_local)) { step = Step.IMPORT_BACKUP },
+                            WizardCard(DOneIcon.PHONE, stringResource(R.string.setup_from_phone), stringResource(R.string.setup_upload_from_wifi_device)) { step = Step.IMPORT_BACKUP_REMOTE },
+                            WizardCard(DOneIcon.FOLDER, stringResource(R.string.setup_local_file), stringResource(R.string.setup_pick_backup_local)) { step = Step.IMPORT_BACKUP },
                         ),
                         first,
                     )
@@ -470,7 +470,7 @@ private fun DisplaySizeStep(onNext: () -> Unit, onBack: () -> Unit) {
         extraLeft = listOf(WizardAction(stringResource(R.string.settings_reset), { vm.reset() })),
     ) {
         StageSettingRow(
-            icon = OwnTVIcon.EXPAND,
+            icon = DOneIcon.EXPAND,
             title = stringResource(R.string.settings_ui_zoom),
             desc = stringResource(R.string.setup_line_zoom),
             value = SettingValue.Stepper(stringResource(R.string.common_percent, zoom)),
@@ -479,7 +479,7 @@ private fun DisplaySizeStep(onNext: () -> Unit, onBack: () -> Unit) {
             modifier = Modifier.focusRequester(zoomFocus),
         )
         StageSettingRow(
-            icon = OwnTVIcon.PENCIL,
+            icon = DOneIcon.PENCIL,
             title = stringResource(R.string.settings_font_size),
             desc = stringResource(R.string.setup_line_font),
             value = SettingValue.Stepper(stringResource(R.string.common_percent, fontSize)),
@@ -574,13 +574,13 @@ private fun ProfileStep(onCreate: (name: String, avatarId: Int, isKids: Boolean,
         next = WizardAction(stringResource(R.string.setup_create_profile), { if (valid) onCreate(name, avatarId, isKids, pin.takeIf { it.isNotBlank() }, picture) }, enabled = valid),
     ) {
         StageFieldRow(
-            OwnTVIcon.PENCIL, nameLabel, name, { name = it }, help = SettingHelp(nameLabel, fieldHelp),
+            DOneIcon.PENCIL, nameLabel, name, { name = it }, help = SettingHelp(nameLabel, fieldHelp),
             placeholder = stringResource(R.string.profiles_name_hint), modifier = Modifier.focusRequester(nameFocus),
         )
-        val ids = (-1 until OwnTVAvatars.COUNT).toList()
+        val ids = (-1 until DOneAvatars.COUNT).toList()
         val at = ids.indexOf(avatarId).coerceAtLeast(0)
         StageSettingRow(
-            icon = OwnTVIcon.PERSON,
+            icon = DOneIcon.PERSON,
             title = stringResource(R.string.setup_avatar),
             desc = stringResource(R.string.setup_avatar_line),
             value = SettingValue.Custom { AvatarStrip(ids, avatarId) },
@@ -588,14 +588,14 @@ private fun ProfileStep(onCreate: (name: String, avatarId: Int, isKids: Boolean,
             onStep = { dir -> avatarId = ids[(at + dir + ids.size) % ids.size] },
         )
         StageSettingRow(
-            icon = OwnTVIcon.FAVORITE,
+            icon = DOneIcon.FAVORITE,
             title = stringResource(R.string.profiles_kids),
             desc = stringResource(R.string.profiles_kids_description),
             value = SettingValue.Switch(isKids),
             onClick = { isKids = !isKids },
         )
         StageFieldRow(
-            OwnTVIcon.PENCIL, pinLabel, pin, { if (it.length <= 6 && it.all(Char::isDigit)) pin = it }, help = SettingHelp(pinLabel, fieldHelp),
+            DOneIcon.PENCIL, pinLabel, pin, { if (it.length <= 6 && it.all(Char::isDigit)) pin = it }, help = SettingHelp(pinLabel, fieldHelp),
             placeholder = stringResource(R.string.profiles_pin_digits), password = true, keyboardType = KeyboardType.NumberPassword,
         )
     }
@@ -612,7 +612,7 @@ private fun AvatarStrip(ids: List<Int>, chosen: Int) {
             Box(
                 Modifier.size(34.mpx).then(if (id == chosen) Modifier.border(2.mpx, a.accent, CircleShape) else Modifier),
                 contentAlignment = Alignment.Center,
-            ) { OwnTVAvatar(avatarId = id, modifier = Modifier.size(30.mpx)) }
+            ) { DOneAvatar(avatarId = id, modifier = Modifier.size(30.mpx)) }
         }
         if (ids.size > shown.size) Text("+" + localizedInteger(ids.size - shown.size, grouping = false), style = stageText(17, 700), color = StageColors.Muted)
     }
@@ -633,10 +633,10 @@ private fun AddContentStep(hasExisting: Boolean, onPhone: () -> Unit, onType: ()
     ) {
         WizardCards(
             listOfNotNull(
-                WizardCard(OwnTVIcon.PHONE, stringResource(R.string.setup_from_phone), stringResource(R.string.setup_phone_card_line), onPhone),
-                WizardCard(OwnTVIcon.PENCIL, stringResource(R.string.settings_add_type_here), stringResource(R.string.settings_line_add_type_here), onType),
-                if (hasExisting) WizardCard(OwnTVIcon.PLAYLIST, stringResource(R.string.setup_existing), stringResource(R.string.setup_use_other_profile_playlists), onExisting) else null,
-                WizardCard(OwnTVIcon.DOWNLOADS, stringResource(R.string.setup_import), stringResource(R.string.setup_restore_backup_file), onImport),
+                WizardCard(DOneIcon.PHONE, stringResource(R.string.setup_from_phone), stringResource(R.string.setup_phone_card_line), onPhone),
+                WizardCard(DOneIcon.PENCIL, stringResource(R.string.settings_add_type_here), stringResource(R.string.settings_line_add_type_here), onType),
+                if (hasExisting) WizardCard(DOneIcon.PLAYLIST, stringResource(R.string.setup_existing), stringResource(R.string.setup_use_other_profile_playlists), onExisting) else null,
+                WizardCard(DOneIcon.DOWNLOADS, stringResource(R.string.setup_import), stringResource(R.string.setup_restore_backup_file), onImport),
             ),
             first,
         )
@@ -662,7 +662,7 @@ private fun ExistingSourcesStep(sources: List<SourceEntity>, onAdd: (Set<Long>) 
         sources.forEachIndexed { i, src ->
             val checked = src.id in selected
             StageSettingRow(
-                icon = OwnTVIcon.PLAYLIST,
+                icon = DOneIcon.PLAYLIST,
                 title = src.name,
                 desc = src.url,
                 value = SettingValue.Switch(checked),
@@ -711,7 +711,7 @@ private fun ImportBackupStep(
                 extraLeft = if (state.sealed) emptyList() else listOf(WizardAction(stringResource(R.string.setup_skip_no_passwords), { onPassword(state.file, null) })),
             ) {
                 StageFieldRow(
-                    OwnTVIcon.PENCIL, label, password, { password = it }, help = SettingHelp(label, ""),
+                    DOneIcon.PENCIL, label, password, { password = it }, help = SettingHelp(label, ""),
                     password = true, modifier = Modifier.focusRequester(first),
                 )
             }

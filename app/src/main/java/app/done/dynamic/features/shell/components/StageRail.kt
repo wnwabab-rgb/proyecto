@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 import app.done.dynamic.core.nav.MainSection
 import app.done.dynamic.core.settings.SettingsRepository.NavLength
 import app.done.dynamic.core.settings.SettingsRepository.NavSize
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.trapAllFocusExit
 import app.done.dynamic.ui.stage.StageFocus
 import app.done.dynamic.ui.stage.StageSurface
@@ -176,8 +176,8 @@ fun StageRail(
                 .size(46.mpx)
                 .focusRequester(menuRequester),
         ) { focused ->
-            OwnTVIcon(
-                icon = OwnTVIcon.MENU,
+            DOneIcon(
+                icon = DOneIcon.MENU,
                 tint = if (focused) accent else Color.White,
                 modifier = Modifier.size(26.mpx),
             )
@@ -262,8 +262,8 @@ fun StageRail(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.size(44.mpx),
             ) { focused ->
-                OwnTVIcon(
-                    icon = if (nowPlaying.audioMode) OwnTVIcon.EQ else OwnTVIcon.PLAY,
+                DOneIcon(
+                    icon = if (nowPlaying.audioMode) DOneIcon.EQ else DOneIcon.PLAY,
                     tint = if (focused) Color.White else accent,
                     modifier = Modifier.size(22.mpx),
                 )
@@ -274,21 +274,21 @@ fun StageRail(
 
 private data class SideSettingsMenuEntry(
     val groupOrdinal: Int,
-    val icon: OwnTVIcon,
+    val icon: DOneIcon,
     val titleRes: Int,
     val advancedOnly: Boolean = false,
 )
 
 private val SideSettingsEntries = listOf(
-    SideSettingsMenuEntry(SettingsGroup.SOURCES.ordinal, OwnTVIcon.LIST, app.done.dynamic.R.string.settings_group_sources),
-    SideSettingsMenuEntry(SettingsGroup.APPEARANCE.ordinal, OwnTVIcon.PALETTE, app.done.dynamic.R.string.settings_group_appearance),
-    SideSettingsMenuEntry(SettingsGroup.LAYOUT.ordinal, OwnTVIcon.GRID, app.done.dynamic.R.string.settings_group_layout),
-    SideSettingsMenuEntry(SettingsGroup.CONTENT.ordinal, OwnTVIcon.MOVIES, app.done.dynamic.R.string.settings_group_content_metadata),
-    SideSettingsMenuEntry(SettingsGroup.PLAYER.ordinal, OwnTVIcon.PLAY_CIRCLE, app.done.dynamic.R.string.settings_vp_cat_player),
-    SideSettingsMenuEntry(SettingsGroup.PICTURE.ordinal, OwnTVIcon.EXPAND, app.done.dynamic.R.string.settings_vp_cat_picture, advancedOnly = true),
-    SideSettingsMenuEntry(SettingsGroup.SOUND.ordinal, OwnTVIcon.HEADPHONES, app.done.dynamic.R.string.settings_group_sound_subtitles),
-    SideSettingsMenuEntry(SettingsGroup.LIVE.ordinal, OwnTVIcon.LIVE_TV, app.done.dynamic.R.string.settings_live_tv),
-    SideSettingsMenuEntry(SettingsGroup.APP.ordinal, OwnTVIcon.INFO, app.done.dynamic.R.string.settings_group_app),
+    SideSettingsMenuEntry(SettingsGroup.SOURCES.ordinal, DOneIcon.LIST, app.done.dynamic.R.string.settings_group_sources),
+    SideSettingsMenuEntry(SettingsGroup.APPEARANCE.ordinal, DOneIcon.PALETTE, app.done.dynamic.R.string.settings_group_appearance),
+    SideSettingsMenuEntry(SettingsGroup.LAYOUT.ordinal, DOneIcon.GRID, app.done.dynamic.R.string.settings_group_layout),
+    SideSettingsMenuEntry(SettingsGroup.CONTENT.ordinal, DOneIcon.MOVIES, app.done.dynamic.R.string.settings_group_content_metadata),
+    SideSettingsMenuEntry(SettingsGroup.PLAYER.ordinal, DOneIcon.PLAY_CIRCLE, app.done.dynamic.R.string.settings_vp_cat_player),
+    SideSettingsMenuEntry(SettingsGroup.PICTURE.ordinal, DOneIcon.EXPAND, app.done.dynamic.R.string.settings_vp_cat_picture, advancedOnly = true),
+    SideSettingsMenuEntry(SettingsGroup.SOUND.ordinal, DOneIcon.HEADPHONES, app.done.dynamic.R.string.settings_group_sound_subtitles),
+    SideSettingsMenuEntry(SettingsGroup.LIVE.ordinal, DOneIcon.LIVE_TV, app.done.dynamic.R.string.settings_live_tv),
+    SideSettingsMenuEntry(SettingsGroup.APP.ordinal, DOneIcon.INFO, app.done.dynamic.R.string.settings_group_app),
 )
 
 @Composable
@@ -422,7 +422,7 @@ internal fun DOneSideMenuDrawer(
             if (inSettingsSubmenu) {
                 if (!settingsOnly) {
                     SideMenuItem(
-                        icon = OwnTVIcon.BACK,
+                        icon = DOneIcon.BACK,
                         label = "Volver al menú",
                         active = false,
                         onClick = {
@@ -467,13 +467,13 @@ internal fun DOneSideMenuDrawer(
                 )
 
                 SideMenuItem(
-                    icon = OwnTVIcon.SEARCH,
+                    icon = DOneIcon.SEARCH,
                     label = stringResource(app.done.dynamic.R.string.common_search),
                     active = false,
                     onClick = { onOpenSettingsGroup(null, true) },
                 )
                 SideMenuItem(
-                    icon = OwnTVIcon.SPARKLE,
+                    icon = DOneIcon.SPARKLE,
                     label = if (advancedMode) "Modo: Avanzado" else "Modo: Estándar",
                     active = advancedMode,
                     onClick = {
@@ -493,7 +493,7 @@ internal fun DOneSideMenuDrawer(
                 } else Modifier
 
                 SideMenuItem(
-                    icon = OwnTVIcon.HOME,
+                    icon = DOneIcon.HOME,
                     label = "Inicio general",
                     active = false,
                     onClick = onOpenHub,
@@ -501,7 +501,7 @@ internal fun DOneSideMenuDrawer(
                 )
                 if (MainSection.LIVE_TV in visibleSections) {
                     SideMenuItem(
-                        icon = OwnTVIcon.LIVE_TV,
+                        icon = DOneIcon.LIVE_TV,
                         label = "Emisiones en directo",
                         active = extraTab == null && selected == MainSection.LIVE_TV,
                         onClick = { onSelectSection(MainSection.LIVE_TV) },
@@ -509,7 +509,7 @@ internal fun DOneSideMenuDrawer(
                     )
                 }
                 SideMenuItem(
-                    icon = OwnTVIcon.MOVIES,
+                    icon = DOneIcon.MOVIES,
                     label = "Biblioteca",
                     active = isLibrary,
                     onClick = { onSelectSection(MainSection.HOME) },
@@ -517,7 +517,7 @@ internal fun DOneSideMenuDrawer(
                 )
                 if (MainSection.EPG in visibleSections) {
                     SideMenuItem(
-                        icon = OwnTVIcon.EPG,
+                        icon = DOneIcon.EPG,
                         label = "Guía TV",
                         active = extraTab == null && selected == MainSection.EPG,
                         onClick = { onSelectSection(MainSection.EPG) },
@@ -526,7 +526,7 @@ internal fun DOneSideMenuDrawer(
                 }
                 if (hasRadio) {
                     SideMenuItem(
-                        icon = OwnTVIcon.HEADPHONES,
+                        icon = DOneIcon.HEADPHONES,
                         label = "Radio",
                         active = extraTab == ShellExtraTab.RADIO,
                         onClick = { onSelectExtraTab(ShellExtraTab.RADIO) },
@@ -534,14 +534,14 @@ internal fun DOneSideMenuDrawer(
                     )
                 }
                 SideMenuItem(
-                    icon = OwnTVIcon.FAVORITE,
+                    icon = DOneIcon.FAVORITE,
                     label = "Mi lista",
                     active = extraTab == ShellExtraTab.MY_LIST,
                     onClick = { onSelectExtraTab(ShellExtraTab.MY_LIST) },
                     modifier = maybeFirst(),
                 )
                 SideMenuItem(
-                    icon = OwnTVIcon.SEARCH,
+                    icon = DOneIcon.SEARCH,
                     label = "Buscar",
                     active = extraTab == null && selected == MainSection.SEARCH,
                     onClick = { onSelectSection(MainSection.SEARCH) },
@@ -559,14 +559,14 @@ internal fun DOneSideMenuDrawer(
                 )
 
                 SideMenuItem(
-                    icon = OwnTVIcon.SETTINGS,
+                    icon = DOneIcon.SETTINGS,
                     label = "Configuración",
                     active = extraTab == null && (selected == MainSection.SETTINGS || selected == MainSection.MORE),
                     onClick = { inSettingsSubmenu = true },
                     modifier = Modifier.focusRequester(configItemFocus),
                 )
                 SideMenuItem(
-                    icon = OwnTVIcon.POWER,
+                    icon = DOneIcon.POWER,
                     label = "Cerrar",
                     active = false,
                     onClick = { onDismiss(); onExitApp() },
@@ -578,7 +578,7 @@ internal fun DOneSideMenuDrawer(
 
 @Composable
 private fun SideMenuItem(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     label: String,
     active: Boolean,
     onClick: () -> Unit,
@@ -602,7 +602,7 @@ private fun SideMenuItem(
             horizontalArrangement = Arrangement.spacedBy(14.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OwnTVIcon(
+            DOneIcon(
                 icon = icon,
                 tint = when {
                     focused -> Color.White

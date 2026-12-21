@@ -34,7 +34,7 @@ import androidx.paging.compose.itemKey
 import org.koin.androidx.compose.koinViewModel
 import androidx.tv.material3.Text
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.mpx
 import app.done.dynamic.features.settings.StageFullPage
 import app.done.dynamic.features.settings.StageSettingRow
@@ -173,12 +173,12 @@ fun CustomizeItemsScreen(
                 app.done.dynamic.ui.stage.StageTool(
                     stringResource(R.string.settings_customize_rename_items),
                     onClick = { dialogReturn = renameItemsFocus; vm.bulkRenameAll(autocleanup = false) },
-                    icon = OwnTVIcon.PENCIL, boxed = true, modifier = Modifier.focusRequester(renameItemsFocus),
+                    icon = DOneIcon.PENCIL, boxed = true, modifier = Modifier.focusRequester(renameItemsFocus),
                 )
                 app.done.dynamic.ui.stage.StageTool(
                     stringResource(R.string.settings_bulk_rename_auto_cleanup),
                     onClick = { dialogReturn = autoCleanupFocus; vm.bulkRenameAll(autocleanup = true) },
-                    icon = OwnTVIcon.SPARKLE, boxed = true, modifier = Modifier.focusRequester(autoCleanupFocus),
+                    icon = DOneIcon.SPARKLE, boxed = true, modifier = Modifier.focusRequester(autoCleanupFocus),
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -194,7 +194,7 @@ fun CustomizeItemsScreen(
                     ),
                 ),
                 onClick = { dialogReturn = filterFocus; showFilterPicker = true },
-                icon = OwnTVIcon.EYE_OFF, boxed = true,
+                icon = DOneIcon.EYE_OFF, boxed = true,
                 modifier = Modifier.focusRequester(filterFocus).focusRequester(backFocus),
             )
         },
@@ -206,7 +206,7 @@ fun CustomizeItemsScreen(
             Column(pos) {
                 if (rangeAnchorKey != null) {
                     StageSettingRow(
-                        icon = OwnTVIcon.LAYERS,
+                        icon = DOneIcon.LAYERS,
                         title = when {
                             rangeMode == SpanSelector.Mode.HIDE -> stringResource(R.string.settings_customize_range_hide_start)
                             rangeMode == SpanSelector.Mode.RENAME -> stringResource(R.string.settings_customize_range_rename_start)
@@ -424,23 +424,23 @@ private fun ItemRow(
     ).joinToString(stringResource(R.string.settings_customize_metadata_separator))
     // A held OK on a Move, Rename or Hide action anchors a span; a normal press on a second row picks its end.
     val actions = listOfNotNull(
-        StageAction(OwnTVIcon.PAGE_TOWARD_FIRST, stringResource(R.string.settings_customize_move_top), onMoveTop, onMoveLongPress),
-        StageAction(OwnTVIcon.CHEVRON_UP, stringResource(R.string.settings_row_menu_move_up), onMoveUp, onMoveLongPress),
-        StageAction(OwnTVIcon.CHEVRON_DOWN, stringResource(R.string.settings_row_menu_move_down), onMoveDown, onMoveLongPress),
-        StageAction(OwnTVIcon.PAGE_TOWARD_LAST, stringResource(R.string.settings_customize_move_bottom), onMoveBottom, onMoveLongPress),
+        StageAction(DOneIcon.PAGE_TOWARD_FIRST, stringResource(R.string.settings_customize_move_top), onMoveTop, onMoveLongPress),
+        StageAction(DOneIcon.CHEVRON_UP, stringResource(R.string.settings_row_menu_move_up), onMoveUp, onMoveLongPress),
+        StageAction(DOneIcon.CHEVRON_DOWN, stringResource(R.string.settings_row_menu_move_down), onMoveDown, onMoveLongPress),
+        StageAction(DOneIcon.PAGE_TOWARD_LAST, stringResource(R.string.settings_customize_move_bottom), onMoveBottom, onMoveLongPress),
         // Live TV channels get a per-row Rename; Movies/Series rename the whole category from the tool row.
-        if (isLive) StageAction(OwnTVIcon.PENCIL, stringResource(R.string.settings_customize_rename), { if (inRenameRange) onPickRenameEnd() else onRename() }, onRenameLongPress) else null,
-        StageAction(OwnTVIcon.FOLDER, stringResource(R.string.settings_customize_move_to), onMove),
-        onRemoveFromCategory?.let { StageAction(OwnTVIcon.CLOSE, stringResource(R.string.content_remove_from_category), it) },
+        if (isLive) StageAction(DOneIcon.PENCIL, stringResource(R.string.settings_customize_rename), { if (inRenameRange) onPickRenameEnd() else onRename() }, onRenameLongPress) else null,
+        StageAction(DOneIcon.FOLDER, stringResource(R.string.settings_customize_move_to), onMove),
+        onRemoveFromCategory?.let { StageAction(DOneIcon.CLOSE, stringResource(R.string.content_remove_from_category), it) },
         StageAction(
-            OwnTVIcon.EYE_OFF,
+            DOneIcon.EYE_OFF,
             stringResource(if (row.hidden) R.string.common_show else R.string.common_hide),
             { if (inRangeMode) onPickRangeEnd() else onToggleHidden() },
             onHideLongPress,
         ),
     )
     StageSettingRow(
-        icon = if (isLive) OwnTVIcon.LIVE_TV else OwnTVIcon.MOVIES,
+        icon = if (isLive) DOneIcon.LIVE_TV else DOneIcon.MOVIES,
         title = row.displayName,
         desc = meta.ifBlank { null },
         value = if (row.hidden) SettingValue.Custom {

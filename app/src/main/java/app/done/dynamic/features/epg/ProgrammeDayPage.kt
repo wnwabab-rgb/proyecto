@@ -239,7 +239,7 @@ internal fun ProgrammeDayPage(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(60); runCatching { focus.requestFocus() } }
     val page = app.done.dynamic.ui.theme.stageTone(Color(0xFF070B0E), app.done.dynamic.ui.theme.LocalStagePalette.current.page)
-    app.done.dynamic.ui.components.OwnTVPopup(onDismissRequest = onDismiss, stageLayout = true, stageScaled = false) {
+    app.done.dynamic.ui.components.DOnePopup(onDismissRequest = onDismiss, stageLayout = true, stageScaled = false) {
         Box(
             Modifier.fillMaxSize().background(page)
                 .focusRequester(focus)
@@ -302,7 +302,7 @@ internal fun ProgrammeDayPage(
                 DayPanel(dayOrder, day, today, onDays, Modifier.width(280.mpx).fillMaxHeight())
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     when {
-                        loaded == null -> app.done.dynamic.ui.components.OwnTVSpinner(sizeDp = 28, modifier = Modifier.align(Alignment.Center))
+                        loaded == null -> app.done.dynamic.ui.components.DOneSpinner(sizeDp = 28, modifier = Modifier.align(Alignment.Center))
                         list.isEmpty() -> Text(
                             stringResource(R.string.content_epg_no_programme), style = stageText(20, 500), color = StageColors.Muted,
                             modifier = Modifier.align(Alignment.Center),

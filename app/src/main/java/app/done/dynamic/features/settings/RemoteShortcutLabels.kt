@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.done.dynamic.R
 import app.done.dynamic.core.settings.RemoteShortcutAction
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.format.localizedInteger
 
 @Composable
@@ -38,30 +38,30 @@ internal fun remoteButtonLabel(keyCode: Int): String = when {
     }
 }
 
-internal fun remoteButtonIcon(keyCode: Int, fallbackAction: RemoteShortcutAction): OwnTVIcon = when {
+internal fun remoteButtonIcon(keyCode: Int, fallbackAction: RemoteShortcutAction): DOneIcon = when {
     keyCode in AndroidKeyEvent.KEYCODE_0..AndroidKeyEvent.KEYCODE_9 ||
-        keyCode in AndroidKeyEvent.KEYCODE_NUMPAD_0..AndroidKeyEvent.KEYCODE_NUMPAD_9 -> OwnTVIcon.MORE
+        keyCode in AndroidKeyEvent.KEYCODE_NUMPAD_0..AndroidKeyEvent.KEYCODE_NUMPAD_9 -> DOneIcon.MORE
     else -> when (keyCode) {
-        AndroidKeyEvent.KEYCODE_CHANNEL_UP -> OwnTVIcon.REMOTE_CHANNEL_UP
-        AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> OwnTVIcon.REMOTE_CHANNEL_DOWN
-        AndroidKeyEvent.KEYCODE_MEDIA_REWIND -> OwnTVIcon.REWIND
-        AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> OwnTVIcon.FORWARD
-        AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS -> OwnTVIcon.SKIP_PREVIOUS
-        AndroidKeyEvent.KEYCODE_MEDIA_NEXT -> OwnTVIcon.SKIP_NEXT
-        AndroidKeyEvent.KEYCODE_LAST_CHANNEL -> OwnTVIcon.HISTORY
+        AndroidKeyEvent.KEYCODE_CHANNEL_UP -> DOneIcon.REMOTE_CHANNEL_UP
+        AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> DOneIcon.REMOTE_CHANNEL_DOWN
+        AndroidKeyEvent.KEYCODE_MEDIA_REWIND -> DOneIcon.REWIND
+        AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> DOneIcon.FORWARD
+        AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS -> DOneIcon.SKIP_PREVIOUS
+        AndroidKeyEvent.KEYCODE_MEDIA_NEXT -> DOneIcon.SKIP_NEXT
+        AndroidKeyEvent.KEYCODE_LAST_CHANNEL -> DOneIcon.HISTORY
         AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
         AndroidKeyEvent.KEYCODE_MEDIA_PLAY,
-        -> OwnTVIcon.PLAY
-        AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> OwnTVIcon.PAUSE
-        AndroidKeyEvent.KEYCODE_GUIDE -> OwnTVIcon.EPG
-        AndroidKeyEvent.KEYCODE_INFO -> OwnTVIcon.INFO
-        AndroidKeyEvent.KEYCODE_MENU -> OwnTVIcon.MENU
-        AndroidKeyEvent.KEYCODE_CAPTIONS -> OwnTVIcon.SUBTITLE
+        -> DOneIcon.PLAY
+        AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> DOneIcon.PAUSE
+        AndroidKeyEvent.KEYCODE_GUIDE -> DOneIcon.EPG
+        AndroidKeyEvent.KEYCODE_INFO -> DOneIcon.INFO
+        AndroidKeyEvent.KEYCODE_MENU -> DOneIcon.MENU
+        AndroidKeyEvent.KEYCODE_CAPTIONS -> DOneIcon.SUBTITLE
         AndroidKeyEvent.KEYCODE_PROG_RED,
         AndroidKeyEvent.KEYCODE_PROG_GREEN,
         AndroidKeyEvent.KEYCODE_PROG_YELLOW,
         AndroidKeyEvent.KEYCODE_PROG_BLUE,
-        -> OwnTVIcon.LIVE_DOT
+        -> DOneIcon.LIVE_DOT
         else -> remoteActionIcon(fallbackAction)
     }
 }
@@ -100,28 +100,28 @@ internal fun remoteActionLabel(action: RemoteShortcutAction): String = stringRes
     },
 )
 
-internal fun remoteActionIcon(action: RemoteShortcutAction): OwnTVIcon = when (action) {
-    RemoteShortcutAction.OPEN_HOME -> OwnTVIcon.HOME
-    RemoteShortcutAction.OPEN_LIVE_TV, RemoteShortcutAction.RETURN_TO_LIVE -> OwnTVIcon.LIVE_TV
-    RemoteShortcutAction.OPEN_MOVIES -> OwnTVIcon.MOVIES
-    RemoteShortcutAction.OPEN_SERIES -> OwnTVIcon.SERIES
-    RemoteShortcutAction.OPEN_DOWNLOADS -> OwnTVIcon.DOWNLOADS
-    RemoteShortcutAction.OPEN_GUIDE -> OwnTVIcon.EPG
-    RemoteShortcutAction.OPEN_SEARCH -> OwnTVIcon.SEARCH
-    RemoteShortcutAction.OPEN_SETTINGS -> OwnTVIcon.SETTINGS
-    RemoteShortcutAction.OPEN_PROFILE_SWITCHER -> OwnTVIcon.PERSON
-    RemoteShortcutAction.OPEN_PLAYLIST_SWITCHER -> OwnTVIcon.PLAYLIST
-    RemoteShortcutAction.CONTINUE_LAST_WATCHED, RemoteShortcutAction.PLAY_PAUSE -> OwnTVIcon.PLAY
-    RemoteShortcutAction.FOCUS_NOW_PLAYING -> OwnTVIcon.FOCUS_HIGHLIGHT
-    RemoteShortcutAction.EXPAND_NOW_PLAYING -> OwnTVIcon.EXPAND
-    RemoteShortcutAction.ENTER_MINI_PLAYER -> OwnTVIcon.PIP
-    RemoteShortcutAction.ENTER_AUDIO_MODE, RemoteShortcutAction.OPEN_AUDIO_CONTROLS -> OwnTVIcon.AUDIO
-    RemoteShortcutAction.PAGE_TOWARD_FIRST, RemoteShortcutAction.JUMP_TO_FIRST -> OwnTVIcon.SKIP_PREVIOUS
-    RemoteShortcutAction.PAGE_TOWARD_LAST, RemoteShortcutAction.JUMP_TO_LAST -> OwnTVIcon.SKIP_NEXT
-    RemoteShortcutAction.OPEN_SUBTITLE_CONTROLS -> OwnTVIcon.SUBTITLE
-    RemoteShortcutAction.OPEN_ASPECT_CONTROLS -> OwnTVIcon.ASPECT
-    RemoteShortcutAction.TOGGLE_PLAYBACK_INFO -> OwnTVIcon.INFO
-    RemoteShortcutAction.PREVIOUS_CHANNEL -> OwnTVIcon.HISTORY
-    RemoteShortcutAction.TOGGLE_FAVORITE -> OwnTVIcon.FAVORITE
-    RemoteShortcutAction.RECORD_OR_DOWNLOAD -> OwnTVIcon.REC
+internal fun remoteActionIcon(action: RemoteShortcutAction): DOneIcon = when (action) {
+    RemoteShortcutAction.OPEN_HOME -> DOneIcon.HOME
+    RemoteShortcutAction.OPEN_LIVE_TV, RemoteShortcutAction.RETURN_TO_LIVE -> DOneIcon.LIVE_TV
+    RemoteShortcutAction.OPEN_MOVIES -> DOneIcon.MOVIES
+    RemoteShortcutAction.OPEN_SERIES -> DOneIcon.SERIES
+    RemoteShortcutAction.OPEN_DOWNLOADS -> DOneIcon.DOWNLOADS
+    RemoteShortcutAction.OPEN_GUIDE -> DOneIcon.EPG
+    RemoteShortcutAction.OPEN_SEARCH -> DOneIcon.SEARCH
+    RemoteShortcutAction.OPEN_SETTINGS -> DOneIcon.SETTINGS
+    RemoteShortcutAction.OPEN_PROFILE_SWITCHER -> DOneIcon.PERSON
+    RemoteShortcutAction.OPEN_PLAYLIST_SWITCHER -> DOneIcon.PLAYLIST
+    RemoteShortcutAction.CONTINUE_LAST_WATCHED, RemoteShortcutAction.PLAY_PAUSE -> DOneIcon.PLAY
+    RemoteShortcutAction.FOCUS_NOW_PLAYING -> DOneIcon.FOCUS_HIGHLIGHT
+    RemoteShortcutAction.EXPAND_NOW_PLAYING -> DOneIcon.EXPAND
+    RemoteShortcutAction.ENTER_MINI_PLAYER -> DOneIcon.PIP
+    RemoteShortcutAction.ENTER_AUDIO_MODE, RemoteShortcutAction.OPEN_AUDIO_CONTROLS -> DOneIcon.AUDIO
+    RemoteShortcutAction.PAGE_TOWARD_FIRST, RemoteShortcutAction.JUMP_TO_FIRST -> DOneIcon.SKIP_PREVIOUS
+    RemoteShortcutAction.PAGE_TOWARD_LAST, RemoteShortcutAction.JUMP_TO_LAST -> DOneIcon.SKIP_NEXT
+    RemoteShortcutAction.OPEN_SUBTITLE_CONTROLS -> DOneIcon.SUBTITLE
+    RemoteShortcutAction.OPEN_ASPECT_CONTROLS -> DOneIcon.ASPECT
+    RemoteShortcutAction.TOGGLE_PLAYBACK_INFO -> DOneIcon.INFO
+    RemoteShortcutAction.PREVIOUS_CHANNEL -> DOneIcon.HISTORY
+    RemoteShortcutAction.TOGGLE_FAVORITE -> DOneIcon.FAVORITE
+    RemoteShortcutAction.RECORD_OR_DOWNLOAD -> DOneIcon.REC
 }

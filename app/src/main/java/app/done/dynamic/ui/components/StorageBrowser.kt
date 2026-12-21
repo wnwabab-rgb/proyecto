@@ -147,7 +147,7 @@ private fun StorageBrowserContent(
             // matter how long the listing is, and the list still opens focused so navigating first
             // costs nothing.
             if (mode == BrowseMode.FOLDER && current != null) {
-                app.done.dynamic.ui.stage.StageButton(stringResource(R.string.setup_use_folder), onClick = { current?.let(onPick) }, icon = OwnTVIcon.CHECK, height = 56.mpx, textSize = 19, tinted = true, modifier = Modifier.fillMaxWidth().padding(bottom = 10.mpx))
+                app.done.dynamic.ui.stage.StageButton(stringResource(R.string.setup_use_folder), onClick = { current?.let(onPick) }, icon = DOneIcon.CHECK, height = 56.mpx, textSize = 19, tinted = true, modifier = Modifier.fillMaxWidth().padding(bottom = 10.mpx))
             }
 
             // Cap the list to the screen (minus dialog chrome) so the footer buttons stay reachable.
@@ -155,19 +155,19 @@ private fun StorageBrowserContent(
                 if (dir == null) {
                     if (!hasAccess) {
                         item {
-                            BrowserRow(OwnTVIcon.SETTINGS, stringResource(R.string.setup_grant_storage_access), Modifier.focusRequester(firstFocus)) {
+                            BrowserRow(DOneIcon.SETTINGS, stringResource(R.string.setup_grant_storage_access), Modifier.focusRequester(firstFocus)) {
                                 StorageAccess.openStoragePermissionSettings(context)
                             }
                         }
                     }
                     itemsIndexed(roots) { i, root ->
                         val m = if (i == 0 && hasAccess) Modifier.focusRequester(firstFocus) else Modifier
-                        BrowserRow(OwnTVIcon.DOWNLOADS, root.displayLabel(), m) { current = root.file }
+                        BrowserRow(DOneIcon.DOWNLOADS, root.displayLabel(), m) { current = root.file }
                     }
                 } else {
-                    item { BrowserRow(OwnTVIcon.BACK, stringResource(R.string.setup_from_current_folder), Modifier.focusRequester(firstFocus)) { current = dir.parentFile } }
-                    itemsIndexed(folders) { _, f -> BrowserRow(OwnTVIcon.DOWNLOADS, f.name) { current = f } }
-                    itemsIndexed(files) { _, f -> BrowserRow(OwnTVIcon.PLAYLIST, f.name) { onPick(f) } }
+                    item { BrowserRow(DOneIcon.BACK, stringResource(R.string.setup_from_current_folder), Modifier.focusRequester(firstFocus)) { current = dir.parentFile } }
+                    itemsIndexed(folders) { _, f -> BrowserRow(DOneIcon.DOWNLOADS, f.name) { current = f } }
+                    itemsIndexed(files) { _, f -> BrowserRow(DOneIcon.PLAYLIST, f.name) { onPick(f) } }
                 }
             }
 
@@ -177,7 +177,7 @@ private fun StorageBrowserContent(
                         current?.let { runCatching { File(it, StorageAccess.sanitize(name)).mkdirs() } }
                         refresh++
                     }
-                }, icon = OwnTVIcon.ADD, height = 56.mpx, textSize = 19)
+                }, icon = DOneIcon.ADD, height = 56.mpx, textSize = 19)
                 app.done.dynamic.ui.stage.StageButton(stringResource(R.string.common_cancel), onClick = onDismiss, height = 56.mpx, textSize = 19)
             }
         }
@@ -196,7 +196,7 @@ private fun NewFolderDialog(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
     app.done.dynamic.ui.stage.StagePopup(onDismiss = onDismiss, title = null, eyebrow = null, width = 756.mpx) {
         Text(stringResource(R.string.setup_new_folder), style = app.done.dynamic.ui.theme.stageText(38, 800), color = app.done.dynamic.ui.theme.StageColors.Text, modifier = Modifier.padding(bottom = 22.mpx))
         app.done.dynamic.features.settings.StageFieldRow(
-            icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+            icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
             label = stringResource(R.string.setup_folder_name),
             value = name,
             onValueChange = { name = it },
@@ -218,7 +218,7 @@ private fun StorageAccess.StorageRoot.displayLabel(): String = when (kind) {
 }
 
 @Composable
-private fun BrowserRow(icon: OwnTVIcon, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun BrowserRow(icon: DOneIcon, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     app.done.dynamic.ui.stage.StagePopupOption(
         title = label, onClick = onClick, modifier = modifier,
         leading = { app.done.dynamic.ui.stage.StagePopupIcon(icon) },

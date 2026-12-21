@@ -25,7 +25,7 @@ import kotlinx.coroutines.delay
  * redraw and no recomposition.
  */
 @Composable
-fun OwnTVSpinner(
+fun DOneSpinner(
     modifier: Modifier = Modifier,
     sizeDp: Int = 44,
     color: Color = app.done.dynamic.ui.theme.stageAccent.accent,
@@ -52,7 +52,7 @@ fun OwnTVSpinner(
     }
 }
 
-/** One turn of [OwnTVSpinner], as before it was stepped. */
+/** One turn of [DOneSpinner], as before it was stepped. */
 private const val SPINNER_TURN_MS = 900L
 
 /** Positions per turn: 16 is about 18 redraws a second instead of the display's 60. */

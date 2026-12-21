@@ -54,7 +54,7 @@ import app.done.dynamic.features.settings.data.BrowseColumnDividerSpace
 import app.done.dynamic.features.settings.data.BrowseContainerPadding
 import app.done.dynamic.features.settings.data.defaultPanelShares
 import app.done.dynamic.ui.components.ContentPanelFill
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.PreviewPanelFill
 import app.done.dynamic.ui.components.restoreAfterDialogClose
 
@@ -129,9 +129,9 @@ fun PanelWidthSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) 
                 val value = SettingValue.Opens(stringResource(if (enabled) R.string.settings_live_latency_custom else R.string.settings_subtitle_default))
                 StageSettingRow(
                     icon = when (section) {
-                        PanelSection.LIVE -> OwnTVIcon.LIVE_TV
-                        PanelSection.MOVIES -> OwnTVIcon.MOVIES
-                        PanelSection.SERIES -> OwnTVIcon.SERIES
+                        PanelSection.LIVE -> DOneIcon.LIVE_TV
+                        PanelSection.MOVIES -> DOneIcon.MOVIES
+                        PanelSection.SERIES -> DOneIcon.SERIES
                     },
                     title = title,
                     desc = if (stageWidths != null) {
@@ -505,12 +505,12 @@ internal fun StepRow(
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 22.mpx), verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = app.done.dynamic.ui.theme.stageText(19, 600), color = app.done.dynamic.ui.theme.StageColors.Text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            OwnTVIcon(OwnTVIcon.CHEVRON, if (value > minimum) app.done.dynamic.ui.theme.StageColors.Muted else app.done.dynamic.ui.theme.StageColors.Dim, Modifier.size(20.mpx).graphicsLayer { rotationZ = 180f })
+            DOneIcon(DOneIcon.CHEVRON, if (value > minimum) app.done.dynamic.ui.theme.StageColors.Muted else app.done.dynamic.ui.theme.StageColors.Dim, Modifier.size(20.mpx).graphicsLayer { rotationZ = 180f })
             Text(
                 stringResource(R.string.common_percent, value), style = app.done.dynamic.ui.theme.stageText(20, 800),
                 color = app.done.dynamic.ui.theme.stageAccent.accent, textAlign = TextAlign.Center, modifier = Modifier.width(84.mpx),
             )
-            OwnTVIcon(OwnTVIcon.CHEVRON, if (value < maximum) app.done.dynamic.ui.theme.StageColors.Muted else app.done.dynamic.ui.theme.StageColors.Dim, Modifier.size(20.mpx))
+            DOneIcon(DOneIcon.CHEVRON, if (value < maximum) app.done.dynamic.ui.theme.StageColors.Muted else app.done.dynamic.ui.theme.StageColors.Dim, Modifier.size(20.mpx))
         }
     }
 }

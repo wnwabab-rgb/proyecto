@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVSpinner
+import app.done.dynamic.ui.components.DOneSpinner
 
 /**
  * Shown while the database is upgraded to a new version's format ([app.done.dynamic.core.database.DatabaseUpgrade]):
@@ -42,7 +42,7 @@ fun DatabaseMigrationScreen() {
             verticalArrangement = Arrangement.spacedBy(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            OwnTVSpinner()
+            DOneSpinner()
             Text(stringResource(R.string.database_migration_title), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Text(stringResource(R.string.database_migration_body), fontSize = 18.sp, color = Color(0xFFCFCFD6))
             Text(stringResource(R.string.database_migration_keep), fontSize = 16.sp, color = Color(0xFF8A8A94))

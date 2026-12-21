@@ -1,13 +1,13 @@
 package app.done.dynamic.features.shell.components
 
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 
 /** One searchable settings row: its group breadcrumb, title, extra keywords, and action. */
 internal class SettingsSearchEntry(
     val group: String,
     val title: String,
     keywords: String,
-    val icon: OwnTVIcon,
+    val icon: DOneIcon,
     val tone: TileTone,
     val chip: String? = null,
     val chipTone: TileTone = TileTone.PRIMARY,

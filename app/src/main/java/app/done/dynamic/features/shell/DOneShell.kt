@@ -76,7 +76,7 @@ import app.done.dynamic.core.settings.RemoteShortcutAction
 import app.done.dynamic.core.settings.RemoteShortcutBindings
 import app.done.dynamic.player.MiniPlayer
 import app.done.dynamic.player.MpvVideoSurface
-import app.done.dynamic.player.OwnTVPlayer
+import app.done.dynamic.player.DOnePlayer
 import app.done.dynamic.player.PlayerHud
 import app.done.dynamic.features.shell.components.AvatarPickerDialog
 import app.done.dynamic.features.shell.components.ExitDialog
@@ -87,7 +87,7 @@ import androidx.compose.ui.res.stringResource
 import app.done.dynamic.player.alignment
 import app.done.dynamic.ui.theme.mpx
 import app.done.dynamic.ui.stage.stageBackground
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.LocalRemoteShortcuts
 import app.done.dynamic.ui.components.RemoteShortcutEnvironment
 import app.done.dynamic.ui.theme.LocalGlass
@@ -108,7 +108,7 @@ internal enum class PlayerMode { NONE, FULLSCREEN, MINI, AUDIO }
  * single-pane sectioned screen; browse sections keep the Folder Rail → Content → Preview layout.
  */
 @Composable
-fun OwnTVShell(
+fun DOneShell(
     selectedSection: MainSection,
     visibleSections: Set<MainSection>,
     onSelectSection: (MainSection) -> Unit,
@@ -225,7 +225,7 @@ fun OwnTVShell(
     var myListDetailSeen by remember { mutableStateOf(false) }
     var restoreTrendingSearchFocus by remember { mutableStateOf(false) }
     var trendingSearchActive by remember { mutableStateOf(false) }
-    val player = koinInject<OwnTVPlayer>()
+    val player = koinInject<DOnePlayer>()
     val channelVersions = koinInject<app.done.dynamic.core.live.ChannelVersions>()
     // Docked mini-player size (% of screen width) + position, configurable in Settings and from the
     // mini-player's own controls. Read straight from settings so both entry points stay in sync.
@@ -2492,7 +2492,7 @@ fun OwnTVShell(
             )
     }
     if (showPlaylistPicker) {
-        app.done.dynamic.ui.components.OwnTVPopup(onDismissRequest = { showPlaylistPicker = false }, stageLayout = true) {
+        app.done.dynamic.ui.components.DOnePopup(onDismissRequest = { showPlaylistPicker = false }, stageLayout = true) {
             app.done.dynamic.features.shell.components.StagePlaylistMenu(
                 playlists = playlists,
                 activeId = activePlaylistId,

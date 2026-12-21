@@ -38,7 +38,7 @@ import app.done.dynamic.core.parser.XtreamAccountCache
 import app.done.dynamic.core.parser.XtreamClient
 import app.done.dynamic.core.settings.ClockColors
 import app.done.dynamic.core.weather.WeatherInfo
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.stage.StageFocus
 import app.done.dynamic.ui.stage.StageSurface
 import app.done.dynamic.ui.theme.StageColors
@@ -153,12 +153,12 @@ fun DOneHubScreen(
             ) {
                 StageClock(null, false, clockColors)
                 HubTopIconBtn(
-                    icon = OwnTVIcon.SETTINGS,
+                    icon = DOneIcon.SETTINGS,
                     onClick = onOpenSettings,
                     modifier = Modifier.focusRequester(topActionsFocus),
                 )
                 HubTopIconBtn(
-                    icon = OwnTVIcon.POWER,
+                    icon = DOneIcon.POWER,
                     onClick = onExitApp,
                 )
             }
@@ -183,7 +183,7 @@ fun DOneHubScreen(
                 ) {
                     if (showLiveTv) {
                         HubPrimaryCard(
-                            icon = OwnTVIcon.LIVE_TV,
+                            icon = DOneIcon.LIVE_TV,
                             title = "Emisiones en directo",
                             subtitle = "Canales en vivo",
                             accent = accent,
@@ -195,7 +195,7 @@ fun DOneHubScreen(
                     }
                     if (showLibrary) {
                         HubPrimaryCard(
-                            icon = OwnTVIcon.MOVIES,
+                            icon = DOneIcon.MOVIES,
                             title = "Biblioteca",
                             subtitle = if (vodSyncing) "Actualizando catálogo…" else "Películas, series y continuar viendo",
                             accent = accent,
@@ -209,10 +209,10 @@ fun DOneHubScreen(
             }
 
             val quickActions = buildList {
-                if (showGuide) add(HubQuickAction(OwnTVIcon.EPG, "Guía TV", onOpenGuide))
-                if (showRadio) add(HubQuickAction(OwnTVIcon.HEADPHONES, "Radio", onOpenRadio))
-                add(HubQuickAction(OwnTVIcon.FAVORITE, "Mi lista", onOpenMyList))
-                add(HubQuickAction(OwnTVIcon.SEARCH, "Buscar", onOpenSearch))
+                if (showGuide) add(HubQuickAction(DOneIcon.EPG, "Guía TV", onOpenGuide))
+                if (showRadio) add(HubQuickAction(DOneIcon.HEADPHONES, "Radio", onOpenRadio))
+                add(HubQuickAction(DOneIcon.FAVORITE, "Mi lista", onOpenMyList))
+                add(HubQuickAction(DOneIcon.SEARCH, "Buscar", onOpenSearch))
             }
 
             Row(
@@ -268,14 +268,14 @@ fun DOneHubScreen(
 }
 
 private data class HubQuickAction(
-    val icon: OwnTVIcon,
+    val icon: DOneIcon,
     val label: String,
     val onClick: () -> Unit,
 )
 
 @Composable
 private fun HubTopIconBtn(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -289,7 +289,7 @@ private fun HubTopIconBtn(
         modifier = modifier.size(54.mpx),
         contentAlignment = Alignment.Center,
     ) { focused ->
-        OwnTVIcon(
+        DOneIcon(
             icon = icon,
             tint = if (focused) accent else StageColors.Muted,
             modifier = Modifier.size(28.mpx),
@@ -299,7 +299,7 @@ private fun HubTopIconBtn(
 
 @Composable
 private fun HubPrimaryCard(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     title: String,
     subtitle: String,
     accent: Color,
@@ -321,7 +321,7 @@ private fun HubPrimaryCard(
                 .padding(horizontal = 36.mpx, vertical = 32.mpx),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            OwnTVIcon(
+            DOneIcon(
                 icon = icon,
                 tint = accent,
                 modifier = Modifier.size(74.mpx),
@@ -348,7 +348,7 @@ private fun HubPrimaryCard(
 
 @Composable
 private fun HubSecondaryTile(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     label: String,
     accent: Color,
     onClick: () -> Unit,
@@ -369,7 +369,7 @@ private fun HubSecondaryTile(
                 .padding(horizontal = 26.mpx, vertical = 24.mpx),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            OwnTVIcon(
+            DOneIcon(
                 icon = icon,
                 tint = accent,
                 modifier = Modifier.size(52.mpx),

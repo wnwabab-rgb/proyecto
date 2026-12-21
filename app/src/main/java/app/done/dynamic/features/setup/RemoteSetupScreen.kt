@@ -37,7 +37,7 @@ import app.done.dynamic.R
 import app.done.dynamic.core.companion.CompanionLink
 import app.done.dynamic.core.companion.CompanionPayload
 import app.done.dynamic.core.companion.CompanionServerState
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.companionLockedText
 import app.done.dynamic.ui.components.displayText
 import app.done.dynamic.ui.stage.StageFocus
@@ -213,7 +213,7 @@ fun RemoteSetupScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.mpx),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OwnTVIcon(OwnTVIcon.REFRESH, if (focused) Color.White else accent, Modifier.size(20.mpx))
+                        DOneIcon(DOneIcon.REFRESH, if (focused) Color.White else accent, Modifier.size(20.mpx))
                         Text(
                             text = "Nuevo PIN",
                             style = stageText(18, 700),

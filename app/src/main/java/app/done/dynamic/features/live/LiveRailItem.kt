@@ -1,7 +1,7 @@
 package app.done.dynamic.features.live
 
 import androidx.compose.runtime.Immutable
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.core.live.LiveKey
 
 /** A rail entry. Favorites/History carry an [icon] rendered inline before the title. */
@@ -9,7 +9,7 @@ import app.done.dynamic.core.live.LiveKey
 data class LiveRailItem(
     val key: LiveKey,
     val title: String? = null,
-    val icon: OwnTVIcon? = null,
+    val icon: DOneIcon? = null,
     val providerName: String? = null,
     /** The playlist a folder belongs to: its mark in the Movies / Series category list. */
     val sourceId: Long? = null,

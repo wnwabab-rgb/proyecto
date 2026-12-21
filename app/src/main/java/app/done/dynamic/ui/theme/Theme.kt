@@ -39,7 +39,7 @@ val LocalFocusBorderWidth = staticCompositionLocalOf { Dimens.FocusBorderWidth }
 val FocusBorderWidthChoices = listOf(1, 2, 4, 6)
 
 /** Map the resolved OwnTV tokens onto a tv-material3 M3 [ColorScheme]. */
-private fun schemeFrom(c: OwnTVColors): ColorScheme =
+private fun schemeFrom(c: DOneColors): ColorScheme =
     if (c.isDark) {
         darkColorScheme(
             primary = c.primary,
@@ -89,7 +89,7 @@ private fun schemeFrom(c: OwnTVColors): ColorScheme =
     }
 
 @Composable
-fun OwnTVTheme(
+fun DOneTheme(
     themeMode: ThemeMode,
     accent: AccentColor,
     systemInDarkTheme: Boolean,
@@ -105,7 +105,7 @@ fun OwnTVTheme(
 ) {
     val useDark = true
 
-    val colors = ownTvColors(
+    val colors = dOneColors(
         isDark = useDark,
         accent = accent,
         customAccent = customAccent,
@@ -116,7 +116,7 @@ fun OwnTVTheme(
     val showFocusedPosterTitle by app.done.dynamic.player.PlaybackUiPrefs.showFocusedPosterTitle.collectAsStateWithLifecycle()
 
     CompositionLocalProvider(
-        LocalOwnTVColors provides colors,
+        LocalDOneColors provides colors,
         LocalShowPosterTitles provides showPosterTitles,
         LocalShowFocusedPosterTitle provides showFocusedPosterTitle,
         LocalStagePalette provides if (useDark) StagePalette.Dark else StagePalette.Light,
@@ -130,16 +130,16 @@ fun OwnTVTheme(
     ) {
         MaterialTheme(
             colorScheme = schemeFrom(colors),
-            typography = ownTVTypography(LocalMainFontFamily.current),
+            typography = dOneTypography(LocalMainFontFamily.current),
             content = content,
         )
     }
 }
 
-/** Convenience accessor: `OwnTVTheme.colors.focusBorder`. */
-object OwnTVTheme {
-    val colors: OwnTVColors
+/** Convenience accessor: `DOneTheme.colors.focusBorder`. */
+object DOneTheme {
+    val colors: DOneColors
         @Composable
         @ReadOnlyComposable
-        get() = LocalOwnTVColors.current
+        get() = LocalDOneColors.current
 }

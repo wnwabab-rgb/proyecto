@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.done.dynamic.core.theme.AccentColor
-import app.done.dynamic.ui.theme.OwnTVTheme
+import app.done.dynamic.ui.theme.DOneTheme
 import app.done.dynamic.ui.theme.PopupFontTheme
 import app.done.dynamic.core.theme.ThemeMode
 
@@ -26,7 +26,7 @@ class FontFallbackQaActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            OwnTVTheme(
+            DOneTheme(
                 themeMode = ThemeMode.DARK,
                 accent = AccentColor.TEAL,
                 systemInDarkTheme = true,

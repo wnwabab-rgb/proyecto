@@ -26,7 +26,7 @@ import org.koin.androidx.compose.koinViewModel
 import androidx.tv.material3.Text
 import app.done.dynamic.R
 import app.done.dynamic.core.metadata.MetadataConfig
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.StageColors
 import app.done.dynamic.ui.theme.mpx
 import app.done.dynamic.ui.theme.stageText
@@ -208,7 +208,7 @@ fun MetadataSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         StageSettingsHeading(stringResource(R.string.settings_metadata_library_details), null, first = true)
         val tmdbOn = mode.enrich
         StageSettingRow(
-            icon = OwnTVIcon.MOVIES,
+            icon = DOneIcon.MOVIES,
             title = "Enriquecimiento con TMDB",
             desc = "Activado completa automáticamente logos, país, dirección, reparto, sinopsis y tráilers faltantes usando tu API Key de TMDB.",
             value = SettingValue.Switch(tmdbOn),
@@ -224,7 +224,7 @@ fun MetadataSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             val langTitle = stringResource(R.string.settings_metadata_language)
             val langValue = SettingValue.Choice(tmdbLangName(language))
             StageSettingRow(
-                icon = OwnTVIcon.LANGUAGE,
+                icon = DOneIcon.LANGUAGE,
                 title = langTitle,
                 desc = stringResource(R.string.settings_line_metadata_language),
                 value = langValue,
@@ -239,7 +239,7 @@ fun MetadataSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 if (storedKey.isBlank()) "Configurar clave" else maskSecret(storedKey),
             )
             StageSettingRow(
-                icon = OwnTVIcon.GEAR,
+                icon = DOneIcon.GEAR,
                 title = advTitle,
                 desc = "Ingresá tu clave gratuita de TMDB (v3) para conectar directamente",
                 value = advValue,
@@ -253,7 +253,7 @@ fun MetadataSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             )
             val testLabel = stringResource(R.string.settings_metadata_test_connection)
             StageFieldRow(
-                icon = OwnTVIcon.SEARCH,
+                icon = DOneIcon.SEARCH,
                 label = testLabel,
                 value = testTitle,
                 onValueChange = { testTitle = it },
@@ -445,11 +445,11 @@ private fun AdvancedMetadataPopup(
             subtitle = stringResource(R.string.settings_metadata_key_from_phone_desc),
             onClick = onRemote,
             modifier = Modifier.focusRequester(firstFocus),
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.SHARE) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.SHARE) },
         )
         Column(Modifier.padding(top = 10.mpx), verticalArrangement = Arrangement.spacedBy(12.mpx)) {
             app.done.dynamic.features.settings.StageFieldRow(
-                icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+                icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
                 label = stringResource(R.string.settings_tmdb_api_key),
                 value = key,
                 onValueChange = onKeyChange,

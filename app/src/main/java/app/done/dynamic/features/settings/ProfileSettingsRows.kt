@@ -44,8 +44,8 @@ import app.done.dynamic.core.repository.SourceRepository
 import app.done.dynamic.features.profiles.ProfileEditorDialog
 import app.done.dynamic.features.profiles.ProfileGateSessionViewModel
 import app.done.dynamic.features.profiles.ProfilesViewModel
-import app.done.dynamic.ui.components.OwnTVAvatar
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneAvatar
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.longPressMenuGuard
 import app.done.dynamic.ui.stage.StageButton
 import app.done.dynamic.ui.stage.StageFocus
@@ -133,7 +133,7 @@ internal fun ProfileSettingsRows(onOpenBackup: (() -> Unit)? = null) {
         val pinTag = stringResource(R.string.profiles_pin).uppercase()
         val accent = stageAccent.accent
         StageSettingRow(
-            icon = OwnTVIcon.PERSON,
+            icon = DOneIcon.PERSON,
             title = p.name,
             desc = line,
             value = SettingValue.Custom {
@@ -141,7 +141,7 @@ internal fun ProfileSettingsRows(onOpenBackup: (() -> Unit)? = null) {
                     if (inUse) StageTag(inUseTag, tint = accent)
                     if (p.isKids) StageTag(kidsTag)
                     if (p.pinHash != null) StageTag(pinTag)
-                    OwnTVIcon(OwnTVIcon.CHEVRON, StageColors.Muted, Modifier.size(20.mpx))
+                    DOneIcon(DOneIcon.CHEVRON, StageColors.Muted, Modifier.size(20.mpx))
                 }
             },
             onClick = { returnTo = p.id; guarded(p) { inspecting = p } },
@@ -155,7 +155,7 @@ internal fun ProfileSettingsRows(onOpenBackup: (() -> Unit)? = null) {
     val hasKidsProfile = remember(profiles) { profiles.any { it.isKids } }
     val hasAdultProfile = remember(profiles) { profiles.any { !it.isKids } }
     StageSettingRow(
-        icon = OwnTVIcon.STAR,
+        icon = DOneIcon.STAR,
         title = "Perfil Kids (Infantil)",
         desc = if (hasKidsProfile) {
             "Activo con tu lista actual · Oculta contenido adulto, deportes, radio y TV sin canales infantiles"
@@ -197,7 +197,7 @@ internal fun ProfileSettingsRows(onOpenBackup: (() -> Unit)? = null) {
     )
 
     StageSettingRow(
-        icon = OwnTVIcon.SPARKLE,
+        icon = DOneIcon.SPARKLE,
         title = stringResource(R.string.settings_profile_add),
         desc = "Elegí si comparte tu lista actual o carga una nueva desde el remoto",
         value = null,
@@ -207,7 +207,7 @@ internal fun ProfileSettingsRows(onOpenBackup: (() -> Unit)? = null) {
     )
     if (onOpenBackup != null) {
         StageSettingRow(
-            icon = OwnTVIcon.DOWNLOADS,
+            icon = DOneIcon.DOWNLOADS,
             title = stringResource(R.string.settings_backup_restore),
             desc = "Exportar o restaurar perfiles, fuentes y configuración",
             value = SettingValue.Opens(stringResource(R.string.settings_backup_remote)),
@@ -251,7 +251,7 @@ internal fun ProfileSettingsRows(onOpenBackup: (() -> Unit)? = null) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.mpx)) {
                 StageSettingRow(
-                    icon = OwnTVIcon.PLAYLIST,
+                    icon = DOneIcon.PLAYLIST,
                     title = "Usar la misma lista",
                     desc = "Crea el perfil al instante compartiendo tus listas actuales",
                     value = null,
@@ -262,7 +262,7 @@ internal fun ProfileSettingsRows(onOpenBackup: (() -> Unit)? = null) {
                     modifier = Modifier.focusRequester(sameListFocus),
                 )
                 StageSettingRow(
-                    icon = OwnTVIcon.PHONE,
+                    icon = DOneIcon.PHONE,
                     title = "Agregar una lista nueva (desde el remoto)",
                     desc = "Abrí el QR para elegir nombre, avatar y cargar la nueva lista",
                     value = null,
@@ -352,7 +352,7 @@ private fun ProfileDetailPopup(
             if (canDelete) {
                 StageButton(
                     text = stringResource(R.string.common_delete),
-                    icon = OwnTVIcon.TRASH,
+                    icon = DOneIcon.TRASH,
                     onClick = onDelete,
                     height = 52.mpx,
                     textSize = 18,
@@ -366,7 +366,7 @@ private fun ProfileDetailPopup(
             )
             StageButton(
                 text = "Editar perfil",
-                icon = OwnTVIcon.PENCIL,
+                icon = DOneIcon.PENCIL,
                 onClick = onEdit,
                 height = 52.mpx,
                 textSize = 18,
@@ -381,7 +381,7 @@ private fun ProfileDetailPopup(
             horizontalArrangement = Arrangement.spacedBy(18.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OwnTVAvatar(
+            DOneAvatar(
                 avatarId = profile.avatarId,
                 imagePath = profile.avatarPath.orEmpty(),
                 modifier = Modifier.size(64.mpx),
@@ -425,7 +425,7 @@ private fun ProfileDetailPopup(
                 horizontalArrangement = Arrangement.spacedBy(14.mpx),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OwnTVIcon(OwnTVIcon.PLAYLIST, accent, Modifier.size(22.mpx))
+                DOneIcon(DOneIcon.PLAYLIST, accent, Modifier.size(22.mpx))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = if (sources.size == 1) sources.first().name else "Listas vinculadas (${sources.size})",
@@ -567,7 +567,7 @@ private fun XtreamAccountCard(
                         .background(accent.copy(alpha = 0.16f), RoundedCornerShape(12.mpx)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    OwnTVIcon(OwnTVIcon.PLAYLIST, accent, Modifier.size(22.mpx))
+                    DOneIcon(DOneIcon.PLAYLIST, accent, Modifier.size(22.mpx))
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -632,7 +632,7 @@ private fun XtreamAccountCard(
                     color = if (focused) accent else StageColors.Muted,
                     maxLines = 1,
                 )
-                OwnTVIcon(OwnTVIcon.REFRESH, if (focused) accent else StageColors.Muted, Modifier.size(18.mpx))
+                DOneIcon(DOneIcon.REFRESH, if (focused) accent else StageColors.Muted, Modifier.size(18.mpx))
             }
         }
     }

@@ -60,14 +60,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
 import androidx.tv.material3.Text
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.StageAccent
 import app.done.dynamic.ui.theme.StageColors
 import app.done.dynamic.ui.theme.LocalStagePalette
 import app.done.dynamic.ui.theme.StagePalette
 import app.done.dynamic.ui.theme.StageRadii
 import app.done.dynamic.ui.theme.mpx
-import app.done.dynamic.ui.theme.ownTvTween
+import app.done.dynamic.ui.theme.dOneTween
 import app.done.dynamic.ui.theme.stageAccent
 import app.done.dynamic.ui.theme.stageShadow
 
@@ -210,8 +210,8 @@ fun Modifier.stageSelectedBar(accent: Color, verticalInset: Dp) = drawBehind {
 }
 
 @Composable
-private fun StageIcon(icon: OwnTVIcon, tint: Color, size: Dp, filled: Boolean = false) =
-    OwnTVIcon(icon, tint, Modifier.size(size), filled = filled)
+private fun StageIcon(icon: DOneIcon, tint: Color, size: Dp, filled: Boolean = false) =
+    DOneIcon(icon, tint, Modifier.size(size), filled = filled)
 
 // ---------------------------------------------------------------------------------------------
 // Buttons, pills, tools, segmented
@@ -228,7 +228,7 @@ fun StageButton(
     text: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    icon: OwnTVIcon? = null,
+    icon: DOneIcon? = null,
     iconFilled: Boolean = false,
     trailing: String? = null,
     round: Boolean = false,
@@ -236,7 +236,7 @@ fun StageButton(
     textSize: Int = 22,
     tinted: Boolean = false,
     /** A glyph after the label: the ▾ of "● Record ▾". */
-    trailingIcon: OwnTVIcon? = null,
+    trailingIcon: DOneIcon? = null,
 ) {
     val a = stageAccent
     val r = StageRadii.Button
@@ -272,7 +272,7 @@ fun StageButton(
  */
 @Composable
 fun StageExpandableIconButton(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -319,10 +319,10 @@ fun StagePill(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    icon: OwnTVIcon? = null,
+    icon: DOneIcon? = null,
     iconFilled: Boolean = false,
     small: String? = null,
-    trailingIcon: OwnTVIcon? = null,
+    trailingIcon: DOneIcon? = null,
     enabled: Boolean = true,
     highlighted: Boolean = false,
     /** Idle text in the dim colour: a choice that is currently off. */
@@ -368,9 +368,9 @@ fun StageTool(
     text: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    icon: OwnTVIcon? = null,
+    icon: DOneIcon? = null,
     value: String? = null,
-    trailingIcon: OwnTVIcon? = null,
+    trailingIcon: DOneIcon? = null,
     boxed: Boolean = false,
     /** The value in accent (the guide's category, "**Sky Cinema** ▾"). */
     valueAccent: Boolean = false,
@@ -450,7 +450,7 @@ fun StageSegmented(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    icons: List<OwnTVIcon?> = emptyList(),
+    icons: List<DOneIcon?> = emptyList(),
 ) {
     val a = stageAccent
     val optionFocus = remember(options.size) { List(options.size) { FocusRequester() } }
@@ -632,7 +632,7 @@ fun StageMenuItem(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    icon: OwnTVIcon? = null,
+    icon: DOneIcon? = null,
     iconFilled: Boolean = false,
     value: String? = null,
     checked: Boolean = false,
@@ -658,7 +658,7 @@ fun StageMenuItem(
             Text(text, style = stageText(19, 600), color = on ?: StageColors.MenuItemText, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (value != null) Text(value, style = stageText(15, 700), color = on ?: StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (checked) StageIcon(OwnTVIcon.CHECK, on ?: a.accent, 22.mpx)
+            if (checked) StageIcon(DOneIcon.CHECK, on ?: a.accent, 22.mpx)
         }
     }
 }
@@ -672,7 +672,7 @@ fun StageSheetItem(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    icon: OwnTVIcon? = null,
+    icon: DOneIcon? = null,
     count: String? = null,
     selected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
@@ -738,7 +738,7 @@ fun StageSheetItem(
 @Composable
 fun StageGroupItem(
     text: String,
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     value: String? = null,
@@ -764,7 +764,7 @@ fun StageGroupItem(
             if (value != null) {
                 val c = on ?: if (warn) StageColors.Warn else StageColors.Dim
                 Row(horizontalArrangement = Arrangement.spacedBy(5.mpx), verticalAlignment = Alignment.CenterVertically) {
-                    if (warn) StageIcon(OwnTVIcon.WARNING, c, 18.mpx)
+                    if (warn) StageIcon(DOneIcon.WARNING, c, 18.mpx)
                     Text(value, style = stageText(16, 700), color = c, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -867,13 +867,13 @@ fun StagePoster(
                         Box(
                             Modifier.size(badgeSize).background(Color.Black.copy(alpha = 0.86f), CircleShape),
                             contentAlignment = Alignment.Center,
-                        ) { StageIcon(OwnTVIcon.FAVORITE, accent.accent, if (compact) 13.mpx else 15.mpx, filled = true) }
+                        ) { StageIcon(DOneIcon.FAVORITE, accent.accent, if (compact) 13.mpx else 15.mpx, filled = true) }
                     }
                     if (watched) {
                         Box(
                             Modifier.size(badgeSize).background(Color.Black.copy(alpha = 0.86f), CircleShape),
                             contentAlignment = Alignment.Center,
-                        ) { StageIcon(OwnTVIcon.CHECK, accent.accent, if (compact) 15.mpx else 17.mpx) }
+                        ) { StageIcon(DOneIcon.CHECK, accent.accent, if (compact) 15.mpx else 17.mpx) }
                     }
                 }
             }
@@ -1029,7 +1029,7 @@ fun StageEpisode(
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(10.mpx).size(30.mpx).background(badge.copy(alpha = 0.9f), CircleShape),
                     contentAlignment = Alignment.Center,
-                ) { StageIcon(OwnTVIcon.CHECK, accent.accent, 18.mpx) }
+                ) { StageIcon(DOneIcon.CHECK, accent.accent, 18.mpx) }
             }
             if (progress != null && progress > 0f && !watched) {
                 Box(
@@ -1131,7 +1131,7 @@ fun StageRatingChip(rating: String, modifier: Modifier = Modifier, small: Boolea
         horizontalArrangement = Arrangement.spacedBy(6.mpx),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StageIcon(OwnTVIcon.STAR, StageColors.RatingStar, if (small) 14.mpx else 15.mpx, filled = true)
+        StageIcon(DOneIcon.STAR, StageColors.RatingStar, if (small) 14.mpx else 15.mpx, filled = true)
         Text(rating, style = stageText(if (small) 14 else 15, 800), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

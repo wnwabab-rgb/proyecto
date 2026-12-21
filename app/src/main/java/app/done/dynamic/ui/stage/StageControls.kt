@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.em
 import androidx.tv.material3.Text
 import app.done.dynamic.ui.components.LocalTvImeMetrics
 import app.done.dynamic.ui.components.LocalTvImeWatcher
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.StageColors
 import app.done.dynamic.ui.theme.LocalStagePalette
 import androidx.compose.foundation.border
@@ -124,7 +124,7 @@ fun StageSearchField(
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OwnTVIcon(OwnTVIcon.SEARCH, if (pillFocused || editing) StageColors.Text else StageColors.Dim, Modifier.size(18.mpx))
+            DOneIcon(DOneIcon.SEARCH, if (pillFocused || editing) StageColors.Text else StageColors.Dim, Modifier.size(18.mpx))
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) {
                     Text(placeholder, style = stageText(18, 400), color = StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)

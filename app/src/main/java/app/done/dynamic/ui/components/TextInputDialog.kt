@@ -56,7 +56,7 @@ fun TextInputDialog(
         },
     ) {
         app.done.dynamic.features.settings.StageFieldRow(
-            icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+            icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
             label = resolvedLabel,
             value = value,
             onValueChange = { value = it },

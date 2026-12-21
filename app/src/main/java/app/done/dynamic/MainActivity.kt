@@ -37,14 +37,14 @@ import app.done.dynamic.features.profiles.ProfileGate
 import app.done.dynamic.features.profiles.ProfileGateSessionViewModel
 import app.done.dynamic.features.profiles.ProfilesViewModel
 import app.done.dynamic.features.setup.Onboarding
-import app.done.dynamic.features.shell.OwnTVShell
+import app.done.dynamic.features.shell.DOneShell
 import app.done.dynamic.features.shell.ShellViewModel
 import app.done.dynamic.ui.theme.BlurredBackdrop
 import app.done.dynamic.ui.theme.LocalBackground
 import app.done.dynamic.ui.theme.LocalBlurredBackdrop
 import app.done.dynamic.ui.theme.LocalGlass
 import app.done.dynamic.ui.theme.LocalUiFontScaleFactor
-import app.done.dynamic.ui.theme.OwnTVTheme
+import app.done.dynamic.ui.theme.DOneTheme
 import app.done.dynamic.core.theme.UiFontScale
 import app.done.dynamic.core.theme.UiZoom
 
@@ -92,7 +92,7 @@ open class MainActivity : ComponentActivity() {
     @Volatile
     private var startupSettled = false
 
-    private val player: app.done.dynamic.player.OwnTVPlayer by inject()
+    private val player: app.done.dynamic.player.DOnePlayer by inject()
     private val engines: app.done.dynamic.player.PlaybackEngines by inject()
     private val visibility: app.done.dynamic.core.player.PlaybackVisibilityWatch by inject()
     private val handOff: app.done.dynamic.features.pip.AppHandOff by inject()
@@ -186,7 +186,7 @@ open class MainActivity : ComponentActivity() {
             // forcing Room to run the migration chain now rather than inside the first query.
             runCatching {
                 kotlinx.coroutines.runBlocking {
-                    get<app.done.dynamic.core.database.OwnTVDatabase>().useWriterConnection { }
+                    get<app.done.dynamic.core.database.DOneDatabase>().useWriterConnection { }
                 }
             }.onFailure { error = it.message ?: it.javaClass.simpleName }
         }
@@ -198,7 +198,7 @@ open class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Must be installed BEFORE super.onCreate() per the library's contract. It also applies
-        // postSplashScreenTheme (Theme.OwnTV), so the activity ends up in the same theme as before.
+        // postSplashScreenTheme (Theme.DOne), so the activity ends up in the same theme as before.
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         app.done.dynamic.player.PlaybackUiPrefs.init(this)
@@ -231,7 +231,7 @@ open class MainActivity : ComponentActivity() {
                     onResetData = {
                         // Explicit, twice-confirmed user choice — the only thing that clears a
                         // database SQLite refuses to open. Never automatic: automatic deletion was a real bug once.
-                        runCatching { deleteDatabase(app.done.dynamic.core.database.OwnTVDatabase.NAME) }
+                        runCatching { deleteDatabase(app.done.dynamic.core.database.DOneDatabase.NAME) }
                         finishAffinity()
                     },
                 )
@@ -281,7 +281,7 @@ open class MainActivity : ComponentActivity() {
             // Always still the launch screen on Android 13+ (D ONE runs with global animations OFF).
             LaunchedEffect(Unit) {
                 if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    splashScreen.setSplashScreenTheme(R.style.Theme_OwnTV_Starting_Still)
+                    splashScreen.setSplashScreenTheme(R.style.Theme_DOne_Starting_Still)
                 }
             }
             val glassConfig = app.done.dynamic.core.theme.GlassConfig(enabled = false)
@@ -369,7 +369,7 @@ open class MainActivity : ComponentActivity() {
                 if ((activeProfileId ?: -1L) >= 0L) viewModel.checkAutoRefresh(includeStartup = true)
             }
 
-            OwnTVTheme(
+            DOneTheme(
                 themeMode = themeMode,
                 accent = accent,
                 systemInDarkTheme = androidx.compose.foundation.isSystemInDarkTheme(),
@@ -428,7 +428,7 @@ open class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxSize(),
                             )
                             // A loaded list that does not contain the persisted active id is also
-                            // recovery/onboarding, never permission to enter OwnTVShell. This covers
+                            // recovery/onboarding, never permission to enter DOneShell. This covers
                             // both an empty restore window and a stale id left by an interrupted restore.
                             !activeProfileKnown -> Onboarding(
                                 firstRun = profiles.isEmpty(),
@@ -444,7 +444,7 @@ open class MainActivity : ComponentActivity() {
                                 onAddProfile = { gateSession.startAddingProfile() },
                                 modifier = Modifier.fillMaxSize(),
                             )
-                            shellReady -> OwnTVShell(
+                            shellReady -> DOneShell(
                                 selectedSection = selectedSection,
                                 visibleSections = visibleSections,
                                 onSelectSection = viewModel::selectSection,

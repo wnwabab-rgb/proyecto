@@ -3,7 +3,7 @@ package app.done.dynamic.features.customize
 import app.done.dynamic.ui.theme.StageColors
 import app.done.dynamic.ui.theme.stageText
 import androidx.compose.foundation.layout.heightIn
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.width
@@ -76,7 +76,7 @@ fun MoveToCategoryDialog(
                     title = stringResource(R.string.settings_move_category_new),
                     onClick = onNewCategory,
                     modifier = Modifier.focusRequester(newCatFocus),
-                    leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.ADD) },
+                    leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.ADD) },
                 )
             }
             items(moveTargets, key = { it.id }) { target ->

@@ -72,10 +72,10 @@ import app.done.dynamic.core.database.entity.ChannelEntity
 import app.done.dynamic.core.database.entity.EpisodeEntity
 import app.done.dynamic.core.epg.displayLogoUrl
 import app.done.dynamic.core.live.ProviderTags
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.stage.StageFocus
 import app.done.dynamic.ui.stage.StageSurface
-import app.done.dynamic.ui.theme.OwnTVTheme
+import app.done.dynamic.ui.theme.DOneTheme
 import app.done.dynamic.ui.theme.animationsOn
 
 // ---------------- Frameless PNG Channel Logo ----------------
@@ -596,7 +596,7 @@ internal fun BottomBar(
     episodesButtonFocus: FocusRequester? = null,
     episodesStripFocus: FocusRequester? = null,
     vodSourcesCount: Int = 0,
-    transportIndicator: Pair<OwnTVIcon, String>? = null,
+    transportIndicator: Pair<DOneIcon, String>? = null,
     isRadioMedia: Boolean = false,
     radioStations: List<ChannelEntity> = emptyList(),
     radioFavoriteIds: Set<Long> = emptySet(),
@@ -647,21 +647,21 @@ internal fun BottomBar(
                     modifier = rowFocusMod.fillMaxWidth(),
                 ) {
                     if (onPrevRadioStation != null) {
-                        CircleButton(OwnTVIcon.SKIP_PREVIOUS, size = 44) { onPrevRadioStation() }
+                        CircleButton(DOneIcon.SKIP_PREVIOUS, size = 44) { onPrevRadioStation() }
                     }
                     CircleButton(
-                        if (isPlaying) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
+                        if (isPlaying) DOneIcon.PAUSE else DOneIcon.PLAY,
                         size = 50,
                         primary = true,
                         modifier = Modifier.focusRequester(primaryFocus),
                     ) { player.togglePlayPause() }
                     if (onNextRadioStation != null) {
-                        CircleButton(OwnTVIcon.SKIP_NEXT, size = 44) { onNextRadioStation() }
+                        CircleButton(DOneIcon.SKIP_NEXT, size = 44) { onNextRadioStation() }
                     }
                     if (hasRadioStrip && onToggleRecentStrip != null) {
                         Spacer(Modifier.width(8.dp))
                         CtrlButton(
-                            OwnTVIcon.HEADPHONES,
+                            DOneIcon.HEADPHONES,
                             active = showRecentStrip,
                             label = "Emisoras",
                             alwaysShowLabel = false,
@@ -670,19 +670,19 @@ internal fun BottomBar(
                     Spacer(Modifier.weight(1f))
                     if (onToggleFavorite != null) {
                         CtrlButton(
-                            OwnTVIcon.FAVORITE,
+                            DOneIcon.FAVORITE,
                             active = favorite,
-                            activeTint = OwnTVTheme.colors.favorite,
+                            activeTint = DOneTheme.colors.favorite,
                             label = stringResource(R.string.player_tool_favorite),
                             alwaysShowLabel = false,
                         ) { onToggleFavorite() }
                     }
                     CtrlButton(
-                        OwnTVIcon.BEDTIME,
+                        DOneIcon.BEDTIME,
                         label = stringResource(R.string.player_sleep_timer),
                     ) { onOpenDialog(HudDialog.SLEEP_TIMER) }
                     CtrlButton(
-                        OwnTVIcon.AUDIO,
+                        DOneIcon.AUDIO,
                         label = stringResource(R.string.player_volume),
                     ) { onOpenDialog(HudDialog.VOLUME) }
                 }
@@ -735,14 +735,14 @@ internal fun BottomBar(
                         }
                         if (onOpenChannelList != null) {
                             CtrlButton(
-                                OwnTVIcon.EPG,
+                                DOneIcon.EPG,
                                 label = PlayerStyleCopy.channelsToolLabel,
                                 alwaysShowLabel = false,
                                 modifier = Modifier.focusRequester(primaryFocus),
                             ) { onOpenChannelList() }
                         }
                         CtrlButton(
-                            OwnTVIcon.AUDIO,
+                            DOneIcon.AUDIO,
                             badge = null,
                             label = PlayerStyleCopy.audioSubsToolLabel,
                             alwaysShowLabel = false,
@@ -750,7 +750,7 @@ internal fun BottomBar(
                         ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
                         if (hasRecent && onToggleRecentStrip != null) {
                             CtrlButton(
-                                OwnTVIcon.HISTORY,
+                                DOneIcon.HISTORY,
                                 active = showRecentStrip,
                                 label = PlayerStyleCopy.recentToolLabel,
                                 modifier = if (recentButtonFocus != null) Modifier.focusRequester(recentButtonFocus) else Modifier,
@@ -766,14 +766,14 @@ internal fun BottomBar(
                     ) {
                         if (onToggleFavorite != null) {
                             CtrlButton(
-                                OwnTVIcon.FAVORITE,
+                                DOneIcon.FAVORITE,
                                 active = favorite,
-                                activeTint = OwnTVTheme.colors.favorite,
+                                activeTint = DOneTheme.colors.favorite,
                                 label = stringResource(R.string.player_tool_favorite),
                             ) { onToggleFavorite() }
                         }
                         CtrlButton(
-                            OwnTVIcon.SETTINGS,
+                            DOneIcon.SETTINGS,
                             label = PlayerStyleCopy.paramsToolLabel,
                             alwaysShowLabel = false,
                         ) { onOpenDialog(HudDialog.PARAMS) }
@@ -800,7 +800,7 @@ internal fun BottomBar(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = rowFocusMod.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CircleButton(
-                            icon = OwnTVIcon.SKIP_PREVIOUS,
+                            icon = DOneIcon.SKIP_PREVIOUS,
                             size = 44,
                         ) {
                             if (hasEpisodes && nav.hasPrev && posNow <= 10_000L) {
@@ -810,35 +810,35 @@ internal fun BottomBar(
                             }
                         }
                         CircleButton(
-                            icon = OwnTVIcon.SEEK_BACK,
+                            icon = DOneIcon.SEEK_BACK,
                             size = 44,
                         ) { player.seekBy(-seekStep) }
                         CircleButton(
-                            icon = if (isPlaying) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
+                            icon = if (isPlaying) DOneIcon.PAUSE else DOneIcon.PLAY,
                             size = 48,
                             primary = true,
                             modifier = Modifier.focusRequester(primaryFocus),
                         ) { player.togglePlayPause() }
                         CircleButton(
-                            icon = OwnTVIcon.SEEK_FORWARD,
+                            icon = DOneIcon.SEEK_FORWARD,
                             size = 44,
                         ) { player.seekBy(seekStep) }
                         if (nav.hasNext) {
                             CircleButton(
-                                icon = OwnTVIcon.SKIP_NEXT,
+                                icon = DOneIcon.SKIP_NEXT,
                                 size = 44,
                             ) { player.next() }
                         }
                         Spacer(Modifier.width(6.dp))
                         CtrlButton(
-                            OwnTVIcon.AUDIO,
+                            DOneIcon.AUDIO,
                             badge = null,
                             label = PlayerStyleCopy.audioSubsToolLabel,
                             alwaysShowLabel = false,
                         ) { onOpenDialog(HudDialog.AUDIO_SUBS) }
                         if (hasEpisodes && onToggleEpisodesStrip != null) {
                             CtrlButton(
-                                OwnTVIcon.LIST,
+                                DOneIcon.LIST,
                                 active = showEpisodesStrip,
                                 label = PlayerStyleCopy.episodesToolLabel,
                                 alwaysShowLabel = false,
@@ -847,7 +847,7 @@ internal fun BottomBar(
                         }
                         if (vodSourcesCount > 1) {
                             CtrlButton(
-                                OwnTVIcon.LAYERS,
+                                DOneIcon.LAYERS,
                                 badge = null,
                                 label = PlayerStyleCopy.vodSourcesLabel,
                                 alwaysShowLabel = false,
@@ -860,14 +860,14 @@ internal fun BottomBar(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (onToggleFavorite != null) {
                             CtrlButton(
-                                OwnTVIcon.FAVORITE,
+                                DOneIcon.FAVORITE,
                                 active = favorite,
-                                activeTint = OwnTVTheme.colors.favorite,
+                                activeTint = DOneTheme.colors.favorite,
                                 label = stringResource(R.string.player_tool_favorite),
                             ) { onToggleFavorite() }
                         }
                         CtrlButton(
-                            OwnTVIcon.SETTINGS,
+                            DOneIcon.SETTINGS,
                             label = PlayerStyleCopy.paramsToolLabel,
                             alwaysShowLabel = false,
                         ) { onOpenDialog(HudDialog.PARAMS) }
@@ -1080,7 +1080,7 @@ private fun RadioStationsBottomStrip(
                             modifier = Modifier.weight(1f),
                         )
                         if (isFav) {
-                            OwnTVIcon(OwnTVIcon.FAVORITE, tint = hudAccent, modifier = Modifier.size(16.dp), filled = true)
+                            DOneIcon(DOneIcon.FAVORITE, tint = hudAccent, modifier = Modifier.size(16.dp), filled = true)
                         }
                     }
                 }
@@ -1278,7 +1278,7 @@ private fun EpisodesBottomStrip(
                                     alpha = if (watched && !isCurrent) 0.68f else 1f,
                                 )
                             } else {
-                                OwnTVIcon(OwnTVIcon.PLAY, tint = hudInk.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
+                                DOneIcon(DOneIcon.PLAY, tint = hudInk.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
                             }
                             if (watched) {
                                 Box(
@@ -1290,7 +1290,7 @@ private fun EpisodesBottomStrip(
                                         .background(hudAccent),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    OwnTVIcon(OwnTVIcon.CHECK, tint = Color.Black, modifier = Modifier.size(13.dp))
+                                    DOneIcon(DOneIcon.CHECK, tint = Color.Black, modifier = Modifier.size(13.dp))
                                 }
                             }
                             if (epFrac != null && epFrac > 0.01f) {
@@ -1365,7 +1365,7 @@ private fun VodTimeline(player: PlaybackEngine, position: () -> Long, duration: 
 @Composable
 private fun EndCardActionButton(
     text: String,
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     primary: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1398,7 +1398,7 @@ private fun EndCardActionButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            OwnTVIcon(icon, tint = if (primary && !focused) hudAccent else fg, filled = primary, modifier = Modifier.size(16.dp))
+            DOneIcon(icon, tint = if (primary && !focused) hudAccent else fg, filled = primary, modifier = Modifier.size(16.dp))
             Text(
                 text = text,
                 style = app.done.dynamic.ui.theme.stageText(15, 800),
@@ -1451,7 +1451,7 @@ internal fun NextEpisodeCard(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                OwnTVIcon(OwnTVIcon.PLAY, hudInk.copy(alpha = 0.45f), Modifier.size(26.dp))
+                DOneIcon(DOneIcon.PLAY, hudInk.copy(alpha = 0.45f), Modifier.size(26.dp))
             }
             Text(
                 text = "${secsLeft}s",
@@ -1503,14 +1503,14 @@ internal fun NextEpisodeCard(
             ) {
                 EndCardActionButton(
                     text = "Ver ahora",
-                    icon = OwnTVIcon.PLAY,
+                    icon = DOneIcon.PLAY,
                     primary = true,
                     onClick = onPlayNow,
                     modifier = Modifier.focusRequester(playFocus),
                 )
                 EndCardActionButton(
                     text = stringResource(if (atCredits) R.string.player_watch_credits else R.string.common_cancel),
-                    icon = OwnTVIcon.CLOSE,
+                    icon = DOneIcon.CLOSE,
                     primary = false,
                     onClick = onCancel,
                 )
@@ -1561,7 +1561,7 @@ internal fun RecommendedMovieEndCard(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                OwnTVIcon(OwnTVIcon.MOVIES, hudInk.copy(alpha = 0.4f), Modifier.size(34.dp))
+                DOneIcon(DOneIcon.MOVIES, hudInk.copy(alpha = 0.4f), Modifier.size(34.dp))
             }
         }
         Column(
@@ -1610,14 +1610,14 @@ internal fun RecommendedMovieEndCard(
             ) {
                 EndCardActionButton(
                     text = "Ver ahora",
-                    icon = OwnTVIcon.PLAY,
+                    icon = DOneIcon.PLAY,
                     primary = true,
                     onClick = onPlayNow,
                     modifier = Modifier.focusRequester(playFocus),
                 )
                 EndCardActionButton(
                     text = stringResource(R.string.common_cancel),
-                    icon = OwnTVIcon.CLOSE,
+                    icon = DOneIcon.CLOSE,
                     primary = false,
                     onClick = onCancel,
                 )
@@ -1645,7 +1645,7 @@ internal fun SkipPill(
         ),
         onClick = onSkip,
         modifier = modifier.focusRequester(focus),
-        icon = OwnTVIcon.SKIP_NEXT,
+        icon = DOneIcon.SKIP_NEXT,
         tinted = true,
     )
 }

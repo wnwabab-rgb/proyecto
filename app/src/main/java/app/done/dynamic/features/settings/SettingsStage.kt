@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.em
 import androidx.tv.material3.Text
 import app.done.dynamic.R
 import app.done.dynamic.features.live.edgeScrollSpec
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.stage.StageKeyHints
 import app.done.dynamic.ui.stage.StageSearchField
 import app.done.dynamic.ui.stage.StageStepper
@@ -271,7 +271,7 @@ fun StageSettingsPage(
                         // Two steps only: the page it came from, then this one.
                         ((if (settingsRoot) listOf(stringResource(R.string.common_nav_settings)) else emptyList()) + parents).takeLast(1).forEach { p ->
                             Text(p, style = stageText(42, 800, (-1f / 46f).em), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            OwnTVIcon(OwnTVIcon.CHEVRON, StageColors.Dim, Modifier.size(30.mpx))
+                            DOneIcon(DOneIcon.CHEVRON, StageColors.Dim, Modifier.size(30.mpx))
                         }
                     }
                     // The path before the title shortens first (it is measured last); the tools and the search never move.
@@ -495,9 +495,9 @@ fun PanelStepper(
             contentAlignment = Alignment.Center,
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.mpx), verticalAlignment = Alignment.CenterVertically) {
-                OwnTVIcon(OwnTVIcon.CHEVRON, StageColors.Muted, Modifier.size(26.mpx).graphicsLayer { rotationZ = 180f })
+                DOneIcon(DOneIcon.CHEVRON, StageColors.Muted, Modifier.size(26.mpx).graphicsLayer { rotationZ = 180f })
                 Text(value, style = stageText(36, 800), color = a.accent, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
-                OwnTVIcon(OwnTVIcon.CHEVRON, StageColors.Muted, Modifier.size(26.mpx))
+                DOneIcon(DOneIcon.CHEVRON, StageColors.Muted, Modifier.size(26.mpx))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 16.mpx), horizontalArrangement = Arrangement.spacedBy(12.mpx, Alignment.End)) {
@@ -615,7 +615,7 @@ private val HeadingCount: Color @Composable get() = stageTone(Color(0xFF4D5955),
  */
 @Composable
 fun StageSettingRow(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     title: String,
     desc: String?,
     value: SettingValue?,
@@ -676,7 +676,7 @@ fun StageSettingRow(
             horizontalArrangement = Arrangement.spacedBy(18.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OwnTVIcon(icon, StageColors.Muted, Modifier.size(24.mpx))
+            DOneIcon(icon, StageColors.Muted, Modifier.size(24.mpx))
             Column(Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.mpx), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, style = stageText(21, 700), color = if (enabled) StageColors.Text else StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -708,13 +708,13 @@ private fun SettingValueView(value: SettingValue, onStep: ((Int) -> Unit)?) {
             is SettingValue.Switch -> StageSwitch(value.on)
             is SettingValue.Choice -> {
                 Text(value.text, style = valueStyle, color = a.accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                OwnTVIcon(OwnTVIcon.CHEVRON_DOWN, StageColors.Muted, Modifier.size(20.mpx))
+                DOneIcon(DOneIcon.CHEVRON_DOWN, StageColors.Muted, Modifier.size(20.mpx))
             }
             is SettingValue.Opens -> {
                 if (!value.text.isNullOrBlank()) {
                     Text(value.text, style = valueStyle, color = a.accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
-                OwnTVIcon(OwnTVIcon.CHEVRON, StageColors.Muted, Modifier.size(20.mpx))
+                DOneIcon(DOneIcon.CHEVRON, StageColors.Muted, Modifier.size(20.mpx))
             }
             is SettingValue.Stepper -> StageStepper(value.text, onStep)
             is SettingValue.Segmented -> SegmentedDisplay(value.options, value.selected)
@@ -791,7 +791,7 @@ fun StageSettingsNote(title: String, body: String?) {
  * Opening it goes to the setting itself.
  */
 @Composable
-fun StageSearchResultRow(icon: OwnTVIcon, path: String, title: String, value: String?, onClick: () -> Unit) {
+fun StageSearchResultRow(icon: DOneIcon, path: String, title: String, value: String?, onClick: () -> Unit) {
     StageSurface(
         onClick = onClick,
         radius = StageRadii.Row,
@@ -803,14 +803,14 @@ fun StageSearchResultRow(icon: OwnTVIcon, path: String, title: String, value: St
             horizontalArrangement = Arrangement.spacedBy(18.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OwnTVIcon(icon, StageColors.Muted, Modifier.size(24.mpx))
+            DOneIcon(icon, StageColors.Muted, Modifier.size(24.mpx))
             Column(Modifier.weight(1f)) {
                 Text(path, style = stageText(15.5f, 500), color = StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 3.mpx))
                 Text(title, style = stageText(21, 700), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.mpx), verticalAlignment = Alignment.CenterVertically) {
                 if (!value.isNullOrBlank()) Text(value, style = stageText(18, 600), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                OwnTVIcon(OwnTVIcon.CHEVRON, StageColors.Muted, Modifier.size(20.mpx))
+                DOneIcon(DOneIcon.CHEVRON, StageColors.Muted, Modifier.size(20.mpx))
             }
         }
     }
@@ -896,7 +896,7 @@ fun StageFullPage(
  */
 @Composable
 fun StageFieldRow(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
@@ -975,7 +975,7 @@ fun StageFieldRow(
             horizontalArrangement = Arrangement.spacedBy(18.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OwnTVIcon(icon, StageColors.Muted, Modifier.size(24.mpx))
+            DOneIcon(icon, StageColors.Muted, Modifier.size(24.mpx))
             Column(Modifier.weight(1f)) {
                 Text(label, style = stageText(21, 700), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box(Modifier.padding(top = 3.mpx)) {
@@ -1024,7 +1024,7 @@ fun StageFieldRow(
 
 /** One action of a list page's focused item, drawn in the panel: Edit, Re-sync, Hide… */
 class StageAction(
-    val icon: OwnTVIcon,
+    val icon: DOneIcon,
     val label: String,
     val onClick: () -> Unit,
     val onLongClick: (() -> Unit)? = null,
@@ -1068,7 +1068,7 @@ fun StageActionColumn(actions: List<StageAction>, back: FocusRequester?, first: 
                         act.danger -> StageColors.Danger
                         else -> StageColors.Text
                     }
-                    OwnTVIcon(act.icon, if (focused) a.onAccent else if (act.danger) StageColors.Danger else a.accent, Modifier.size(20.mpx))
+                    DOneIcon(act.icon, if (focused) a.onAccent else if (act.danger) StageColors.Danger else a.accent, Modifier.size(20.mpx))
                     Text(act.label, style = stageText(18, 700), color = c, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

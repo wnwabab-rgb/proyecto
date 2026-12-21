@@ -19,7 +19,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import app.done.dynamic.core.epg.EpgSource
 import app.done.dynamic.core.settings.EpgAutoRefresh
 import app.done.dynamic.core.settings.EpgRefresh
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.core.sync.work.EpgSyncState
 import app.done.dynamic.core.util.classifySyncFailure
 import app.done.dynamic.ui.components.displayText
@@ -72,7 +72,7 @@ internal fun EpgRow(
     val back = rowFocus ?: remember { FocusRequester() }
     val actions = epgSourceActions(deleting, syncState, orderActions, onResync, onCancelSync, onEdit, onDelete)
     StageSettingRow(
-        icon = OwnTVIcon.EPG,
+        icon = DOneIcon.EPG,
         title = source.name,
         // A failed guide shows its error in red on the right, so the line under the name is its address.
         desc = if (failed) subtitle else status,
@@ -165,10 +165,10 @@ private fun epgSourceActions(
     if (deleting) return emptyList()
     return listOf(
         StageAction(
-            OwnTVIcon.REFRESH,
+            DOneIcon.REFRESH,
             stringResource(if (syncState.isActive) R.string.common_cancel else R.string.settings_sources_resync),
             if (syncState.isActive) onCancelSync else onResync,
         ),
-        StageAction(OwnTVIcon.PENCIL, stringResource(R.string.common_edit), onEdit),
-    ) + orderActions + StageAction(OwnTVIcon.TRASH, stringResource(R.string.common_delete), onDelete, danger = true)
+        StageAction(DOneIcon.PENCIL, stringResource(R.string.common_edit), onEdit),
+    ) + orderActions + StageAction(DOneIcon.TRASH, stringResource(R.string.common_delete), onDelete, danger = true)
 }

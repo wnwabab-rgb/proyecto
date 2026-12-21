@@ -11,7 +11,7 @@ import app.done.dynamic.core.categorylock.SealedPlaybackGuard
 import app.done.dynamic.features.live.LiveViewModel
 import app.done.dynamic.features.movies.MovieViewModel
 import app.done.dynamic.features.series.SeriesViewModel
-import app.done.dynamic.player.OwnTVPlayer
+import app.done.dynamic.player.DOnePlayer
 
 @Composable
 internal fun SealedPlaybackEffect(
@@ -19,7 +19,7 @@ internal fun SealedPlaybackEffect(
     liveVm: LiveViewModel,
     movieVm: MovieViewModel,
     seriesVm: SeriesViewModel,
-    player: OwnTVPlayer,
+    player: DOnePlayer,
     exitPlayer: () -> Unit,
 ) {
     val exit by rememberUpdatedState(exitPlayer)

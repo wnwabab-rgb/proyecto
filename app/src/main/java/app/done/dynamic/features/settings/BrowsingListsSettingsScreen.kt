@@ -12,7 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.androidx.compose.koinViewModel
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 
 /**
  * Settings › Layout › Browsing lists as a Stage page (nine switches are not a popup): what
@@ -48,34 +48,34 @@ fun BrowsingListsSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifie
         val cat = stringResource(R.string.settings_browsing_last_category)
         val catHelp = stringResource(R.string.settings_browsing_last_category_description)
         StageSettingsHeading(cat, 4, first = true)
-        BrowsingSwitch(OwnTVIcon.LIVE_TV, live, cat, catHelp, catLive, Modifier.focusRequester(first)) { vm.setRememberCategoryLive(!catLive) }
+        BrowsingSwitch(DOneIcon.LIVE_TV, live, cat, catHelp, catLive, Modifier.focusRequester(first)) { vm.setRememberCategoryLive(!catLive) }
         BrowsingSwitch(
-            OwnTVIcon.EPG,
+            DOneIcon.EPG,
             stringResource(R.string.settings_guide_follows_live),
             cat,
             stringResource(R.string.settings_help_guide_follows_live),
             guideFollows,
             desc = stringResource(R.string.settings_guide_follows_live_description),
         ) { vm.setGuideFollowsLiveCategory(!guideFollows) }
-        BrowsingSwitch(OwnTVIcon.MOVIES, movies, cat, catHelp, catMovies) { vm.setRememberCategoryMovies(!catMovies) }
-        BrowsingSwitch(OwnTVIcon.SERIES, series, cat, catHelp, catSeries) { vm.setRememberCategorySeries(!catSeries) }
+        BrowsingSwitch(DOneIcon.MOVIES, movies, cat, catHelp, catMovies) { vm.setRememberCategoryMovies(!catMovies) }
+        BrowsingSwitch(DOneIcon.SERIES, series, cat, catHelp, catSeries) { vm.setRememberCategorySeries(!catSeries) }
         val item = stringResource(R.string.settings_browsing_last_item)
         val itemHelp = stringResource(R.string.settings_browsing_last_item_description)
         StageSettingsHeading(item, 3)
-        BrowsingSwitch(OwnTVIcon.LIVE_TV, live, item, itemHelp, itemLive) { vm.setRememberLastLive(!itemLive) }
-        BrowsingSwitch(OwnTVIcon.MOVIES, movies, item, itemHelp, itemMovies) { vm.setRememberLastMovies(!itemMovies) }
-        BrowsingSwitch(OwnTVIcon.SERIES, series, item, itemHelp, itemSeries) { vm.setRememberLastSeries(!itemSeries) }
+        BrowsingSwitch(DOneIcon.LIVE_TV, live, item, itemHelp, itemLive) { vm.setRememberLastLive(!itemLive) }
+        BrowsingSwitch(DOneIcon.MOVIES, movies, item, itemHelp, itemMovies) { vm.setRememberLastMovies(!itemMovies) }
+        BrowsingSwitch(DOneIcon.SERIES, series, item, itemHelp, itemSeries) { vm.setRememberLastSeries(!itemSeries) }
         val liveCats = stringResource(R.string.settings_browsing_live_categories)
         val liveCatsHelp = stringResource(R.string.settings_browsing_live_categories_description)
         StageSettingsHeading(liveCats, 2)
-        BrowsingSwitch(OwnTVIcon.CATCHUP, stringResource(R.string.content_catchup), liveCats, liveCatsHelp, showCatchup) { vm.setLiveShowCatchupRail(!showCatchup) }
-        BrowsingSwitch(OwnTVIcon.LIVE_TV, stringResource(R.string.content_category_all_channels), liveCats, liveCatsHelp, showAll) { vm.setLiveShowAllRail(!showAll) }
+        BrowsingSwitch(DOneIcon.CATCHUP, stringResource(R.string.content_catchup), liveCats, liveCatsHelp, showCatchup) { vm.setLiveShowCatchupRail(!showCatchup) }
+        BrowsingSwitch(DOneIcon.LIVE_TV, stringResource(R.string.content_category_all_channels), liveCats, liveCatsHelp, showAll) { vm.setLiveShowAllRail(!showAll) }
     }
 }
 
 @Composable
 private fun BrowsingSwitch(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     title: String,
     part: String,
     help: String,

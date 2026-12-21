@@ -40,7 +40,7 @@ import app.done.dynamic.features.shell.components.LivePreviewPanelHiddenDialog
 import app.done.dynamic.features.shell.components.surroundModeLabel
 import app.done.dynamic.core.player.SurroundMode
 import app.done.dynamic.core.player.TrackLanguages
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.mpx
 import app.done.dynamic.core.theme.AppFontFamily
 import app.done.dynamic.core.ui.findActivity
@@ -133,7 +133,7 @@ internal val NO_ARGS: Array<Any> = emptyArray()
 internal data class VideoQuickRef(
     val key: String,
     val section: Int,
-    val icon: OwnTVIcon,
+    val icon: DOneIcon,
     val titleRes: Int,
     val descRes: Int? = null,
 )
@@ -146,63 +146,63 @@ internal val SUBTITLE_APPEARANCE_SEARCH_ROWS: List<Int> = listOf(
 
 /** Every row of this screen that can be pinned to Quick, in the order the sections show them. */
 internal val VIDEO_QUICK_ROWS: List<VideoQuickRef> = listOf(
-    VideoQuickRef("vp_live_engine", SECTION_PLAYER, OwnTVIcon.PLAY, R.string.settings_live_tv_player, R.string.settings_live_player_description),
-    VideoQuickRef("vp_live_engine_sources", SECTION_PLAYER, OwnTVIcon.PLAY, R.string.settings_live_engine_per_playlist, R.string.settings_live_engine_per_playlist_description),
-    VideoQuickRef("vp_reset_live_pins", SECTION_PLAYER, OwnTVIcon.PLAY, R.string.settings_reset_live_player_choices, R.string.settings_reset_live_player_choices_description),
-    VideoQuickRef("vp_vod_engine", SECTION_PLAYER, OwnTVIcon.PLAY, R.string.settings_movies_series_player, R.string.settings_movies_player_description),
-    VideoQuickRef("vp_vod_engine_sources", SECTION_PLAYER, OwnTVIcon.PLAY, R.string.settings_vod_engine_per_playlist, R.string.settings_vod_engine_per_playlist_description),
-    VideoQuickRef("vp_reset_pins", SECTION_PLAYER, OwnTVIcon.PLAY, R.string.settings_reset_player_choices, R.string.settings_reset_player_choices_description),
-    VideoQuickRef("vp_external", SECTION_PLAYER, OwnTVIcon.PLAY, R.string.settings_external_player, R.string.settings_external_player_row_description),
-    VideoQuickRef("vp_hw", SECTION_PICTURE, OwnTVIcon.VIDEO, R.string.settings_hardware_decoding, R.string.settings_hardware_decoding_description),
-    VideoQuickRef("vp_sw_above_1080p", SECTION_PICTURE, OwnTVIcon.VIDEO, R.string.settings_software_decode_above_1080p, R.string.settings_software_decode_above_1080p_description),
-    VideoQuickRef("vp_hdr", SECTION_PICTURE, OwnTVIcon.VIDEO, R.string.settings_quick_prefer_sdr, R.string.settings_prefer_sdr_description),
-    VideoQuickRef("vp_max_quality", SECTION_PICTURE, OwnTVIcon.VIDEO, R.string.settings_max_video_quality, R.string.settings_max_video_quality_description),
-    VideoQuickRef("vp_tunneled", SECTION_PICTURE, OwnTVIcon.VIDEO, R.string.settings_tunneled_playback, R.string.settings_tunneled_playback_description),
-    VideoQuickRef("vp_zoom", SECTION_PICTURE, OwnTVIcon.ASPECT, R.string.settings_default_zoom, R.string.settings_default_zoom_description),
-    VideoQuickRef("vp_reset_zoom", SECTION_PICTURE, OwnTVIcon.ASPECT, R.string.settings_reset_saved_zoom, R.string.settings_reset_saved_zoom_description),
-    VideoQuickRef("vp_afr", SECTION_FRAME_RATE, OwnTVIcon.VIDEO, R.string.settings_auto_frame_rate_films, R.string.settings_auto_frame_rate_films_description),
-    VideoQuickRef("vp_afr_live", SECTION_FRAME_RATE, OwnTVIcon.LIVE_TV, R.string.settings_auto_frame_rate_live, R.string.settings_auto_frame_rate_live_description),
-    VideoQuickRef("vp_afr_pause", SECTION_FRAME_RATE, OwnTVIcon.PAUSE, R.string.settings_afr_pause, R.string.settings_afr_pause_description),
-    VideoQuickRef("vp_afr_resolution", SECTION_FRAME_RATE, OwnTVIcon.ASPECT, R.string.settings_afr_resolution, R.string.settings_afr_resolution_description),
-    VideoQuickRef("vp_vod_buffer", SECTION_STREAMING, OwnTVIcon.DOWNLOADS, R.string.settings_vod_buffer, R.string.settings_vod_buffer_description),
-    VideoQuickRef("vp_vod_timeout", SECTION_STREAMING, OwnTVIcon.NETWORK, R.string.settings_vod_network_timeout, R.string.settings_vod_network_timeout_description),
-    VideoQuickRef("vp_vod_reconnects", SECTION_STREAMING, OwnTVIcon.REFRESH, R.string.settings_vod_reconnects, R.string.settings_vod_reconnects_description),
-    VideoQuickRef("vp_channel_numbers", SECTION_LIVE, OwnTVIcon.LIVE_TV, R.string.settings_channel_numbers, R.string.settings_channel_numbers_description),
-    VideoQuickRef("vp_live_preview", SECTION_LIVE, OwnTVIcon.LIVE_TV, R.string.settings_quick_live_preview, R.string.settings_live_preview_description),
-    VideoQuickRef("vp_preview_audio", SECTION_LIVE, OwnTVIcon.AUDIO, R.string.settings_preview_audio, R.string.settings_preview_audio_description),
-    VideoQuickRef("vp_preview_on_ok", SECTION_LIVE, OwnTVIcon.LIVE_TV, R.string.settings_preview_on_ok, R.string.settings_preview_on_ok_description),
-    VideoQuickRef("vp_timeshift", SECTION_LIVE, OwnTVIcon.REWIND, R.string.settings_timeshift, R.string.settings_timeshift_description),
-    VideoQuickRef("vp_timeshift_window", SECTION_LIVE, OwnTVIcon.REWIND, R.string.settings_timeshift_window, R.string.settings_timeshift_window_description),
-    VideoQuickRef("vp_timeshift_resume", SECTION_LIVE, OwnTVIcon.PLAY, R.string.settings_timeshift_resume, R.string.settings_timeshift_resume_description),
-    VideoQuickRef("vp_live_left_right", SECTION_LIVE, OwnTVIcon.SEEK_BACK, R.string.settings_live_left_right_rewinds, R.string.settings_live_left_right_rewinds_description),
-    VideoQuickRef("vp_live_latency", SECTION_LIVE_TUNING, OwnTVIcon.LIVE_TV, R.string.settings_live_latency, R.string.settings_live_latency_description),
-    VideoQuickRef("vp_latency_sources", SECTION_LIVE_TUNING, OwnTVIcon.LIVE_TV, R.string.settings_live_latency_per_playlist, R.string.settings_live_latency_per_playlist_description),
-    VideoQuickRef("vp_preroll", SECTION_LIVE_TUNING, OwnTVIcon.LIVE_TV, R.string.settings_live_preroll, R.string.settings_live_preroll_description),
-    VideoQuickRef("vp_preroll_sources", SECTION_LIVE_TUNING, OwnTVIcon.LIVE_TV, R.string.settings_live_preroll_per_playlist, R.string.settings_live_preroll_per_playlist_description),
-    VideoQuickRef("vp_tune_timeout", SECTION_LIVE_TUNING, OwnTVIcon.LIVE_TV, R.string.settings_live_tune_timeout, R.string.settings_live_tune_timeout_description),
-    VideoQuickRef("vp_tune_timeout_sources", SECTION_LIVE_TUNING, OwnTVIcon.LIVE_TV, R.string.settings_live_tune_timeout_per_playlist, R.string.settings_live_tune_timeout_per_playlist_description),
-    VideoQuickRef("vp_seek_step", SECTION_CONTROLS, OwnTVIcon.FORWARD, R.string.settings_seek_step, R.string.settings_seek_step_description),
-    VideoQuickRef("vp_rewind_step", SECTION_CONTROLS, OwnTVIcon.REWIND, R.string.settings_live_rewind_step, R.string.settings_live_rewind_step_description),
-    VideoQuickRef("vp_multiview", SECTION_MULTIVIEW, OwnTVIcon.LIST_GRID, R.string.settings_multiview, R.string.settings_multiview_description),
-    VideoQuickRef("vp_multiview_tiles", SECTION_MULTIVIEW, OwnTVIcon.LIST_GRID, R.string.settings_multiview_tiles_max, R.string.settings_multiview_description),
-    VideoQuickRef("vp_mini", SECTION_MULTIVIEW, OwnTVIcon.PIP, R.string.settings_mini_player_root, R.string.settings_mini_player_root_description),
-    VideoQuickRef("vp_pip", SECTION_MULTIVIEW, OwnTVIcon.PIP, R.string.settings_pip_on_leave, R.string.settings_pip_on_leave_description),
-    VideoQuickRef("vp_volume", SECTION_SOUND, OwnTVIcon.VOLUME_HIGH, R.string.settings_default_volume, R.string.settings_default_volume_description),
-    VideoQuickRef("vp_reset_volume", SECTION_SOUND, OwnTVIcon.VOLUME_HIGH, R.string.settings_reset_saved_volume, R.string.settings_reset_saved_volume_description),
-    VideoQuickRef("vp_surround", SECTION_SOUND, OwnTVIcon.AUDIO, R.string.settings_surround_sound),
-    VideoQuickRef("vp_ffmpeg_audio", SECTION_SOUND, OwnTVIcon.AUDIO, R.string.settings_ffmpeg_audio, R.string.settings_ffmpeg_audio_description),
-    VideoQuickRef("vp_night_mode", SECTION_SOUND, OwnTVIcon.VOLUME_HIGH, R.string.settings_night_mode, R.string.settings_night_mode_description),
-    VideoQuickRef("vp_volume_leveling", SECTION_SOUND, OwnTVIcon.VOLUME_HIGH, R.string.settings_volume_leveling, R.string.settings_volume_leveling_description),
-    VideoQuickRef("vp_audio_sync", SECTION_SOUND, OwnTVIcon.AUDIO, R.string.settings_audio_sync, R.string.settings_audio_sync_description),
-    VideoQuickRef("vp_output_audio_delay", SECTION_SOUND, OwnTVIcon.AUDIO, R.string.settings_output_audio_delay, R.string.settings_output_audio_delay_description),
-    VideoQuickRef("vp_reset_audio_delay", SECTION_SOUND, OwnTVIcon.AUDIO, R.string.settings_reset_saved_audio_delay, R.string.settings_reset_saved_audio_delay_description),
-    VideoQuickRef("vp_audio_lang", SECTION_LANGUAGES, OwnTVIcon.AUDIO, R.string.settings_preferred_audio_language, R.string.settings_preferred_audio_language_description),
-    VideoQuickRef("vp_sub_lang", SECTION_LANGUAGES, OwnTVIcon.SUBTITLE, R.string.settings_preferred_subtitle_language, R.string.settings_preferred_language_description),
-    VideoQuickRef("vp_sub_style", SECTION_LANGUAGES, OwnTVIcon.SUBTITLE, R.string.settings_subtitle_appearance, R.string.settings_subtitle_appearance_description),
-    VideoQuickRef("vp_resume", SECTION_RESUME, OwnTVIcon.PLAY, R.string.settings_resume_playback, R.string.settings_resume_playback_description),
-    VideoQuickRef("vp_autoplay", SECTION_RESUME, OwnTVIcon.AUTOPLAY_NEXT, R.string.settings_autoplay_next, R.string.settings_autoplay_next_description),
-    VideoQuickRef("vp_measured_stats", SECTION_DIAGNOSTICS, OwnTVIcon.VIDEO, R.string.settings_measured_stats, R.string.settings_measured_stats_description),
-    VideoQuickRef("vp_logging", SECTION_DIAGNOSTICS, OwnTVIcon.INFO, R.string.settings_detailed_playback_logging, R.string.settings_detailed_playback_logging_description),
+    VideoQuickRef("vp_live_engine", SECTION_PLAYER, DOneIcon.PLAY, R.string.settings_live_tv_player, R.string.settings_live_player_description),
+    VideoQuickRef("vp_live_engine_sources", SECTION_PLAYER, DOneIcon.PLAY, R.string.settings_live_engine_per_playlist, R.string.settings_live_engine_per_playlist_description),
+    VideoQuickRef("vp_reset_live_pins", SECTION_PLAYER, DOneIcon.PLAY, R.string.settings_reset_live_player_choices, R.string.settings_reset_live_player_choices_description),
+    VideoQuickRef("vp_vod_engine", SECTION_PLAYER, DOneIcon.PLAY, R.string.settings_movies_series_player, R.string.settings_movies_player_description),
+    VideoQuickRef("vp_vod_engine_sources", SECTION_PLAYER, DOneIcon.PLAY, R.string.settings_vod_engine_per_playlist, R.string.settings_vod_engine_per_playlist_description),
+    VideoQuickRef("vp_reset_pins", SECTION_PLAYER, DOneIcon.PLAY, R.string.settings_reset_player_choices, R.string.settings_reset_player_choices_description),
+    VideoQuickRef("vp_external", SECTION_PLAYER, DOneIcon.PLAY, R.string.settings_external_player, R.string.settings_external_player_row_description),
+    VideoQuickRef("vp_hw", SECTION_PICTURE, DOneIcon.VIDEO, R.string.settings_hardware_decoding, R.string.settings_hardware_decoding_description),
+    VideoQuickRef("vp_sw_above_1080p", SECTION_PICTURE, DOneIcon.VIDEO, R.string.settings_software_decode_above_1080p, R.string.settings_software_decode_above_1080p_description),
+    VideoQuickRef("vp_hdr", SECTION_PICTURE, DOneIcon.VIDEO, R.string.settings_quick_prefer_sdr, R.string.settings_prefer_sdr_description),
+    VideoQuickRef("vp_max_quality", SECTION_PICTURE, DOneIcon.VIDEO, R.string.settings_max_video_quality, R.string.settings_max_video_quality_description),
+    VideoQuickRef("vp_tunneled", SECTION_PICTURE, DOneIcon.VIDEO, R.string.settings_tunneled_playback, R.string.settings_tunneled_playback_description),
+    VideoQuickRef("vp_zoom", SECTION_PICTURE, DOneIcon.ASPECT, R.string.settings_default_zoom, R.string.settings_default_zoom_description),
+    VideoQuickRef("vp_reset_zoom", SECTION_PICTURE, DOneIcon.ASPECT, R.string.settings_reset_saved_zoom, R.string.settings_reset_saved_zoom_description),
+    VideoQuickRef("vp_afr", SECTION_FRAME_RATE, DOneIcon.VIDEO, R.string.settings_auto_frame_rate_films, R.string.settings_auto_frame_rate_films_description),
+    VideoQuickRef("vp_afr_live", SECTION_FRAME_RATE, DOneIcon.LIVE_TV, R.string.settings_auto_frame_rate_live, R.string.settings_auto_frame_rate_live_description),
+    VideoQuickRef("vp_afr_pause", SECTION_FRAME_RATE, DOneIcon.PAUSE, R.string.settings_afr_pause, R.string.settings_afr_pause_description),
+    VideoQuickRef("vp_afr_resolution", SECTION_FRAME_RATE, DOneIcon.ASPECT, R.string.settings_afr_resolution, R.string.settings_afr_resolution_description),
+    VideoQuickRef("vp_vod_buffer", SECTION_STREAMING, DOneIcon.DOWNLOADS, R.string.settings_vod_buffer, R.string.settings_vod_buffer_description),
+    VideoQuickRef("vp_vod_timeout", SECTION_STREAMING, DOneIcon.NETWORK, R.string.settings_vod_network_timeout, R.string.settings_vod_network_timeout_description),
+    VideoQuickRef("vp_vod_reconnects", SECTION_STREAMING, DOneIcon.REFRESH, R.string.settings_vod_reconnects, R.string.settings_vod_reconnects_description),
+    VideoQuickRef("vp_channel_numbers", SECTION_LIVE, DOneIcon.LIVE_TV, R.string.settings_channel_numbers, R.string.settings_channel_numbers_description),
+    VideoQuickRef("vp_live_preview", SECTION_LIVE, DOneIcon.LIVE_TV, R.string.settings_quick_live_preview, R.string.settings_live_preview_description),
+    VideoQuickRef("vp_preview_audio", SECTION_LIVE, DOneIcon.AUDIO, R.string.settings_preview_audio, R.string.settings_preview_audio_description),
+    VideoQuickRef("vp_preview_on_ok", SECTION_LIVE, DOneIcon.LIVE_TV, R.string.settings_preview_on_ok, R.string.settings_preview_on_ok_description),
+    VideoQuickRef("vp_timeshift", SECTION_LIVE, DOneIcon.REWIND, R.string.settings_timeshift, R.string.settings_timeshift_description),
+    VideoQuickRef("vp_timeshift_window", SECTION_LIVE, DOneIcon.REWIND, R.string.settings_timeshift_window, R.string.settings_timeshift_window_description),
+    VideoQuickRef("vp_timeshift_resume", SECTION_LIVE, DOneIcon.PLAY, R.string.settings_timeshift_resume, R.string.settings_timeshift_resume_description),
+    VideoQuickRef("vp_live_left_right", SECTION_LIVE, DOneIcon.SEEK_BACK, R.string.settings_live_left_right_rewinds, R.string.settings_live_left_right_rewinds_description),
+    VideoQuickRef("vp_live_latency", SECTION_LIVE_TUNING, DOneIcon.LIVE_TV, R.string.settings_live_latency, R.string.settings_live_latency_description),
+    VideoQuickRef("vp_latency_sources", SECTION_LIVE_TUNING, DOneIcon.LIVE_TV, R.string.settings_live_latency_per_playlist, R.string.settings_live_latency_per_playlist_description),
+    VideoQuickRef("vp_preroll", SECTION_LIVE_TUNING, DOneIcon.LIVE_TV, R.string.settings_live_preroll, R.string.settings_live_preroll_description),
+    VideoQuickRef("vp_preroll_sources", SECTION_LIVE_TUNING, DOneIcon.LIVE_TV, R.string.settings_live_preroll_per_playlist, R.string.settings_live_preroll_per_playlist_description),
+    VideoQuickRef("vp_tune_timeout", SECTION_LIVE_TUNING, DOneIcon.LIVE_TV, R.string.settings_live_tune_timeout, R.string.settings_live_tune_timeout_description),
+    VideoQuickRef("vp_tune_timeout_sources", SECTION_LIVE_TUNING, DOneIcon.LIVE_TV, R.string.settings_live_tune_timeout_per_playlist, R.string.settings_live_tune_timeout_per_playlist_description),
+    VideoQuickRef("vp_seek_step", SECTION_CONTROLS, DOneIcon.FORWARD, R.string.settings_seek_step, R.string.settings_seek_step_description),
+    VideoQuickRef("vp_rewind_step", SECTION_CONTROLS, DOneIcon.REWIND, R.string.settings_live_rewind_step, R.string.settings_live_rewind_step_description),
+    VideoQuickRef("vp_multiview", SECTION_MULTIVIEW, DOneIcon.LIST_GRID, R.string.settings_multiview, R.string.settings_multiview_description),
+    VideoQuickRef("vp_multiview_tiles", SECTION_MULTIVIEW, DOneIcon.LIST_GRID, R.string.settings_multiview_tiles_max, R.string.settings_multiview_description),
+    VideoQuickRef("vp_mini", SECTION_MULTIVIEW, DOneIcon.PIP, R.string.settings_mini_player_root, R.string.settings_mini_player_root_description),
+    VideoQuickRef("vp_pip", SECTION_MULTIVIEW, DOneIcon.PIP, R.string.settings_pip_on_leave, R.string.settings_pip_on_leave_description),
+    VideoQuickRef("vp_volume", SECTION_SOUND, DOneIcon.VOLUME_HIGH, R.string.settings_default_volume, R.string.settings_default_volume_description),
+    VideoQuickRef("vp_reset_volume", SECTION_SOUND, DOneIcon.VOLUME_HIGH, R.string.settings_reset_saved_volume, R.string.settings_reset_saved_volume_description),
+    VideoQuickRef("vp_surround", SECTION_SOUND, DOneIcon.AUDIO, R.string.settings_surround_sound),
+    VideoQuickRef("vp_ffmpeg_audio", SECTION_SOUND, DOneIcon.AUDIO, R.string.settings_ffmpeg_audio, R.string.settings_ffmpeg_audio_description),
+    VideoQuickRef("vp_night_mode", SECTION_SOUND, DOneIcon.VOLUME_HIGH, R.string.settings_night_mode, R.string.settings_night_mode_description),
+    VideoQuickRef("vp_volume_leveling", SECTION_SOUND, DOneIcon.VOLUME_HIGH, R.string.settings_volume_leveling, R.string.settings_volume_leveling_description),
+    VideoQuickRef("vp_audio_sync", SECTION_SOUND, DOneIcon.AUDIO, R.string.settings_audio_sync, R.string.settings_audio_sync_description),
+    VideoQuickRef("vp_output_audio_delay", SECTION_SOUND, DOneIcon.AUDIO, R.string.settings_output_audio_delay, R.string.settings_output_audio_delay_description),
+    VideoQuickRef("vp_reset_audio_delay", SECTION_SOUND, DOneIcon.AUDIO, R.string.settings_reset_saved_audio_delay, R.string.settings_reset_saved_audio_delay_description),
+    VideoQuickRef("vp_audio_lang", SECTION_LANGUAGES, DOneIcon.AUDIO, R.string.settings_preferred_audio_language, R.string.settings_preferred_audio_language_description),
+    VideoQuickRef("vp_sub_lang", SECTION_LANGUAGES, DOneIcon.SUBTITLE, R.string.settings_preferred_subtitle_language, R.string.settings_preferred_language_description),
+    VideoQuickRef("vp_sub_style", SECTION_LANGUAGES, DOneIcon.SUBTITLE, R.string.settings_subtitle_appearance, R.string.settings_subtitle_appearance_description),
+    VideoQuickRef("vp_resume", SECTION_RESUME, DOneIcon.PLAY, R.string.settings_resume_playback, R.string.settings_resume_playback_description),
+    VideoQuickRef("vp_autoplay", SECTION_RESUME, DOneIcon.AUTOPLAY_NEXT, R.string.settings_autoplay_next, R.string.settings_autoplay_next_description),
+    VideoQuickRef("vp_measured_stats", SECTION_DIAGNOSTICS, DOneIcon.VIDEO, R.string.settings_measured_stats, R.string.settings_measured_stats_description),
+    VideoQuickRef("vp_logging", SECTION_DIAGNOSTICS, DOneIcon.INFO, R.string.settings_detailed_playback_logging, R.string.settings_detailed_playback_logging_description),
     // No row, so nothing to find or pin, on a TV whose decoders cannot tunnel or has no picture-in-picture.
 ).filter { it.key != "vp_tunneled" || app.done.dynamic.player.Tunneling.supported }
     .filter { it.key != "vp_pip" || app.done.dynamic.features.pip.PictureInPicture.supported() }
@@ -763,7 +763,7 @@ internal fun VideoPlayerGroupRows(
             choices = EnginePreference.entries.map { engineLabel(it) },
             chosen = liveEngine.ordinal,
             recommended = EnginePreference.EXO_FIRST.ordinal,
-            icon = OwnTVIcon.PLAY,
+            icon = DOneIcon.PLAY,
             title = stringResource(R.string.settings_live_tv_player),
             desc = stringResource(R.string.settings_live_player_description),
             value = SettingValue.Choice(engineLabel(liveEngine)),
@@ -773,7 +773,7 @@ internal fun VideoPlayerGroupRows(
         if (sources.isNotEmpty()) {
             KeyedSettingRow(
                 quickKey = "vp_live_engine_sources",
-                icon = OwnTVIcon.PLAY,
+                icon = DOneIcon.PLAY,
                 title = stringResource(R.string.settings_live_engine_per_playlist),
                 desc = stringResource(R.string.settings_live_engine_per_playlist_description),
                 value = SettingValue.Opens(sources.count { it.liveEnginePreference != null }.let { count ->
@@ -786,7 +786,7 @@ internal fun VideoPlayerGroupRows(
         }
         KeyedSettingRow(
             quickKey = "vp_reset_live_pins",
-            icon = OwnTVIcon.PLAY,
+            icon = DOneIcon.PLAY,
             title = stringResource(R.string.settings_reset_live_player_choices),
             desc = stringResource(R.string.settings_reset_live_player_choices_description),
             value = SettingValue.Saved(if (livePins == 0) stringResource(R.string.settings_reset_player_choices_none)
@@ -801,7 +801,7 @@ internal fun VideoPlayerGroupRows(
             choices = EnginePreference.entries.map { engineLabel(it) },
             chosen = vodEngine.ordinal,
             recommended = EnginePreference.MPV_FIRST.ordinal,
-            icon = OwnTVIcon.PLAY,
+            icon = DOneIcon.PLAY,
             title = stringResource(R.string.settings_movies_series_player),
             desc = stringResource(R.string.settings_movies_player_description),
             value = SettingValue.Choice(engineLabel(vodEngine)),
@@ -811,7 +811,7 @@ internal fun VideoPlayerGroupRows(
         if (sources.isNotEmpty()) {
             KeyedSettingRow(
                 quickKey = "vp_vod_engine_sources",
-                icon = OwnTVIcon.PLAY,
+                icon = DOneIcon.PLAY,
                 title = stringResource(R.string.settings_vod_engine_per_playlist),
                 desc = stringResource(R.string.settings_vod_engine_per_playlist_description),
                 value = SettingValue.Opens(sources.count { it.vodEnginePreference != null }.let { count ->
@@ -824,7 +824,7 @@ internal fun VideoPlayerGroupRows(
         }
         KeyedSettingRow(
             quickKey = "vp_reset_pins",
-            icon = OwnTVIcon.PLAY,
+            icon = DOneIcon.PLAY,
             title = stringResource(R.string.settings_reset_player_choices),
             desc = stringResource(R.string.settings_reset_player_choices_description),
             value = SettingValue.Saved(if (enginePins == 0) stringResource(R.string.settings_reset_player_choices_none)
@@ -838,7 +838,7 @@ internal fun VideoPlayerGroupRows(
         }
         KeyedSettingRow(
             quickKey = "vp_external",
-            icon = OwnTVIcon.PLAY,
+            icon = DOneIcon.PLAY,
             title = stringResource(R.string.settings_external_player),
             desc = stringResource(R.string.settings_external_player_row_description),
             value = SettingValue.Opens(externalPlayerChip(externalLive, externalMovies, externalSeries)),
@@ -849,7 +849,7 @@ internal fun VideoPlayerGroupRows(
                     SECTION_PICTURE -> {
         KeyedSettingRow(
             quickKey = "vp_hw",
-            icon = OwnTVIcon.VIDEO,
+            icon = DOneIcon.VIDEO,
             title = stringResource(R.string.settings_hardware_decoding),
             desc = stringResource(R.string.settings_hardware_decoding_description),
             value = SettingValue.Switch(hw),
@@ -857,7 +857,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_sw_above_1080p",
-            icon = OwnTVIcon.VIDEO,
+            icon = DOneIcon.VIDEO,
             title = stringResource(R.string.settings_software_decode_above_1080p),
             desc = stringResource(R.string.settings_software_decode_above_1080p_description),
             value = SettingValue.Switch(swAbove1080p),
@@ -866,7 +866,7 @@ internal fun VideoPlayerGroupRows(
         if (advancedMode) {
             KeyedSettingRow(
                 quickKey = "vp_hdr",
-                icon = OwnTVIcon.VIDEO,
+                icon = DOneIcon.VIDEO,
                 title = stringResource(R.string.settings_quick_prefer_sdr),
                 desc = stringResource(R.string.settings_prefer_sdr_description),
                 value = SettingValue.Switch(hdr),
@@ -878,7 +878,7 @@ internal fun VideoPlayerGroupRows(
             quickKey = "vp_max_quality",
             choices = vm.maxVideoHeightChoices.map { videoQualityLabel(it) },
             chosen = vm.maxVideoHeightChoices.indexOf(maxVideoHeight),
-            icon = OwnTVIcon.VIDEO,
+            icon = DOneIcon.VIDEO,
             title = stringResource(R.string.settings_max_video_quality),
             desc = stringResource(R.string.settings_max_video_quality_description),
             value = SettingValue.Choice(videoQualityLabel(maxVideoHeight)),
@@ -889,7 +889,7 @@ internal fun VideoPlayerGroupRows(
         if (advancedMode && vm.tunnelingSupported) {
             KeyedSettingRow(
                 quickKey = "vp_tunneled",
-                icon = OwnTVIcon.VIDEO,
+                icon = DOneIcon.VIDEO,
                 title = stringResource(R.string.settings_tunneled_playback),
                 desc = stringResource(R.string.settings_tunneled_playback_description) +
                     if (tunnelingFailed && !tunneledPlayback) " " + stringResource(R.string.settings_tunneled_playback_failed) else "",
@@ -902,7 +902,7 @@ internal fun VideoPlayerGroupRows(
             choices = ZoomMode.entries.map { stringResource(it.labelRes) },
             chosen = zoomMode.ordinal,
             recommended = ZoomMode.FIT.ordinal,
-            icon = OwnTVIcon.ASPECT,
+            icon = DOneIcon.ASPECT,
             title = stringResource(R.string.settings_default_zoom),
             desc = stringResource(R.string.settings_default_zoom_description),
             value = SettingValue.Choice(stringResource(zoomMode.labelRes)),
@@ -911,7 +911,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_reset_zoom",
-            icon = OwnTVIcon.ASPECT,
+            icon = DOneIcon.ASPECT,
             title = stringResource(R.string.settings_reset_saved_zoom),
             desc = stringResource(R.string.settings_reset_saved_zoom_description),
             value = SettingValue.Saved(if (savedZoom == 0) stringResource(R.string.settings_reset_player_choices_none)
@@ -923,7 +923,7 @@ internal fun VideoPlayerGroupRows(
                     SECTION_FRAME_RATE -> {
         KeyedSettingRow(
             quickKey = "vp_afr",
-            icon = OwnTVIcon.VIDEO,
+            icon = DOneIcon.VIDEO,
             title = stringResource(R.string.settings_auto_frame_rate_films),
             desc = stringResource(R.string.settings_auto_frame_rate_films_description) +
                 if (afrNeedsWarning) " " + stringResource(R.string.settings_auto_frame_rate_warning_suffix) else "",
@@ -933,7 +933,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_afr_live",
-            icon = OwnTVIcon.LIVE_TV,
+            icon = DOneIcon.LIVE_TV,
             title = stringResource(R.string.settings_auto_frame_rate_live),
             desc = stringResource(R.string.settings_auto_frame_rate_live_description) +
                 if (afrNeedsWarning) " " + stringResource(R.string.settings_auto_frame_rate_warning_suffix) else "",
@@ -944,7 +944,7 @@ internal fun VideoPlayerGroupRows(
         // Both only act for a film with Auto frame rate on; shown always, like every row here.
         KeyedSettingRow(
             quickKey = "vp_afr_pause",
-            icon = OwnTVIcon.PAUSE,
+            icon = DOneIcon.PAUSE,
             title = stringResource(R.string.settings_afr_pause),
             desc = stringResource(R.string.settings_afr_pause_description),
             value = SettingValue.Choice(afrPauseLabel(afrPauseSecs)),
@@ -953,7 +953,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_afr_resolution",
-            icon = OwnTVIcon.ASPECT,
+            icon = DOneIcon.ASPECT,
             title = stringResource(R.string.settings_afr_resolution),
             desc = stringResource(R.string.settings_afr_resolution_description),
             value = SettingValue.Switch(afrMatchResolution),
@@ -967,7 +967,7 @@ internal fun VideoPlayerGroupRows(
             choices = vm.vodBufferChoicesSecs.map { vodAutoOrSeconds(it) },
             chosen = vm.vodBufferChoicesSecs.indexOf(vodBufferSecs),
             recommended = vm.vodBufferChoicesSecs.indexOf(0),
-            icon = OwnTVIcon.DOWNLOADS,
+            icon = DOneIcon.DOWNLOADS,
             title = stringResource(R.string.settings_vod_buffer),
             desc = stringResource(R.string.settings_vod_buffer_description),
             value = SettingValue.Choice(vodAutoOrSeconds(vodBufferSecs)),
@@ -979,7 +979,7 @@ internal fun VideoPlayerGroupRows(
             choices = vm.vodNetworkTimeoutChoicesSecs.map { vodAutoOrSeconds(it) },
             chosen = vm.vodNetworkTimeoutChoicesSecs.indexOf(vodNetworkTimeoutSecs),
             recommended = vm.vodNetworkTimeoutChoicesSecs.indexOf(0),
-            icon = OwnTVIcon.NETWORK,
+            icon = DOneIcon.NETWORK,
             title = stringResource(R.string.settings_vod_network_timeout),
             desc = stringResource(R.string.settings_vod_network_timeout_description),
             value = SettingValue.Choice(vodAutoOrSeconds(vodNetworkTimeoutSecs)),
@@ -990,7 +990,7 @@ internal fun VideoPlayerGroupRows(
             quickKey = "vp_vod_reconnects",
             choices = vm.vodReconnectChoices.map { stringResource(R.string.settings_vod_reconnects_value, it) },
             chosen = vm.vodReconnectChoices.indexOf(vodReconnects),
-            icon = OwnTVIcon.REFRESH,
+            icon = DOneIcon.REFRESH,
             title = stringResource(R.string.settings_vod_reconnects),
             desc = stringResource(R.string.settings_vod_reconnects_description),
             value = SettingValue.Choice(stringResource(R.string.settings_vod_reconnects_value, vodReconnects)),
@@ -1001,7 +1001,7 @@ internal fun VideoPlayerGroupRows(
                     SECTION_LIVE -> {
         KeyedSettingRow(
             quickKey = "vp_channel_numbers",
-            icon = OwnTVIcon.LIVE_TV,
+            icon = DOneIcon.LIVE_TV,
             title = stringResource(R.string.settings_channel_numbers),
             desc = stringResource(R.string.settings_channel_numbers_description),
             value = SettingValue.Switch(directTune),
@@ -1009,7 +1009,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_live_preview",
-            icon = OwnTVIcon.LIVE_TV,
+            icon = DOneIcon.LIVE_TV,
             title = stringResource(R.string.settings_quick_live_preview),
             desc = stringResource(R.string.settings_live_preview_description),
             value = SettingValue.Switch(livePreview),
@@ -1019,7 +1019,7 @@ internal fun VideoPlayerGroupRows(
         if (livePreview) {
             KeyedSettingRow(
                 quickKey = "vp_preview_audio",
-                icon = OwnTVIcon.AUDIO,
+                icon = DOneIcon.AUDIO,
                 title = stringResource(R.string.settings_preview_audio),
                 desc = stringResource(R.string.settings_preview_audio_description),
                 value = SettingValue.Switch(previewAudio),
@@ -1027,7 +1027,7 @@ internal fun VideoPlayerGroupRows(
             )
             KeyedSettingRow(
                 quickKey = "vp_preview_on_ok",
-                icon = OwnTVIcon.LIVE_TV,
+                icon = DOneIcon.LIVE_TV,
                 title = stringResource(R.string.settings_preview_on_ok),
                 desc = stringResource(R.string.settings_preview_on_ok_description),
                 value = SettingValue.Opens(previewOnOkChip(guidePreviewOnOk, livePreviewOnOk)),
@@ -1037,7 +1037,7 @@ internal fun VideoPlayerGroupRows(
         }
         KeyedSettingRow(
             quickKey = "vp_timeshift",
-            icon = OwnTVIcon.REWIND,
+            icon = DOneIcon.REWIND,
             title = stringResource(R.string.settings_timeshift),
             desc = stringResource(R.string.settings_timeshift_description),
             value = SettingValue.Switch(timeshiftEnabled),
@@ -1049,7 +1049,7 @@ internal fun VideoPlayerGroupRows(
             choices = app.done.dynamic.core.timeshift.TimeshiftRules.WINDOW_CHOICES_MINUTES.map { stringResource(R.string.player_duration_minutes, it) },
             chosen = app.done.dynamic.core.timeshift.TimeshiftRules.WINDOW_CHOICES_MINUTES.indexOf(timeshiftWindowMinutes),
             recommended = app.done.dynamic.core.timeshift.TimeshiftRules.WINDOW_CHOICES_MINUTES.indexOf(app.done.dynamic.core.timeshift.TimeshiftRules.DEFAULT_WINDOW_MINUTES),
-            icon = OwnTVIcon.REWIND,
+            icon = DOneIcon.REWIND,
             title = stringResource(R.string.settings_timeshift_window),
             desc = stringResource(R.string.settings_timeshift_window_description),
             value = SettingValue.Choice(stringResource(R.string.player_duration_minutes, timeshiftWindowMinutes)),
@@ -1060,7 +1060,7 @@ internal fun VideoPlayerGroupRows(
             quickKey = "vp_timeshift_resume",
             choices = app.done.dynamic.core.settings.SettingsRepository.ResumeMode.entries.map { stringResource(resumeModeLabelRes(it)) },
             chosen = timeshiftResumeMode.ordinal,
-            icon = OwnTVIcon.PLAY,
+            icon = DOneIcon.PLAY,
             title = stringResource(R.string.settings_timeshift_resume),
             desc = stringResource(R.string.settings_timeshift_resume_description),
             value = SettingValue.Choice(stringResource(resumeModeLabelRes(timeshiftResumeMode))),
@@ -1069,7 +1069,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_live_left_right",
-            icon = OwnTVIcon.SEEK_BACK,
+            icon = DOneIcon.SEEK_BACK,
             title = stringResource(R.string.settings_live_left_right_rewinds),
             desc = stringResource(R.string.settings_live_left_right_rewinds_description),
             value = SettingValue.Switch(liveLeftRightRewinds),
@@ -1082,7 +1082,7 @@ internal fun VideoPlayerGroupRows(
             choices = app.done.dynamic.core.settings.LiveLatency.entries.map { stringResource(liveLatencyLabelRes(it)) },
             chosen = liveLatency.ordinal,
             recommended = app.done.dynamic.core.settings.LiveLatency.DEFAULT.ordinal,
-            icon = OwnTVIcon.LIVE_TV,
+            icon = DOneIcon.LIVE_TV,
             title = stringResource(R.string.settings_live_latency),
             // The requested depth is a time, but the buffer is also capped in BYTES
             // (`LiveBuffer.targetBufferBytes`), and on a 4K feed that cap is what binds. The code has
@@ -1097,7 +1097,7 @@ internal fun VideoPlayerGroupRows(
         if (sources.isNotEmpty()) {
             KeyedSettingRow(
                 quickKey = "vp_latency_sources",
-                icon = OwnTVIcon.LIVE_TV,
+                icon = DOneIcon.LIVE_TV,
                 title = stringResource(R.string.settings_live_latency_per_playlist),
                 desc = stringResource(R.string.settings_live_latency_per_playlist_description),
                 value = SettingValue.Opens(sources.count { it.liveLatencyMode != null }.let { count ->
@@ -1113,7 +1113,7 @@ internal fun VideoPlayerGroupRows(
             choices = app.done.dynamic.core.settings.LiveBuffer.PREROLL_CHOICES.map { if (it <= 0) stringResource(R.string.common_off) else stringResource(R.string.settings_live_buffer_seconds, it) },
             chosen = app.done.dynamic.core.settings.LiveBuffer.PREROLL_CHOICES.indexOf(livePreroll.coerceAtLeast(0)),
             recommended = 0,
-            icon = OwnTVIcon.LIVE_TV,
+            icon = DOneIcon.LIVE_TV,
             title = stringResource(R.string.settings_live_preroll),
             desc = stringResource(R.string.settings_live_preroll_description),
             value = SettingValue.Choice(if (livePreroll <= 0) {
@@ -1127,7 +1127,7 @@ internal fun VideoPlayerGroupRows(
         if (sources.isNotEmpty()) {
             KeyedSettingRow(
                 quickKey = "vp_preroll_sources",
-                icon = OwnTVIcon.LIVE_TV,
+                icon = DOneIcon.LIVE_TV,
                 title = stringResource(R.string.settings_live_preroll_per_playlist),
                 desc = stringResource(R.string.settings_live_preroll_per_playlist_description),
                 value = SettingValue.Opens(sources.count { it.livePrerollSecs >= 0 }.let { count ->
@@ -1143,7 +1143,7 @@ internal fun VideoPlayerGroupRows(
             choices = app.done.dynamic.player.LiveLadder.BUDGET_CHOICES_SECS.map { if (it <= 0) stringResource(R.string.common_never) else stringResource(R.string.settings_live_buffer_seconds, it) },
             chosen = app.done.dynamic.player.LiveLadder.BUDGET_CHOICES_SECS.indexOf(liveTuneTimeout.coerceAtLeast(0)),
             recommended = app.done.dynamic.player.LiveLadder.BUDGET_CHOICES_SECS.indexOf(app.done.dynamic.player.LiveLadder.DEFAULT_BUDGET_SECS),
-            icon = OwnTVIcon.LIVE_TV,
+            icon = DOneIcon.LIVE_TV,
             title = stringResource(R.string.settings_live_tune_timeout),
             desc = stringResource(R.string.settings_live_tune_timeout_description),
             value = SettingValue.Choice(if (liveTuneTimeout <= 0) {
@@ -1157,7 +1157,7 @@ internal fun VideoPlayerGroupRows(
         if (sources.isNotEmpty()) {
             KeyedSettingRow(
                 quickKey = "vp_tune_timeout_sources",
-                icon = OwnTVIcon.LIVE_TV,
+                icon = DOneIcon.LIVE_TV,
                 title = stringResource(R.string.settings_live_tune_timeout_per_playlist),
                 desc = stringResource(R.string.settings_live_tune_timeout_per_playlist_description),
                 value = SettingValue.Opens(sources.count { it.liveTuneTimeoutSecs != null }.let { count ->
@@ -1175,7 +1175,7 @@ internal fun VideoPlayerGroupRows(
             choices = app.done.dynamic.core.settings.SeekSteps.SEEK_CHOICES.map { stringResource(R.string.settings_live_buffer_seconds, it) },
             chosen = app.done.dynamic.core.settings.SeekSteps.SEEK_CHOICES.indexOf(seekStep),
             recommended = app.done.dynamic.core.settings.SeekSteps.SEEK_CHOICES.indexOf(app.done.dynamic.core.settings.SeekSteps.DEFAULT_SEEK_STEP_SEC),
-            icon = OwnTVIcon.FORWARD,
+            icon = DOneIcon.FORWARD,
             title = stringResource(R.string.settings_seek_step),
             desc = stringResource(R.string.settings_seek_step_description),
             value = SettingValue.Choice(stringResource(R.string.settings_live_buffer_seconds, seekStep)),
@@ -1187,7 +1187,7 @@ internal fun VideoPlayerGroupRows(
             choices = app.done.dynamic.core.settings.SeekSteps.LIVE_REWIND_CHOICES.map { stringResource(R.string.settings_live_buffer_seconds, it) },
             chosen = app.done.dynamic.core.settings.SeekSteps.LIVE_REWIND_CHOICES.indexOf(liveRewindStep),
             recommended = app.done.dynamic.core.settings.SeekSteps.LIVE_REWIND_CHOICES.indexOf(app.done.dynamic.core.settings.SeekSteps.DEFAULT_LIVE_REWIND_STEP_SEC),
-            icon = OwnTVIcon.REWIND,
+            icon = DOneIcon.REWIND,
             title = stringResource(R.string.settings_live_rewind_step),
             desc = stringResource(R.string.settings_live_rewind_step_description),
             value = SettingValue.Choice(stringResource(R.string.settings_live_buffer_seconds, liveRewindStep)),
@@ -1198,7 +1198,7 @@ internal fun VideoPlayerGroupRows(
                     SECTION_MULTIVIEW -> {
         KeyedSettingRow(
             quickKey = "vp_multiview",
-            icon = OwnTVIcon.LIST_GRID,
+            icon = DOneIcon.LIST_GRID,
             title = stringResource(R.string.settings_multiview),
             desc = stringResource(R.string.settings_multiview_description),
             value = SettingValue.Switch(multiviewEnabled),
@@ -1207,7 +1207,7 @@ internal fun VideoPlayerGroupRows(
         if (multiviewEnabled) {
             KeyedSettingRow(
                 quickKey = "vp_multiview_tiles",
-                icon = OwnTVIcon.LIST_GRID,
+                icon = DOneIcon.LIST_GRID,
                 title = stringResource(R.string.settings_multiview_tiles_max),
                 desc = stringResource(R.string.settings_multiview_description),
                 // "Max 4", not "4": the number is the ceiling, and the grid opens with two and grows
@@ -1220,7 +1220,7 @@ internal fun VideoPlayerGroupRows(
         }
         KeyedSettingRow(
             quickKey = "vp_mini",
-            icon = OwnTVIcon.PIP,
+            icon = DOneIcon.PIP,
             title = stringResource(R.string.settings_mini_player_root),
             desc = stringResource(R.string.settings_mini_player_root_description),
             value = SettingValue.Opens(null),
@@ -1232,7 +1232,7 @@ internal fun VideoPlayerGroupRows(
             val pipOn by pip.enabled.collectAsStateWithLifecycle()
             KeyedSettingRow(
                 quickKey = "vp_pip",
-                icon = OwnTVIcon.PIP,
+                icon = DOneIcon.PIP,
                 title = stringResource(R.string.settings_pip_on_leave),
                 desc = stringResource(R.string.settings_pip_on_leave_description),
                 value = SettingValue.Switch(pipOn),
@@ -1244,7 +1244,7 @@ internal fun VideoPlayerGroupRows(
         KeyedSettingRow(
             quickKey = "vp_volume",
             onStep = { vm.setDefaultVolume((defaultVolume + it * 5).coerceIn(0, 150)) },
-            icon = OwnTVIcon.VOLUME_HIGH,
+            icon = DOneIcon.VOLUME_HIGH,
             title = stringResource(R.string.settings_default_volume),
             desc = stringResource(R.string.settings_default_volume_description, *NO_ARGS),
             value = SettingValue.Stepper(stringResource(R.string.player_percent, defaultVolume)),
@@ -1253,7 +1253,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_reset_volume",
-            icon = OwnTVIcon.VOLUME_HIGH,
+            icon = DOneIcon.VOLUME_HIGH,
             title = stringResource(R.string.settings_reset_saved_volume),
             desc = stringResource(R.string.settings_reset_saved_volume_description),
             value = SettingValue.Saved(if (savedVolume == 0) stringResource(R.string.settings_reset_player_choices_none)
@@ -1266,7 +1266,7 @@ internal fun VideoPlayerGroupRows(
             choices = SurroundMode.entries.map { surroundModeLabel(it) },
             chosen = surroundMode.ordinal,
             recommended = SurroundMode.AUTO.ordinal,
-            icon = OwnTVIcon.AUDIO,
+            icon = DOneIcon.AUDIO,
             title = stringResource(R.string.settings_surround_sound),
             desc = when (surroundMode) {
                     SurroundMode.AUTO -> stringResource(R.string.settings_surround_auto_description)
@@ -1279,7 +1279,7 @@ internal fun VideoPlayerGroupRows(
         // Replaced by instant AudioDecoderMode selector in Reproductor y códecs (no restart required).
         KeyedSettingRow(
             quickKey = "vp_night_mode",
-            icon = OwnTVIcon.VOLUME_HIGH,
+            icon = DOneIcon.VOLUME_HIGH,
             title = stringResource(R.string.settings_night_mode),
             desc = stringResource(R.string.settings_night_mode_description),
             value = SettingValue.Switch(nightMode),
@@ -1287,7 +1287,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_volume_leveling",
-            icon = OwnTVIcon.VOLUME_HIGH,
+            icon = DOneIcon.VOLUME_HIGH,
             title = stringResource(R.string.settings_volume_leveling),
             desc = stringResource(R.string.settings_volume_leveling_description),
             value = SettingValue.Switch(volumeLevelling),
@@ -1296,7 +1296,7 @@ internal fun VideoPlayerGroupRows(
         KeyedSettingRow(
             quickKey = "vp_audio_sync",
             onStep = { vm.setAudioDelayMs((audioDelay + it * 25).coerceIn(-5000, 5000)) },
-            icon = OwnTVIcon.AUDIO,
+            icon = DOneIcon.AUDIO,
             title = stringResource(R.string.settings_audio_sync),
             desc = stringResource(R.string.settings_audio_sync_description),
             value = SettingValue.Stepper(stringResource(R.string.settings_audio_delay_value, audioDelay)),
@@ -1306,7 +1306,7 @@ internal fun VideoPlayerGroupRows(
         KeyedSettingRow(
             quickKey = "vp_output_audio_delay",
             onStep = { vm.setOutputAudioDelay(audioOutput, (outputAudioDelay + it * 25).coerceIn(-5000, 5000)) },
-            icon = OwnTVIcon.AUDIO,
+            icon = DOneIcon.AUDIO,
             title = stringResource(R.string.settings_output_audio_delay),
             desc = stringResource(R.string.settings_output_audio_delay_description),
             value = SettingValue.Stepper(outputAudioDelayValue(audioOutput, outputAudioDelay)),
@@ -1315,7 +1315,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_reset_audio_delay",
-            icon = OwnTVIcon.AUDIO,
+            icon = DOneIcon.AUDIO,
             title = stringResource(R.string.settings_reset_saved_audio_delay),
             desc = stringResource(R.string.settings_reset_saved_audio_delay_description),
             value = SettingValue.Saved(if (savedAudioDelay == 0) stringResource(R.string.settings_reset_player_choices_none)
@@ -1327,7 +1327,7 @@ internal fun VideoPlayerGroupRows(
                     SECTION_LANGUAGES -> {
         KeyedSettingRow(
             quickKey = "vp_audio_lang",
-            icon = OwnTVIcon.AUDIO,
+            icon = DOneIcon.AUDIO,
             title = stringResource(R.string.settings_preferred_audio_language),
             desc = stringResource(R.string.settings_preferred_audio_language_description),
             value = SettingValue.Choice(langName(audioLang)),
@@ -1336,7 +1336,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_sub_lang",
-            icon = OwnTVIcon.SUBTITLE,
+            icon = DOneIcon.SUBTITLE,
             title = stringResource(R.string.settings_preferred_subtitle_language),
             desc = stringResource(R.string.settings_preferred_language_description),
             value = SettingValue.Choice(langName(subLang)),
@@ -1345,7 +1345,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_sub_style",
-            icon = OwnTVIcon.SUBTITLE,
+            icon = DOneIcon.SUBTITLE,
             title = stringResource(R.string.settings_subtitle_appearance),
             desc = stringResource(R.string.settings_subtitle_appearance_description),
             value = SettingValue.Opens(stringResource(if (subStyleOn) R.string.common_on else R.string.common_off)),
@@ -1359,7 +1359,7 @@ internal fun VideoPlayerGroupRows(
             quickKey = "vp_resume",
             choices = app.done.dynamic.core.settings.SettingsRepository.ResumeMode.entries.map { stringResource(resumeModeLabelRes(it)) },
             chosen = resumeMode.ordinal,
-            icon = OwnTVIcon.PLAY,
+            icon = DOneIcon.PLAY,
             title = stringResource(R.string.settings_resume_playback),
             desc = stringResource(R.string.settings_resume_playback_description),
             value = SettingValue.Choice(stringResource(resumeModeLabelRes(resumeMode))),
@@ -1368,7 +1368,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_autoplay",
-            icon = OwnTVIcon.AUTOPLAY_NEXT,
+            icon = DOneIcon.AUTOPLAY_NEXT,
             title = stringResource(R.string.settings_autoplay_next),
             desc = stringResource(R.string.settings_autoplay_next_description),
             value = SettingValue.Switch(autoPlayNext),
@@ -1378,7 +1378,7 @@ internal fun VideoPlayerGroupRows(
                     else -> {
         if (advancedMode) KeyedSettingRow(
             quickKey = "vp_measured_stats",
-            icon = OwnTVIcon.VIDEO,
+            icon = DOneIcon.VIDEO,
             title = stringResource(R.string.settings_measured_stats),
             desc = stringResource(R.string.settings_measured_stats_description),
             value = SettingValue.Switch(measuredStats),
@@ -1386,7 +1386,7 @@ internal fun VideoPlayerGroupRows(
         )
         KeyedSettingRow(
             quickKey = "vp_logging",
-            icon = OwnTVIcon.INFO,
+            icon = DOneIcon.INFO,
             title = stringResource(R.string.settings_detailed_playback_logging),
             desc = stringResource(R.string.settings_detailed_playback_logging_description),
             value = SettingValue.Switch(detailedDiagnostics),
@@ -2086,7 +2086,7 @@ private fun externalPlayerChip(live: Boolean, movies: Boolean, series: Boolean):
  */
 @Composable
 internal fun KeyedSettingRow(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     title: String,
     value: SettingValue?,
     onClick: () -> Unit,
@@ -2249,7 +2249,7 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val custom = stringResource(R.string.settings_subtitle_customize)
         val customValue = SettingValue.Switch(enabled)
         StageSettingRow(
-            icon = OwnTVIcon.SUBTITLE, title = custom, desc = stringResource(R.string.settings_subtitle_customize_off),
+            icon = DOneIcon.SUBTITLE, title = custom, desc = stringResource(R.string.settings_subtitle_customize_off),
             value = customValue, onClick = { vm.setSubtitleStyleEnabled(!enabled) },
             help = settingHelp(null, custom, stringResource(R.string.settings_subtitle_customize_description), customValue, pinnable = false),
             modifier = Modifier.focusRequester(first),
@@ -2270,7 +2270,7 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 SettingValue.Stepper(subOpacityLabel(bgOpacity)), emptyList(), onStep = { d -> vm.setSubtitleBgOpacity(stepSubOpacity(bgOpacity, d)) }) { editing = SubEdit.BACKGROUND }
             val reset = stringResource(R.string.settings_subtitle_reset_all)
             StageSettingRow(
-                icon = OwnTVIcon.REFRESH, title = reset, desc = null, value = null,
+                icon = DOneIcon.REFRESH, title = reset, desc = null, value = null,
                 onClick = {
                     vm.setSubtitleScaleExo(SubtitleStyle.SCALE_DEFAULT)
                     vm.setSubtitleScaleMpv(SubtitleStyle.SCALE_DEFAULT)
@@ -2349,7 +2349,7 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 private fun SubStyleRow(title: String, line: String, value: SettingValue, choices: List<String>, onStep: ((Int) -> Unit)? = null, onClick: () -> Unit) {
     StageSettingRow(
-        icon = OwnTVIcon.SUBTITLE, title = title, desc = line, value = value, onClick = onClick, onStep = onStep,
+        icon = DOneIcon.SUBTITLE, title = title, desc = line, value = value, onClick = onClick, onStep = onStep,
         help = settingHelp(null, title, line, value, choices, pinnable = false),
     )
 }

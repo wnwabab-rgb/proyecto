@@ -32,7 +32,7 @@ import app.done.dynamic.core.skip.SkipKind
 import app.done.dynamic.core.skip.SkipMode
 import app.done.dynamic.core.skip.TheIntroDbAccount
 import app.done.dynamic.core.skip.TheIntroDbClient
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.StageColors
 import app.done.dynamic.ui.theme.mpx
 import app.done.dynamic.ui.theme.stageText
@@ -133,7 +133,7 @@ fun TheIntroDbSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) 
         val buttonTitle = stringResource(R.string.settings_skip_button_show)
         val buttonValue = SettingValue.Choice(skipButtonShowLabel(skipChoices.buttonShow))
         StageSettingRow(
-            icon = OwnTVIcon.INFO,
+            icon = DOneIcon.INFO,
             title = buttonTitle,
             desc = stringResource(R.string.settings_line_skip_button_show),
             value = buttonValue,
@@ -147,7 +147,7 @@ fun TheIntroDbSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) 
         StageSettingsHeading(stringResource(R.string.settings_metadata_connection), null)
         val accountTitle = stringResource(R.string.settings_theintrodb_account)
         StageSettingRow(
-            icon = OwnTVIcon.PERSON,
+            icon = DOneIcon.PERSON,
             title = accountTitle,
             desc = stringResource(R.string.settings_line_theintrodb),
             value = SettingValue.Opens(if (storedKey.isBlank()) stringResource(R.string.settings_shared) else maskSecret(storedKey)),
@@ -224,11 +224,11 @@ private fun skipPartTitleRes(kind: SkipKind): Int = when (kind) {
     SkipKind.PREVIEW -> R.string.settings_skip_preview
 }
 
-private fun skipPartIcon(kind: SkipKind): OwnTVIcon = when (kind) {
-    SkipKind.INTRO -> OwnTVIcon.SKIP_NEXT
-    SkipKind.RECAP -> OwnTVIcon.HISTORY
-    SkipKind.CREDITS -> OwnTVIcon.AUTOPLAY_NEXT
-    SkipKind.PREVIEW -> OwnTVIcon.FORWARD
+private fun skipPartIcon(kind: SkipKind): DOneIcon = when (kind) {
+    SkipKind.INTRO -> DOneIcon.SKIP_NEXT
+    SkipKind.RECAP -> DOneIcon.HISTORY
+    SkipKind.CREDITS -> DOneIcon.AUTOPLAY_NEXT
+    SkipKind.PREVIEW -> DOneIcon.FORWARD
 }
 
 @Composable
@@ -311,11 +311,11 @@ private fun TheIntroDbPopup(
             subtitle = stringResource(R.string.settings_theintrodb_api_key),
             onClick = onRemote,
             modifier = Modifier.focusRequester(firstFocus),
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.SHARE) },
+            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.SHARE) },
         )
         Column(Modifier.padding(top = 10.mpx), verticalArrangement = Arrangement.spacedBy(12.mpx)) {
             StageFieldRow(
-                icon = OwnTVIcon.PENCIL,
+                icon = DOneIcon.PENCIL,
                 label = stringResource(R.string.settings_theintrodb_api_key),
                 value = key,
                 onValueChange = onKeyChange,

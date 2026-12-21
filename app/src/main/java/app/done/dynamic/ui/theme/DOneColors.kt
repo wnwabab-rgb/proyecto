@@ -7,14 +7,14 @@ import androidx.compose.ui.graphics.toArgb
 import app.done.dynamic.core.theme.AccentColor
 
 /**
- * OwnTV's resolved Material 3 color roles for the current theme + accent. Read as `OwnTVTheme.colors`.
+ * OwnTV's resolved Material 3 color roles for the current theme + accent. Read as `DOneTheme.colors`.
  *
  * Exposes the full M3 surface-container tiers and primary/secondary/tertiary roles the MD3 UI needs.
  * A few legacy aliases (`panel`/`card`/`rail`/`textPrimary`/`textSecondary`/`accent`) map onto M3
  * roles so older components keep working.
  */
 @Immutable
-data class OwnTVColors(
+data class DOneColors(
     val isDark: Boolean,
     // Surfaces
     val background: Color,
@@ -108,12 +108,12 @@ private fun rolesFrom(seed: Color, isDark: Boolean): AccentRoles {
  * [focusHighlight] recolors the focus ring and its glow only: the accent still owns buttons,
  * chips and containers, so a loud focus color does not repaint the whole app. Blank = the accent.
  */
-fun ownTvColors(
+fun dOneColors(
     isDark: Boolean,
     accent: AccentColor,
     customAccent: String = "",
     focusHighlight: String = "",
-): OwnTVColors {
+): DOneColors {
     val roles = parseAccentHex(customAccent)?.let { rolesFrom(it, isDark) } ?: AccentRoles(
         primary = accent.primary(isDark),
         onPrimary = accent.onPrimary(isDark),
@@ -134,7 +134,7 @@ fun ownTvColors(
     val emeraldFocus = Color(0xFF34D399)
     val emeraldContainer = Color(0xFF064E3B)
     return if (true) {
-        OwnTVColors(
+        DOneColors(
             isDark = true,
             background = Color(0xFF000000),
             surface = Color(0xFF0D0F13),
@@ -166,7 +166,7 @@ fun ownTvColors(
             onAccentOnVideo = onEmerald,
         )
     } else {
-        OwnTVColors(
+        DOneColors(
             isDark = false,
             background = LightBackground,
             surface = LightSurface,
@@ -200,4 +200,4 @@ fun ownTvColors(
     }
 }
 
-val LocalOwnTVColors = staticCompositionLocalOf { ownTvColors(isDark = true, accent = AccentColor.TEAL) }
+val LocalDOneColors = staticCompositionLocalOf { dOneColors(isDark = true, accent = AccentColor.TEAL) }

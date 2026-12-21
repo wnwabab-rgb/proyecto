@@ -101,7 +101,7 @@ import app.done.dynamic.features.movies.MovieViewModel
 import app.done.dynamic.features.series.SeriesViewModel
 import app.done.dynamic.player.HeroPreviewEngine
 import app.done.dynamic.ui.components.InAppToast
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.TrailerPlayerScreen
 import app.done.dynamic.ui.components.rememberInAppToast
 import app.done.dynamic.ui.stage.StageButton
@@ -388,7 +388,7 @@ fun HomeScreen(
         }
         if (libraryLoadingTitles > 0 || syncBusy.isNotEmpty() || epgBusy.isNotEmpty() || !gracePeriodOver) {
             Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                app.done.dynamic.ui.components.OwnTVSpinner(sizeDp = 44)
+                app.done.dynamic.ui.components.DOneSpinner(sizeDp = 44)
             }
         } else {
             EmptyHomeState(modifier = modifier.fillMaxSize())
@@ -1218,7 +1218,7 @@ fun HomeScreen(
                 is HeroItem.MovieHero -> {
                     app.done.dynamic.ui.stage.StagePopupOption(
                         title = "Ir a la ficha",
-                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.INFO) },
+                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.INFO) },
                         onClick = {
                             contextContinueHero = null
                             onOpenMovie(hero.movie)
@@ -1226,7 +1226,7 @@ fun HomeScreen(
                     )
                     app.done.dynamic.ui.stage.StagePopupOption(
                         title = "Marcar como vista",
-                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.CHECK) },
+                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.CHECK) },
                         onClick = {
                             contextContinueHero = null
                             movieVm.markMovieWatched(hero.movie)
@@ -1242,7 +1242,7 @@ fun HomeScreen(
                     app.done.dynamic.ui.stage.StagePopupOption(
                         title = "Quitar de Continuar viendo",
                         danger = true,
-                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.TRASH, StageColors.Danger) },
+                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.TRASH, StageColors.Danger) },
                         onClick = {
                             contextContinueHero = null
                             movieVm.removeFromHistory(hero.movie.id)
@@ -1259,7 +1259,7 @@ fun HomeScreen(
                 is HeroItem.SeriesHero -> {
                     app.done.dynamic.ui.stage.StagePopupOption(
                         title = "Ir a la serie",
-                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.INFO) },
+                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.INFO) },
                         onClick = {
                             contextContinueHero = null
                             onOpenSeries(hero.series)
@@ -1267,7 +1267,7 @@ fun HomeScreen(
                     )
                     app.done.dynamic.ui.stage.StagePopupOption(
                         title = "Marcar episodio como visto",
-                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.CHECK) },
+                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.CHECK) },
                         onClick = {
                             contextContinueHero = null
                             seriesVm.markEpisodeWatched(hero.episode)
@@ -1283,7 +1283,7 @@ fun HomeScreen(
                     app.done.dynamic.ui.stage.StagePopupOption(
                         title = "Quitar de Continuar viendo",
                         danger = true,
-                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.TRASH, StageColors.Danger) },
+                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.TRASH, StageColors.Danger) },
                         onClick = {
                             contextContinueHero = null
                             seriesVm.removeFromHistory(hero.series.id)
@@ -1310,7 +1310,7 @@ fun HomeScreen(
         ) {
             app.done.dynamic.ui.stage.StagePopupOption(
                 title = "Continuar viendo",
-                leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.PLAY) },
+                leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.PLAY) },
                 onClick = {
                     contextContinuePoster = null
                     if (isMovie) onPlayMovie(item.sourceItemId, item.positionMs)
@@ -1319,7 +1319,7 @@ fun HomeScreen(
             )
             app.done.dynamic.ui.stage.StagePopupOption(
                 title = "Marcar como visto",
-                leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.CHECK) },
+                leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.CHECK) },
                 onClick = {
                     contextContinuePoster = null
                     if (isMovie) movieVm.markMovieWatchedById(item.sourceItemId)
@@ -1330,7 +1330,7 @@ fun HomeScreen(
             app.done.dynamic.ui.stage.StagePopupOption(
                 title = "Quitar de Continuar viendo",
                 danger = true,
-                leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.TRASH, StageColors.Danger) },
+                leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.TRASH, StageColors.Danger) },
                 onClick = {
                     contextContinuePoster = null
                     if (isMovie) movieVm.removeFromHistory(item.sourceItemId)
@@ -1427,7 +1427,7 @@ private fun TrendingBackdrop(item: TrendingHomeItem, folded: Boolean, modifier: 
 private fun TrendingEyebrow(item: TrendingHomeItem, withTag: Boolean) {
     val accent = stageAccent.accent
     Row(horizontalArrangement = Arrangement.spacedBy(10.mpx), verticalAlignment = Alignment.CenterVertically) {
-        OwnTVIcon(OwnTVIcon.TREND, tint = accent, modifier = Modifier.size(18.mpx))
+        DOneIcon(DOneIcon.TREND, tint = accent, modifier = Modifier.size(18.mpx))
         Text(
             stringResource(
                 R.string.home_trending_rank,
@@ -1597,7 +1597,7 @@ private fun TrendingHero(
                     StageButton(
                         text = stringResource(if (isMovie) R.string.home_trending_play else R.string.home_trending_open_episodes),
                         onClick = { onActivate(item) },
-                        icon = if (isMovie) OwnTVIcon.PLAY else OwnTVIcon.SERIES,
+                        icon = if (isMovie) DOneIcon.PLAY else DOneIcon.SERIES,
                         iconFilled = isMovie,
                         modifier = Modifier.focusRequester(primaryFocusRequester).tracked(primaryFocusRequester, track),
                     )
@@ -1605,14 +1605,14 @@ private fun TrendingHero(
                         StageButton(
                             text = stringResource(R.string.home_trending_trailer),
                             onClick = { onTrailer(item) },
-                            icon = OwnTVIcon.PLAY_CIRCLE,
+                            icon = DOneIcon.PLAY_CIRCLE,
                             modifier = Modifier.focusRequester(trailerFocusRequester).tracked(trailerFocusRequester, track),
                         )
                     }
                     StageButton(
                         text = stringResource(R.string.home_trending_all_versions),
                         onClick = { onAllVersions(item) },
-                        icon = OwnTVIcon.LAYERS,
+                        icon = DOneIcon.LAYERS,
                         trailing = extras.versions.takeIf { it > 1 }?.toString(),
                         modifier = Modifier.focusRequester(versionsFocusRequester).tracked(versionsFocusRequester, track),
                     )
@@ -1620,14 +1620,14 @@ private fun TrendingHero(
                 StageButton(
                     text = null,
                     onClick = { onDetails(item) },
-                    icon = OwnTVIcon.INFO,
+                    icon = DOneIcon.INFO,
                     round = true,
                     modifier = Modifier.focusRequester(detailsFocusRequester).tracked(detailsFocusRequester, track),
                 )
                 StageButton(
                     text = null,
                     onClick = { onToggleFavourite(item) },
-                    icon = OwnTVIcon.FAVORITE,
+                    icon = DOneIcon.FAVORITE,
                     iconFilled = favourite,
                     round = true,
                     modifier = Modifier.tracked(track = track),
@@ -1896,7 +1896,7 @@ private fun StillArtwork(still: HomeStill) {
             }
         }
         HomeStill.None -> Box(Modifier.fillMaxSize().background(app.done.dynamic.ui.stage.stageStillBack), contentAlignment = Alignment.Center) {
-            OwnTVIcon(OwnTVIcon.PLAY_CIRCLE, tint = StageColors.Dim, modifier = Modifier.size(40.mpx))
+            DOneIcon(DOneIcon.PLAY_CIRCLE, tint = StageColors.Dim, modifier = Modifier.size(40.mpx))
         }
     }
 }
@@ -2174,7 +2174,7 @@ private fun HeroFallbackPane(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            OwnTVIcon(OwnTVIcon.PLAY_CIRCLE, tint = app.done.dynamic.ui.theme.stageAccent.accent, modifier = Modifier.size(64.dp))
+            DOneIcon(DOneIcon.PLAY_CIRCLE, tint = app.done.dynamic.ui.theme.stageAccent.accent, modifier = Modifier.size(64.dp))
             Spacer(Modifier.height(14.dp))
             Text(
                 text = stringResource(R.string.home_no_preview),
@@ -2206,7 +2206,7 @@ private fun EmptyHomeState(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            OwnTVIcon(OwnTVIcon.LIVE_TV, tint = app.done.dynamic.ui.theme.stageAccent.accent, modifier = Modifier.size(72.dp))
+            DOneIcon(DOneIcon.LIVE_TV, tint = app.done.dynamic.ui.theme.stageAccent.accent, modifier = Modifier.size(72.dp))
             Spacer(Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.home_start_watching),
@@ -2238,7 +2238,7 @@ private fun AllRowsHiddenState(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            OwnTVIcon(OwnTVIcon.LIVE_TV, tint = app.done.dynamic.ui.theme.stageAccent.accent, modifier = Modifier.size(72.dp))
+            DOneIcon(DOneIcon.LIVE_TV, tint = app.done.dynamic.ui.theme.stageAccent.accent, modifier = Modifier.size(72.dp))
             Spacer(Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.home_no_rows),
@@ -2456,7 +2456,7 @@ private fun RecentlyAddedHeroCarousel(
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
                 app.done.dynamic.features.shell.components.VodActionCircleButton(
-                    icon = OwnTVIcon.PLAY,
+                    icon = DOneIcon.PLAY,
                     label = primaryLabel,
                     onClick = { onPlay(item) },
                     iconFilled = true,
@@ -2466,7 +2466,7 @@ private fun RecentlyAddedHeroCarousel(
                     modifier = Modifier.focusRequester(primaryFocusRequester).tracked(primaryFocusRequester, track),
                 )
                 app.done.dynamic.features.shell.components.VodActionCircleButton(
-                    icon = if (isMovie) OwnTVIcon.MOVIES else OwnTVIcon.SERIES,
+                    icon = if (isMovie) DOneIcon.MOVIES else DOneIcon.SERIES,
                     label = secondaryLabel,
                     onClick = { onOpenDetail(item) },
                     alwaysExpanded = true,
@@ -2537,7 +2537,7 @@ private fun <T> CatalogRecommendationRow(
                 ) {
                     app.done.dynamic.features.shell.components.VodPosterArt(
                         url = poster(item),
-                        placeholder = OwnTVIcon.MOVIES,
+                        placeholder = DOneIcon.MOVIES,
                         fallbackTitle = name(item),
                     )
                 }

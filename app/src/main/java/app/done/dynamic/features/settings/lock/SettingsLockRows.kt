@@ -18,7 +18,7 @@ import app.done.dynamic.features.profiles.PinPrompt
 import app.done.dynamic.features.shell.components.RootRow
 import app.done.dynamic.features.shell.components.SettingsSearchEntry
 import app.done.dynamic.features.shell.components.TileTone
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.mpx
 
 /** Where Settings › App › Settings lock's popup is. */
@@ -56,7 +56,7 @@ internal fun settingsLockRootRows(state: SettingsLockState, vm: SettingsPinViewM
     val lock by vm.lock.collectAsStateWithLifecycle()
     return listOfNotNull(
         RootRow(
-            "settings_lock", TileTone.SECONDARY, OwnTVIcon.LOCK,
+            "settings_lock", TileTone.SECONDARY, DOneIcon.LOCK,
             title = stringResource(R.string.settings_lock), desc = stringResource(R.string.settings_lock_description),
             chip = stringResource(if (lock.on) R.string.common_on else R.string.common_off),
             chipTone = if (lock.on) TileTone.PRIMARY else TileTone.SECONDARY,
@@ -64,7 +64,7 @@ internal fun settingsLockRootRows(state: SettingsLockState, vm: SettingsPinViewM
             onClick = { onOpen(); state.start(lock.on) },
         ),
         RootRow(
-            "settings_lock_menus", TileTone.SECONDARY, OwnTVIcon.LOCK,
+            "settings_lock_menus", TileTone.SECONDARY, DOneIcon.LOCK,
             title = stringResource(R.string.settings_lock_menus), desc = stringResource(R.string.settings_lock_menus_description),
             chip = stringResource(if (lock.lockMenus) R.string.common_on else R.string.common_off),
             chipTone = if (lock.lockMenus) TileTone.PRIMARY else TileTone.SECONDARY,
@@ -81,12 +81,12 @@ internal fun settingsLockSearchEntries(state: SettingsLockState, vm: SettingsPin
     val keywords = stringResource(R.string.settings_search_keywords_settings_lock)
     return listOfNotNull(
         SettingsSearchEntry(
-            group, stringResource(R.string.settings_lock), keywords, OwnTVIcon.LOCK, TileTone.SECONDARY,
+            group, stringResource(R.string.settings_lock), keywords, DOneIcon.LOCK, TileTone.SECONDARY,
             chip = stringResource(if (lock.on) R.string.common_on else R.string.common_off),
             chipTone = if (lock.on) TileTone.PRIMARY else TileTone.SECONDARY,
         ) { onOpen(); state.start(lock.on) },
         SettingsSearchEntry(
-            group, stringResource(R.string.settings_lock_menus), keywords, OwnTVIcon.LOCK, TileTone.SECONDARY,
+            group, stringResource(R.string.settings_lock_menus), keywords, DOneIcon.LOCK, TileTone.SECONDARY,
             chip = stringResource(if (lock.lockMenus) R.string.common_on else R.string.common_off),
             chipTone = if (lock.lockMenus) TileTone.PRIMARY else TileTone.SECONDARY,
             showChevron = false,

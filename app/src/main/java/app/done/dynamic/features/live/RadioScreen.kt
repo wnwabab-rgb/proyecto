@@ -48,7 +48,7 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import app.done.dynamic.core.database.entity.ChannelEntity
 import app.done.dynamic.core.epg.displayLogoUrl
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.rememberSizedLogoModel
 import app.done.dynamic.ui.stage.StageFocus
 import app.done.dynamic.ui.stage.StageSurface
@@ -261,9 +261,9 @@ fun RadioScreen(
                                         }
                                     }
                                     if (isCurrent) {
-                                        OwnTVIcon(OwnTVIcon.EQ, accent, Modifier.size(22.mpx))
+                                        DOneIcon(DOneIcon.EQ, accent, Modifier.size(22.mpx))
                                     } else if (isFav) {
-                                        OwnTVIcon(OwnTVIcon.FAVORITE, accent, Modifier.size(18.mpx), filled = true)
+                                        DOneIcon(DOneIcon.FAVORITE, accent, Modifier.size(18.mpx), filled = true)
                                     }
                                 }
                             }
@@ -335,9 +335,9 @@ fun RadioScreen(
                     horizontalArrangement = Arrangement.spacedBy(20.mpx),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RadioControlBtn(OwnTVIcon.SKIP_PREVIOUS, onClick = { stepStation(-1) })
+                    RadioControlBtn(DOneIcon.SKIP_PREVIOUS, onClick = { stepStation(-1) })
                     RadioControlBtn(
-                        icon = if (isPlaying && shown.id == activeStation?.id) OwnTVIcon.PAUSE else OwnTVIcon.PLAY,
+                        icon = if (isPlaying && shown.id == activeStation?.id) DOneIcon.PAUSE else DOneIcon.PLAY,
                         primary = true,
                         modifier = Modifier.focusRequester(playPauseFocus),
                         onClick = {
@@ -345,9 +345,9 @@ fun RadioScreen(
                             else tuneStation(shown)
                         },
                     )
-                    RadioControlBtn(OwnTVIcon.SKIP_NEXT, onClick = { stepStation(1) })
+                    RadioControlBtn(DOneIcon.SKIP_NEXT, onClick = { stepStation(1) })
                     RadioControlBtn(
-                        icon = OwnTVIcon.FAVORITE,
+                        icon = DOneIcon.FAVORITE,
                         filled = isFav,
                         onClick = { vm.toggleFavorite(shown) },
                     )
@@ -434,7 +434,7 @@ private fun RadioLogo(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            OwnTVIcon(OwnTVIcon.HEADPHONES, tint = StageColors.Dim, modifier = Modifier.size(fallbackIconSize))
+            DOneIcon(DOneIcon.HEADPHONES, tint = StageColors.Dim, modifier = Modifier.size(fallbackIconSize))
         }
     }
 }
@@ -442,7 +442,7 @@ private fun RadioLogo(
 /** Borderless circular control button: clean icon at rest, emerald circle outline on focus only. */
 @Composable
 private fun RadioControlBtn(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
@@ -459,7 +459,7 @@ private fun RadioControlBtn(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center,
     ) { focused ->
-        OwnTVIcon(
+        DOneIcon(
             icon = icon,
             tint = when {
                 filled -> accent

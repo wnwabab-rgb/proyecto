@@ -54,7 +54,7 @@ import app.done.dynamic.features.settings.SettingsViewModel
 import app.done.dynamic.core.settings.SettingsRepository
 import app.done.dynamic.ui.components.chNavPaging
 import app.done.dynamic.ui.components.jumpLazyListTo
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.TextInputDialog
 import app.done.dynamic.ui.components.trapVerticalFocusExit
 import app.done.dynamic.core.customize.MoveKind
@@ -189,7 +189,7 @@ fun CustomizeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             app.done.dynamic.ui.stage.StageTool(
                 stringResource(R.string.settings_customize_sort_button, stringResource(if (currentSort == SettingsRepository.SortMode.PLAYLIST) R.string.content_provider else R.string.settings_sort_alpha)),
                 onClick = { dialogReturn = sortFocus; showSortPicker = true },
-                icon = OwnTVIcon.SORT, boxed = true, modifier = Modifier.focusRequester(sortFocus),
+                icon = DOneIcon.SORT, boxed = true, modifier = Modifier.focusRequester(sortFocus),
             )
             app.done.dynamic.ui.stage.StageTool(
                 stringResource(
@@ -203,7 +203,7 @@ fun CustomizeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     ),
                 ),
                 onClick = { dialogReturn = filterFocus; showFilterPicker = true },
-                icon = OwnTVIcon.EYE_OFF, boxed = true, modifier = Modifier.focusRequester(filterFocus),
+                icon = DOneIcon.EYE_OFF, boxed = true, modifier = Modifier.focusRequester(filterFocus),
             )
             // ＋ New category: an empty combined category; items are moved into it from the
             // browse context menus or a category's items.
@@ -214,14 +214,14 @@ fun CustomizeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             )
             app.done.dynamic.ui.stage.StageTool(
                 null, onClick = { dialogReturn = moreFocus; showMoreMenu = true },
-                icon = OwnTVIcon.MORE, boxed = true, modifier = Modifier.focusRequester(moreFocus),
+                icon = DOneIcon.MORE, boxed = true, modifier = Modifier.focusRequester(moreFocus),
             )
         },
         list = { pos ->
             Column(pos) {
                 if (rangeAnchorKey != null) {
                     StageSettingRow(
-                        icon = OwnTVIcon.LAYERS,
+                        icon = DOneIcon.LAYERS,
                         title = when {
                             rangeMode == SpanSelector.Mode.HIDE -> stringResource(R.string.settings_customize_range_hide_start)
                             rangeMode == SpanSelector.Mode.RENAME -> stringResource(R.string.settings_customize_range_rename_start)
@@ -280,7 +280,7 @@ fun CustomizeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         ) { hiddenIndex, (key, label) ->
                             val unhide = stringResource(R.string.settings_customize_unhide)
                             StageSettingRow(
-                                icon = OwnTVIcon.EYE_OFF,
+                                icon = DOneIcon.EYE_OFF,
                                 title = label.ifBlank { key },
                                 desc = null,
                                 value = SettingValue.Action(unhide),
@@ -618,22 +618,22 @@ private fun CategoryRow(
     ).joinToString(stringResource(R.string.settings_customize_metadata_separator))
     // A held OK on a Move, Rename or Hide action anchors a span; a normal press on a second row picks its end.
     val actions = listOf(
-        StageAction(OwnTVIcon.PAGE_TOWARD_FIRST, stringResource(R.string.settings_customize_move_top), onMoveTop, onMoveLongPress),
-        StageAction(OwnTVIcon.CHEVRON_UP, stringResource(R.string.settings_row_menu_move_up), onMoveUp, onMoveLongPress),
-        StageAction(OwnTVIcon.CHEVRON_DOWN, stringResource(R.string.settings_row_menu_move_down), onMoveDown, onMoveLongPress),
-        StageAction(OwnTVIcon.PAGE_TOWARD_LAST, stringResource(R.string.settings_customize_move_bottom), onMoveBottom, onMoveLongPress),
-        StageAction(OwnTVIcon.PENCIL, stringResource(R.string.settings_customize_rename), { if (inRenameRange) onPickRenameEnd() else onRename() }, onRenameLongPress),
+        StageAction(DOneIcon.PAGE_TOWARD_FIRST, stringResource(R.string.settings_customize_move_top), onMoveTop, onMoveLongPress),
+        StageAction(DOneIcon.CHEVRON_UP, stringResource(R.string.settings_row_menu_move_up), onMoveUp, onMoveLongPress),
+        StageAction(DOneIcon.CHEVRON_DOWN, stringResource(R.string.settings_row_menu_move_down), onMoveDown, onMoveLongPress),
+        StageAction(DOneIcon.PAGE_TOWARD_LAST, stringResource(R.string.settings_customize_move_bottom), onMoveBottom, onMoveLongPress),
+        StageAction(DOneIcon.PENCIL, stringResource(R.string.settings_customize_rename), { if (inRenameRange) onPickRenameEnd() else onRename() }, onRenameLongPress),
         StageAction(
-            OwnTVIcon.EYE_OFF,
+            DOneIcon.EYE_OFF,
             stringResource(if (row.hidden) R.string.settings_customize_show else R.string.settings_customize_hide),
             { if (inRangeMode) onPickRangeEnd() else onToggleHidden() },
             onHideLongPress,
         ),
     ) + listOfNotNull(
-        onDelete?.let { StageAction(OwnTVIcon.TRASH, stringResource(R.string.common_delete), it, danger = true) },
+        onDelete?.let { StageAction(DOneIcon.TRASH, stringResource(R.string.common_delete), it, danger = true) },
     )
     StageSettingRow(
-        icon = OwnTVIcon.FOLDER,
+        icon = DOneIcon.FOLDER,
         title = row.displayName,
         desc = meta.ifBlank { null },
         value = if (row.hidden) SettingValue.Custom {

@@ -17,7 +17,7 @@ import org.koin.androidx.compose.koinViewModel
 import app.done.dynamic.R
 import app.done.dynamic.core.epg.EpgSource
 import app.done.dynamic.core.settings.EpgRefresh
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.core.sync.work.EpgSyncState
 
 /**
@@ -109,7 +109,7 @@ fun EpgSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier, startOnA
         toolbar = {
             app.done.dynamic.ui.stage.StageTool(
                 stringResource(R.string.content_epg_add), onClick = { adding = true },
-                icon = OwnTVIcon.ADD, boxed = true, modifier = Modifier.focusRequester(addFocus),
+                icon = DOneIcon.ADD, boxed = true, modifier = Modifier.focusRequester(addFocus),
             )
         },
     ) {

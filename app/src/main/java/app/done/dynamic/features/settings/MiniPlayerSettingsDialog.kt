@@ -69,9 +69,9 @@ fun MiniPlayerSettingsDialog(onDismiss: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 22.mpx), verticalAlignment = Alignment.CenterVertically) {
-                    app.done.dynamic.ui.components.OwnTVIcon(app.done.dynamic.ui.components.OwnTVIcon.CHEVRON, app.done.dynamic.ui.theme.StageColors.Muted, Modifier.size(24.mpx).graphicsLayer { rotationZ = 180f })
+                    app.done.dynamic.ui.components.DOneIcon(app.done.dynamic.ui.components.DOneIcon.CHEVRON, app.done.dynamic.ui.theme.StageColors.Muted, Modifier.size(24.mpx).graphicsLayer { rotationZ = 180f })
                     Text(stringResource(R.string.common_percent, sizePct), style = app.done.dynamic.ui.theme.stageText(30, 800), color = app.done.dynamic.ui.theme.stageAccent.accent, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    app.done.dynamic.ui.components.OwnTVIcon(app.done.dynamic.ui.components.OwnTVIcon.CHEVRON, app.done.dynamic.ui.theme.StageColors.Muted, Modifier.size(24.mpx))
+                    app.done.dynamic.ui.components.DOneIcon(app.done.dynamic.ui.components.DOneIcon.CHEVRON, app.done.dynamic.ui.theme.StageColors.Muted, Modifier.size(24.mpx))
                 }
             }
             // The position laid out as the screen it describes: the focused spot is where the player sits.

@@ -43,7 +43,7 @@ import app.done.dynamic.ui.theme.PopupFontTheme
  * scale times the user's Popup size, and placed by their caller: no 0.70 host scale, no centring.
  */
 @Composable
-fun OwnTVPopup(
+fun DOnePopup(
     onDismissRequest: () -> Unit,
     dismissOnBackPress: Boolean = true,
     dismissOnClickOutside: Boolean = true,

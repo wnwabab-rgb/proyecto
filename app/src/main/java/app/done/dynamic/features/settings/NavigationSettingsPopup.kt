@@ -19,7 +19,7 @@ import app.done.dynamic.core.settings.SettingsRepository.NavLength
 import app.done.dynamic.core.settings.SettingsRepository.NavMenuMode
 import app.done.dynamic.core.settings.SettingsRepository.NavSize
 import app.done.dynamic.core.settings.SettingsRepository.NavStyle
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.stage.StagePill
 import app.done.dynamic.ui.stage.StagePopup
 import app.done.dynamic.ui.stage.StagePopupOption
@@ -66,7 +66,7 @@ fun NavigationSettingsPopup(
             value = stringResource(if (static) R.string.settings_static else R.string.settings_dynamic),
             onClick = { onMenuMode(if (static) NavMenuMode.DYNAMIC else NavMenuMode.STATIC) },
             modifier = Modifier.focusRequester(first),
-            leading = { OwnTVIcon(OwnTVIcon.GRID, StageColors.Text, Modifier.size(21.mpx)) },
+            leading = { DOneIcon(DOneIcon.GRID, StageColors.Text, Modifier.size(21.mpx)) },
         )
         if (static) {
             FlowRow(
@@ -80,7 +80,7 @@ fun NavigationSettingsPopup(
                         text = stringResource(section.labelRes),
                         onClick = { onSectionHidden(section, shown) },
                         icon = icon,
-                        trailingIcon = if (shown) OwnTVIcon.CHECK else OwnTVIcon.EYE_OFF,
+                        trailingIcon = if (shown) DOneIcon.CHECK else DOneIcon.EYE_OFF,
                         dimmed = !shown,
                     )
                 }
@@ -90,12 +90,12 @@ fun NavigationSettingsPopup(
 }
 
 private val MenuSections = listOf(
-    MainSection.HOME to OwnTVIcon.HOME,
-    MainSection.LIVE_TV to OwnTVIcon.LIVE_TV,
-    MainSection.SPORTS to OwnTVIcon.SPORTS,
-    MainSection.EPG to OwnTVIcon.EPG,
-    MainSection.MOVIES to OwnTVIcon.MOVIES,
-    MainSection.SERIES to OwnTVIcon.SERIES,
+    MainSection.HOME to DOneIcon.HOME,
+    MainSection.LIVE_TV to DOneIcon.LIVE_TV,
+    MainSection.SPORTS to DOneIcon.SPORTS,
+    MainSection.EPG to DOneIcon.EPG,
+    MainSection.MOVIES to DOneIcon.MOVIES,
+    MainSection.SERIES to DOneIcon.SERIES,
 )
 
 internal val NavSize.labelRes: Int

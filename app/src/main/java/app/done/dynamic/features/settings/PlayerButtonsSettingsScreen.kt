@@ -18,7 +18,7 @@ import app.done.dynamic.R
 import app.done.dynamic.core.settings.PlayerDpadUpDownAction
 import app.done.dynamic.core.settings.PlayerHoldOkAction
 import app.done.dynamic.core.settings.PlayerShortOkAction
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.restoreAfterDialogClose
 
 private enum class PlayerButtonsDialog { NONE, HOLD_OK, SHORT_OK, DPAD_UP_DOWN }
@@ -84,7 +84,7 @@ internal fun PlayerButtonsSettingsRows(scrollState: ScrollState, vm: PlayerButto
 
     StageSettingsHeading(stringResource(R.string.settings_player_buttons), 5)
     KeyedSettingRow(
-        icon = OwnTVIcon.CH_NAV,
+        icon = DOneIcon.CH_NAV,
         title = stringResource(R.string.settings_player_hold_ok),
         desc = stringResource(R.string.settings_player_hold_ok_description),
         value = SettingValue.Choice(holdOkLabel(options.holdOk)),
@@ -93,7 +93,7 @@ internal fun PlayerButtonsSettingsRows(scrollState: ScrollState, vm: PlayerButto
         modifier = Modifier.focusRequester(holdFocus),
     )
     KeyedSettingRow(
-        icon = OwnTVIcon.PLAY,
+        icon = DOneIcon.PLAY,
         title = stringResource(R.string.settings_player_short_ok),
         desc = stringResource(R.string.settings_player_short_ok_description),
         value = SettingValue.Choice(shortOkLabel(options.shortOk)),
@@ -102,7 +102,7 @@ internal fun PlayerButtonsSettingsRows(scrollState: ScrollState, vm: PlayerButto
         modifier = Modifier.focusRequester(shortFocus),
     )
     KeyedSettingRow(
-        icon = OwnTVIcon.SWAP,
+        icon = DOneIcon.SWAP,
         title = stringResource(R.string.settings_player_swap_channel_keys),
         desc = stringResource(R.string.settings_player_swap_channel_keys_description),
         value = SettingValue.Switch(options.swapChannelKeys),
@@ -110,7 +110,7 @@ internal fun PlayerButtonsSettingsRows(scrollState: ScrollState, vm: PlayerButto
         onClick = { vm.setSwapChannelKeys(!options.swapChannelKeys) },
     )
     KeyedSettingRow(
-        icon = OwnTVIcon.MORE,
+        icon = DOneIcon.MORE,
         title = stringResource(R.string.settings_player_number_keys_tune),
         desc = stringResource(R.string.settings_player_number_keys_tune_description),
         value = SettingValue.Switch(options.numberKeysTune),
@@ -118,7 +118,7 @@ internal fun PlayerButtonsSettingsRows(scrollState: ScrollState, vm: PlayerButto
         onClick = { vm.setNumberKeysTune(!options.numberKeysTune) },
     )
     KeyedSettingRow(
-        icon = OwnTVIcon.CH_NAV,
+        icon = DOneIcon.CH_NAV,
         title = stringResource(R.string.settings_player_dpad_up_down),
         desc = stringResource(R.string.settings_player_dpad_up_down_description),
         value = SettingValue.Choice(dpadUpDownLabel(options.dpadUpDown)),

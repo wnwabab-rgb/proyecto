@@ -32,7 +32,7 @@ import app.done.dynamic.core.trending.TrendingAvailability
 import app.done.dynamic.features.home.displayLabel
 import app.done.dynamic.features.home.displayTitle
 import app.done.dynamic.features.home.settingsDescription
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.StageColors
 import app.done.dynamic.ui.theme.stageAccent
 import app.done.dynamic.ui.theme.stageText
@@ -80,7 +80,7 @@ fun HomeSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val trendingTitle = stringResource(R.string.home_row_now_trending)
         val trendingValue = SettingValue.Switch(trendingEnabled)
         StageSettingRow(
-            icon = OwnTVIcon.STAR,
+            icon = DOneIcon.STAR,
             title = trendingTitle,
             desc = trendingStatus,
             value = trendingValue,
@@ -98,7 +98,7 @@ fun HomeSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 vm.setTrendingStyle(if (config.trendingStyle == HomeTrendingStyle.HERO) HomeTrendingStyle.POSTERS else HomeTrendingStyle.HERO)
             }
             StageSettingRow(
-                icon = OwnTVIcon.MOVIES,
+                icon = DOneIcon.MOVIES,
                 title = styleTitle,
                 desc = stringResource(R.string.settings_line_trending_layout),
                 value = styleValue,
@@ -122,12 +122,12 @@ fun HomeSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 val startMove: () -> Unit = { moving = row; acting = null; runCatching { focus.requestFocus() } }
                 val actions = listOfNotNull(
                     StageAction(
-                        if (hidden) OwnTVIcon.PLAY_CIRCLE else OwnTVIcon.EYE_OFF,
+                        if (hidden) DOneIcon.PLAY_CIRCLE else DOneIcon.EYE_OFF,
                         stringResource(if (hidden) R.string.settings_home_show_row else R.string.settings_home_hide_row),
                         { vm.setRowHidden(row, !hidden) },
                     ),
-                    StageAction(OwnTVIcon.MOVE, stringResource(R.string.settings_home_move_row), startMove),
-                    liveMode?.let { mode -> StageAction(OwnTVIcon.GRID, mode.displayLabel(), { vm.setLiveRowMode(row, mode.toggled()) }) },
+                    StageAction(DOneIcon.MOVE, stringResource(R.string.settings_home_move_row), startMove),
+                    liveMode?.let { mode -> StageAction(DOneIcon.GRID, mode.displayLabel(), { vm.setLiveRowMode(row, mode.toggled()) }) },
                 )
                 val isMoving = moving == row
                 val title = row.displayTitle()
@@ -182,21 +182,21 @@ fun HomeSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
 
         StageSettingsHeading(stringResource(R.string.settings_keep_watching), 4)
-        HomeSwitchRow(OwnTVIcon.LIVE_TV, R.string.settings_live_keep_watching, R.string.settings_live_keep_watching_description, config.heroIncludeLive) {
+        HomeSwitchRow(DOneIcon.LIVE_TV, R.string.settings_live_keep_watching, R.string.settings_live_keep_watching_description, config.heroIncludeLive) {
             vm.setHeroInclude(HeroKind.LIVE, !config.heroIncludeLive)
         }
-        HomeSwitchRow(OwnTVIcon.MOVIES, R.string.settings_movies_keep_watching, R.string.settings_movies_keep_watching_description, config.heroIncludeMovies) {
+        HomeSwitchRow(DOneIcon.MOVIES, R.string.settings_movies_keep_watching, R.string.settings_movies_keep_watching_description, config.heroIncludeMovies) {
             vm.setHeroInclude(HeroKind.MOVIES, !config.heroIncludeMovies)
         }
-        HomeSwitchRow(OwnTVIcon.SERIES, R.string.settings_series_keep_watching, R.string.settings_series_keep_watching_description, config.heroIncludeSeries) {
+        HomeSwitchRow(DOneIcon.SERIES, R.string.settings_series_keep_watching, R.string.settings_series_keep_watching_description, config.heroIncludeSeries) {
             vm.setHeroInclude(HeroKind.SERIES, !config.heroIncludeSeries)
         }
-        HomeSwitchRow(OwnTVIcon.PLAY, R.string.settings_hero_preview, R.string.settings_hero_preview_description, heroPreviewEnabled) {
+        HomeSwitchRow(DOneIcon.PLAY, R.string.settings_hero_preview, R.string.settings_hero_preview_description, heroPreviewEnabled) {
             vm.setHeroPreviewEnabled(!heroPreviewEnabled)
         }
 
         StageSettingsHeading(stringResource(R.string.settings_android_tv_home), if (androidTvHomeEnabled) 2 else 1)
-        HomeSwitchRow(OwnTVIcon.HISTORY, R.string.settings_android_tv_home, R.string.settings_android_tv_home_description, androidTvHomeEnabled) {
+        HomeSwitchRow(DOneIcon.HISTORY, R.string.settings_android_tv_home, R.string.settings_android_tv_home_description, androidTvHomeEnabled) {
             settingsVm.setAndroidTvHomeEnabled(!androidTvHomeEnabled)
         }
         if (androidTvHomeEnabled) {
@@ -208,7 +208,7 @@ fun HomeSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
             val refreshDesc = stringResource(R.string.settings_refresh_description)
             StageSettingRow(
-                icon = OwnTVIcon.REFRESH,
+                icon = DOneIcon.REFRESH,
                 title = refreshTitle,
                 desc = refreshDesc,
                 value = refreshValue,
@@ -221,7 +221,7 @@ fun HomeSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun HomeSwitchRow(icon: OwnTVIcon, titleRes: Int, descRes: Int, on: Boolean, onClick: () -> Unit) {
+private fun HomeSwitchRow(icon: DOneIcon, titleRes: Int, descRes: Int, on: Boolean, onClick: () -> Unit) {
     val title = stringResource(titleRes)
     val desc = stringResource(descRes)
     val value = SettingValue.Switch(on)
@@ -235,16 +235,16 @@ private fun HomeSwitchRow(icon: OwnTVIcon, titleRes: Int, descRes: Int, on: Bool
     )
 }
 
-private val HomeRow.icon: OwnTVIcon get() = when (this) {
-    HomeRow.TRENDING -> OwnTVIcon.STAR
-    HomeRow.HERO -> OwnTVIcon.PLAY_CIRCLE
-    HomeRow.LIVE_SPORTS -> OwnTVIcon.SPORTS
-    HomeRow.RECENT_CHANNELS -> OwnTVIcon.LIVE_TV
-    HomeRow.FAVORITE_CHANNELS -> OwnTVIcon.FAVORITE
-    HomeRow.FAVORITE_MOVIES -> OwnTVIcon.MOVIES
-    HomeRow.FAVORITE_SERIES -> OwnTVIcon.SERIES
-    HomeRow.CONTINUE_MOVIES -> OwnTVIcon.MOVIES
-    HomeRow.CONTINUE_SERIES -> OwnTVIcon.SERIES
+private val HomeRow.icon: DOneIcon get() = when (this) {
+    HomeRow.TRENDING -> DOneIcon.STAR
+    HomeRow.HERO -> DOneIcon.PLAY_CIRCLE
+    HomeRow.LIVE_SPORTS -> DOneIcon.SPORTS
+    HomeRow.RECENT_CHANNELS -> DOneIcon.LIVE_TV
+    HomeRow.FAVORITE_CHANNELS -> DOneIcon.FAVORITE
+    HomeRow.FAVORITE_MOVIES -> DOneIcon.MOVIES
+    HomeRow.FAVORITE_SERIES -> DOneIcon.SERIES
+    HomeRow.CONTINUE_MOVIES -> DOneIcon.MOVIES
+    HomeRow.CONTINUE_SERIES -> DOneIcon.SERIES
 }
 
 @Composable

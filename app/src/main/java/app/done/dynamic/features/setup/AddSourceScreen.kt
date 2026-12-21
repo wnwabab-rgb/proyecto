@@ -37,7 +37,7 @@ import app.done.dynamic.core.parser.XtreamClient
 import app.done.dynamic.core.sync.SyncScopeChoice
 import app.done.dynamic.features.settings.PickerDialog
 import app.done.dynamic.features.settings.SettingHelp
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.features.settings.SettingValue
 import app.done.dynamic.features.settings.StageAction
 import app.done.dynamic.features.settings.StageActionColumn
@@ -218,7 +218,7 @@ fun AddSourceScreen(
     // the provider's connections straight back instead of leaving them held.
     var measureJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val connectionLimits: app.done.dynamic.core.live.ConnectionLimits = koinInject()
-    val player: app.done.dynamic.player.OwnTVPlayer = koinInject()
+    val player: app.done.dynamic.player.DOnePlayer = koinInject()
     val livePreview: app.done.dynamic.player.LivePreviewEngine = koinInject()
     val enginePool: app.done.dynamic.player.LiveEnginePool = koinInject()
 
@@ -457,7 +457,7 @@ fun AddSourceScreen(
     val submitLabel = stringResource(if (editing) R.string.setup_update_source_save else R.string.setup_start_import)
     // The panel's button: only while the form can be sent, so ▶ never lands on a dead control.
     val submitButton: @Composable () -> Unit = {
-        if (canStart) StageActionColumn(listOf(StageAction(OwnTVIcon.DOWNLOADS, submitLabel, { submit() })), back = null, first = startImportFocus)
+        if (canStart) StageActionColumn(listOf(StageAction(DOneIcon.DOWNLOADS, submitLabel, { submit() })), back = null, first = startImportFocus)
     }
     val toSubmit = Modifier.focusProperties { right = startImportFocus }
     // ▶ reaches the panel's button from any row; said in the keys while the button is there.
@@ -479,7 +479,7 @@ fun AddSourceScreen(
         about: String? = null,
         modifier: Modifier = Modifier,
     ) = StageFieldRow(
-        icon = OwnTVIcon.PENCIL,
+        icon = DOneIcon.PENCIL,
         label = label,
         value = value,
         onValueChange = onChange,
@@ -514,7 +514,7 @@ fun AddSourceScreen(
         }
         val typeTitle = stringResource(R.string.settings_source_type)
         StageSettingRow(
-            icon = OwnTVIcon.LIST,
+            icon = DOneIcon.LIST,
             title = typeTitle,
             desc = stringResource(R.string.settings_line_source_type),
             value = if (editing) SettingValue.Action(kindLabels[kinds.indexOf(kind)]) else SettingValue.Segmented(kindLabels, kinds.indexOf(kind)),
@@ -529,7 +529,7 @@ fun AddSourceScreen(
         if (editing && onEditFromPhone != null) {
             val remoteTitle = stringResource(R.string.setup_edit_from_phone)
             StageSettingRow(
-                icon = OwnTVIcon.PHONE,
+                icon = DOneIcon.PHONE,
                 title = remoteTitle,
                 desc = stringResource(R.string.settings_line_add_from_phone),
                 value = SettingValue.Opens(null),
@@ -571,7 +571,7 @@ fun AddSourceScreen(
                 field(stringResource(R.string.setup_stalker_signature_optional), stalkerSignature, { stalkerSignature = it })
                 val presetTitle = stringResource(R.string.setup_device_model_preset)
                 StageSettingRow(
-                    icon = OwnTVIcon.PHONE,
+                    icon = DOneIcon.PHONE,
                     title = presetTitle,
                     desc = MAG_USER_AGENTS.firstOrNull { it.userAgent == userAgent }?.let { stringResource(it.labelRes) },
                     value = SettingValue.Opens(null),
@@ -583,7 +583,7 @@ fun AddSourceScreen(
         }
 
         StageSettingRow(
-            icon = OwnTVIcon.SORT,
+            icon = DOneIcon.SORT,
             title = "Opciones avanzadas",
             desc = "User-Agent, Referer, actualización y pruebas",
             value = SettingValue.Switch(showAdvancedOptions),
@@ -596,7 +596,7 @@ fun AddSourceScreen(
         field(stringResource(R.string.setup_referer_optional), referer, { referer = it }, placeholder = stringResource(R.string.setup_referer_example))
         val refreshTitle = stringResource(R.string.setup_auto_refresh)
         StageSettingRow(
-            icon = OwnTVIcon.REFRESH,
+            icon = DOneIcon.REFRESH,
             title = refreshTitle,
             desc = stringResource(R.string.setup_auto_refresh_description),
             value = SettingValue.Choice(playlistAutoRefreshLabel(autoRefresh)),
@@ -608,7 +608,7 @@ fun AddSourceScreen(
             val defaultTitle = stringResource(R.string.setup_default_playlist)
             val defaultDesc = stringResource(R.string.setup_default_playlist_description)
             StageSettingRow(
-                icon = OwnTVIcon.STAR,
+                icon = DOneIcon.STAR,
                 title = defaultTitle,
                 desc = defaultDesc,
                 value = SettingValue.Switch(isDefault),
@@ -619,7 +619,7 @@ fun AddSourceScreen(
         }
         val testTitle = stringResource(if (sourceTest is SourceTestUi.Running) R.string.setup_testing else R.string.setup_test_connection)
         StageSettingRow(
-            icon = OwnTVIcon.INFO,
+            icon = DOneIcon.INFO,
             title = testTitle,
             desc = null,
             value = null,
@@ -637,7 +637,7 @@ fun AddSourceScreen(
                 else -> null
             }
             StageSettingRow(
-                icon = OwnTVIcon.LIVE_TV,
+                icon = DOneIcon.LIVE_TV,
                 title = hlsTitle,
                 desc = hlsLine,
                 value = null,
@@ -655,7 +655,7 @@ fun AddSourceScreen(
                 },
             )
             StageSettingRow(
-                icon = OwnTVIcon.LIVE_TV,
+                icon = DOneIcon.LIVE_TV,
                 title = preferTitle,
                 desc = preferDesc,
                 value = SettingValue.Switch(preferHls),
@@ -670,7 +670,7 @@ fun AddSourceScreen(
             val catchupTitle = stringResource(R.string.setup_prefer_hls_catchup)
             val catchupDesc = stringResource(R.string.setup_prefer_hls_catchup_description)
             StageSettingRow(
-                icon = OwnTVIcon.LIVE_TV,
+                icon = DOneIcon.LIVE_TV,
                 title = catchupTitle,
                 desc = catchupDesc,
                 value = SettingValue.Switch(catchupPreferHls),
@@ -684,15 +684,15 @@ fun AddSourceScreen(
         if (showContentToggles) {
             StageSettingsHeading(stringResource(R.string.setup_what_to_sync), 3)
             val scopeHelp = stringResource(if (editing) R.string.setup_sync_off_editing else R.string.setup_sync_choices)
-            SyncScopeStageRow(OwnTVIcon.LIVE_TV, stringResource(R.string.setup_live_tv), stringResource(R.string.setup_channels_categories), syncLive, editing, help(stringResource(R.string.setup_live_tv), scopeHelp, changeKeys), toSubmit) { syncLive = it }
-            SyncScopeStageRow(OwnTVIcon.MOVIES, stringResource(R.string.setup_movies), stringResource(R.string.setup_vod_movie_catalog), syncMovies, editing, help(stringResource(R.string.setup_movies), scopeHelp, changeKeys), toSubmit) { syncMovies = it }
-            SyncScopeStageRow(OwnTVIcon.SERIES, stringResource(R.string.setup_series), stringResource(R.string.setup_tv_series_catalog), syncSeries, editing, help(stringResource(R.string.setup_series), scopeHelp, changeKeys), toSubmit) { syncSeries = it }
+            SyncScopeStageRow(DOneIcon.LIVE_TV, stringResource(R.string.setup_live_tv), stringResource(R.string.setup_channels_categories), syncLive, editing, help(stringResource(R.string.setup_live_tv), scopeHelp, changeKeys), toSubmit) { syncLive = it }
+            SyncScopeStageRow(DOneIcon.MOVIES, stringResource(R.string.setup_movies), stringResource(R.string.setup_vod_movie_catalog), syncMovies, editing, help(stringResource(R.string.setup_movies), scopeHelp, changeKeys), toSubmit) { syncMovies = it }
+            SyncScopeStageRow(DOneIcon.SERIES, stringResource(R.string.setup_series), stringResource(R.string.setup_tv_series_catalog), syncSeries, editing, help(stringResource(R.string.setup_series), scopeHelp, changeKeys), toSubmit) { syncSeries = it }
         }
         if (!editing && hideNewCatsProfile >= 0) {
             val hideTitle = stringResource(R.string.setup_hide_new_categories)
             val hideDesc = stringResource(R.string.setup_hide_new_categories_description)
             StageSettingRow(
-                icon = OwnTVIcon.EYE_OFF,
+                icon = DOneIcon.EYE_OFF,
                 title = hideTitle,
                 desc = hideDesc,
                 value = SettingValue.Switch(hideNewCats),
@@ -818,7 +818,7 @@ private fun ManualDaysDialog(initialDays: Int, onConfirm: (Int) -> Unit, onDismi
 /** What to sync, one row per section: ◀ ▶ (or OK) step Now / Later / Off — On / Off while editing. */
 @Composable
 private fun SyncScopeStageRow(
-    icon: OwnTVIcon,
+    icon: DOneIcon,
     label: String,
     desc: String,
     value: SyncScopeChoice,

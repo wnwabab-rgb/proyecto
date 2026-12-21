@@ -29,8 +29,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.Text
 import app.done.dynamic.ui.components.longPressMenuGuard
-import app.done.dynamic.ui.components.OwnTVIcon
-import app.done.dynamic.ui.components.OwnTVPopup
+import app.done.dynamic.ui.components.DOneIcon
+import app.done.dynamic.ui.components.DOnePopup
 import app.done.dynamic.ui.components.trapAllFocusExit
 
 /**
@@ -63,7 +63,7 @@ fun CategoryContextMenu(
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     androidx.activity.compose.BackHandler { onDismiss() }
     // The long-press menu look, as the channel and settings-row menus draw it.
-    app.done.dynamic.ui.components.OwnTVPopup(onDismissRequest = onDismiss, stageLayout = true) {
+    app.done.dynamic.ui.components.DOnePopup(onDismissRequest = onDismiss, stageLayout = true) {
         androidx.compose.foundation.layout.Box(
             Modifier.fillMaxSize().background(app.done.dynamic.ui.theme.StageColors.Scrim).longPressMenuGuard(),
             contentAlignment = Alignment.Center,
@@ -73,30 +73,30 @@ fun CategoryContextMenu(
                 if (canMove) {
                     app.done.dynamic.ui.stage.StageMenuItem(
                         stringResource(app.done.dynamic.R.string.content_move), onClick = { gate.run(onMove) },
-                        icon = OwnTVIcon.MOVE, modifier = Modifier.focusRequester(focus),
+                        icon = DOneIcon.MOVE, modifier = Modifier.focusRequester(focus),
                     )
                 }
                 if (canHide) {
                     app.done.dynamic.ui.stage.StageMenuItem(
                         stringResource(app.done.dynamic.R.string.common_hide), onClick = { gate.run(onHide) },
-                        icon = OwnTVIcon.EYE_OFF, modifier = if (!canMove) Modifier.focusRequester(focus) else Modifier,
+                        icon = DOneIcon.EYE_OFF, modifier = if (!canMove) Modifier.focusRequester(focus) else Modifier,
                     )
                 }
                 if (locked != null) {
                     app.done.dynamic.ui.stage.StageMenuItem(
                         stringResource(if (locked) app.done.dynamic.R.string.settings_customize_remove_lock else app.done.dynamic.R.string.content_category_lock),
-                        onClick = { gate.run(onToggleLock) }, icon = OwnTVIcon.LOCK,
+                        onClick = { gate.run(onToggleLock) }, icon = DOneIcon.LOCK,
                         modifier = if (!canMove && !canHide) Modifier.focusRequester(focus) else Modifier,
                     )
                 }
                 if (resetLabel != null) {
                     app.done.dynamic.ui.stage.StageMenuItem(
                         resetLabel, onClick = { gate.run { confirmingReset = true } },
-                        icon = OwnTVIcon.REFRESH,
+                        icon = DOneIcon.REFRESH,
                         modifier = if (!canMove && !canHide && locked == null) Modifier.focusRequester(focus) else Modifier,
                     )
                 }
-                app.done.dynamic.ui.stage.StageMenuItem(stringResource(app.done.dynamic.R.string.common_cancel), onClick = onDismiss, icon = OwnTVIcon.CLOSE)
+                app.done.dynamic.ui.stage.StageMenuItem(stringResource(app.done.dynamic.R.string.common_cancel), onClick = onDismiss, icon = DOneIcon.CLOSE)
             }
         }
     }
@@ -137,7 +137,7 @@ private fun RestoreConfirmPopup(
         runCatching { focus.requestFocus() }
     }
     androidx.activity.compose.BackHandler { onDismiss() }
-    app.done.dynamic.ui.components.OwnTVPopup(onDismissRequest = onDismiss, stageLayout = true) {
+    app.done.dynamic.ui.components.DOnePopup(onDismissRequest = onDismiss, stageLayout = true) {
         androidx.compose.foundation.layout.Box(
             Modifier.fillMaxSize().background(app.done.dynamic.ui.theme.StageColors.Scrim).longPressMenuGuard(),
             contentAlignment = Alignment.Center,
@@ -172,12 +172,12 @@ private fun RestoreConfirmPopup(
                 if (!lines.isNullOrEmpty()) {
                     app.done.dynamic.ui.stage.StageMenuItem(
                         restoreLabel ?: stringResource(app.done.dynamic.R.string.common_reset), onClick = onRestore,
-                        icon = OwnTVIcon.REFRESH, modifier = Modifier.focusRequester(focus),
+                        icon = DOneIcon.REFRESH, modifier = Modifier.focusRequester(focus),
                     )
                 }
                 app.done.dynamic.ui.stage.StageMenuItem(
                     stringResource(app.done.dynamic.R.string.common_cancel), onClick = onDismiss,
-                    icon = OwnTVIcon.CLOSE,
+                    icon = DOneIcon.CLOSE,
                     modifier = if (lines.isNullOrEmpty()) Modifier.focusRequester(focus) else Modifier,
                 )
             }

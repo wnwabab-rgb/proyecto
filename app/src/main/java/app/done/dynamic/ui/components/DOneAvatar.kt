@@ -21,21 +21,21 @@ import androidx.compose.ui.graphics.drawscope.Fill
 
 /**
  * An object-themed avatar drawn entirely with Canvas — no image assets, fully scalable. There are
- * exactly [OwnTVAvatars.COUNT] presets (lightning, sword, tree, car, football, rocket, crown, heart,
+ * exactly [DOneAvatars.COUNT] presets (lightning, sword, tree, car, football, rocket, crown, heart,
  * music, gamepad); pass an id and the matching icon-on-color tile is drawn deterministically.
  */
-object OwnTVAvatars {
+object DOneAvatars {
     const val COUNT = 10
 }
 
 @Composable
-fun OwnTVAvatar(avatarId: Int, modifier: Modifier = Modifier, imagePath: String = "") {
+fun DOneAvatar(avatarId: Int, modifier: Modifier = Modifier, imagePath: String = "") {
     // avatarId -1 = "no avatar" → show the Rank 1 ProfileIcon as a default silhouette.
     if (avatarId == -1 && imagePath.isBlank()) {
         ProfileIcon(color = Color(0xFF54F2E2), modifier = modifier.padding(4.dp))
         return
     }
-    val i = ((avatarId % OwnTVAvatars.COUNT) + OwnTVAvatars.COUNT) % OwnTVAvatars.COUNT
+    val i = ((avatarId % DOneAvatars.COUNT) + DOneAvatars.COUNT) % DOneAvatars.COUNT
     Box(modifier = modifier) {
         // The drawn tile stays underneath the picture rather than being replaced by it. It costs
         // nothing (a few Canvas paths), it fills the gap while the file is being read, and — the

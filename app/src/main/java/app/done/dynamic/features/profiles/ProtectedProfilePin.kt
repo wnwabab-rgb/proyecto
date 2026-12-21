@@ -75,7 +75,7 @@ internal fun ProtectedProfilePinDialog(
         },
     ) {
         app.done.dynamic.features.settings.StageFieldRow(
-            icon = app.done.dynamic.ui.components.OwnTVIcon.PENCIL,
+            icon = app.done.dynamic.ui.components.DOneIcon.PENCIL,
             label = stringResource(R.string.profiles_pin),
             value = pin,
             onValueChange = { pin = it; wrong = false },

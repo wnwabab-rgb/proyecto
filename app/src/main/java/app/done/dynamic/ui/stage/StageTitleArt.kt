@@ -87,7 +87,7 @@ fun StageTitleArt(
     )
 }
 
-/** Drops the trimmed VOD title-logo cache under OS memory pressure (called from OwnTVApp.onTrimMemory). */
+/** Drops the trimmed VOD title-logo cache under OS memory pressure (called from DOneApp.onTrimMemory). */
 internal fun clearStageTitleArtCache() {
     TitleArtProcessor.clear()
 }

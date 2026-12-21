@@ -22,8 +22,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import org.koin.androidx.compose.koinViewModel
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVIcon
-import app.done.dynamic.ui.components.OwnTVSpinner
+import app.done.dynamic.ui.components.DOneIcon
+import app.done.dynamic.ui.components.DOneSpinner
 import app.done.dynamic.ui.stage.StagePopup
 import app.done.dynamic.ui.stage.StagePopupButton
 import app.done.dynamic.ui.stage.StagePopupCheck
@@ -65,7 +65,7 @@ fun FolderSubtitleScreen(
     ) {
         val files = shown
         when {
-            files == null -> Centered { OwnTVSpinner() }
+            files == null -> Centered { DOneSpinner() }
             !hasFiles -> Message(
                 stringResource(R.string.player_subtitle_folder_empty),
                 primary = stringResource(R.string.player_subtitle_folder_change), onPrimary = onChangeFolder,
@@ -75,7 +75,7 @@ fun FolderSubtitleScreen(
                 val firstFocus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
                 app.done.dynamic.features.settings.StageFieldRow(
-                    icon = OwnTVIcon.SEARCH,
+                    icon = DOneIcon.SEARCH,
                     label = stringResource(R.string.common_search),
                     value = query,
                     onValueChange = vm::setQuery,
@@ -104,7 +104,7 @@ fun FolderSubtitleScreen(
                                 onClick = { vm.select(file) },
                                 enabled = applying == null,
                                 modifier = if (file == files.first()) Modifier.focusRequester(firstFocus) else Modifier,
-                                trailing = { if (applying == file.location) OwnTVSpinner() },
+                                trailing = { if (applying == file.location) DOneSpinner() },
                             )
                         }
                     }

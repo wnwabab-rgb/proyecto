@@ -10,7 +10,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.Text
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.onDpadLeft
 import app.done.dynamic.ui.stage.StageButton
 import app.done.dynamic.ui.theme.StageColors
@@ -40,7 +40,7 @@ internal fun CategoryEmptyState(
             StageButton(
                 text = stringResource(R.string.settings_customize_enter_pin),
                 onClick = onEnterPin,
-                icon = OwnTVIcon.LOCK,
+                icon = DOneIcon.LOCK,
                 modifier = Modifier.focusRequester(pinFocus).onDpadLeft({ onNavigateLeft != null }) { onNavigateLeft?.invoke() },
             )
         }

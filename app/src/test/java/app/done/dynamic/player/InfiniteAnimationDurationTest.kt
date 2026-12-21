@@ -12,7 +12,7 @@ import java.io.File
 
 /**
  * 4.2.3 crashed full-screen Live TV for every user who had **Animations = Off**: the new LIVE badge
- * pulsed with `infiniteRepeatable(ownTvTween(900))`, and `ownTvTween` collapses to 0 ms at that
+ * pulsed with `infiniteRepeatable(dOneTween(900))`, and `dOneTween` collapses to 0 ms at that
  * setting. Compose rejects a 0-duration infinite animation in the spec's constructor, so the throw
  * landed in composition — the HUD died the instant the channel went full screen.
  *
@@ -45,14 +45,14 @@ class InfiniteAnimationDurationTest {
     }
 
     @Test
-    fun `no source hands ownTvTween to infiniteRepeatable`() {
+    fun `no source hands dOneTween to infiniteRepeatable`() {
         val sources = File("src/main/java")
         assertTrue("expected to run from the app module, cwd=${File(".").absolutePath}", sources.isDirectory)
         val offenders = sources.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
-            .filter { it.readText().contains(Regex("""infiniteRepeatable\s*\(\s*ownTvTween""")) }
+            .filter { it.readText().contains(Regex("""infiniteRepeatable\s*\(\s*dOneTween""")) }
             .map { it.path }
             .toList()
-        assertEquals("ownTvTween is 0 ms when Animations = Off; see its KDoc", emptyList<String>(), offenders)
+        assertEquals("dOneTween is 0 ms when Animations = Off; see its KDoc", emptyList<String>(), offenders)
     }
 }

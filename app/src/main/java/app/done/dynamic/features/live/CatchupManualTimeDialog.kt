@@ -84,7 +84,7 @@ internal fun CatchupManualTimeDialog(
         width = 760.mpx,
         buttons = {
             app.done.dynamic.ui.stage.StageButton(stringResource(R.string.common_cancel), onClick = onDismiss, height = 56.mpx, textSize = 19)
-            app.done.dynamic.ui.stage.StageButton(stringResource(R.string.content_play), onClick = { onPick(CatchupJumps.offsetSecOf(point, nowMs, zone)) }, icon = app.done.dynamic.ui.components.OwnTVIcon.PLAY, height = 56.mpx, textSize = 19, tinted = true)
+            app.done.dynamic.ui.stage.StageButton(stringResource(R.string.content_play), onClick = { onPick(CatchupJumps.offsetSecOf(point, nowMs, zone)) }, icon = app.done.dynamic.ui.components.DOneIcon.PLAY, height = 56.mpx, textSize = 19, tinted = true)
         },
     ) {
         Row(

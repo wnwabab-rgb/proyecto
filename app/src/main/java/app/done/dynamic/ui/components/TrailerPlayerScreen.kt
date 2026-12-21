@@ -107,7 +107,7 @@ import app.done.dynamic.ui.theme.gradientWash
 import app.done.dynamic.ui.theme.hudAccent
 import app.done.dynamic.ui.theme.hudInk
 import app.done.dynamic.ui.theme.mpx
-import app.done.dynamic.ui.theme.ownTvTween
+import app.done.dynamic.ui.theme.dOneTween
 import app.done.dynamic.ui.theme.stageAccent
 import app.done.dynamic.ui.theme.stageText
 import java.util.Locale
@@ -1133,8 +1133,8 @@ fun TrailerPlayerScreen(
             // OwnTV Native HUD Overlay (Top title header + Bottom Dock with SeekBar & CircleButtons — zero blur, no X button!)
             AnimatedVisibility(
                 visible = showHud && errorMessage == null && activeExo != null,
-                enter = fadeIn(ownTvTween(140)),
-                exit = fadeOut(ownTvTween(200)),
+                enter = fadeIn(dOneTween(140)),
+                exit = fadeOut(dOneTween(200)),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 Box(Modifier.fillMaxSize()) {
@@ -1227,27 +1227,27 @@ fun TrailerPlayerScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 CircleButton(
-                                    icon = OwnTVIcon.SKIP_PREVIOUS,
+                                    icon = DOneIcon.SKIP_PREVIOUS,
                                     size = 44,
                                 ) { seekToMs(0L) }
                                 CircleButton(
-                                    icon = OwnTVIcon.SEEK_BACK,
+                                    icon = DOneIcon.SEEK_BACK,
                                     size = 44,
                                 ) { seekByMs(-10_000L) }
                                 CircleButton(
-                                    icon = if (exoPaused) OwnTVIcon.PLAY else OwnTVIcon.PAUSE,
+                                    icon = if (exoPaused) DOneIcon.PLAY else DOneIcon.PAUSE,
                                     size = 50,
                                     primary = true,
                                     modifier = Modifier.focusRequester(playButtonFocus),
                                 ) { togglePlay() }
                                 CircleButton(
-                                    icon = OwnTVIcon.SEEK_FORWARD,
+                                    icon = DOneIcon.SEEK_FORWARD,
                                     size = 44,
                                 ) { seekByMs(10_000L) }
                             }
                             Spacer(Modifier.weight(1f))
                             app.done.dynamic.player.CtrlButton(
-                                icon = OwnTVIcon.SETTINGS,
+                                icon = DOneIcon.SETTINGS,
                                 label = "Parámetros",
                                 alwaysShowLabel = false,
                             ) { showTrailerParams = true }
@@ -1272,7 +1272,7 @@ fun TrailerPlayerScreen(
                     app.done.dynamic.ui.stage.StagePopupOption(
                         title = "Formato",
                         value = fmtLabel,
-                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(OwnTVIcon.ASPECT) },
+                        leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.ASPECT) },
                         onClick = {
                             trailerResizeMode = when (trailerResizeMode) {
                                 AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -1286,7 +1286,7 @@ fun TrailerPlayerScreen(
 
             if (isBuffering && errorMessage == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    OwnTVSpinner(sizeDp = 44)
+                    DOneSpinner(sizeDp = 44)
                 }
             }
 
@@ -1312,7 +1312,7 @@ fun TrailerPlayerScreen(
                             .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.mpx))
                             .padding(32.mpx),
                     ) {
-                        OwnTVIcon(OwnTVIcon.PLAY_CIRCLE, tint = accent, modifier = Modifier.size(48.mpx))
+                        DOneIcon(DOneIcon.PLAY_CIRCLE, tint = accent, modifier = Modifier.size(48.mpx))
                         Text(
                             text = title?.takeIf { it.isNotBlank() } ?: "Tráiler",
                             style = stageText(26, 800),
@@ -1328,7 +1328,7 @@ fun TrailerPlayerScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(14.mpx)) {
                             StageButton(
                                 text = "Reintentar",
-                                icon = OwnTVIcon.REFRESH,
+                                icon = DOneIcon.REFRESH,
                                 tinted = true,
                                 onClick = {
                                     candidateIdx = 0
@@ -1343,7 +1343,7 @@ fun TrailerPlayerScreen(
                             if (activeId.isNotBlank()) {
                                 StageButton(
                                     text = "Abrir en YouTube",
-                                    icon = OwnTVIcon.EXTERNAL,
+                                    icon = DOneIcon.EXTERNAL,
                                     onClick = {
                                         val launched = openTrailerExternally(context, activeId)
                                         if (launched != null) {
@@ -1358,7 +1358,7 @@ fun TrailerPlayerScreen(
                             }
                             StageButton(
                                 text = "Salir",
-                                icon = OwnTVIcon.CLOSE,
+                                icon = DOneIcon.CLOSE,
                                 onClick = exitOnce,
                             )
                         }

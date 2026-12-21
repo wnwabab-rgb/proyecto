@@ -30,7 +30,7 @@ val Number.mpxSp: TextUnit get() = (toFloat() * DP_PER_MPX).sp
 
 /**
  * Stage's neutrals for one theme (`.mine` / `.mine.light`). Accent and on-accent stay the user's
- * own, from [OwnTVTheme.colors]; in light the focus ring is the accent too (see [stageAccent]).
+ * own, from [DOneTheme.colors]; in light the focus ring is the accent too (see [stageAccent]).
  */
 @Immutable
 data class StagePalette(
@@ -145,7 +145,7 @@ data class StagePalette(
     }
 }
 
-/** The palette of the resolved Theme, provided by [OwnTVTheme]. */
+/** The palette of the resolved Theme, provided by [DOneTheme]. */
 val LocalStagePalette = staticCompositionLocalOf { StagePalette.Dark }
 
 /** Stage's neutrals, read from the current [StagePalette]. */
@@ -196,10 +196,10 @@ fun hudShade(alpha: Float): Color =
 /** The accent on player chrome: dark keeps the brightened on-video accent, light uses the accent itself. */
 val hudAccent: Color
     @Composable @ReadOnlyComposable
-    get() = if (LocalStagePalette.current.isLight) OwnTVTheme.colors.primary else OwnTVTheme.colors.accentOnVideo
+    get() = if (LocalStagePalette.current.isLight) DOneTheme.colors.primary else DOneTheme.colors.accentOnVideo
 val hudOnAccent: Color
     @Composable @ReadOnlyComposable
-    get() = if (LocalStagePalette.current.isLight) OwnTVTheme.colors.onPrimary else OwnTVTheme.colors.onAccentOnVideo
+    get() = if (LocalStagePalette.current.isLight) DOneTheme.colors.onPrimary else DOneTheme.colors.onAccentOnVideo
 
 /** A one-off dark shade kept exactly as it is, with its [light] counterpart: dark stays pixel-identical. */
 @Composable

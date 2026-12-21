@@ -25,12 +25,12 @@ import app.done.dynamic.core.model.SourceType
 @RunWith(AndroidJUnit4::class)
 class ChannelDaoBoundedWindowTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
-    private lateinit var db: OwnTVDatabase
+    private lateinit var db: DOneDatabase
     private lateinit var dao: ChannelDao
 
     @Before
     fun setUp() {
-        db = Room.inMemoryDatabaseBuilder(context, OwnTVDatabase::class.java)
+        db = Room.inMemoryDatabaseBuilder(context, DOneDatabase::class.java)
             .allowMainThreadQueries()
             .build()
         dao = db.channelDao()

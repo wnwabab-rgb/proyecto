@@ -30,7 +30,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.androidx.compose.koinViewModel
 import androidx.tv.material3.Text
-import app.done.dynamic.ui.components.OwnTVSpinner
+import app.done.dynamic.ui.components.DOneSpinner
 
 /**
  * OpenSubtitles search overlay, opened from the player HUD's ADD SUBTITLES entry.
@@ -87,7 +87,7 @@ fun SubtitleSearchScreen(
                             primary = stringResource(app.done.dynamic.R.string.settings_close), onPrimary = onDismiss,
                         )
                         SubtitleSearchViewModel.UiState.Loading ->
-                            Centered { OwnTVSpinner(); Spacer(Modifier.height(12.mpx)); Text(stringResource(app.done.dynamic.R.string.player_subtitles_working), style = stageText(18, 400), color = StageColors.Muted) }
+                            Centered { DOneSpinner(); Spacer(Modifier.height(12.mpx)); Text(stringResource(app.done.dynamic.R.string.player_subtitles_working), style = stageText(18, 400), color = StageColors.Muted) }
                         is SubtitleSearchViewModel.UiState.Empty -> Message(
                             if (s.showingAllLanguages) {
                                 stringResource(app.done.dynamic.R.string.player_subtitles_no_matches_all_languages)
@@ -173,7 +173,7 @@ private fun ResultsList(
                         if (tags.isNotEmpty()) {
                             Text(tags.joinToString(separator), style = stageText(15, 700), color = if (focused) StageColors.Text else stageAccent.accent, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
-                        if (applyingFileId == r.fileId) OwnTVSpinner()
+                        if (applyingFileId == r.fileId) DOneSpinner()
                     },
                 )
             }
@@ -200,7 +200,7 @@ private fun EditSearchField(initial: String, onSubmit: (String) -> Unit, onCance
     Column {
         app.done.dynamic.ui.stage.StagePopupLabel(stringResource(app.done.dynamic.R.string.player_subtitles_edit_search).uppercase())
         app.done.dynamic.features.settings.StageFieldRow(
-            icon = app.done.dynamic.ui.components.OwnTVIcon.SEARCH,
+            icon = app.done.dynamic.ui.components.DOneIcon.SEARCH,
             label = stringResource(app.done.dynamic.R.string.player_subtitles_title_label),
             value = value,
             onValueChange = { value = it },

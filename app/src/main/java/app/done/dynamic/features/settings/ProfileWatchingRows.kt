@@ -16,7 +16,7 @@ import org.koin.androidx.compose.koinViewModel
 import app.done.dynamic.R
 import app.done.dynamic.core.model.MediaType
 import app.done.dynamic.features.profiles.ProfilesViewModel
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 
 /** These rows as Settings search finds them, by their own titles. */
 internal val PROFILE_WATCHING_SEARCH_ROWS: List<Int> = listOf(
@@ -56,7 +56,7 @@ internal fun ProfileWatchingRows(
 
     StageSettingsHeading(stringResource(R.string.settings_profile_group), PROFILE_WATCHING_ROW_COUNT)
     KeyedSettingRow(
-        icon = OwnTVIcon.HISTORY,
+        icon = DOneIcon.HISTORY,
         title = stringResource(R.string.profiles_save_history),
         desc = stringResource(R.string.profiles_save_history_description),
         value = SettingValue.Opens(historySectionsChip(live, movies, series)),
@@ -65,7 +65,7 @@ internal fun ProfileWatchingRows(
         onClick = { editingHistory = true },
     )
     KeyedSettingRow(
-        icon = OwnTVIcon.DOWNLOADS,
+        icon = DOneIcon.DOWNLOADS,
         title = stringResource(R.string.profiles_allow_downloads),
         desc = stringResource(R.string.profiles_allow_downloads_description),
         value = SettingValue.Switch(downloads),

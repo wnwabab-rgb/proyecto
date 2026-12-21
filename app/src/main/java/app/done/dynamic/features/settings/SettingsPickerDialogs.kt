@@ -20,7 +20,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import app.done.dynamic.R
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.mpx
 
 /**
@@ -37,7 +37,7 @@ internal fun PickerDialog(
     onDismiss: () -> Unit,
     searchable: Boolean = false,
     trailingLabels: Map<String, String> = emptyMap(),
-    leadingIcons: Map<String, OwnTVIcon> = emptyMap(),
+    leadingIcons: Map<String, DOneIcon> = emptyMap(),
     subtitle: String? = null,
     descriptions: Map<String, String> = emptyMap(),
     /** Drawn under an option — the layout chooser's little bar preview. */

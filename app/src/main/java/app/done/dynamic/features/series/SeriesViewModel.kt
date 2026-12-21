@@ -84,9 +84,9 @@ import app.done.dynamic.features.live.LiveRailItem
 import app.done.dynamic.core.repository.activeProfileSources
 import app.done.dynamic.core.settings.SettingsRepository
 import app.done.dynamic.player.MediaMeta
-import app.done.dynamic.player.OwnTVPlayer
+import app.done.dynamic.player.DOnePlayer
 import app.done.dynamic.player.PlaylistItem
-import app.done.dynamic.ui.components.OwnTVIcon
+import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.core.live.LiveKey
 import app.done.dynamic.core.live.parseLiveKey
 import app.done.dynamic.core.live.serialize
@@ -105,7 +105,7 @@ class SeriesViewModel(
     private val seriesRepository: SeriesRepository,
     private val settings: SettingsRepository,
     private val customize: CustomizationStore,
-    private val player: OwnTVPlayer,
+    private val player: DOnePlayer,
     private val downloadManager: DownloadManager,
     private val launcherIntegrationRepository: LauncherIntegrationRepository,
     private val contentOrderDao: ContentOrderDao,
@@ -1418,7 +1418,7 @@ class SeriesViewModel(
                                     sub.lang?.takeIf { it.isNotBlank() },
                                     sub.name?.takeIf { it.isNotBlank() },
                                 ).distinct().joinToString(" - ").ifBlank { "Subtítulo ${idx + 1}" }
-                                OwnTVPlayer.ExternalSub(
+                                DOnePlayer.ExternalSub(
                                     path = u,
                                     title = label,
                                     lang = sub.lang,
@@ -1866,8 +1866,8 @@ class SeriesViewModel(
         private const val GRID_DWELL_MS = 1_000L
         private val defaultRail = listOf(
             LiveRailItem(LiveKey.All),
-            LiveRailItem(RECENT_14_DAYS_LIVE_KEY, title = "Agregados recientemente", icon = OwnTVIcon.SPARKLE),
-            LiveRailItem(LiveKey.Favorites, icon = OwnTVIcon.FAVORITE),
+            LiveRailItem(RECENT_14_DAYS_LIVE_KEY, title = "Agregados recientemente", icon = DOneIcon.SPARKLE),
+            LiveRailItem(LiveKey.Favorites, icon = DOneIcon.FAVORITE),
         )
     }
 }
