@@ -75,7 +75,6 @@ import app.done.dynamic.core.repository.EpisodeLoad
 import app.done.dynamic.core.repository.SeriesRepository
 import app.done.dynamic.core.storage.StorageAccess
 import app.done.dynamic.core.storage.MediaFolders
-import app.done.dynamic.features.customize.MoveTarget
 import app.done.dynamic.core.customize.CategoryRestorePlan
 import app.done.dynamic.core.customize.planCategoryRestore
 import app.done.dynamic.core.customize.restoreCategoryToDefault
@@ -111,12 +110,8 @@ class SeriesViewModel(
     private val contentOrderDao: ContentOrderDao,
     private val customCategoryDao: CustomCategoryDao,
     private val seriesSortOrderDao: SeriesSortOrderDao,
-    private val metadata: app.done.dynamic.core.metadata.MetadataRepository,
     private val externalPlayerLauncher: app.done.dynamic.core.player.ExternalPlayerLauncher,
     private val streamUrlResolver: app.done.dynamic.core.stalker.StreamUrlResolver,
-    private val subtitleController: app.done.dynamic.core.subtitles.SubtitleController,
-    /** Leaving during the end credits saves the episode as finished. */
-    private val skip: app.done.dynamic.player.SkipSegmentController,
 ) : ViewModel() {
 
     /** The categories' search text, held here so it survives the player (see LiveViewModel). */
@@ -176,25 +171,6 @@ class SeriesViewModel(
     private val custom: StateFlow<SectionCustomizations> = customOnceRead.filterNotNull()
         .stateIn(viewModelScope, SharingStarted.Eagerly, SectionCustomizations())
     private val sealedCategoryIds: Flow<Set<Long>> = custom.map { it.sealedCategoryIds }.distinctUntilChanged()
-
-    /** The user's custom combined categories with live member counts — the "Move to…" dialog's list. */
-    val moveTargets: StateFlow<List<MoveTarget>> = combine(ctx, custom) { c, cust -> c to cust }
-        .flatMapLatest { (c, cust) ->
-            if (c.profileId < 0 || cust.customCategories.isEmpty()) flowOf(emptyList())
-            else customCategoryDao.lockAwareCountsByContexts(
-                c.profileId, MediaType.SERIES,
-                cust.customCategories.map { it.id }, c.sourceIds.ifEmpty { listOf(-1L) }, cust.sealedCategoryIds,
-            ).map { counts ->
-                cust.customCategories.map { cc ->
-                    MoveTarget(
-                        id = cc.id,
-                        displayName = cust.categoryNames[cc.id] ?: cc.name,
-                        count = counts.firstOrNull { it.contextKey == cc.id }?.count ?: 0,
-                    )
-                }
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The stable key of a provider folder ([null] when the folder vanished) — the Move dialog's origin. */
     fun folderKey(id: Long): String? = folderContextKeys.value[id]
@@ -417,15 +393,7 @@ class SeriesViewModel(
         // A title resolved once this session shows at once; only an unseen one waits the focus debounce
         // (FOCUS_DEBOUNCE_MS: scrolling past cards must cost nothing), then reads the DB cache or TMDB.
         .transformLatest { (s, _) ->
-            if (s == null) { emit(null); return@transformLatest }
-            resolvedMeta[s.id]?.let { emit(SeriesMeta(s.id, it)); return@transformLatest }
-            delay(app.done.dynamic.core.metadata.MetadataRepository.FOCUS_DEBOUNCE_MS)
-            val cache = runCatching { metadata.resolveSeries(s) }.getOrNull()
-            if (cache != null) {
-                if (resolvedMeta.size > 500) resolvedMeta.clear()
-                resolvedMeta[s.id] = cache
-            }
-            emit(SeriesMeta(s.id, cache))
+            emit(s?.let { SeriesMeta(it.id, null) })
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -518,7 +486,7 @@ class SeriesViewModel(
                 .collectLatest { probe ->
                     val wanted = probe.filterNot { it.id in _cachedPosters.value }
                     if (wanted.isEmpty()) return@collectLatest
-                    val found = runCatching { metadata.cachedSeriesPosters(wanted) }.getOrDefault(emptyMap())
+                    val found = emptyMap<Long, String>()
                     if (found.isEmpty()) return@collectLatest
                     // Bounded: a long browse of a huge catalog would otherwise grow this forever.
                     val base = if (_cachedPosters.value.size > 500) emptyMap() else _cachedPosters.value
@@ -538,7 +506,6 @@ class SeriesViewModel(
                 playingEpisodeRef = PlayingEpisodeRef(
                     ep, q.profileId, app.done.dynamic.core.player.enginePinKey(q.show.sourceId, "EPISODE", ep.remoteId),
                 )
-                subtitleController.setEpisode(q.profileId, q.show, ep, q.parentTmdbId)
                 // Anchor the newly-entered episode in progress immediately so exiting early keeps the series in "Seguir viendo".
                 val estDur = ep.durationSecs?.takeIf { it > 0 }?.times(1000L) ?: 1_800_000L
                 runCatching {
@@ -604,7 +571,7 @@ class SeriesViewModel(
         if (player.isLiveContent || !playerIsOn(ref)) return
         val rawDur = player.duration.value
         val dur = if (rawDur > 0L) rawDur else (ep.durationSecs?.takeIf { it > 0 }?.times(1000L) ?: 1_800_000L)
-        val rawPos = if (rawDur > 0L) skip.savedPosition(player.position.value, rawDur) else player.position.value
+        val rawPos = player.position.value
         val pos = if (rawPos > 0L) rawPos else if (ep.episodeNumber > 1 || ep.seasonNumber > 1) 1_000L else 0L
         if (pos > 0 && dur > 0) {
             viewModelScope.launch {
@@ -988,7 +955,6 @@ class SeriesViewModel(
      */
     fun refetchSeriesMeta(series: SeriesEntity) {
         viewModelScope.launch {
-            runCatching { metadata.clearSeries(series) }
             resolvedMeta.remove(series.id)
             _cachedPosters.value = _cachedPosters.value - series.id
             _seriesMetaTick.value++
@@ -1003,7 +969,6 @@ class SeriesViewModel(
     data class TmdbNamePrefill(val title: String, val year: Int?, val hasOverride: Boolean)
 
     suspend fun seriesTmdbNamePrefill(series: SeriesEntity): TmdbNamePrefill {
-        metadata.seriesOverride(series)?.let { return TmdbNamePrefill(it.title, it.year, hasOverride = true) }
         val norm = app.done.dynamic.core.metadata.TitleNormalizer.normalize(series.name)
         return TmdbNamePrefill(norm.query, series.year ?: norm.year, hasOverride = false)
     }
@@ -1011,7 +976,6 @@ class SeriesViewModel(
     /** Save the hand-typed override and force a re-resolve under the new query. */
     fun setSeriesTmdbName(series: SeriesEntity, title: String, year: Int?) {
         viewModelScope.launch {
-            runCatching { metadata.setSeriesOverride(series, title, year) }
             resolvedMeta.remove(series.id)
             _seriesMetaTick.value++
         }
@@ -1020,7 +984,6 @@ class SeriesViewModel(
     /** Remove the override and re-resolve with the cleaned provider title. */
     fun clearSeriesTmdbName(series: SeriesEntity) {
         viewModelScope.launch {
-            runCatching { metadata.clearSeriesOverride(series) }
             resolvedMeta.remove(series.id)
             _seriesMetaTick.value++
         }
@@ -1069,7 +1032,6 @@ class SeriesViewModel(
      */
     fun refetchEpisodeMeta(series: SeriesEntity, episode: EpisodeEntity) {
         viewModelScope.launch {
-            runCatching { metadata.clearEpisode(series, episode) }
             _episodeMetaTick.value++
         }
     }
@@ -1082,13 +1044,7 @@ class SeriesViewModel(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val selectedEpisodeMeta: StateFlow<EpisodeMeta?> = combine(_selectedEpisode, _episodeMetaTick) { ep, tick -> ep to tick }
         .distinctUntilChanged { a, b -> a.first?.id == b.first?.id && a.second == b.second }
-        // See MetadataRepository.FOCUS_DEBOUNCE_MS — episode lists are the fastest thing to scroll.
-        .debounce(app.done.dynamic.core.metadata.MetadataRepository.FOCUS_DEBOUNCE_MS)
-        .mapLatest { (ep, _) ->
-            val show = _openedSeries.value
-            if (ep == null || show == null) null
-            else EpisodeMeta(ep.id, runCatching { metadata.resolveEpisode(show, ep) }.getOrNull())
-        }
+        .mapLatest { (ep, _) -> ep?.let { EpisodeMeta(it.id, null) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     data class EpisodeMeta(val episodeId: Long, val cache: app.done.dynamic.core.database.entity.MetadataCacheEntity?)
@@ -1137,18 +1093,7 @@ class SeriesViewModel(
                     // 1. Whatever is already cached, immediately. Coming back to a season you have
                     //    already opened must not blank the tiles while a timer runs — that reads as
                     //    the pictures reloading, which is what the dwell used to cause on EVERY switch.
-                    val cached = runCatching { metadata.cachedSeasonEpisodes(pair.first, pair.second) }
-                        .getOrDefault(emptyMap())
-                    emit(cached)
-                    // 2. Nothing more to do when the season is already complete — no timer, no request.
-                    if (cached.size >= pair.second.size) return@flow
-                    // 3. Only an INCOMPLETE season waits out the dwell before going to the network, so
-                    //    a show opened by accident still costs nothing.
-                    kotlinx.coroutines.delay(GRID_DWELL_MS)
-                    emit(
-                        runCatching { metadata.resolveSeasonEpisodes(pair.first, pair.second) }
-                            .getOrDefault(cached),
-                    )
+                    emit(emptyMap())
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
@@ -1487,17 +1432,8 @@ class SeriesViewModel(
             val localLogo = app.done.dynamic.core.parser.OtvMetadataStore
                 .findByTitle("series", show.name)?.titleLogoUrl?.takeIf { it.isNotBlank() }
             if (localLogo != null) player.setTitleLogo(showKey, localLogo)
-            val showDetails = runCatching { metadata.resolveSeries(show) }.getOrNull()
-            val resolvedLogo = localLogo ?: app.done.dynamic.core.metadata.MetadataImages.logo(showDetails?.logoPath)
-            if (resolvedLogo != null && resolvedLogo != localLogo) player.setTitleLogo(showKey, resolvedLogo)
-
             if (pid != null) {
-                val parentTmdbId = showOtv?.tmdbId?.trim()?.toLongOrNull()?.takeIf { it > 0L }
-                    ?: showDetails?.tmdbId?.toLong()
-                    ?: runCatching { metadata.resolveSeriesTmdbIdForSkip(show) }.getOrNull()
-                subtitleController.setEpisode(pid, show, episode, parentTmdbId)
-                // Remember the queue so player-driven advances re-point the context.
-                playingQueue = PlayingQueue(show, queue, pid, parentTmdbId)
+                playingQueue = PlayingQueue(show, queue, pid, null)
             }
             if (pid != null && settings.savesHistory(pid, MediaType.EPISODE)) {
                 runCatching {
@@ -1514,16 +1450,7 @@ class SeriesViewModel(
         }
     }
 
-    /** Downloaded OpenSubtitles subtitles for an episode (long-press "Delete subtitles" popup).
-     *  Uses the currently open series as the parent show for the content key. */
-    suspend fun downloadedSubtitles(episode: EpisodeEntity): List<app.done.dynamic.core.database.dao.LinkedSubtitle> {
-        val show = _openedSeries.value ?: return emptyList()
-        return subtitleController.downloadsForEpisode(show, episode)
-    }
 
-    fun deleteSubtitle(cacheId: Long) {
-        viewModelScope.launch { subtitleController.deleteCached(cacheId) }
-    }
 
     private suspend fun currentProfileId(): Long? {
         val preferred = settings.activeProfileId.first()

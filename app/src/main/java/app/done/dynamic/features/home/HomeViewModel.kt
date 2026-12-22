@@ -50,11 +50,9 @@ import app.done.dynamic.core.launcher.LauncherContinuationItem
 import app.done.dynamic.core.model.HomeConfig
 import app.done.dynamic.core.model.MediaType
 import app.done.dynamic.core.metadata.MetadataImages
-import app.done.dynamic.core.metadata.MetadataRepository
 import app.done.dynamic.core.settings.SettingsRepository
 import app.done.dynamic.core.categorylock.sealedCategoryKeys
 import app.done.dynamic.core.sync.LibraryLoading
-import app.done.dynamic.player.HeroPreviewEngine
 
 @Immutable
 data class HomeHeroMetadata(
@@ -199,10 +197,8 @@ class HomeViewModel(
     private val sourceDao: SourceDao,
     private val settings: SettingsRepository,
     private val profileDao: ProfileDao,
-    private val heroPreviewEngine: HeroPreviewEngine,
     private val historyDao: app.done.dynamic.core.database.dao.HistoryDao,
     private val progressDao: app.done.dynamic.core.database.dao.ProgressDao,
-    private val metadata: MetadataRepository,
     private val trendingDao: TrendingDao,
     private val favoriteDao: app.done.dynamic.core.database.dao.FavoriteDao,
     private val userDataWriter: app.done.dynamic.core.backup.UserDataWriter,
@@ -491,14 +487,8 @@ class HomeViewModel(
     }
 
     /** Load the same full cached TMDB payload used by Movies/Series details, using Trending's exact id. */
-    suspend fun resolveTrendingDetails(item: TrendingHomeItem): TrendingDetailsMetadata = withContext(Dispatchers.IO) {
-        val config = settings.metadataConfig()
-        val cache = when (item) {
-            is TrendingHomeItem.Movie -> metadata.resolveKnownMovie(item.movie, item.snapshot.tmdbId)
-            is TrendingHomeItem.Series -> metadata.resolveKnownSeries(item.series, item.snapshot.tmdbId)
-        }
-        TrendingDetailsMetadata(cache = cache, tmdbWins = config.mode.tmdbWins)
-    }
+    suspend fun resolveTrendingDetails(item: TrendingHomeItem): TrendingDetailsMetadata =
+        TrendingDetailsMetadata(cache = null, tmdbWins = false)
 
     fun onHeroUserNavigate(index: Int) {
         _lastHeroInteractionMs.value = System.currentTimeMillis()
@@ -506,24 +496,7 @@ class HomeViewModel(
         resolveHeroMetadata(index)
     }
 
-    fun stopPreview() {
-        heroPreviewEngine.stop()
-    }
-
-    /**
-     * Start the hero preview for [hero] with the SAME request identity the player would use: the
-     * playlist's User-Agent plus the item's own headers. Without them a source that needs a custom UA or
-     * a Referer had a home screen that 403'd on every preview while the item itself played fine.
-     */
-    suspend fun startPreview(hero: HeroItem) {
-        val source = withContext(Dispatchers.IO) {
-            runCatching { sourceDao.getById(hero.sourceId) }.getOrNull()
-        }
-        heroPreviewEngine.play(
-            hero.streamUrl, hero.seekToMs, source?.userAgent,
-            app.done.dynamic.core.settings.SourceOverrides.headersWithReferer(hero.httpHeaders, source),
-        )
-    }
+    fun stopPreview() = Unit
 
     /**
      * [profileId] lets a caller that already holds a *validated* active profile skip the lookup this
@@ -707,12 +680,7 @@ class HomeViewModel(
                     is HomeFeaturedItem.Series -> app.done.dynamic.core.parser.OtvMetadataStore
                         .findByTitle("series", item.series.name)?.titleLogoUrl
                 }?.takeIf { it.isNotBlank() }
-                val logoUrl = localLogo ?: withContext(Dispatchers.IO) {
-                    when (item) {
-                        is HomeFeaturedItem.Movie -> MetadataImages.logo(runCatching { metadata.resolveMovie(item.movie) }.getOrNull()?.logoPath)
-                        is HomeFeaturedItem.Series -> MetadataImages.logo(runCatching { metadata.resolveSeries(item.series) }.getOrNull()?.logoPath)
-                    }
-                }
+                val logoUrl = localLogo
                 if (!logoUrl.isNullOrBlank()) {
                     _uiState.value = _uiState.value.copy(
                         featuredLogos = _uiState.value.featuredLogos + (key to logoUrl),
@@ -765,35 +733,18 @@ class HomeViewModel(
                 }
             }
             val localLogo = localOtv?.titleLogoUrl?.takeIf { it.isNotBlank() }
-            val cache = if (localLogo != null && localBg != null) null
-                else runCatching { metadata.resolveMovie(item.movie) }.getOrNull()
-            val logo = localLogo ?: MetadataImages.logo(cache?.logoPath)
-            val bg = localBg ?: MetadataImages.backdrop(cache?.backdropPath, size = "w780")
-            if (logo != null || bg != null || !cache?.overview.isNullOrBlank()) {
-                HomeHeroMetadata(
-                    backdropUrl = bg,
-                    logoUrl = logo,
-                    plot = cache?.overview?.takeIf { it.isNotBlank() },
-                )
+            if (localLogo != null || localBg != null) {
+                HomeHeroMetadata(backdropUrl = localBg, logoUrl = localLogo, plot = null)
             } else null
         }
         is HeroItem.SeriesHero -> {
             val localLogo = app.done.dynamic.core.parser.OtvMetadataStore
                 .findByTitle("series", item.series.name)?.titleLogoUrl?.takeIf { it.isNotBlank() }
-            val hasEpStill = !item.episode.imageUrl.isNullOrBlank()
-            val episode = if (hasEpStill) null else runCatching { metadata.resolveEpisode(item.series, item.episode) }.getOrNull()
-            val show = if (localLogo != null && hasEpStill) null else runCatching { metadata.resolveSeries(item.series) }.getOrNull()
             val epStill = item.episode.imageUrl?.takeIf { it.isNotBlank() }
-                ?: MetadataImages.backdrop(episode?.backdropPath ?: episode?.posterPath, size = "w780")
-            val logo = localLogo ?: MetadataImages.logo(show?.logoPath)
-            when {
-                epStill != null || logo != null || show != null || episode != null -> HomeHeroMetadata(
-                    backdropUrl = epStill ?: MetadataImages.backdrop(show?.backdropPath, size = "w780"),
-                    logoUrl = logo,
-                    plot = episode?.overview?.takeIf { it.isNotBlank() } ?: show?.overview?.takeIf { it.isNotBlank() },
-                )
-                else -> null
-            }
+                ?: item.series.backdropUrl?.takeIf { it.isNotBlank() }
+            if (epStill != null || localLogo != null) {
+                HomeHeroMetadata(backdropUrl = epStill, logoUrl = localLogo, plot = item.episode.plot ?: item.series.plot)
+            } else null
         }
         is HeroItem.LiveHero -> null
     }

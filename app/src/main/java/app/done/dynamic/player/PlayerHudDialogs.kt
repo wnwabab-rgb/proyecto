@@ -658,7 +658,7 @@ private fun ScreenOffRow(screenOff: ScreenOff = koinInject()) {
                 screenOff.revoke()
                 allowed = false
             } else {
-                runCatching { app.done.dynamic.features.pip.startAsHandOff(screenOff.requestIntent()) { ask.launch(it) } }.onFailure {
+                runCatching { ask.launch(screenOff.requestIntent()) }.onFailure {
                     android.widget.Toast.makeText(context, R.string.player_sleep_timer_screen_off_unavailable, android.widget.Toast.LENGTH_LONG).show()
                 }
             }

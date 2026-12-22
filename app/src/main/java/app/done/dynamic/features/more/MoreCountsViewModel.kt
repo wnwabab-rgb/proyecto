@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import app.done.dynamic.core.backup.UserDataWriter
-import app.done.dynamic.core.companion.CompanionServerState
 import app.done.dynamic.core.customize.CustomizationStore
 import app.done.dynamic.core.customize.SectionCustomizations
 import app.done.dynamic.core.customize.sealsItemIn
@@ -39,8 +38,6 @@ import app.done.dynamic.core.model.MediaType
 import app.done.dynamic.core.repository.ActiveProfileSources
 import app.done.dynamic.core.repository.activeProfileSources
 import app.done.dynamic.core.settings.SettingsRepository
-import app.done.dynamic.core.sync.local.LocalSyncManager
-import app.done.dynamic.core.sync.local.PairedDevice
 import app.done.dynamic.core.categorylock.lockAwareCount
 import app.done.dynamic.core.categorylock.sealedCategoryIds
 
@@ -49,8 +46,6 @@ data class TypeCounts(val live: Int = 0, val radios: Int = 0, val movies: Int = 
     val total: Int get() = live + radios + movies + series
 }
 
-/** Whether this device is reachable for Local sync, and who it is paired with. */
-data class SyncSnapshot(val listening: Boolean = false, val devices: List<PairedDevice> = emptyList())
 
 /** More › Favourites: the starred items in the user's own order, with what is on each channel now. */
 data class FavouriteLists(
@@ -108,13 +103,7 @@ class MoreCountsViewModel(
     private val customize: CustomizationStore,
     private val settings: SettingsRepository,
     sourceDao: SourceDao,
-    localSync: LocalSyncManager,
 ) : ViewModel() {
-
-    /** Local sync, read-only: the page's own view model owns hosting (see LocalSyncScreen). */
-    val sync: StateFlow<SyncSnapshot> = combine(localSync.hostState, localSync.pairedDevices) { host, devices ->
-        SyncSnapshot(listening = host is CompanionServerState.Listening, devices = devices)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncSnapshot())
 
     /** The last successful backup, or `null` if none has been taken on this device. */
     val lastBackup: StateFlow<SettingsRepository.LastBackup?> = settings.lastBackup

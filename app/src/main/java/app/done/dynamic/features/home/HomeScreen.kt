@@ -95,12 +95,10 @@ import app.done.dynamic.core.metadata.MetadataImages
 import app.done.dynamic.core.model.HomeLiveRowMode
 import app.done.dynamic.core.model.HomeRow
 import app.done.dynamic.core.model.HomeTrendingStyle
-import app.done.dynamic.core.trending.ProviderVariantParser
 import app.done.dynamic.features.shell.components.MediaDetailsScreen
 import app.done.dynamic.features.shell.components.MediaDetailsUi
 import app.done.dynamic.features.movies.MovieViewModel
 import app.done.dynamic.features.series.SeriesViewModel
-import app.done.dynamic.player.HeroPreviewEngine
 import app.done.dynamic.ui.components.InAppToast
 import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.TrailerPlayerScreen
@@ -182,8 +180,6 @@ fun HomeScreen(
     // Asked for only while the row is switched on (Layout → Home rows); off costs nothing.
     val sportsCards = emptyList<Any>()
     val trendingUnavailableMessage = stringResource(R.string.home_trending_unavailable)
-    val heroPreviewEngine = koinInject<HeroPreviewEngine>()
-    val engineState by heroPreviewEngine.state.collectAsStateWithLifecycle()
     val isPreviewActive by vm.isPreviewActive.collectAsStateWithLifecycle()
     val lastInteractionMs by vm.lastHeroInteractionMs.collectAsStateWithLifecycle()
     val favoriteMovies by vm.favoriteMovieIds.collectAsStateWithLifecycle()
@@ -267,10 +263,9 @@ fun HomeScreen(
         onDispose { onEntryHook?.invoke(null) }
     }
 
-    val onNonHeroFocused = remember(vm, heroPreviewEngine) {
+    val onNonHeroFocused = remember(vm) {
         {
             vm.setHeroFocused(false)
-            heroPreviewEngine.stop()
             previewIndex = -1
             inRows = true
             onChildFocused()
@@ -284,7 +279,6 @@ fun HomeScreen(
         kotlinx.coroutines.delay(40L)
         if (focusedHeroIndex != -1) return@LaunchedEffect
         vm.setHeroFocused(false)
-        heroPreviewEngine.stop()
         previewIndex = -1
     }
 
@@ -301,10 +295,6 @@ fun HomeScreen(
         if (!previewEnabled) vm.stopPreview()
     }
 
-    // The engine is an app-scoped singleton; make sure the preview can't outlive the Home screen.
-    DisposableEffect(heroPreviewEngine) {
-        onDispose { heroPreviewEngine.stop() }
-    }
 
     // The fold: the list starts again at the top, so the rows sit right under the one-line hero.
     LaunchedEffect(inRows) {
@@ -605,7 +595,6 @@ fun HomeScreen(
                                 if (focused) {
                                     inRows = false
                                     vm.setHeroFocused(false)
-                                    heroPreviewEngine.stop()
                                     previewIndex = -1
                                     onChildFocused()
                                     homeScope.launch { runCatching { listState.animateScrollToItem(0) } }
@@ -815,7 +804,6 @@ fun HomeScreen(
                                         if (focused) {
                                             inRows = false
                                             vm.setHeroFocused(false)
-                                            heroPreviewEngine.stop()
                                             previewIndex = -1
                                             onChildFocused()
                                         }
@@ -831,15 +819,11 @@ fun HomeScreen(
                                     start = contentStart,
                                     metadata = state.heroMetadata,
                                     recentGuide = state.recentGuide,
-                                    previewIndex = previewIndex,
-                                    engine = heroPreviewEngine,
-                                    engineState = engineState,
                                     firstFocusRequester = firstItemFocusRequester ?: heroFocus,
                                     onCardFocusChanged = { index, hasFocus ->
                                         if (hasFocus) {
                                             if (previewIndex != index) {
-                                                heroPreviewEngine.stop() // stop the previous card's video first
-                                                previewIndex = -1 // the dwell timer starts it again after 3 s
+                                                previewIndex = -1
                                             }
                                             inRows = true
                                             focusedHeroIndex = index
@@ -1155,29 +1139,7 @@ fun HomeScreen(
         }
     }
 
-    // The preview starts after the card has settled, so decoder setup does not compete with the focus
-    // lift. A trailer counts as "not previewing": leaving the preview decoding behind the trailer window
-    // costs a second video pipeline for a picture nobody can see.
-    LaunchedEffect(isPreviewActive, hero, previewIndex, focusedHeroIndex, lastInteractionMs, trailerVideoKey) {
-        if (!isPreviewActive || trailerVideoKey != null || hero == null || previewIndex < 0 ||
-            focusedHeroIndex != previewIndex
-        ) {
-            heroPreviewEngine.stop()
-            return@LaunchedEffect
-        }
-
-        val scheduledIndex = previewIndex
-        val scheduledHero = hero
-        val interactionStamp = lastInteractionMs
-
-        heroPreviewEngine.stop()
-        kotlinx.coroutines.delay(520L)
-        if (!isPreviewActive || interactionStamp != lastInteractionMs) return@LaunchedEffect
-        if (focusedHeroIndex != scheduledIndex || previewIndex != scheduledIndex) return@LaunchedEffect
-        if (scheduledHero != state.heroItems.getOrNull(state.activeHeroIndex)) return@LaunchedEffect
-
-        vm.startPreview(scheduledHero)
-    }
+    // v159: vistas previas de video en Inicio eliminadas (0 motores secundarios / 0 TextureView).
 
     trailerVideoKey?.let { key ->
         TrailerPlayerScreen(videoKey = key, title = trailerTitle) {
@@ -1504,7 +1466,7 @@ private fun TrendingHero(
     }
 
     val snapshot = item.snapshot
-    val quality = ProviderVariantParser.displaySignals(snapshot.providerRawName).quality.label
+    val quality: String? = null
     val runtime = when (item) {
         is TrendingHomeItem.Movie -> item.movie.durationSecs?.takeIf { it >= 60 }?.let { durationText(it / 60L) }
         is TrendingHomeItem.Series -> seasonCount?.let { pluralStringResource(R.plurals.home_trending_seasons, it, it) }
@@ -1729,9 +1691,6 @@ private fun KeepWatchingRow(
     start: Dp,
     metadata: Map<String, HomeHeroMetadata>,
     recentGuide: app.done.dynamic.core.home.GuideSliceState,
-    previewIndex: Int,
-    engine: HeroPreviewEngine,
-    engineState: HeroPreviewEngine.State,
     firstFocusRequester: FocusRequester,
     onCardFocusChanged: (index: Int, hasFocus: Boolean) -> Unit,
     onPlay: (HeroItem) -> Unit,
@@ -1910,30 +1869,7 @@ private fun StillArtwork(still: HomeStill) {
  * to its corners, and only a TextureView is drawn with the card — a SurfaceView would sit unscaled and
  * square behind it.
  */
-@Composable
-private fun PreviewTexture(engine: HeroPreviewEngine, modifier: Modifier = Modifier) {
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            TextureView(ctx).apply {
-                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    private var surface: Surface? = null
-                    override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
-                        surface = Surface(st).also(engine::setSurface)
-                    }
-                    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) = Unit
-                    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                        engine.setSurface(null)
-                        surface?.release()
-                        surface = null
-                        return true
-                    }
-                    override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
-                }
-            }
-        },
-    )
-}
+
 
 @Composable
 internal fun relativeLastWatchedLabel(lastEngagementAt: Long, nowMs: Long): String {

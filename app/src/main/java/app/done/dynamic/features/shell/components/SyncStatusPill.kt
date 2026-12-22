@@ -27,7 +27,6 @@ import app.done.dynamic.core.download.DownloadActivityTracker
 import app.done.dynamic.core.recording.RecordingActivityTracker
 import app.done.dynamic.core.sync.EpgActivityTracker
 import app.done.dynamic.core.sync.SyncActivityTracker
-import app.done.dynamic.core.sync.TrendingActivityTracker
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,17 +63,14 @@ import app.done.dynamic.ui.components.displayText
 fun SyncStatusPill(modifier: Modifier = Modifier) {
     val catalogTracker: SyncActivityTracker = koinInject()
     val epgTracker: EpgActivityTracker = koinInject()
-    val trendingTracker: TrendingActivityTracker = koinInject()
     val downloadTracker: DownloadActivityTracker = koinInject()
     val recordingTracker: RecordingActivityTracker = koinInject()
     val connectivity: ConnectivityObserver = koinInject()
     val activeCatalog by catalogTracker.active.collectAsStateWithLifecycle()
     val activeEpg by epgTracker.active.collectAsStateWithLifecycle()
-    val activeTrending by trendingTracker.active.collectAsStateWithLifecycle()
     val activeDownload by downloadTracker.active.collectAsStateWithLifecycle()
     val activeRecordings by recordingTracker.active.collectAsStateWithLifecycle()
     val lastCompleted by catalogTracker.lastCompleted.collectAsStateWithLifecycle()
-    val lastTrendingCompleted by trendingTracker.lastCompleted.collectAsStateWithLifecycle()
     val sportsTracker: app.done.dynamic.core.sports.SportsActivityTracker = koinInject()
     val sportsRebuild by sportsTracker.rebuild.collectAsStateWithLifecycle()
     // A failed rebuild is said once, for 5 s, when it happens — not again each time the pill returns.
@@ -94,9 +90,8 @@ fun SyncStatusPill(modifier: Modifier = Modifier) {
 
     val completedQueue = remember { mutableStateListOf<SyncActivityTracker.CompletedSync>() }
     var currentCompleted by remember { mutableStateOf<SyncActivityTracker.CompletedSync?>(null) }
-    var currentTrendingCompleted by remember { mutableStateOf<TrendingActivityTracker.CompletedBuild?>(null) }
 
-    val anyActive = activeCatalog.isNotEmpty() || activeEpg.isNotEmpty() || activeTrending.isNotEmpty() ||
+    val anyActive = activeCatalog.isNotEmpty() || activeEpg.isNotEmpty() ||
         activeDownload != null || activeRecordings.isNotEmpty() || sportsRebuild is app.done.dynamic.core.sports.RebuildState.Running
 
     LaunchedEffect(lastCompleted) {
@@ -104,12 +99,6 @@ fun SyncStatusPill(modifier: Modifier = Modifier) {
         if (completedQueue.none { it.timestamp == completed.timestamp && it.sourceId == completed.sourceId }) {
             completedQueue.add(completed)
         }
-    }
-
-    LaunchedEffect(lastTrendingCompleted) {
-        val completed = lastTrendingCompleted ?: return@LaunchedEffect
-        currentTrendingCompleted = completed
-        trendingTracker.consumeCompleted(completed.timestamp)
     }
 
     LaunchedEffect(currentCompleted, completedQueue.size) {
@@ -129,14 +118,7 @@ fun SyncStatusPill(modifier: Modifier = Modifier) {
         }
     }
 
-    LaunchedEffect(currentTrendingCompleted) {
-        if (currentTrendingCompleted != null) {
-            delay(5000)
-            currentTrendingCompleted = null
-        }
-    }
-
-    if (!anyActive && currentCompleted == null && currentTrendingCompleted == null && !sportsFailed) return
+    if (!anyActive && currentCompleted == null && !sportsFailed) return
 
     // Catalog syncs first (they're the slower, more interesting ones), then guides, in a stable
     // order so a row doesn't jump around as progress updates arrive.
@@ -148,17 +130,13 @@ fun SyncStatusPill(modifier: Modifier = Modifier) {
         activeRecordings.values.sortedBy { it.id }.forEach { add(SyncLine.Recording(it, it.id in named.recordings)) }
         activeDownload?.let { add(SyncLine.Download(it, it.id in named.downloads)) }
         activeCatalog.values.sortedBy { it.sourceId }.forEach { add(SyncLine.Catalog(it)) }
-        activeTrending.values.sortedBy { it.sourceId }.forEach {
-            add(SyncLine.Trending(it))
-            add(SyncLine.TrendingDetail(it))
-        }
         activeEpg.values.sortedBy { it.sourceId }.forEach { add(SyncLine.Epg(it)) }
         if (sportsRebuild is app.done.dynamic.core.sports.RebuildState.Running) add(SyncLine.Sports)
     }
     val shown = rows.take(MAX_ROWS)
     val hidden = rows.size - shown.size
     val lineCount = shown.size + (if (hidden > 0) 1 else 0) +
-        (if (currentCompleted != null) 1 else 0) + (if (currentTrendingCompleted != null) 2 else 0) + (if (sportsFailed) 1 else 0)
+        (if (currentCompleted != null) 1 else 0) + (if (sportsFailed) 1 else 0)
 
     // Pure-black rounded floating pill with static emerald dot (zero 18-FPS spinner redraws over browse UI).
     val pillShape = RoundedCornerShape(if (lineCount > 1) 20.mpx else 999.mpx)
@@ -214,22 +192,6 @@ fun SyncStatusPill(modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        currentTrendingCompleted?.let { completed ->
-            Text(
-                trendingCompletedLine(completed),
-                style = stageText(16, 600),
-                color = StageColors.ItemText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                trendingCompletedDetailLine(completed),
-                style = stageText(16, 600),
-                color = StageColors.ItemText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 
@@ -244,8 +206,6 @@ private sealed interface SyncLine {
     /** [named]: the title may show; false while its category is locked and sealed. */
     data class Download(val download: DownloadActivityTracker.ActiveDownload, val named: Boolean) : SyncLine
     data class Recording(val recording: app.done.dynamic.core.recording.RecordingProgress, val named: Boolean) : SyncLine
-    data class Trending(val build: TrendingActivityTracker.ActiveBuild) : SyncLine
-    data class TrendingDetail(val build: TrendingActivityTracker.ActiveBuild) : SyncLine
     data class Epg(val sync: EpgActivityTracker.ActiveEpgSync) : SyncLine
     data object Sports : SyncLine
 }
@@ -297,67 +257,6 @@ private fun SyncLine.text(): String = when (this) {
             else -> stringResource(R.string.sync_status_download_locked_with_progress, percent)
         }
     }
-    is SyncLine.Trending -> when (build.stage) {
-        TrendingActivityTracker.Stage.STARTING -> stringResource(R.string.sync_status_trending_starting, build.sourceName)
-        TrendingActivityTracker.Stage.RECEIVED -> pluralStringResource(
-            R.plurals.sync_status_trending_received,
-            build.candidates,
-            build.candidates,
-        )
-        TrendingActivityTracker.Stage.PREPARING -> stringResource(R.string.sync_status_trending_preparing)
-        TrendingActivityTracker.Stage.MATCHING_MOVIES -> stringResource(R.string.sync_status_trending_matching_movies)
-        TrendingActivityTracker.Stage.MATCHING_SERIES -> stringResource(R.string.sync_status_trending_matching_series)
-        TrendingActivityTracker.Stage.LOADING_SEASONS -> stringResource(R.string.sync_status_trending_loading_seasons)
-        TrendingActivityTracker.Stage.ENRICHING -> pluralStringResource(
-            R.plurals.sync_status_trending_building,
-            build.matched,
-            build.matched,
-        )
-        TrendingActivityTracker.Stage.PUBLISHING -> pluralStringResource(
-            R.plurals.sync_status_trending_publishing,
-            build.matched,
-            build.matched,
-        )
-    }
-    is SyncLine.TrendingDetail -> when (build.stage) {
-        TrendingActivityTracker.Stage.STARTING -> stringResource(R.string.sync_status_trending_detail_waiting)
-        TrendingActivityTracker.Stage.RECEIVED -> stringResource(
-            R.string.sync_status_trending_detail_received,
-            build.movieCandidates,
-            build.seriesCandidates,
-        )
-        TrendingActivityTracker.Stage.PREPARING -> stringResource(
-            R.string.sync_status_trending_detail_preparing,
-            build.preparationProcessed,
-            build.preparationTotal,
-        )
-        TrendingActivityTracker.Stage.MATCHING_MOVIES -> stringResource(
-            R.string.sync_status_trending_detail_movies,
-            build.movieChecked,
-            build.movieCandidates,
-            build.movieMatches,
-            build.movieTarget,
-        )
-        TrendingActivityTracker.Stage.MATCHING_SERIES -> stringResource(
-            R.string.sync_status_trending_detail_series,
-            build.seriesChecked,
-            build.seriesCandidates,
-            build.seriesMatches,
-            build.seriesTarget,
-        )
-        TrendingActivityTracker.Stage.LOADING_SEASONS -> stringResource(
-            R.string.sync_status_trending_detail_loading_seasons,
-            build.seasonsProcessed,
-            build.seasonsTotal,
-        )
-        TrendingActivityTracker.Stage.ENRICHING,
-        TrendingActivityTracker.Stage.PUBLISHING -> stringResource(
-            R.string.sync_status_trending_detail_selected,
-            build.movieMatches,
-            build.seriesMatches,
-            build.finalItems,
-        )
-    }
 }
 
 @Composable
@@ -382,32 +281,6 @@ private fun completedLine(completed: SyncActivityTracker.CompletedSync, online: 
     SyncResult.Cancelled -> stringResource(R.string.sync_status_cancelled, completed.sourceName)
 }
 
-@Composable
-private fun trendingCompletedLine(completed: TrendingActivityTracker.CompletedBuild): String = when {
-    completed.preservedFailure -> stringResource(R.string.sync_status_trending_preserved)
-    completed.eligible -> pluralStringResource(
-        R.plurals.sync_status_trending_ready,
-        completed.itemCount,
-        completed.itemCount,
-    )
-    else -> pluralStringResource(
-        R.plurals.sync_status_trending_below_minimum,
-        completed.itemCount,
-        completed.itemCount,
-    )
-}
-
-@Composable
-private fun trendingCompletedDetailLine(completed: TrendingActivityTracker.CompletedBuild): String = stringResource(
-    R.string.sync_status_trending_detail_completed,
-    completed.movieMatches,
-    completed.movieCandidates,
-    completed.seriesMatches,
-    completed.seriesCandidates,
-)
-
-
-/** Beyond this many concurrent syncs the pill summarises the rest, rather than covering the screen. */
 private const val MAX_ROWS = 4
 
 /** Megabytes to one decimal, formatted for the locale. */

@@ -1,6 +1,5 @@
 package app.done.dynamic.di
 
-import app.done.dynamic.features.pip.PictureInPicture
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModelOf
@@ -8,8 +7,6 @@ import app.done.dynamic.features.more.MoreCountsViewModel
 import app.done.dynamic.features.shell.RailCountsViewModel
 import org.koin.dsl.module
 import app.done.dynamic.features.categorylock.CategoryLockViewModel
-import app.done.dynamic.features.customize.CustomizeItemsViewModel
-import app.done.dynamic.features.customize.CustomizeViewModel
 import app.done.dynamic.features.settings.lock.SettingsPinViewModel
 import app.done.dynamic.features.epg.EpgViewModel
 import app.done.dynamic.core.content.SearchReader
@@ -23,22 +20,11 @@ import app.done.dynamic.features.profiles.ProfileGateSessionViewModel
 import app.done.dynamic.features.profiles.ProfilesViewModel
 import app.done.dynamic.features.search.SearchViewModel
 import app.done.dynamic.features.series.SeriesViewModel
-import app.done.dynamic.features.settings.LocalAutoSyncViewModel
-import app.done.dynamic.features.settings.LocalSyncViewModel
-import app.done.dynamic.features.settings.BackupViewModel
-import app.done.dynamic.features.settings.ChannelNameCleanupViewModel
-import app.done.dynamic.features.settings.DeleteSubtitlesViewModel
-import app.done.dynamic.features.settings.EpgSourcesViewModel
 import app.done.dynamic.features.settings.HomeSettingsViewModel
 import app.done.dynamic.features.settings.LanguageSettingsViewModel
-import app.done.dynamic.features.settings.OpenSubtitlesViewModel
 import app.done.dynamic.features.settings.PlayerButtonsSettingsViewModel
 import app.done.dynamic.features.settings.SettingsViewModel
-import app.done.dynamic.features.setup.DisplaySizeViewModel
-import app.done.dynamic.features.setup.SetupViewModel
 import app.done.dynamic.features.shell.ShellViewModel
-import app.done.dynamic.features.subtitles.FolderSubtitleViewModel
-import app.done.dynamic.features.subtitles.SubtitleSearchViewModel
 
 /**
  * Root Koin module. Each feature will contribute its own bindings as the app grows;
@@ -63,14 +49,11 @@ val appModule = module {
     singleOf(::HomeFeedReader)
     // Sports Hub: which match the playing channel came from. Lazy; nothing runs until it is asked.
     // Picture-in-picture when leaving the app: one instance shared by the activity and the shell.
-    singleOf(::PictureInPicture)
     // Process-long scope for work that must outlive the screen that started it (a first-run restore).
     single<kotlinx.coroutines.CoroutineScope> {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     }
     viewModelOf(::HomeViewModel)
-    viewModelOf(::SetupViewModel)
-    viewModelOf(::DisplaySizeViewModel)
     // Takes a Context first; Koin resolves it from androidContext().
     //
     // Spelled out rather than `viewModelOf(::LiveViewModel)`: that reflective helper is generated for
@@ -117,8 +100,7 @@ val appModule = module {
             sourceDao = get(), seriesRepository = get(), settings = get(), customize = get(),
             player = get(), downloadManager = get(), launcherIntegrationRepository = get(),
             contentOrderDao = get(), customCategoryDao = get(), seriesSortOrderDao = get(),
-            metadata = get(), externalPlayerLauncher = get(), streamUrlResolver = get(),
-            subtitleController = get(), skip = get(),
+            externalPlayerLauncher = get(), streamUrlResolver = get(),
         )
     }
     viewModelOf(::SearchViewModel)
@@ -147,34 +129,21 @@ val appModule = module {
             launcherIntegrationRepository = get(),
             catalogSyncScheduler = get(),
             okHttpClient = get(),
-            metadataProvider = get(),
-            metadataRepository = get(),
-            metadataBudget = get(),
             stalkerAuth = get(),
             stalkerClient = get(),
             xtreamClient = get(),
             sourceTester = get(),
-            companion = get(),
             vodEngineStore = get(),
             forceMpvStore = get(),
             playbackPrefs = get(),
             connectionLimits = get(),
             player = get(),
             livePreview = get(),
-            enginePool = get(),
-            importer = get(),
             sourceEditor = get(),
-            theIntroDb = get(),
         )
     }
-    viewModelOf(::LocalSyncViewModel)
-    viewModelOf(::LocalAutoSyncViewModel)
     viewModelOf(::HomeSettingsViewModel)
     viewModelOf(::LanguageSettingsViewModel)
-    viewModelOf(::OpenSubtitlesViewModel)
-    viewModelOf(::DeleteSubtitlesViewModel)
-    viewModelOf(::SubtitleSearchViewModel)
-    viewModelOf(::FolderSubtitleViewModel)
     // 22 constructor parameters — spelled out like LiveViewModel, at the edge of what viewModelOf generates.
     viewModel {
         EpgViewModel(
@@ -202,12 +171,7 @@ val appModule = module {
             get(),
         )
     }
-    viewModelOf(::CustomizeViewModel)
     viewModelOf(::SettingsPinViewModel)
-    viewModelOf(::CustomizeItemsViewModel)
-    viewModelOf(::BackupViewModel)
-    viewModelOf(::EpgSourcesViewModel)
-    viewModelOf(::ChannelNameCleanupViewModel)
     // The counts the More rows and the Favourites / History tabs carry.
     viewModelOf(::MoreCountsViewModel)
     // The counts beside the sections in the open Stage rail.

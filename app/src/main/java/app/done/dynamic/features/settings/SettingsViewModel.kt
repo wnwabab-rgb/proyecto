@@ -31,7 +31,6 @@ import app.done.dynamic.core.database.entity.SourceEntity
 import app.done.dynamic.core.repository.SourceEditor
 import app.done.dynamic.core.repository.SourceRepository
 import app.done.dynamic.core.repository.SourceTestResult
-import app.done.dynamic.core.setup.SourceImporter
 import app.done.dynamic.core.sync.ImportStage
 import app.done.dynamic.core.sync.SyncContentTypes
 import app.done.dynamic.core.sync.SyncCounts
@@ -74,14 +73,10 @@ class SettingsViewModel(
     private val launcherIntegrationRepository: LauncherIntegrationRepository,
     private val catalogSyncScheduler: CatalogSyncScheduler,
     private val okHttpClient: okhttp3.OkHttpClient,
-    private val metadataProvider: app.done.dynamic.core.metadata.MetadataProvider,
-    private val metadataRepository: app.done.dynamic.core.metadata.MetadataRepository,
-    private val metadataBudget: app.done.dynamic.core.metadata.MetadataBudget,
     private val stalkerAuth: app.done.dynamic.core.stalker.StalkerAuthManager,
     private val stalkerClient: app.done.dynamic.core.stalker.StalkerClient,
     private val xtreamClient: app.done.dynamic.core.parser.XtreamClient,
     private val sourceTester: app.done.dynamic.core.repository.SourceTester,
-    private val companion: app.done.dynamic.core.companion.CompanionController,
     private val vodEngineStore: app.done.dynamic.core.player.VodEngineStore,
     private val forceMpvStore: app.done.dynamic.core.player.ForceMpvStore,
     private val playbackPrefs: app.done.dynamic.core.player.PlaybackPrefsStore,
@@ -90,61 +85,11 @@ class SettingsViewModel(
     // single-connection account the measurement IS the thing that cuts the picture off.
     private val player: app.done.dynamic.player.DOnePlayer,
     private val livePreview: app.done.dynamic.player.LivePreviewEngine,
-    private val enginePool: app.done.dynamic.player.LiveEnginePool,
-    // Adding a playlist is core's sequence, not a copy of it — see [importState].
-    private val importer: SourceImporter,
     private val sourceEditor: SourceEditor,
-    private val theIntroDb: app.done.dynamic.core.skip.TheIntroDbAccount,
 ) : ViewModel() {
     companion object {
         private const val TAG = "OwnTVHome"
     }
-
-    // ---- Remote (companion) add-source: a LAN web form fills the Add Source screen from another device. ----
-    /** Server lifecycle (Idle / Starting / Listening with PIN+QR / Failed) for the Remote screen. */
-    val remoteState get() = companion.state
-
-    /** Live submission stream — the Remote screen collects it to hand off to the Manual form. */
-    val remotePayloads get() = companion.payloads
-
-    /** Retained last submission, so the Manual form pre-fills even after the Remote screen left. */
-    val remotePayload get() = companion.lastPayload
-
-    fun startRemoteListener(port: Int) = companion.start(port)
-    /** The same server, serving [source]'s edit page; a submission lands on [remotePayload] already merged. */
-    fun startRemoteEditListener(port: Int, source: SourceEntity) = companion.startForSourceEdit(port, source)
-    fun stopRemoteListener() = companion.stop()
-    fun consumeRemotePayload() = companion.consumePayload()
-
-    // ---- Remote background image: another device uploads a photo over LAN (same PIN/QR companion flow). ----
-
-    /** Background images received from the remote device in image-upload mode. */
-    val remoteImages get() = companion.images
-
-    fun startRemoteImageListener(port: Int) = companion.startForImageUpload(port)
-
-    /** TMDB settings handed over from another device, so a 32-character key never has to be typed with the remote. */
-    val remoteTmdbConfigs get() = companion.tmdbConfigs
-    val remoteOpenSubtitlesConfigs get() = companion.openSubtitlesConfigs
-
-    fun startRemoteTmdbConfigListener(port: Int) = companion.startForTmdbConfig(port)
-    val remoteTheIntroDbConfigs get() = companion.theIntroDbConfigs
-    fun startRemoteTheIntroDbConfigListener(port: Int) = companion.startForTheIntroDbConfig(port)
-    fun startRemoteOpenSubtitlesConfigListener(port: Int) = companion.startForOpenSubtitlesConfig(port)
-
-    // Semi-auto EPG: after a playlist import, if the playlist has a guide URL we offer to sync the EPG now
-    // (rather than a slow automatic sync). "Sync now" shows a live programme count, just like the import.
-    private var pendingEpgSource: SourceEntity? = null
-    private val _epgSync = MutableStateFlow<EpgSyncUi>(EpgSyncUi.Hidden)
-    val epgSync: StateFlow<EpgSyncUi> = _epgSync.asStateFlow()
-
-    fun syncPendingEpg() {
-        val src = pendingEpgSource ?: return
-        viewModelScope.launch { runSemiAutoEpgSync(src, epgRepository, epgSourceStore) { _epgSync.value = it } }
-    }
-
-    /** Skip (from the prompt) or acknowledge (after Done) — either way, close the EPG flow. */
-    fun dismissPendingEpg() { pendingEpgSource = null; _epgSync.value = EpgSyncUi.Hidden }
 
     /** Clear the active profile's watch history (the "recently watched" / continue rows).
      *  [type] null = everything; otherwise just LIVE / MOVIE / SERIES. */
@@ -1188,76 +1133,6 @@ class SettingsViewModel(
         }
     }
 
-    /**
-     * Adding a playlist is core's [SourceImporter], not a copy of it.
-     *
-     * This screen used to carry its own line-for-line duplicate of `SourceImporter.runImport`, and
-     * that duplicate is why hooks added in core silently did nothing here — the settings add never
-     * reached them. Everything below is presentation: core owns the sequence, this maps its state
-     * onto the UI's [ImportState] and adds the two things that are genuinely app-side (the launcher
-     * refresh and the "sync the guide too?" offer).
-     */
-    val importState: StateFlow<ImportState> = importer.state
-        .map { it.toUi() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ImportState.Idle)
-
-    val progress: StateFlow<ImportStage?> = importer.progress
-
-    /**
-     * Pre-fills the Add form after a failed add, so a typo does not mean re-typing a portal URL on a
-     * remote control.
-     *
-     * **It has never actually fired.** The field was introduced in v4.0.0 declared `null` and, then
-     * as now, the only assignment to it anywhere is back to `null` on success — so the retry form has
-     * always opened blank. Kept at its existing behaviour here rather than quietly fixed, because
-     * making it work is a change to what the user sees and is not part of removing the duplicated
-     * import flow.
-     */
-    val lastFailedSource: SourceEntity? get() = null
-
-    private fun SourceImporter.ImportState.toUi(): ImportState = when (this) {
-        SourceImporter.ImportState.Idle -> ImportState.Idle
-        SourceImporter.ImportState.Running -> ImportState.Running
-        is SourceImporter.ImportState.Success ->
-            ImportState.Success(counts ?: SyncCounts(0, 0, 0, 0), warnings, remainder)
-        is SourceImporter.ImportState.Failed -> ImportState.Failed(
-            when (val f = failure) {
-                SourceImporter.SetupFailure.InvalidMac -> FriendlySyncFailure.InvalidMac
-                is SourceImporter.SetupFailure.Sync -> f.failure
-                // Backup restore is the wizard's path, never this screen's.
-                else -> classifySyncFailure(null, online = true)
-            },
-        )
-        // Only reachable from a backup restore, which this screen does not offer.
-        is SourceImporter.ImportState.NeedPassword -> ImportState.Idle
-    }
-
-    private var importJob: Job? = null
-
-    fun addXtream(
-        name: String,
-        server: String,
-        user: String,
-        pass: String,
-        userAgent: String = "",
-        epgUrl: String = "",
-        autoRefresh: PlaylistRefresh = PlaylistRefresh.OFF,
-        live: SyncScopeChoice = SyncScopeChoice.Now,
-        movies: SyncScopeChoice = SyncScopeChoice.Now,
-        series: SyncScopeChoice = SyncScopeChoice.Now,
-        isDefault: Boolean = false,
-        preferHls: Boolean = false,
-        catchupPreferHls: Boolean = false,
-        httpReferer: String = "",
-    ) = runImport {
-        importer.xtream(
-            name = name, server = server, username = user, password = pass,
-            userAgent = userAgent, epgUrl = epgUrl, autoRefresh = autoRefresh,
-            live = live, movies = movies, series = series,
-            preferHls = preferHls, catchupPreferHls = catchupPreferHls, makeDefault = isDefault, httpReferer = httpReferer,
-        )
-    }
-
     // ---- "Test" on a saved playlist row ----
 
     /** Null while no test is on screen; [SourceTestUi.Running] while the call is in flight. */
@@ -1330,80 +1205,10 @@ class SettingsViewModel(
     private fun stopAllPlayback() {
         runCatching { player.stop() }
         runCatching { livePreview.stop() }
-        runCatching { enginePool.releaseAll() }
     }
 
     fun dismissSourceTest() {
         _sourceTest.value = null
-    }
-
-    // ---- Stalker portal ----
-
-    /**
-     * Save a Stalker source. Verifies the portal handshake first (same as Test connection) so a
-     * typo'd portal/MAC fails with a clear error instead of saving a dead source. Staged
-     * automatically: live syncs in the foreground (one bulk get_all_channels), movies/series are
-     * enqueued as the background remainder — Stalker VOD has no bulk endpoint (~14 items/page), so
-     * blocking the user on that crawl would take minutes on large catalogs.
-     */
-    fun addStalker(
-        name: String,
-        portalUrl: String,
-        mac: String,
-        serialNumber: String = "",
-        deviceId: String = "",
-        deviceId2: String = "",
-        signature: String = "",
-        userAgent: String = "",
-        autoRefresh: PlaylistRefresh = PlaylistRefresh.OFF,
-        isDefault: Boolean = false,
-        live: SyncScopeChoice = SyncScopeChoice.Now,
-        movies: SyncScopeChoice = SyncScopeChoice.Later,
-        series: SyncScopeChoice = SyncScopeChoice.Later,
-        httpReferer: String = "",
-        login: String = "",
-        password: String = "",
-    ) = runImport {
-        importer.stalker(
-            name = name, portalUrl = portalUrl, mac = mac,
-            serialNumber = serialNumber, deviceId = deviceId, deviceId2 = deviceId2,
-            signature = signature, userAgent = userAgent, autoRefresh = autoRefresh,
-            live = live, movies = movies, series = series, makeDefault = isDefault,
-            httpReferer = httpReferer, login = login, password = password,
-        )
-    }
-
-    fun addM3u(name: String, url: String, userAgent: String = "", epgUrl: String = "", autoRefresh: PlaylistRefresh = PlaylistRefresh.OFF, isDefault: Boolean = false, httpReferer: String = "", catchupPreferHls: Boolean = false) = runImport {
-        importer.m3u(name, url, userAgent, epgUrl, autoRefresh, makeDefault = isDefault, httpReferer = httpReferer, catchupPreferHls = catchupPreferHls)
-    }
-
-    /**
-     * Drive one of core's add-a-playlist calls, then do the two things that are this app's business
-     * and not core's: refresh the Android TV launcher rows, and offer a one-tap guide sync when the
-     * playlist actually has a guide feed.
-     *
-     * [SourceImporter.useProfile] is what keeps this an *add* rather than an onboarding run — without
-     * it core would create a second profile for a user who already has one.
-     */
-    private fun runImport(block: suspend () -> Unit) {
-        importJob?.cancel()
-        val job = viewModelScope.launch {
-            val pid = profileDao.resolveExistingProfileId(settings.activeProfileId.first()) ?: return@launch
-            Log.d(TAG, "runImport profile=$pid")
-            importer.useProfile(pid)
-            block()
-            val done = importer.state.value as? SourceImporter.ImportState.Success ?: return@launch
-            Log.d(TAG, "runImport sync success sourceId=${done.source?.id} profile=$pid")
-            done.source?.let { synced ->
-                if (epgRepository.guideUrl(synced) != null) {
-                    pendingEpgSource = synced
-                    _epgSync.value = EpgSyncUi.Ask(synced.name)
-                }
-            }
-            runCatching { refreshActiveTvHome(allowBrowsableRequest = true) }
-        }
-        importJob = job
-        job.invokeOnCompletion { if (importJob == job) importJob = null }
     }
 
     /**
@@ -1474,14 +1279,6 @@ class SettingsViewModel(
         }
     }
 
-    fun resetImport() = importer.reset()
-
-    /** Cancelling the job cancels core's import, which runs the same cleanup an outright failure does. */
-    fun cancelImport() {
-        importJob?.cancel()
-        importJob = null
-        importer.reset()
-    }
 
     private suspend fun refreshActiveTvHome(allowBrowsableRequest: Boolean = true) {
         val pid = profileDao.resolveExistingProfileId(settings.activeProfileId.first()) ?: return
@@ -1662,157 +1459,6 @@ class SettingsViewModel(
     }
 
     private class DnsNoAddressesException(val host: String) : java.io.IOException()
-
-    // --- TMDB metadata enrichment: config + manual "look up title" test ---
-
-    val metadataMode: StateFlow<app.done.dynamic.core.metadata.MetadataMode> =
-        settings.metadataMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), app.done.dynamic.core.metadata.MetadataMode.PROVIDER_PLUS_TMDB)
-    fun setMetadataMode(mode: app.done.dynamic.core.metadata.MetadataMode) { viewModelScope.launch { settings.setMetadataMode(mode) } }
-
-    val tmdbApiKey: StateFlow<String> =
-        settings.tmdbApiKey.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
-    fun setTmdbApiKey(key: String) { viewModelScope.launch { settings.setTmdbApiKey(key) } }
-
-    // ---- Skip intro & credits (TheIntroDB) ----
-    val skipChoices: StateFlow<app.done.dynamic.core.skip.SkipChoices> =
-        settings.skipChoices.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), app.done.dynamic.core.skip.SkipChoices())
-    fun setSkipMode(kind: app.done.dynamic.core.skip.SkipKind, mode: app.done.dynamic.core.skip.SkipMode) {
-        viewModelScope.launch { settings.setSkipMode(kind, mode) }
-    }
-    fun setSkipButtonShow(show: app.done.dynamic.core.skip.SkipButtonShow) {
-        viewModelScope.launch { settings.setSkipButtonShow(show) }
-    }
-    val theIntroDbApiKey: StateFlow<String> =
-        settings.theIntroDbApiKey.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
-    /** The allowance the last lookup or check reported, so the row shows it without a call. */
-    val theIntroDbQuota get() = theIntroDb.quota
-    private val _theIntroDbStatus = MutableStateFlow<app.done.dynamic.core.skip.TheIntroDbAccount.Status?>(null)
-    /** The last Check result; null until one ran on this screen. */
-    val theIntroDbStatus: StateFlow<app.done.dynamic.core.skip.TheIntroDbAccount.Status?> = _theIntroDbStatus.asStateFlow()
-    private val _theIntroDbChecking = MutableStateFlow(false)
-    val theIntroDbChecking: StateFlow<Boolean> = _theIntroDbChecking.asStateFlow()
-
-    /** Saves [key] (blank = keyless) and checks it straight away. */
-    fun saveTheIntroDbKey(key: String) {
-        viewModelScope.launch {
-            settings.setTheIntroDbApiKey(key)
-            checkTheIntroDbNow()
-        }
-    }
-
-    fun checkTheIntroDb() { viewModelScope.launch { checkTheIntroDbNow() } }
-
-    private suspend fun checkTheIntroDbNow() {
-        _theIntroDbChecking.value = true
-        _theIntroDbStatus.value = runCatching { theIntroDb.check() }.getOrNull()
-        _theIntroDbChecking.value = false
-    }
-
-    val metadataServerUrl: StateFlow<String> =
-        settings.metadataServerUrl.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
-    fun setMetadataServerUrl(url: String) { viewModelScope.launch { settings.setMetadataServerUrl(url) } }
-
-    val openSubtitlesApiKey: StateFlow<String> = settings.openSubtitlesApiKey
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
-    fun setOpenSubtitlesApiKey(key: String) { viewModelScope.launch { settings.setOpenSubtitlesApiKey(key) } }
-
-    val openSubtitlesServerUrl: StateFlow<String> = settings.openSubtitlesServerUrl
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
-    fun setOpenSubtitlesServerUrl(url: String) { viewModelScope.launch { settings.setOpenSubtitlesServerUrl(url) } }
-
-    /** TMDB content language ("" = TMDB default en-US, "auto" = device locale, else an ISO 639-1 code). */
-    val metadataLanguage: StateFlow<String> =
-        settings.metadataLanguage.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
-
-    /**
-     * Persist the metadata language and wipe the cached TMDB detail rows, which hold text in the *old*
-     * language under a language-agnostic key — without the wipe the change wouldn't show until the 60-day
-     * TTL expired. Runs under NonCancellable so navigating away mid-write can't leave a half-cleared cache
-     * paired with the new language. Matches are kept (title→tmdbId doesn't depend on language).
-     */
-    fun setMetadataLanguage(code: String) {
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                settings.setMetadataLanguage(code)
-                runCatching { metadataRepository.clearCacheForLanguageChange() }
-                    .onFailure { Log.w("SettingsViewModel", "Metadata cache wipe after language change failed: ${it.message}") }
-            }
-        }
-    }
-
-    /** Which access tier the current config resolves to — shown as the Metadata screen's status chip. */
-    val metadataTier: StateFlow<app.done.dynamic.core.metadata.MetadataConfig.Tier> =
-        settings.metadataConfigFlow
-            .map { it.tier }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), app.done.dynamic.core.metadata.MetadataConfig.Tier.DEFAULT_WORKER)
-
-    /**
-     * This install's remaining metadata allowance, for the status row on the Metadata screen. Only
-     * meaningful on the shared default-Worker tier; the screen hides the row on the other two, which
-     * are the user's own resource and are never metered.
-     *
-     * Refreshed when the screen asks ([refreshMetadataBudget]) rather than continuously — it is a
-     * DataStore read and the number only moves while the user is browsing, not while they sit in
-     * Settings.
-     */
-    private val _metadataBudgetStatus =
-        MutableStateFlow<app.done.dynamic.core.metadata.MetadataBudgetStatus?>(null)
-    val metadataBudgetStatus: StateFlow<app.done.dynamic.core.metadata.MetadataBudgetStatus?> =
-        _metadataBudgetStatus.asStateFlow()
-
-    fun refreshMetadataBudget() {
-        viewModelScope.launch {
-            _metadataBudgetStatus.value = runCatching { metadataBudget.status() }.getOrNull()
-        }
-    }
-
-    sealed interface MetadataTestState {
-        data object Idle : MetadataTestState
-        data object Testing : MetadataTestState
-        data class Ok(val title: String, val year: Int?, val tmdbId: Int) : MetadataTestState
-        data class Fail(val failure: MetadataFailure) : MetadataTestState
-    }
-
-    sealed interface MetadataFailure {
-        data object EmptyTitle : MetadataFailure
-        data object ServerUnavailable : MetadataFailure
-        data class NoMatch(val query: String) : MetadataFailure
-        data class Unknown(val rawMessage: String?) : MetadataFailure
-    }
-
-    private val _metadataTest = MutableStateFlow<MetadataTestState>(MetadataTestState.Idle)
-    val metadataTest: StateFlow<MetadataTestState> = _metadataTest.asStateFlow()
-
-    fun resetMetadataTest() { _metadataTest.value = MetadataTestState.Idle }
-
-    /** Manual "look up title" through the configured tier — proves the plumbing end-to-end. */
-    fun testMetadataLookup(title: String) {
-        if (_metadataTest.value == MetadataTestState.Testing) return
-        val q = title.trim()
-        if (q.isEmpty()) {
-            _metadataTest.value = MetadataTestState.Fail(MetadataFailure.EmptyTitle)
-            return
-        }
-        _metadataTest.value = MetadataTestState.Testing
-        viewModelScope.launch {
-            val profileId = settings.activeProfileId.first()
-            val includeAdult = app.done.dynamic.core.metadata.profileAllowsAdultMetadata(profileDao.getById(profileId)?.isKids)
-            val result = runCatching { metadataProvider.searchMovie(q, includeAdult = includeAdult) }
-            _metadataTest.value = result.fold(
-                onSuccess = { hits ->
-                    val top = hits?.firstOrNull()
-                    if (hits == null) {
-                        MetadataTestState.Fail(MetadataFailure.ServerUnavailable)
-                    } else if (top == null) {
-                        MetadataTestState.Fail(MetadataFailure.NoMatch(q))
-                    } else {
-                        MetadataTestState.Ok(top.title, top.year, top.tmdbId)
-                    }
-                },
-                onFailure = { MetadataTestState.Fail(MetadataFailure.Unknown(it.message?.takeIf { m -> m.isNotBlank() })) },
-            )
-        }
-    }
 
     private class ProxyHttpException(val code: Int) : java.io.IOException()
 

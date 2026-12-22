@@ -183,10 +183,6 @@ internal val VIDEO_QUICK_ROWS: List<VideoQuickRef> = listOf(
     VideoQuickRef("vp_tune_timeout_sources", SECTION_LIVE_TUNING, DOneIcon.LIVE_TV, R.string.settings_live_tune_timeout_per_playlist, R.string.settings_live_tune_timeout_per_playlist_description),
     VideoQuickRef("vp_seek_step", SECTION_CONTROLS, DOneIcon.FORWARD, R.string.settings_seek_step, R.string.settings_seek_step_description),
     VideoQuickRef("vp_rewind_step", SECTION_CONTROLS, DOneIcon.REWIND, R.string.settings_live_rewind_step, R.string.settings_live_rewind_step_description),
-    VideoQuickRef("vp_multiview", SECTION_MULTIVIEW, DOneIcon.LIST_GRID, R.string.settings_multiview, R.string.settings_multiview_description),
-    VideoQuickRef("vp_multiview_tiles", SECTION_MULTIVIEW, DOneIcon.LIST_GRID, R.string.settings_multiview_tiles_max, R.string.settings_multiview_description),
-    VideoQuickRef("vp_mini", SECTION_MULTIVIEW, DOneIcon.PIP, R.string.settings_mini_player_root, R.string.settings_mini_player_root_description),
-    VideoQuickRef("vp_pip", SECTION_MULTIVIEW, DOneIcon.PIP, R.string.settings_pip_on_leave, R.string.settings_pip_on_leave_description),
     VideoQuickRef("vp_volume", SECTION_SOUND, DOneIcon.VOLUME_HIGH, R.string.settings_default_volume, R.string.settings_default_volume_description),
     VideoQuickRef("vp_reset_volume", SECTION_SOUND, DOneIcon.VOLUME_HIGH, R.string.settings_reset_saved_volume, R.string.settings_reset_saved_volume_description),
     VideoQuickRef("vp_surround", SECTION_SOUND, DOneIcon.AUDIO, R.string.settings_surround_sound),
@@ -205,7 +201,6 @@ internal val VIDEO_QUICK_ROWS: List<VideoQuickRef> = listOf(
     VideoQuickRef("vp_logging", SECTION_DIAGNOSTICS, DOneIcon.INFO, R.string.settings_detailed_playback_logging, R.string.settings_detailed_playback_logging_description),
     // No row, so nothing to find or pin, on a TV whose decoders cannot tunnel or has no picture-in-picture.
 ).filter { it.key != "vp_tunneled" || app.done.dynamic.player.Tunneling.supported }
-    .filter { it.key != "vp_pip" || app.done.dynamic.features.pip.PictureInPicture.supported() }
 
 /**
  * What a Video player row pinned to Quick shows and does over there.
@@ -260,24 +255,6 @@ internal fun videoQuickBinding(key: String, vm: SettingsViewModel): VideoQuickBi
         "vp_tunneled" -> {
             val on by vm.tunneledPlayback.collectAsStateWithLifecycle()
             toggle(onOff(on), on) { vm.setTunneledPlayback(!on) }
-        }
-        "vp_multiview" -> {
-            val on by vm.multiviewEnabled.collectAsStateWithLifecycle()
-            toggle(onOff(on), on) { vm.setMultiviewEnabled(!on) }
-        }
-        "vp_pip" -> {
-            val pip = org.koin.compose.koinInject<app.done.dynamic.features.pip.PictureInPicture>()
-            val on by pip.enabled.collectAsStateWithLifecycle()
-            toggle(onOff(on), on) { pip.setEnabled(!on) }
-        }
-        "vp_multiview_tiles" -> {
-            // The ceiling is picked in a dialog, so this one links back to the row rather than
-            // cycling the number in place — [dialogForQuickKey] already routes it there.
-            val tiles by vm.multiviewTiles.collectAsStateWithLifecycle()
-            link(
-                stringResource(R.string.settings_multiview_tiles_max_value, tiles),
-                tiles > app.done.dynamic.core.live.DEFAULT_MULTIVIEW_TILES,
-            )
         }
         "vp_afr", "vp_afr_live" -> {
             val live = key == "vp_afr_live"
@@ -669,8 +646,7 @@ internal fun VideoPlayerGroupRows(
     // the two steps in the right order — scroll first, then focus the pending return row — so on this
     // one entry it is left to do the whole job.
     LaunchedEffect(Unit) {
-        if (openMiniPlayer) dialog = Dialog.MINI_PLAYER
-    }
+        }
 
     // Dialog-close focus return: closing a picker refocuses the row that opened it. The restore
     // request crosses INTO this screen's focus group from the dialog, so the group's onEnter
@@ -1120,51 +1096,7 @@ internal fun VideoPlayerGroupRows(
             onClick = { savedScroll = scrollState.value; dialog = Dialog.LIVE_REWIND_STEP },
         )
                     }
-                    SECTION_MULTIVIEW -> {
-        KeyedSettingRow(
-            quickKey = "vp_multiview",
-            icon = DOneIcon.LIST_GRID,
-            title = stringResource(R.string.settings_multiview),
-            desc = stringResource(R.string.settings_multiview_description),
-            value = SettingValue.Switch(multiviewEnabled),
-            onClick = { vm.setMultiviewEnabled(!multiviewEnabled) },
-        )
-        if (multiviewEnabled) {
-            KeyedSettingRow(
-                quickKey = "vp_multiview_tiles",
-                icon = DOneIcon.LIST_GRID,
-                title = stringResource(R.string.settings_multiview_tiles_max),
-                desc = stringResource(R.string.settings_multiview_description),
-                // "Max 4", not "4": the number is the ceiling, and the grid opens with two and grows
-                // only when the user asks. A bare number read as "every grid is this big", which is
-                // what it used to be and what made watching two channels impossible.
-                value = SettingValue.Choice(stringResource(R.string.settings_multiview_tiles_max_value, multiviewTiles)),
-                modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.MULTIVIEW_TILES)),
-                onClick = { savedScroll = scrollState.value; dialog = Dialog.MULTIVIEW_TILES },
-            )
-        }
-        KeyedSettingRow(
-            quickKey = "vp_mini",
-            icon = DOneIcon.PIP,
-            title = stringResource(R.string.settings_mini_player_root),
-            desc = stringResource(R.string.settings_mini_player_root_description),
-            value = SettingValue.Opens(null),
-            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.MINI_PLAYER)),
-            onClick = { savedScroll = scrollState.value; dialog = Dialog.MINI_PLAYER },
-        )
-        val pip = org.koin.compose.koinInject<app.done.dynamic.features.pip.PictureInPicture>()
-        if (pip.supported) {
-            val pipOn by pip.enabled.collectAsStateWithLifecycle()
-            KeyedSettingRow(
-                quickKey = "vp_pip",
-                icon = DOneIcon.PIP,
-                title = stringResource(R.string.settings_pip_on_leave),
-                desc = stringResource(R.string.settings_pip_on_leave_description),
-                value = SettingValue.Switch(pipOn),
-                onClick = { pip.setEnabled(!pipOn) },
-            )
-        }
-                    }
+                    SECTION_MULTIVIEW -> Unit
                     SECTION_SOUND -> {
         KeyedSettingRow(
             quickKey = "vp_audio_sync",
@@ -1609,7 +1541,7 @@ internal fun VideoPlayerGroupRows(
             },
             onDismiss = { dialog = Dialog.LIVE_PREROLL_SOURCES }, // back one level, to the playlist list
         )
-        Dialog.MINI_PLAYER -> MiniPlayerSettingsDialog(onDismiss = { dialog = Dialog.NONE })
+        Dialog.MINI_PLAYER -> { dialog = Dialog.NONE }
         Dialog.EXTERNAL_PLAYER -> ExternalPlayerDialog(
             live = externalLive, movies = externalMovies, series = externalSeries,
             onToggle = { section, enabled -> vm.setExternalPlayer(section, enabled) },
@@ -1734,32 +1666,7 @@ internal fun VideoPlayerGroupRows(
             onEnable = { vm.setAutoFrameRate(dialog == Dialog.AFR_LIVE_WARNING, true); dialog = Dialog.NONE },
             onDismiss = { dialog = Dialog.NONE },
         )
-        Dialog.MULTIVIEW_TILES -> run {
-            MultiviewTilesDialog(
-                current = multiviewTiles,
-                onPick = { tiles ->
-                    // Above two tiles the warning is asked once, here and nowhere else: a tile
-                    // that then fails already explains itself, so the user is not asked twice.
-                    if (tiles > app.done.dynamic.core.live.DEFAULT_MULTIVIEW_TILES && !multiviewWarningAccepted) {
-                        pendingTiles = tiles
-                        dialog = Dialog.MULTIVIEW_WARNING
-                    } else {
-                        vm.setMultiviewTiles(tiles)
-                        dialog = Dialog.NONE
-                    }
-                },
-                onDismiss = { dialog = Dialog.NONE },
-            )
-        }
-        Dialog.MULTIVIEW_WARNING -> run {
-            MultiviewWarningDialog(
-                onUseAnyway = { vm.setMultiviewTiles(pendingTiles, acceptWarning = true); dialog = Dialog.NONE },
-                onKeepTwo = {
-                    vm.setMultiviewTiles(app.done.dynamic.core.live.DEFAULT_MULTIVIEW_TILES)
-                    dialog = Dialog.NONE
-                },
-            )
-        }
+        Dialog.MULTIVIEW_TILES, Dialog.MULTIVIEW_WARNING -> { dialog = Dialog.NONE }
         Dialog.LIVE_PREVIEW_PANEL -> LivePreviewPanelHiddenDialog(onDismiss = { dialog = Dialog.NONE })
         Dialog.NONE -> Unit
     }

@@ -68,7 +68,6 @@ import app.done.dynamic.core.database.entity.WatchHistoryEntity
 import app.done.dynamic.core.launcher.LauncherIntegrationRepository
 import app.done.dynamic.core.model.MediaType
 import app.done.dynamic.core.util.throttleLatest
-import app.done.dynamic.features.customize.MoveTarget
 import app.done.dynamic.core.customize.CategoryRestorePlan
 import app.done.dynamic.core.customize.planCategoryRestore
 import app.done.dynamic.core.customize.restoreCategoryToDefault
@@ -105,12 +104,8 @@ class MovieViewModel(
     private val launcherIntegrationRepository: LauncherIntegrationRepository,
     private val contentOrderDao: ContentOrderDao,
     private val customCategoryDao: CustomCategoryDao,
-    private val metadata: app.done.dynamic.core.metadata.MetadataRepository,
     private val externalPlayerLauncher: app.done.dynamic.core.player.ExternalPlayerLauncher,
     private val streamUrlResolver: app.done.dynamic.core.stalker.StreamUrlResolver,
-    private val subtitleController: app.done.dynamic.core.subtitles.SubtitleController,
-    /** Leaving during the end credits saves the film as finished. */
-    private val skip: app.done.dynamic.player.SkipSegmentController,
     private val xtreamClient: app.done.dynamic.core.parser.XtreamClient,
 ) : ViewModel() {
     private val xtreamEnrichedMovieIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
@@ -179,25 +174,6 @@ class MovieViewModel(
     private val custom: StateFlow<SectionCustomizations> = customOnceRead.filterNotNull()
         .stateIn(viewModelScope, SharingStarted.Eagerly, SectionCustomizations())
     private val sealedCategoryIds: Flow<Set<Long>> = custom.map { it.sealedCategoryIds }.distinctUntilChanged()
-
-    /** The user's custom combined categories with live member counts — the "Move to…" dialog's list. */
-    val moveTargets: StateFlow<List<MoveTarget>> = combine(ctx, custom) { c, cust -> c to cust }
-        .flatMapLatest { (c, cust) ->
-            if (c.profileId < 0 || cust.customCategories.isEmpty()) flowOf(emptyList())
-            else customCategoryDao.lockAwareCountsByContexts(
-                c.profileId, MediaType.MOVIE,
-                cust.customCategories.map { it.id }, c.sourceIds.ifEmpty { listOf(-1L) }, cust.sealedCategoryIds,
-            ).map { counts ->
-                cust.customCategories.map { cc ->
-                    MoveTarget(
-                        id = cc.id,
-                        displayName = cust.categoryNames[cc.id] ?: cc.name,
-                        count = counts.firstOrNull { it.contextKey == cc.id }?.count ?: 0,
-                    )
-                }
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The stable key of a provider folder ([null] when the folder vanished) — the Move dialog's origin. */
     fun folderKey(id: Long): String? = folderContextKeys.value[id]
@@ -627,15 +603,7 @@ class MovieViewModel(
         // A title resolved once this session shows at once; only an unseen one waits the focus debounce
         // (FOCUS_DEBOUNCE_MS: scrolling past cards must cost nothing), then reads the DB cache or TMDB.
         .transformLatest { (m, _) ->
-            if (m == null) { emit(null); return@transformLatest }
-            resolvedMeta[m.id]?.let { emit(MovieMeta(m.id, it)); return@transformLatest }
-            delay(app.done.dynamic.core.metadata.MetadataRepository.FOCUS_DEBOUNCE_MS)
-            val cache = runCatching { metadata.resolveMovie(m) }.getOrNull()
-            if (cache != null) {
-                if (resolvedMeta.size > 500) resolvedMeta.clear()
-                resolvedMeta[m.id] = cache
-            }
-            emit(MovieMeta(m.id, cache))
+            emit(m?.let { MovieMeta(it.id, null) })
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -714,7 +682,7 @@ class MovieViewModel(
                 .collectLatest { probe ->
                     val wanted = probe.filterNot { it.id in _cachedPosters.value }
                     if (wanted.isEmpty()) return@collectLatest
-                    val found = runCatching { metadata.cachedMoviePosters(wanted) }.getOrDefault(emptyMap())
+                    val found = emptyMap<Long, String>()
                     if (found.isEmpty()) return@collectLatest
                     // Bounded: a session spent browsing a 170k catalog would otherwise grow this forever.
                     val base = if (_cachedPosters.value.size > 500) emptyMap() else _cachedPosters.value
@@ -991,7 +959,6 @@ class MovieViewModel(
      */
     fun refetchMovieMeta(movie: MovieEntity) {
         viewModelScope.launch {
-            runCatching { metadata.clearMovie(movie) }
             resolvedMeta.remove(movie.id)
             _cachedPosters.value = _cachedPosters.value - movie.id
             _metaRefreshTick.value++
@@ -1005,7 +972,6 @@ class MovieViewModel(
     data class TmdbNamePrefill(val title: String, val year: Int?, val hasOverride: Boolean)
 
     suspend fun movieTmdbNamePrefill(movie: MovieEntity): TmdbNamePrefill {
-        metadata.movieOverride(movie)?.let { return TmdbNamePrefill(it.title, it.year, hasOverride = true) }
         val norm = app.done.dynamic.core.metadata.TitleNormalizer.normalize(movie.name)
         return TmdbNamePrefill(norm.query, movie.year ?: norm.year, hasOverride = false)
     }
@@ -1013,7 +979,6 @@ class MovieViewModel(
     /** Save the hand-typed override and force a re-resolve under the new query. */
     fun setMovieTmdbName(movie: MovieEntity, title: String, year: Int?) {
         viewModelScope.launch {
-            runCatching { metadata.setMovieOverride(movie, title, year) }
             resolvedMeta.remove(movie.id)
             _metaRefreshTick.value++
         }
@@ -1022,7 +987,6 @@ class MovieViewModel(
     /** Remove the override and re-resolve with the cleaned provider title. */
     fun clearMovieTmdbName(movie: MovieEntity) {
         viewModelScope.launch {
-            runCatching { metadata.clearMovieOverride(movie) }
             resolvedMeta.remove(movie.id)
             _metaRefreshTick.value++
         }
@@ -1164,15 +1128,6 @@ class MovieViewModel(
             val localLogo = app.done.dynamic.core.parser.OtvMetadataStore
                 .findForItem(movie.streamUrl, movie.name, "movie")?.titleLogoUrl?.takeIf { it.isNotBlank() }
             if (localLogo != null) player.setTitleLogo(pinKey, localLogo)
-            val details = runCatching { metadata.resolveMovie(movie) }.getOrNull()
-            val resolvedLogo = localLogo ?: app.done.dynamic.core.metadata.MetadataImages.logo(details?.logoPath)
-            if (resolvedLogo != null && resolvedLogo != localLogo) player.setTitleLogo(pinKey, resolvedLogo)
-            if (pid != null) {
-                val effectiveTmdbId = otvMeta?.tmdbId?.trim()?.toLongOrNull()?.takeIf { it > 0L }
-                    ?: details?.tmdbId?.toLong()
-                    ?: runCatching { metadata.resolveMovieTmdbIdForSkip(movie) }.getOrNull()
-                subtitleController.setMovie(pid, movie, effectiveTmdbId)
-            }
             if (pid != null && settings.savesHistory(pid, MediaType.MOVIE)) {
                 runCatching {
                     historyDao.record(WatchHistoryEntity(profileId = pid, mediaType = MediaType.MOVIE, itemId = movie.id))
@@ -1257,13 +1212,7 @@ class MovieViewModel(
         }
     }
 
-    /** Downloaded OpenSubtitles subtitles for this movie (long-press "Delete subtitles" popup). */
-    suspend fun downloadedSubtitles(movie: MovieEntity): List<app.done.dynamic.core.database.dao.LinkedSubtitle> =
-        subtitleController.downloadsForMovie(movie)
 
-    fun deleteSubtitle(cacheId: Long) {
-        viewModelScope.launch { subtitleController.deleteCached(cacheId) }
-    }
 
     fun toggleFavorite(movie: MovieEntity) {
         viewModelScope.launch {
@@ -1385,7 +1334,7 @@ class MovieViewModel(
         val m = ref.movie
         if (player.isLiveContent || !playerIsOn(ref)) return
         val dur = player.duration.value
-        val pos = skip.savedPosition(player.position.value, dur)
+        val pos = player.position.value
         if (pos > 0 && dur > 0) {
             viewModelScope.launch {
                 // The position belongs to the profile that started playback. If the user switched

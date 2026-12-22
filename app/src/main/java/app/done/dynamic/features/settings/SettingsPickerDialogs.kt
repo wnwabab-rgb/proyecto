@@ -127,3 +127,23 @@ internal fun StepperDialog(
     if (panelEditor(onDismiss) { stepper() }) return
     app.done.dynamic.ui.stage.StagePopup(onDismiss = onDismiss, title = title) { stepper() }
 }
+
+@Composable
+internal fun ConfirmDialog(
+    title: String,
+    message: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    @androidx.annotation.StringRes confirmLabel: Int = R.string.common_delete,
+) {
+    app.done.dynamic.ui.stage.StageConfirm(
+        title = title,
+        body = message,
+        confirm = stringResource(confirmLabel),
+        onConfirm = onConfirm,
+        onCancel = onDismiss,
+        focusCancel = true,
+        modifier = modifier,
+    )
+}

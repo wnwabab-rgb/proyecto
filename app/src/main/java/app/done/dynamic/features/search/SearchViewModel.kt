@@ -27,7 +27,6 @@ import app.done.dynamic.core.database.dao.ProfileDao
 import app.done.dynamic.core.database.entity.MetadataCacheEntity
 import app.done.dynamic.core.database.entity.MovieEntity
 import app.done.dynamic.core.database.entity.SeriesEntity
-import app.done.dynamic.core.metadata.MetadataRepository
 import app.done.dynamic.ui.stage.PlaylistMark
 import app.done.dynamic.core.database.dao.SourceDao
 import app.done.dynamic.core.database.dao.resolveExistingProfileId
@@ -53,7 +52,6 @@ class SearchViewModel(
     private val categoryDao: CategoryDao,
     private val settings: SettingsRepository,
     private val searchReader: SearchReader,
-    private val metadata: MetadataRepository,
 ) : ViewModel() {
 
     // Observe the active profile's sources reactively so adding/removing a playlist refreshes Search
@@ -152,16 +150,7 @@ class SearchViewModel(
 
     /** The focused title's key ("m34" / "s56") and its TMDB details, after the same focus debounce the
      *  browse screens use, so passing over rows looks nothing up. */
-    val focusedMeta: StateFlow<Pair<String, MetadataCacheEntity?>?> = _focusedVod
-        .transformLatest { item ->
-            val key = when (item) { is MovieEntity -> "m${item.id}"; is SeriesEntity -> "s${item.id}"; else -> null }
-            if (key == null) { emit(null); return@transformLatest }
-            delay(MetadataRepository.FOCUS_DEBOUNCE_MS)
-            val cache = runCatching {
-                when (item) { is MovieEntity -> metadata.resolveMovie(item); is SeriesEntity -> metadata.resolveSeries(item); else -> null }
-            }.getOrNull()
-            emit(key to cache)
-        }
+    val focusedMeta: StateFlow<Pair<String, MetadataCacheEntity?>?> = flowOf<Pair<String, MetadataCacheEntity?>?>(null)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private suspend fun currentProfileId(): Long? {

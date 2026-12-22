@@ -245,20 +245,7 @@ fun LiveScreen(
         }
     }
 
-    // In-pane preview: play the focused channel after focus settles.
-    LaunchedEffect(previewChannel?.id, effectivePreview, previewArmed, previewOnOk) {
-        if (previewOnOk || !effectivePreview) return@LaunchedEffect
-        val ch = previewChannel ?: return@LaunchedEffect
-        if (app.done.dynamic.core.parser.OtvMetadataStore.isRadioChannel(ch.sourceId, ch.remoteId, ch.name, ch.streamUrl)) return@LaunchedEffect
-        delay(650)
-        vm.playPreview(ch)
-    }
-    // With "OK previews first" the pane plays only what OK chose (or the channel just watched full
-    // screen); this takes it back whenever the pane can play again — back from the player or another tab.
-    LaunchedEffect(effectivePreview, previewArmed, previewOnOk) {
-        if (!previewOnOk || !effectivePreview || !previewArmed) return@LaunchedEffect
-        vm.paneChannel.value?.let(vm::playPreview)
-    }
+    // v159: vistas previas en listas de TV eliminadas; OK reproduce directo en pantalla completa.
 
     val initialSavedScroll = remember { vm.savedListScrollOf(selectedKey) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState(
@@ -1041,14 +1028,9 @@ fun LiveScreen(
                                         if (rememberLive) perCategoryChannelIds[selectedKey] = channel.id
                                     },
                                     onClick = {
-                                        when (okAction(previewOnOk, effectivePreview && previewShown, paneChannel?.id, channel.id)) {
-                                            OkAction.PREVIEW -> vm.playPreview(channel)
-                                            OkAction.WATCH -> {
-                                                vm.saveListScroll(selectedKey, effectiveListState.firstVisibleItemIndex, effectiveListState.firstVisibleItemScrollOffset)
-                                                vm.watchFullscreen(channel, channels.itemSnapshotList.items.filterNotNull())
-                                                if (!externalPlayerOn) onFullscreen()
-                                            }
-                                        }
+                                        vm.saveListScroll(selectedKey, effectiveListState.firstVisibleItemIndex, effectiveListState.firstVisibleItemScrollOffset)
+                                        vm.watchFullscreen(channel, channels.itemSnapshotList.items.filterNotNull())
+                                        if (!externalPlayerOn) onFullscreen()
                                     },
                                     onLongClick = {
                                         val wasFav = favoriteIds.contains(channel.id)
@@ -1087,7 +1069,7 @@ fun LiveScreen(
                 channelName = videoChannel?.let { ProviderTags.parse(it.name).name },
                 nowNext = nowNext,
                 previewEngine = vm.previewEngine,
-                showVideo = effectivePreview && (!previewOnOk || paneChannel != null),
+                showVideo = false,
                 singleSessionBlocked = previewBlockedSingleSession,
                 showNumber = showChannelNumbers,
                 modifier = Modifier

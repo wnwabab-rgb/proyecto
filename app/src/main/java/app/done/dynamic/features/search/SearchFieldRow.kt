@@ -153,7 +153,7 @@ private fun VoiceSearchCircleButton(
     StageSurface(
         onClick = {
             try {
-                app.done.dynamic.features.pip.startAsHandOff(VoiceSearch.intent(context, prompt, language)) { launcher.launch(it) }
+                launcher.launch(VoiceSearch.intent(context, prompt, language))
             } catch (_: ActivityNotFoundException) {
                 available = false
                 onUnavailable()

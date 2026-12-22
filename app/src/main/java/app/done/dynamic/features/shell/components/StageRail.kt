@@ -282,10 +282,8 @@ private data class SideSettingsMenuEntry(
 )
 
 private val SideSettingsEntries = listOf(
-    SideSettingsMenuEntry(SettingsGroup.SOURCES.ordinal, DOneIcon.LIST, app.done.dynamic.R.string.settings_group_sources),
     SideSettingsMenuEntry(SettingsGroup.PLAYER.ordinal, DOneIcon.PLAY_CIRCLE, app.done.dynamic.R.string.settings_vp_cat_player),
     SideSettingsMenuEntry(SettingsGroup.SOUND.ordinal, DOneIcon.HEADPHONES, app.done.dynamic.R.string.settings_group_sound_subtitles),
-    SideSettingsMenuEntry(SettingsGroup.CONTENT.ordinal, DOneIcon.EXTERNAL, app.done.dynamic.R.string.settings_group_content_metadata, titleOverride = "Servicios externos"),
     SideSettingsMenuEntry(SettingsGroup.APP.ordinal, DOneIcon.INFO, app.done.dynamic.R.string.settings_group_app),
 )
 

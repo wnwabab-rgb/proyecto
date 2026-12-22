@@ -22,12 +22,6 @@ import app.done.dynamic.core.model.HomeRow
 import app.done.dynamic.core.model.HomeTrendingStyle
 import app.done.dynamic.core.settings.SettingsRepository
 import app.done.dynamic.core.database.dao.SourceDao
-import app.done.dynamic.core.database.dao.TrendingDao
-import app.done.dynamic.core.database.entity.TrendingSnapshotEntity
-import app.done.dynamic.core.sync.TrendingActivityTracker
-import app.done.dynamic.core.trending.TrendingAvailability
-import app.done.dynamic.core.trending.trendingAvailability
-import app.done.dynamic.core.sync.work.CatalogSyncScheduler
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,9 +29,6 @@ import kotlinx.coroutines.flow.asStateFlow
 class HomeSettingsViewModel(
     private val settings: SettingsRepository,
     private val sourceDao: SourceDao,
-    private val trendingDao: TrendingDao,
-    private val trendingActivity: TrendingActivityTracker,
-    private val syncScheduler: CatalogSyncScheduler,
 ) : ViewModel() {
     val config: StateFlow<HomeConfig> = settings.activeProfileId
         .flatMapLatest { pid -> if (pid < 0) flowOf(HomeConfig()) else settings.homeConfig(pid) }
@@ -50,67 +41,6 @@ class HomeSettingsViewModel(
     fun setHeroPreviewEnabled(enabled: Boolean) {
         viewModelScope.launch { settings.setHeroPreviewEnabled(enabled) }
     }
-
-    private data class TrendingSettingsData(
-        val sourceIds: Set<Long> = emptySet(),
-        val states: List<TrendingSnapshotEntity> = emptyList(),
-        val metadataEnabled: Boolean = true,
-    )
-
-    private val trendingData = combine(settings.activeProfileId, settings.metadataConfigFlow) { profileId, metadata ->
-        profileId to metadata.enabled
-    }.flatMapLatest { (profileId, metadataEnabled) ->
-        if (profileId < 0) {
-            flowOf(TrendingSettingsData(metadataEnabled = metadataEnabled))
-        } else {
-            flow {
-                val sourceIds = sourceDao.sourceIdsForProfile(profileId).toSet()
-                if (sourceIds.isEmpty()) {
-                    emit(TrendingSettingsData(metadataEnabled = metadataEnabled))
-                } else {
-                    emitAll(
-                        trendingDao.observeStatesForSources(sourceIds.toList()).map { states ->
-                            TrendingSettingsData(sourceIds, states, metadataEnabled)
-                        },
-                    )
-                }
-            }
-        }
-    }
-
-    val trendingAvailability: StateFlow<TrendingAvailability> = combine(trendingData, trendingActivity.active) { data, active ->
-        trendingAvailability(
-            states = data.states,
-            metadataEnabled = data.metadataEnabled,
-            building = active.keys.any { it in data.sourceIds },
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrendingAvailability.WaitingForSync)
-
-    private val _devRebuild = MutableStateFlow(DevRebuildState.IDLE)
-
-    /**
-     * Maintainer-only ("Rebuild Now Trending" in Home settings, compiled out unless
-     * `BuildConfig.DEV_TOOLS` is set). Normal rebuilds only re-download the trending list every few
-     * days; this forces one so a reported problem can be reproduced immediately. Deliberately
-     * unthrottled — it never reaches a normal build, and a maintainer chasing a bug needs to be able
-     * to press it as often as the bug requires.
-     */
-    fun rebuildTrendingNow() {
-        if (_devRebuild.value != DevRebuildState.IDLE) return
-        viewModelScope.launch {
-            val profileId = settings.activeProfileId.first()
-            val sourceIds = if (profileId < 0) emptyList() else sourceDao.sourceIdsForProfile(profileId)
-            if (sourceIds.isEmpty()) return@launch
-            sourceIds.forEach { syncScheduler.enqueueTrendingRefresh(it, force = true) }
-            _devRebuild.value = DevRebuildState.STARTED
-            delay(2_500)
-            _devRebuild.value = DevRebuildState.IDLE
-        }
-    }
-
-    val devRebuild: StateFlow<DevRebuildState> = _devRebuild.asStateFlow()
-
-    enum class DevRebuildState { IDLE, STARTED }
 
     fun setRowHidden(row: HomeRow, hidden: Boolean) {
         updateConfig { config -> config.copy(hidden = if (hidden) config.hidden + row else config.hidden - row) }

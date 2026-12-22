@@ -46,7 +46,6 @@ import androidx.paging.filter
 import androidx.paging.map
 import app.done.dynamic.core.customize.CustomizationStore
 import app.done.dynamic.core.customize.CustomizeKeys
-import app.done.dynamic.features.customize.MoveTarget
 import app.done.dynamic.core.customize.CategoryRestorePlan
 import app.done.dynamic.core.customize.planCategoryRestore
 import app.done.dynamic.core.customize.restoreCategoryToDefault
@@ -629,25 +628,6 @@ class LiveViewModel(
         .onEach { if (it.index > 0) { epgReader.clearCache(); epgRefresh.value++; clearNowPlaying() } }
         .map { it.value }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
-
-    /** The user's custom combined categories with live member counts — the "Move to…" dialog's list. */
-    val moveTargets: StateFlow<List<MoveTarget>> = combine(ctx, custom) { c, cust -> c to cust }
-        .flatMapLatest { (c, cust) ->
-            if (c.profileId < 0 || cust.customCategories.isEmpty()) flowOf(emptyList())
-            else customCategoryDao.lockAwareCountsByContexts(
-                c.profileId, MediaType.LIVE,
-                cust.customCategories.map { it.id }, c.sourceIds.ifEmpty { listOf(-1L) }, cust.sealedCategoryIds,
-            ).map { counts ->
-                cust.customCategories.map { cc ->
-                    MoveTarget(
-                        id = cc.id,
-                        displayName = cust.categoryNames[cc.id] ?: cc.name,
-                        count = counts.firstOrNull { it.contextKey == cc.id }?.count ?: 0,
-                    )
-                }
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The stable key of a provider folder ([null] when the folder vanished) — the Move dialog's origin. */
     fun folderKey(id: Long): String? = folderContextKeys.value[id]

@@ -261,11 +261,7 @@ fun PlayerHud(
     val episodesStripFocus = remember { FocusRequester() }
     var focusSeekOnShow by remember { mutableStateOf(false) }
 
-    val skip = org.koin.compose.koinInject<app.done.dynamic.player.SkipSegmentController>()
-    val activeSkip by skip.active.collectAsStateWithLifecycle()
-    val upNext by skip.upNext.collectAsStateWithLifecycle()
-    val skipButtonShow by skip.buttonShow.collectAsStateWithLifecycle()
-    val skipFocus = remember { FocusRequester() }
+    // v159: SkipSegmentController / TheIntroDB eliminados.
 
     val endCardEnabled by PlaybackUiPrefs.endCardEnabled.collectAsStateWithLifecycle()
     val endCardSeconds by PlaybackUiPrefs.endCardSeconds.collectAsStateWithLifecycle()
@@ -278,12 +274,7 @@ fun PlayerHud(
     val remainingEndMs: () -> Long = {
         if (!isLive && duration > 0L) (duration - position.value).coerceAtLeast(0L) else Long.MAX_VALUE
     }
-    val msToAdvance: () -> Long = {
-        if (!isLive && duration > 0L) {
-            if (upNext.advanceAtMs > 0L && upNext.advanceAtMs <= duration) upNext.advanceAtMs - position.value
-            else remainingEndMs()
-        } else Long.MAX_VALUE
-    }
+    val msToAdvance: () -> Long = { remainingEndMs() }
     val endWindowMs = (endCardSeconds.coerceIn(5, 30) * 1000L)
     val inEndWindow by remember(isLive, duration, endWindowMs) {
         derivedStateOf {
@@ -291,26 +282,14 @@ fun PlayerHud(
                 (duration - position.value) in 0L..endWindowMs
         }
     }
-    val nextCardDue by remember(isLive, duration, upNext, inEndWindow) {
-        derivedStateOf {
-            !isLive && duration > 0L && (
-                (position.value >= upNext.cardAtMs && msToAdvance() >= 0L) || inEndWindow
-            )
-        }
+    val nextCardDue by remember(isLive, duration, inEndWindow) {
+        derivedStateOf { !isLive && duration > 0L && inEndWindow }
     }
     val resolvedNextTitle = nextEpisodeTitleOverride?.takeIf { it.isNotBlank() } ?: nextUpTitle
     // TheIntroDB end-credits awareness: if TheIntroDB identified end credits running to the end of the file,
     // trigger the movie/series recommendation card right at credits start; if there is a post-credits scene
     // (SkipAction.SKIP_CREDITS active earlier in the film), SkipPill lets the user jump straight to it.
-    val inIntroDbEndCredits by remember(isLive, duration, activeSkip) {
-        derivedStateOf {
-            val a = activeSkip
-            !isLive && duration > 90_000L && a != null &&
-                a.segment.kind == app.done.dynamic.core.skip.SkipKind.CREDITS &&
-                a.segment.endMs >= duration - 12_000L
-        }
-    }
-    val recCardDue = inEndWindow || inIntroDbEndCredits
+    val recCardDue = inEndWindow
     val canShowSeriesNext = !isLive && !isRadioActive && error == null && endCardEnabled &&
         nav.hasNext && resolvedNextTitle != null && !stopsAtItemEnd && nextCardDue && !autoNextDismissed
     val canShowMovieRec = !isLive && !isRadioActive && error == null && endCardEnabled &&
@@ -396,23 +375,7 @@ fun PlayerHud(
     var engineFlash by remember { mutableIntStateOf(0) }
     LaunchedEffect(engineFlash) { if (engineFlash > 0) { delay(1800); engineMsg = null } }
 
-    val skipWindowOpen by remember(activeSkip, skipButtonShow) {
-        derivedStateOf {
-            val a = activeSkip
-            a != null && skipButtonShow.showsAt(position.value - a.enteredAtMs)
-        }
-    }
-    val showSkipPill = activeSkip != null && !isLive && error == null && !showNextCard && !showNextNotice &&
-        (skipWindowOpen || controlsVisible)
-    val skippedTexts = mapOf(
-        app.done.dynamic.core.skip.SkipKind.INTRO to stringResource(R.string.player_skipped_intro),
-        app.done.dynamic.core.skip.SkipKind.RECAP to stringResource(R.string.player_skipped_recap),
-        app.done.dynamic.core.skip.SkipKind.CREDITS to stringResource(R.string.player_skipped_credits),
-        app.done.dynamic.core.skip.SkipKind.PREVIEW to stringResource(R.string.player_skipped_preview),
-    )
-    LaunchedEffect(skip) {
-        skip.skipped.collect { kind -> engineMsg = skippedTexts[kind]; engineFlash++ }
-    }
+    val showSkipPill = false
 
     // Simplified Decoder labels (Hardware / Software — never shows EXO or MPV)
     val decoderLabel: String? = when {
@@ -550,7 +513,7 @@ fun PlayerHud(
             runCatching { episodesStripFocus.requestFocus() }
         }
     }
-    val skipPillTakesFocus = showSkipPill && !controlsVisible
+    val skipPillTakesFocus = false
     LaunchedEffect(showNextCard) {
         if (showNextCard) {
             controlsVisible = false
@@ -576,8 +539,7 @@ fun PlayerHud(
                 toSeek -> runCatching { seekFocus.requestFocus() }.onFailure { runCatching { primaryFocus.requestFocus() } }
                 else -> runCatching { primaryFocus.requestFocus() }
             }
-        } else if (skipPillTakesFocus) {
-            runCatching { skipFocus.requestFocus() }.onFailure { runCatching { catchFocus.requestFocus() } }
+
         } else {
             if (!runCatching { catchFocus.requestFocus() }.getOrDefault(false)) {
                 withFrameNanos { }
@@ -1045,7 +1007,7 @@ fun PlayerHud(
                     otherChannelsCount = otherChannelsCount,
                     onOpenDialog = { dialog = it },
                     seekFocus = seekFocus,
-                    seekUpFocus = if (showSkipPill) skipFocus else null,
+                    seekUpFocus = null,
                     style = hudStyle,
                     chips = cleanChips,
                     watchingWallMs = watchingWallMs?.invoke(),
@@ -1132,7 +1094,7 @@ fun PlayerHud(
                 onPlayNow = { autoNextDismissed = true; player.next() },
                 onCancel = { autoNextDismissed = true; player.cancelAutoNext() },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 140.dp),
-                atCredits = upNext.coreAdvances,
+                atCredits = false,
             )
         } else if (canShowMovieRec && recommendedMovie != null) {
             val recSubtitle = remember(recommendedMovie.id) {
@@ -1187,22 +1149,7 @@ fun PlayerHud(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 140.dp),
             )
         }
-        activeSkip?.let { a ->
-            if (showSkipPill) {
-                SkipPill(
-                    action = a.action,
-                    focus = skipFocus,
-                    onSkip = { skip.skip() },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = SKIP_PILL_BOTTOM)
-                        .onKeyEvent { e ->
-                            if (!controlsVisible && e.type == KeyEventType.KeyDown && e.key != Key.Back && !isPlayerOkKey(e.key)) {
-                                controlsVisible = true
-                                true
-                            } else false
-                        },
-                )
-            }
-        }
+
 
         engineMsg?.let { msg ->
             Box(
@@ -1375,9 +1322,9 @@ fun PlayerHud(
                 onAdjustAudioDelay = if (player.audioDelayAvailable()) ({ d -> player.adjustAudioDelay(d) }) else null,
                 audioDelayRemembered = audioDelayRemembered,
                 onToggleRememberAudioDelay = if (player.audioDelayAvailable()) ({ player.toggleRememberAudioDelay() }) else null,
-                onSearchSubtitles = onSearchSubtitles?.let { open -> { dialog = HudDialog.NONE; open() } },
-                onSelectLocalSubtitle = onSelectLocalSubtitle?.let { open -> { dialog = HudDialog.NONE; open() } },
-                onFindSubtitleInFolder = onFindSubtitleInFolder?.let { open -> { dialog = HudDialog.NONE; open() } },
+                onSearchSubtitles = null,
+                onSelectLocalSubtitle = null,
+                onFindSubtitleInFolder = null,
                 subDelayMs = subDelay,
                 onAdjustSubDelay = if (player.subtitleTimingAvailable()) player::adjustSubtitleDelay else null,
                 onResetSubDelay = player::resetSubtitleDelay,

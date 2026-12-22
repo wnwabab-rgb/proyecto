@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,7 +37,6 @@ import app.done.dynamic.core.launcher.LauncherDeepLink
 import app.done.dynamic.features.profiles.ProfileGate
 import app.done.dynamic.features.profiles.ProfileGateSessionViewModel
 import app.done.dynamic.features.profiles.ProfilesViewModel
-import app.done.dynamic.features.setup.Onboarding
 import app.done.dynamic.features.shell.DOneShell
 import app.done.dynamic.features.shell.ShellViewModel
 import app.done.dynamic.ui.theme.BlurredBackdrop
@@ -95,7 +95,6 @@ open class MainActivity : ComponentActivity() {
     private val player: app.done.dynamic.player.DOnePlayer by inject()
     private val engines: app.done.dynamic.player.PlaybackEngines by inject()
     private val visibility: app.done.dynamic.core.player.PlaybackVisibilityWatch by inject()
-    private val handOff: app.done.dynamic.features.pip.AppHandOff by inject()
     // Activity-scoped: the same instance Compose retrieves via koinViewModel() inside setContent.
     private val shellViewModel: ShellViewModel by viewModel()
     // The sole locale authority (SharedPreferences-backed; see docs/internationalization.md 0b).
@@ -151,12 +150,6 @@ open class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        handOff.onActivityResumed()
-    }
-
-    /** Every screen this activity opens (a trailer in YouTube, a system settings page) is a hand-off. */
-    override fun startActivity(intent: Intent, options: Bundle?) {
-        app.done.dynamic.features.pip.startAsHandOff(intent) { super.startActivity(it, options) }
     }
 
     override fun onStart() {
@@ -202,10 +195,7 @@ open class MainActivity : ComponentActivity() {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         app.done.dynamic.player.PlaybackUiPrefs.init(this)
-        app.done.dynamic.features.pip.PictureInPictureWindow.attach(this, get())
-        // The window only pauses the activity, so onStop's relock never runs while it is open: going into
-        // it is leaving the app, and a channel from a category the PIN opened stops there too.
-        addOnPictureInPictureModeChangedListener { if (it.isInPictureInPictureMode) shellViewModel.relockCategories() }
+        // v159: Picture-in-Picture eliminado.
         visibility.addListener(onVisibility)
         val splashDeadline = SystemClock.uptimeMillis() + SPLASH_TIMEOUT_MS
         var readyAt = 0L
@@ -412,28 +402,7 @@ open class MainActivity : ComponentActivity() {
                         val profile = activeProfileId
                         when {
                             profile == null || !profilesLoaded -> Unit // active id / Room list loading
-                            // Adding a profile from the gate → onboard the new profile.
-                            addingProfile -> Onboarding(
-                                firstRun = false,
-                                startDirectToRemote = gateSession.addProfileDirectToRemote,
-                                onDone = { profileId -> gateSession.completeAddingProfile(profileId) },
-                                onCancel = { gateSession.cancelAddingProfile() },
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            // First run (no profile yet) → full onboarding.
-                            profile < 0L -> Onboarding(
-                                firstRun = true,
-                                onDone = { profileId -> gateSession.authenticateProfile(profileId) },
-                                onCancel = {},
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            // A loaded list that does not contain the persisted active id is also
-                            // recovery/onboarding, never permission to enter DOneShell. This covers
-                            // both an empty restore window and a stale id left by an interrupted restore.
-                            !activeProfileKnown -> Onboarding(
-                                firstRun = profiles.isEmpty(),
-                                onDone = { profileId -> gateSession.authenticateProfile(profileId) },
-                                onCancel = {},
+                            addingProfile || profile < 0L || !activeProfileKnown -> WebLinkWaitingScreen(
                                 modifier = Modifier.fillMaxSize(),
                             )
                             // Run 2+ (or a single locked profile): "Who's watching?" — choose a profile or add one.
@@ -507,4 +476,28 @@ open class MainActivity : ComponentActivity() {
 @androidx.compose.runtime.Composable
 private fun BackgroundLayer(background: app.done.dynamic.core.theme.BackgroundConfig, blurred: BlurredBackdrop?) {
     // BackgroundPicture removed in D ONE pure-black flat mode.
+}
+
+@Composable
+private fun WebLinkWaitingScreen(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier.background(androidx.compose.ui.graphics.Color.Black),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Column(
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.ui.unit.Dp(14f)),
+        ) {
+            androidx.tv.material3.Text(
+                text = "D ONE",
+                style = app.done.dynamic.ui.theme.stageText(38, 800),
+                color = androidx.compose.ui.graphics.Color.White,
+            )
+            androidx.tv.material3.Text(
+                text = "Esperando vinculación web (QR / código)",
+                style = app.done.dynamic.ui.theme.stageText(20, 500),
+                color = app.done.dynamic.ui.theme.StageColors.Muted,
+            )
+        }
+    }
 }

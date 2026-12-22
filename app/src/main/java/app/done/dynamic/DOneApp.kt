@@ -74,14 +74,6 @@ class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Confi
      * resolves the *new* device locale list, so a device-locale change while following system applies on
      * the next callback rather than freezing the startup locale.
      */
-    /** Core opens external players and system screens from this context: each one is a hand-off. */
-    override fun startActivity(intent: Intent) {
-        app.done.dynamic.features.pip.startAsHandOff(intent) { super.startActivity(it) }
-    }
-
-    override fun startActivity(intent: Intent, options: Bundle?) {
-        app.done.dynamic.features.pip.startAsHandOff(intent) { super.startActivity(it, options) }
-    }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -150,9 +142,6 @@ class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Confi
                         f.delete()
                     }
                 }
-            }
-            runCatching {
-                GlobalContext.get().get<app.done.dynamic.core.subtitles.SubtitleRepository>().clearAllTemporarySubtitles()
             }
             runCatching {
                 val repo = GlobalContext.get().get<app.done.dynamic.core.settings.SettingsRepository>()

@@ -74,7 +74,6 @@ import app.done.dynamic.features.series.SeriesScreen
 import app.done.dynamic.features.series.SeriesViewModel
 import app.done.dynamic.core.settings.RemoteShortcutAction
 import app.done.dynamic.core.settings.RemoteShortcutBindings
-import app.done.dynamic.player.MiniPlayer
 import app.done.dynamic.player.MpvVideoSurface
 import app.done.dynamic.player.DOnePlayer
 import app.done.dynamic.player.PlayerHud
@@ -101,7 +100,7 @@ import androidx.compose.runtime.setValue
 private enum class ShellLayer { SIDEBAR, CONTENT }
 
 /** Player presentation: hidden, fullscreen, docked mini-player, or audio-only now-playing bar. */
-internal enum class PlayerMode { NONE, FULLSCREEN, MINI, AUDIO }
+internal enum class PlayerMode { NONE, FULLSCREEN, AUDIO }
 
 /**
  * The MD3 shell: a fixed navigation panel (Layer 1) plus the active destination. Settings is a
@@ -235,14 +234,7 @@ fun DOneShell(
     val remoteShortcutBindings by settingsRepo.remoteShortcutBindings.collectAsStateWithLifecycle(
         initialValue = RemoteShortcutBindings.defaults,
     )
-    val miniSizePct by settingsRepo.miniPlayerSizePct.collectAsStateWithLifecycle(initialValue = app.done.dynamic.core.player.MiniPlayerSize.DEFAULT)
-    val miniPosName by settingsRepo.miniPlayerPosition.collectAsStateWithLifecycle(initialValue = app.done.dynamic.core.player.MiniPlayerPosition.DEFAULT.name)
-    // Solid UI + Animations OFF + Auto-navigation enforced by D ONE.
-    val miniPos = app.done.dynamic.core.player.MiniPlayerPosition.fromName(miniPosName)
-    // Reaching the mini player: the mini window floats above the content panel, so D-pad focus
-    // search has no spatial path into it from most screens. These are the three deliberate ways in:
-    // the rail's Now Playing item, long-press Back, and the media keys.
-    val miniEntryFocus = remember { FocusRequester() }
+
     val audioEntryFocus = remember { FocusRequester() }
     // The browse UI is one focus group with a restorer, so handing focus back to it after the mini
     // player returns to the exact control the user left rather than to the top of the screen.
@@ -300,39 +292,7 @@ fun DOneShell(
     var settingsStart by remember { mutableStateOf<app.done.dynamic.features.shell.components.SettingsStart?>(null) }
     // The playlist pill's place on screen, where the playlist menu redraws it above its scrim.
     var playlistPillBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var miniHasFocus by remember { mutableStateOf(false) }
-    val subtitleController = koinInject<app.done.dynamic.core.subtitles.SubtitleController>()
-    val subtitleContext by subtitleController.current.collectAsStateWithLifecycle()
-    val subtitleRepository = koinInject<app.done.dynamic.core.subtitles.SubtitleRepository>()
-    val openSubAccounts = koinInject<app.done.dynamic.core.subtitles.OpenSubtitlesAccountManager>()
-    val openSubSessions by openSubAccounts.sessions.collectAsStateWithLifecycle()
-    LaunchedEffect(activeProfileId) {
-        activeProfileId?.takeIf { it >= 0L }?.let { pid -> openSubAccounts.session(pid) }
-    }
-    val hasOpenSubSession = activeProfileId?.let { pid -> pid >= 0L && openSubSessions[pid] != null } == true
-    val subtitleFolder by settingsRepo.subtitleFolder.collectAsStateWithLifecycle(null)
-    var showSubtitleSearch by remember { mutableStateOf(false) }
-    // Local subtitle-file picker — the same TV-safe in-app browser local M3U import uses.
-    var showLocalSubPicker by remember { mutableStateOf(false) }
-    // "Find in folder": the folder's subtitle list, and the folder browser that chooses it (first use, or
-    // "Change folder"). Two separate windows — a popup opened inside another loses the popup theme.
-    var showFolderSubs by remember { mutableStateOf(false) }
-    var showSubFolderPicker by remember { mutableStateOf(false) }
     val localSubToast = app.done.dynamic.ui.components.rememberInAppToast()
-    // Metadata allowance: tell the user ONCE per app start that their daily share of the shared
-    // metadata service is gone, rather than letting posters and plots quietly stop appearing. Lives in
-    // the shell because it can happen on any screen, and the shell is the one toast that is always
-    // composed. `remember` (not rememberSaveable) is the once-per-launch scope we want.
-    val metadataBudget = koinInject<app.done.dynamic.core.metadata.MetadataBudget>()
-    val budgetRefusedAt by metadataBudget.refusedAt.collectAsStateWithLifecycle()
-    var budgetNoticeShown by remember { mutableStateOf(false) }
-    val budgetNotice = androidx.compose.ui.res.stringResource(app.done.dynamic.R.string.settings_metadata_limit_reached)
-    LaunchedEffect(budgetRefusedAt) {
-        if (budgetRefusedAt > 0L && !budgetNoticeShown) {
-            budgetNoticeShown = true
-            localSubToast.show(budgetNotice)
-        }
-    }
     val mpvEngine = remember(player) { app.done.dynamic.player.MpvPlaybackEngine(player) }
     // Audio focus + MediaSession. This is the only place that knows which engine currently owns
     // the speaker, so it hands that engine over and takes it back when the player closes.
@@ -677,15 +637,8 @@ fun DOneShell(
         // Only Live TV promotes a channel to the ExoPlayer engine. Movies/Series/Search/EPG/Downloads all
         // play on mpv — clear any stale live-on-ExoPlayer flag so the shell renders mpv, not the old channel.
         if (source != MainSection.LIVE_TV) liveVm.clearLiveOnExo()
-        // Only Movies/Series/Downloads carry an external-subtitle item context (set by their play
-        // paths). Anything else (Live/EPG/Search-channel) clears it so ADD SUBTITLES never shows stale.
-        if (source != MainSection.MOVIES && source != MainSection.SERIES && source != MainSection.DOWNLOADS) {
-            subtitleController.clear()
-        }
-        // A new stream is opening — make sure any Audio Mode video-off state is cleared, else mpv keeps
-        // `vid=no` and the new item would play with no picture.
         player.exitAudioOnly(); runCatching { liveVm.previewEngine.exitAudioOnly() }
-        if (playerMode != PlayerMode.MINI) playerMode = PlayerMode.FULLSCREEN
+        playerMode = PlayerMode.FULLSCREEN
     }
     // Restore video output on both engines (no-op unless we were in Audio Mode). mpv `vid=auto` /
     // ExoPlayer surface is re-attached by the surface remount right after.
@@ -701,7 +654,7 @@ fun DOneShell(
         resumeVideo(); restoreFocus = false; playerMode = PlayerMode.FULLSCREEN
     }
     // Every other mode change (the mini player opening, the player closing) reaches Live TV here.
-    LaunchedEffect(playerMode) { liveVm.onPlayerMode(mini = playerMode == PlayerMode.MINI, open = playerMode != PlayerMode.NONE) }
+    LaunchedEffect(playerMode) { liveVm.onPlayerMode(mini = false, open = playerMode != PlayerMode.NONE) }
     val exitPlayer = {
         // Flush the resume position BEFORE the stream is torn down — stop() drops the loaded item's
         // identity, after which neither view model can tell the position was theirs. Both calls are
@@ -725,10 +678,7 @@ fun DOneShell(
         // Stop video engine cleanly, but preserve selected Live TV channel when returning to Live TV so focus lands back on it!
         if (selectedSection == MainSection.LIVE_TV) liveVm.stopPreviewKeepSelection() else liveVm.stopPreview()
         player.stop()
-        subtitleController.clear() // leaving the player drops the OpenSubtitles item context
-        if (exitedVod) {
-            scope.launch { runCatching { subtitleRepository.clearAllTemporarySubtitles() } }
-        }
+
         if (selectedSection != MainSection.LIVE_TV) liveVm.clearLiveOnExo()
         // Closing back into a guide: it focuses the channel that was playing (zapped-to included).
         epgVm.focusPlayingOnLoad = selectedSection == MainSection.EPG ||
@@ -801,12 +751,7 @@ fun DOneShell(
         }
     }
 
-    val dockPlayer = {
-        resumeVideo()
-        playerMode = PlayerMode.MINI
-        restoreFocusAfterModeChange()
-        Unit
-    }
+    // v159: Mini Player eliminado.
     // Switch the current stream to audio-only and surface the now-playing bar in the top bar. Stop the
     // video decoder FIRST, then drop the video surface by leaving FULLSCREEN/MINI.
     val toAudioMode = {
@@ -822,18 +767,10 @@ fun DOneShell(
     val dockedPlaying by dockedEngine.isPlaying.collectAsStateWithLifecycle()
     // Leaving the app while video plays can keep it going in a picture-in-picture window, which shows
     // the video alone. Coming back from the window always lands on full screen.
-    val (inPip, pipSource) = app.done.dynamic.features.pip.rememberShellPictureInPicture(
-        playerShown = playerMode == PlayerMode.FULLSCREEN || playerMode == PlayerMode.MINI,
-        multiview = false,
-        engine = dockedEngine,
-        videoAspect = if (liveOnExo) liveVm.previewEngine.videoAspect else player.videoAspect,
-        onReturnToApp = { if (playerMode == PlayerMode.MINI) expandPlayer() },
-    )
     val nowPlayingRail = when (playerMode) {
-        PlayerMode.MINI, PlayerMode.AUDIO -> app.done.dynamic.features.shell.components.NowPlayingRail(
-            // Only a live channel has a logo to show; a movie or an episode falls back to the play mark.
+        PlayerMode.AUDIO -> app.done.dynamic.features.shell.components.NowPlayingRail(
             logoUrl = if (zapSource == MainSection.LIVE_TV) previewChannel?.displayLogoUrl else null,
-            audioMode = playerMode == PlayerMode.AUDIO,
+            audioMode = true,
             playing = dockedPlaying,
         )
         else -> null
@@ -846,16 +783,11 @@ fun DOneShell(
     val playlistLabel = activePlaylist?.name ?: (sourceSummary ?: noSourceLabel)
     // OK on the rail item moves focus INTO the window (it is not a section and navigates nowhere).
     val enterNowPlaying = {
-        when (playerMode) {
-            PlayerMode.MINI -> runCatching { miniEntryFocus.requestFocus() }
-            PlayerMode.AUDIO -> runCatching { audioEntryFocus.requestFocus() }
-            else -> Unit
-        }
+        if (playerMode == PlayerMode.AUDIO) runCatching { audioEntryFocus.requestFocus() }
         Unit
     }
-    // Long-press Back toggles: into the window, and back out to the control you came from.
     val toggleNowPlayingFocus = {
-        if (miniHasFocus) runCatching { shellContentFocus.requestFocus() } else enterNowPlaying()
+        enterNowPlaying()
         Unit
     }
 
@@ -876,7 +808,7 @@ fun DOneShell(
     }
     val openShortcutSection: (MainSection) -> Unit = { section ->
         inHub = false
-        if (playerMode == PlayerMode.FULLSCREEN) dockPlayer()
+        if (playerMode == PlayerMode.FULLSCREEN) exitPlayer()
         if (section == MainSection.SEARCH) {
             searchVm.setQuery("")
             trendingSearchActive = false
@@ -968,18 +900,15 @@ fun DOneShell(
                 sideMenuOpen = true
             }
             RemoteShortcutAction.OPEN_PROFILE_SWITCHER -> {
-                if (playerMode == PlayerMode.FULLSCREEN) dockPlayer()
+                if (playerMode == PlayerMode.FULLSCREEN) exitPlayer()
                 onSwitchProfile()
             }
-            RemoteShortcutAction.OPEN_PLAYLIST_SWITCHER -> {
-                if (playerMode == PlayerMode.FULLSCREEN) dockPlayer()
-                if (playlists.size > 1) showPlaylistPicker = true
-            }
+            RemoteShortcutAction.OPEN_PLAYLIST_SWITCHER -> Unit
             RemoteShortcutAction.CONTINUE_LAST_WATCHED -> continueLastWatched()
             RemoteShortcutAction.FOCUS_NOW_PLAYING -> enterNowPlaying()
-            RemoteShortcutAction.EXPAND_NOW_PLAYING -> if (playerMode == PlayerMode.MINI || playerMode == PlayerMode.AUDIO) expandPlayer()
-            RemoteShortcutAction.ENTER_MINI_PLAYER -> if (playerMode == PlayerMode.FULLSCREEN) dockPlayer()
-            RemoteShortcutAction.ENTER_AUDIO_MODE -> if (playerMode == PlayerMode.FULLSCREEN || playerMode == PlayerMode.MINI) toAudioMode()
+            RemoteShortcutAction.EXPAND_NOW_PLAYING -> if (playerMode == PlayerMode.AUDIO) expandPlayer()
+            RemoteShortcutAction.ENTER_MINI_PLAYER -> Unit
+            RemoteShortcutAction.ENTER_AUDIO_MODE -> if (playerMode == PlayerMode.FULLSCREEN) toAudioMode()
             RemoteShortcutAction.PLAY_PAUSE -> if (playerMode != PlayerMode.NONE) dockedEngine.togglePlayPause()
             RemoteShortcutAction.RETURN_TO_LIVE -> if (playerMode != PlayerMode.NONE && zapSource == MainSection.LIVE_TV && timeshifted) liveVm.goToLive()
             RemoteShortcutAction.PREVIOUS_CHANNEL -> if (playerMode != PlayerMode.NONE && zapSource == MainSection.LIVE_TV) liveVm.previousChannel()
@@ -1179,15 +1108,11 @@ fun DOneShell(
     var shortcutKeyCode by remember { mutableStateOf(android.view.KeyEvent.KEYCODE_UNKNOWN) }
     var shortcutLongFired by remember { mutableStateOf(false) }
     var shortcutHoldJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val longPressBackArmed = playerMode == PlayerMode.MINI && !showExit && !showAvatarPicker && !showPlaylistPicker
+    val longPressBackArmed = false
     // Media keys (the third way in) act on the docked window wherever focus is — but only if nothing nearer
     // claimed them first, which is why this is a bubbling handler: a focused browse list still gets its
     // CH+/CH− paging, and the full-screen HUD still owns zapping.
-    val dockedZap: ((Int) -> Unit)? = when {
-        playerMode != PlayerMode.MINI -> null
-        zapSource == MainSection.LIVE_TV && liveCanZap && (liveOnExo || player.isLiveContent) -> liveVm::zap
-        else -> null
-    }
+    val dockedZap: ((Int) -> Unit)? = null
 
     CompositionLocalProvider(
         LocalRemoteShortcuts provides remoteShortcutEnvironment,
@@ -1288,7 +1213,7 @@ fun DOneShell(
                     if (e.type == KeyEventType.KeyUp && !e.nativeKeyEvent.isCanceled) backDispatcher?.onBackPressed()
                     return@onKeyEvent backDispatcher != null
                 }
-                if (e.type != KeyEventType.KeyDown || playerMode != PlayerMode.MINI) return@onKeyEvent false
+                return@onKeyEvent false
                 when (e.key) {
                     Key.MediaPlayPause -> { dockedEngine.togglePlayPause(); true }
                     // PLAY and PAUSE say which one: a toggle turned a PLAY sent while already playing (a
@@ -1585,14 +1510,14 @@ fun DOneShell(
                     homeVm.stopPreview()
                     // Live TV set to play externally → the channel went to another app;
                     // don't mount the fullscreen player over it.
-                    if (playerMode != PlayerMode.MINI && !liveVm.externalPlayerOn.value) playerMode = PlayerMode.FULLSCREEN
+                    if (!liveVm.externalPlayerOn.value) playerMode = PlayerMode.FULLSCREEN
                 }
                 val guidePlayCatchup: (ChannelEntity, app.done.dynamic.core.database.entity.EpgProgrammeEntity) -> Unit = { ch, prog ->
                     restoreFocus = false
                     liveVm.playCatchupProgramme(ch, prog)
                     zapSource = MainSection.LIVE_TV
                     homeVm.stopPreview()
-                    if (playerMode != PlayerMode.MINI) playerMode = PlayerMode.FULLSCREEN
+                    playerMode = PlayerMode.FULLSCREEN
                 }
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth()
@@ -1926,38 +1851,23 @@ fun DOneShell(
       // Player surface — hoisted so it persists across fullscreen <-> mini (same call site = the
       // SurfaceView isn't recreated when docking/expanding, so playback never blips). NOT composed in
       // AUDIO mode: there's no video surface — audio plays and the top-bar now-playing bar drives it.
-      if (playerMode == PlayerMode.FULLSCREEN || playerMode == PlayerMode.MINI) {
-        val isFull = playerMode == PlayerMode.FULLSCREEN
+      if (playerMode == PlayerMode.FULLSCREEN) {
         Box(
-            modifier = (if (isFull || inPip) {
-                Modifier.fillMaxSize().background(Color.Black)
-            } else {
-                // Dynamic docked size/position: a screen-width fraction at the chosen corner/edge, so it
-                // scales with the panel + UI zoom (never a fixed-size box).
-                Modifier.align(miniPos.alignment).padding(24.dp)
-                    .fillMaxWidth(app.done.dynamic.core.player.MiniPlayerSize.fraction(miniSizePct)).aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(14.dp)).background(Color.Black)
-            }).then(pipSource),
+            modifier = Modifier.fillMaxSize().background(Color.Black),
         ) {
-            // "Promote Preview": a Live channel playing on ExoPlayer renders the ExoPlayer surface — in BOTH
-            // full-screen AND the docked mini-player (same call site = the surface persists across dock/
-            // expand, so playback never blips). Everything else (mpv) renders mpv's surface.
             if (liveOnExo) {
                 app.done.dynamic.player.ExoPreviewSurface(
                     engine = liveVm.previewEngine, modifier = Modifier.fillMaxSize(),
-                    keepAwake = true, autoFrameRate = isFull && !inPip && autoFrameRateLive,
+                    keepAwake = true, autoFrameRate = autoFrameRateLive,
                 )
             } else {
                 MpvVideoSurface(
                     player = player, modifier = Modifier.fillMaxSize(),
-                    autoFrameRateFilms = isFull && !inPip && autoFrameRateFilms,
-                    autoFrameRateLive = isFull && !inPip && autoFrameRateLive,
+                    autoFrameRateFilms = autoFrameRateFilms,
+                    autoFrameRateLive = autoFrameRateLive,
                     afrMatchResolution = afrMatchResolution, afrHoldSecs = afrPauseSecs,
                 )
             }
-            // The item has no video track of its own (a radio channel, a music-only "movie"). Playing it is
-            // correct — but a black screen with sound reads as a broken player, so name what is happening.
-            // Read from whichever engine is on screen; only ever composed when there is no video to lose.
             val audioOnlyMedia by if (liveOnExo) {
                 liveVm.previewEngine.audioOnlyMedia.collectAsStateWithLifecycle()
             } else {
@@ -1968,26 +1878,15 @@ fun DOneShell(
             } else {
                 player.icyTitle.collectAsStateWithLifecycle()
             }
-            if (audioOnlyMedia && !inPip && !isFull) {
-                app.done.dynamic.player.AudioOnlyBadge(modifier = Modifier.fillMaxSize(), compact = true)
-            }
-            // Direct render mode: mpv can't draw subtitles on the decoder-owned surface — the app does.
-            // Also drawn docked: the mini-player is a real watching mode for a subtitled film, and
-            // dropping the only line of dialogue there made subtitles look broken. Scaled to the box.
-            if (!liveOnExo && !inPip) {
+            if (!liveOnExo) {
                 app.done.dynamic.player.SubtitleOverlay(
                     player = player, modifier = Modifier.fillMaxSize(),
-                    // Tied to the chosen mini size, but nudged up and floored: a strictly proportional
-                    // line would be unreadable in the smallest box.
-                    sizeScale = if (isFull) 1f else {
-                        (app.done.dynamic.core.player.MiniPlayerSize.fraction(miniSizePct) * 1.5f).coerceIn(0.35f, 0.7f)
-                    },
+                    sizeScale = 1f,
                 )
             }
-            // The switch for what is on screen: Live TV's for a channel, films and series' otherwise.
             val afrLive = liveOnExo || player.isLiveContent
             val autoFrameRate = if (afrLive) autoFrameRateLive else autoFrameRateFilms
-            if (isFull && !inPip && !autoFrameRate && !afrPrompted) {
+            if (!autoFrameRate && !afrPrompted) {
                 // Frame rate of whichever engine is on screen. On the mpv side this is what the direct
                 // path judders on; on Exo it now survives "Measured stream stats" being off.
                 val activeFps by if (liveOnExo) {
@@ -2010,7 +1909,7 @@ fun DOneShell(
                     onDismiss = { scope.launch { settingsRepo.setAutoFrameRatePrompted() } },
                 )
             }
-            if (isFull && !inPip) {
+            if (true) {
                 // Engine state still distinguishes the live edge from catch-up/archive playback for
                 // controls such as direct number tuning. It must not gate the physical CH keys below.
                 val isLiveStream = liveOnExo || (zapSource == MainSection.LIVE_TV && !catchupActive) || player.isLiveContent
@@ -2118,11 +2017,11 @@ fun DOneShell(
                 PlayerHud(
                     player = if (liveOnExo || isTunedLive) liveVm.previewEngine else mpvEngine, // HUD drives the active engine without VOD flash
                     onBack = exitPlayer,
-                    onPip = dockPlayer, // PiP/dock works for live on either engine now
+                    onPip = null,
                     onAudioMode = toAudioMode,
                     // The channel-list overlay draws ABOVE the HUD; while it's open the HUD goes inert so
                     // its hide/error focus grabs can't yank D-pad focus off the overlay.
-                    inert = showChannelList || showTransparentGuide || showHistoryList || showCategoryBrowser || showSubtitleSearch || showLocalSubPicker || showFolderSubs || showSubFolderPicker || showOtherChannels || archiveFor != null,
+                    inert = showChannelList || showTransparentGuide || showHistoryList || showCategoryBrowser || showOtherChannels || archiveFor != null,
                     onChannelUp = zap?.let { z -> { z(-1) } },
                     onChannelDown = zap?.let { z -> { z(1) } },
                     onOpenChannelList = if (isTunedLive && liveCanZap) { { showTransparentGuide = false; showChannelList = true } } else null,
@@ -2179,10 +2078,7 @@ fun DOneShell(
                     // engine handling above): flip the current item between mpv and ExoPlayer.
                     vodOnExo = if (!isLiveStream && !isTunedLive) vodExoActive else null,
                     onToggleVodEngine = if (!isLiveStream && !isTunedLive) player::toggleVodEngine else null,
-                    // v157: OpenSubtitles solo visible si hay credenciales activas; archivo/carpeta local removidos.
-                    onSearchSubtitles = if (!isLiveStream && !isLiveChannel && subtitleContext != null && hasOpenSubSession) {
-                        { showSubtitleSearch = true }
-                    } else null,
+                    onSearchSubtitles = null,
                     onSelectLocalSubtitle = null,
                     onFindSubtitleInFolder = null,
                     // In-stream favorite toggle for the current channel/movie/series.
@@ -2310,59 +2206,6 @@ fun DOneShell(
                     )
                 }
 
-                // OpenSubtitles search overlay (movies/episodes) — drawn above the HUD; the HUD is inert
-                // while it's open so the D-pad stays on the overlay.
-                if (showSubtitleSearch) {
-                    app.done.dynamic.features.subtitles.SubtitleSearchScreen(
-                        onDismiss = { showSubtitleSearch = false },
-                        onSessionExpired = {
-                            showSubtitleSearch = false
-                            localSubToast.show("Sesión de OpenSubtitles vencida · revisá Servicios externos")
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                // Local subtitle-file picker — hosted in a Dialog window, so D-pad focus
-                // can't fall through to the HUD behind; picking imports a managed UTF-8 copy and
-                // attaches it live to whichever engine is playing.
-                if (showLocalSubPicker) {
-                    app.done.dynamic.ui.components.StorageBrowser(
-                        title = stringResource(R.string.content_subtitle_select_file),
-                        mode = app.done.dynamic.ui.components.BrowseMode.FILE,
-                        fileExtensions = setOf("srt", "ass", "ssa", "vtt", "webvtt"),
-                        onPick = { file ->
-                            showLocalSubPicker = false
-                            scope.launch {
-                                runCatching { subtitleController.applyLocal(file) }
-                                    .onFailure { e ->
-                                        localSubToast.show(e.message ?: subtitleLoadFailed)
-                                    }
-                            }
-                        },
-                        onDismiss = { showLocalSubPicker = false },
-                    )
-                }
-                if (showFolderSubs) {
-                    app.done.dynamic.features.subtitles.FolderSubtitleScreen(
-                        onChangeFolder = { showFolderSubs = false; showSubFolderPicker = true },
-                        onFailed = { localSubToast.show(subtitleLoadFailed) },
-                        onDismiss = { showFolderSubs = false },
-                    )
-                }
-                if (showSubFolderPicker) {
-                    app.done.dynamic.ui.components.StorageBrowser(
-                        title = stringResource(R.string.player_subtitle_folder_choose),
-                        mode = app.done.dynamic.ui.components.BrowseMode.FOLDER,
-                        onPick = { dir ->
-                            showSubFolderPicker = false
-                            scope.launch {
-                                settingsRepo.setSubtitleFolder(dir.absolutePath)
-                                showFolderSubs = true
-                            }
-                        },
-                        onDismiss = { showSubFolderPicker = false },
-                    )
-                }
                 // Programme reminders: when one comes up, ask to switch, switch, or only say so (the
                 // Programme reminders setting) — over whatever is on screen, the player included.
                 val reminderManager = koinInject<app.done.dynamic.core.reminder.ReminderManager>()
@@ -2474,18 +2317,6 @@ fun DOneShell(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-            } else if (!inPip) {
-                MiniPlayer(
-                    player = if (liveOnExo) liveVm.previewEngine else mpvEngine,
-                    onExpand = expandPlayer,
-                    onClose = exitPlayer,
-                    onCycleSize = { scope.launch { settingsRepo.setMiniPlayerSizePct(app.done.dynamic.core.player.MiniPlayerSize.next(miniSizePct)) } },
-                    onCyclePosition = { scope.launch { settingsRepo.setMiniPlayerPosition(miniPos.next().name) } },
-                    onAudioMode = toAudioMode,
-                    entryFocusRequester = miniEntryFocus,
-                    onBack = { runCatching { shellContentFocus.requestFocus() } },
-                    modifier = Modifier.fillMaxSize().onFocusChanged { miniHasFocus = it.hasFocus },
-                )
             }
         }
       }
@@ -2513,19 +2344,7 @@ fun DOneShell(
                 onDismiss = { showAvatarChooser = false },
             )
     }
-    if (showPlaylistPicker) {
-        app.done.dynamic.ui.components.DOnePopup(onDismissRequest = { showPlaylistPicker = false }, stageLayout = true) {
-            app.done.dynamic.features.shell.components.StagePlaylistMenu(
-                playlists = playlists,
-                activeId = activePlaylistId,
-                pillLabel = playlistLabel,
-                pillBounds = playlistPillBounds,
-                onSelect = onSelectPlaylist,
-                onResync = { activePlaylist?.let { shellVm.resync(listOf(it)) } },
-                onDismiss = { showPlaylistPicker = false },
-            )
-        }
-    }
+
 
 
     // The shell's own notices — subtitle loads, a refused recording, the remote's Favorite and Record

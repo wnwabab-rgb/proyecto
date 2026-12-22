@@ -69,7 +69,6 @@ import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import androidx.tv.material3.Text
 import app.done.dynamic.R
-import app.done.dynamic.features.customize.CustomizeScreen
 import app.done.dynamic.core.i18n.SupportedLocales
 import app.done.dynamic.core.player.SurroundMode
 import app.done.dynamic.features.settings.HomeSettingsScreen
@@ -77,8 +76,6 @@ import app.done.dynamic.features.settings.NO_ARGS
 import app.done.dynamic.features.settings.LanguageSettingsScreen
 import app.done.dynamic.features.settings.LanguageSettingsViewModel
 import app.done.dynamic.core.settings.SettingsRepository
-import app.done.dynamic.features.settings.BackupScreen
-import app.done.dynamic.features.settings.ManageSourcesScreen
 import app.done.dynamic.features.settings.SettingsViewModel
 import app.done.dynamic.core.nav.MainSection
 import app.done.dynamic.ui.components.BrowseMode
@@ -380,16 +377,16 @@ fun SettingsScreen(
     CompositionLocalProvider(app.done.dynamic.features.settings.LocalSettingsSearch provides openSearch) {
     when (tab) {
         SettingsTab.LANGUAGE -> { LanguageSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-        SettingsTab.SOURCES -> { ManageSourcesScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-        SettingsTab.EPG -> { app.done.dynamic.features.settings.EpgSourcesScreen(onBack = { tab = SettingsTab.ROOT; consumeEpgAdd = false }, modifier = modifier, startOnAdd = consumeEpgAdd) }
-        SettingsTab.BACKUP -> { BackupScreen(onBack = { tab = SettingsTab.ROOT }, modifier = sub) }
-        SettingsTab.CUSTOMIZE -> { CustomizeScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
+        SettingsTab.SOURCES -> { tab = SettingsTab.ROOT }
+        SettingsTab.EPG -> { tab = SettingsTab.ROOT; consumeEpgAdd = false }
+        SettingsTab.BACKUP -> { tab = SettingsTab.ROOT }
+        SettingsTab.CUSTOMIZE -> { tab = SettingsTab.ROOT }
         SettingsTab.HOME -> { HomeSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
         SettingsTab.NETWORK -> { app.done.dynamic.features.settings.NetworkSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
         SettingsTab.DNS -> { app.done.dynamic.features.settings.DnsSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-        SettingsTab.METADATA -> { app.done.dynamic.features.settings.MetadataSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-        SettingsTab.THEINTRODB -> { app.done.dynamic.features.settings.TheIntroDbSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-        SettingsTab.OPEN_SUBTITLES -> { app.done.dynamic.features.settings.OpenSubtitlesAccountScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
+        SettingsTab.METADATA -> { tab = SettingsTab.ROOT }
+        SettingsTab.THEINTRODB -> { tab = SettingsTab.ROOT }
+        SettingsTab.OPEN_SUBTITLES -> { tab = SettingsTab.ROOT }
         SettingsTab.WEATHER -> { tab = SettingsTab.ROOT }
         SettingsTab.CH_NAV -> { app.done.dynamic.features.settings.ChNavSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
         SettingsTab.CONTENT_MENUS -> { app.done.dynamic.features.settings.ContentMenuSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
@@ -801,8 +798,6 @@ fun SettingsScreen(
             titles.map { SettingsSearchEntry(group, stringResource(it), stringResource(keywords), icon, TileTone.TERTIARY, onClick = onClick) }
         val subStyleRef = app.done.dynamic.features.settings.VIDEO_QUICK_ROWS.first { it.key == "vp_sub_style" }
         val screenRowEntries =
-            rowsOf(stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_group_watching_recording), stringResource(R.string.recording_settings_group)),
-                app.done.dynamic.features.settings.RECORDING_SEARCH_ROWS, R.string.settings_search_keywords_recording, DOneIcon.LIVE_TV) { searchQuery = ""; searchMode = false; selectedGroup = SettingsGroup.WATCHING.ordinal } +
             rowsOf(stringResource(R.string.settings_breadcrumb, app.done.dynamic.features.settings.videoRowPath("vp_sub_style"), stringResource(R.string.settings_subtitle_appearance)),
                 app.done.dynamic.features.settings.SUBTITLE_APPEARANCE_SEARCH_ROWS, R.string.settings_search_keywords_subtitle_appearance, DOneIcon.SUBTITLE, jumpTo(subStyleRef)) +
             rowsOf(stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_group_app), stringResource(R.string.settings_group_network)), stringResource(R.string.common_proxy)),
@@ -888,23 +883,7 @@ fun SettingsScreen(
         onOpenZoom = { saveScroll(); dialogReturn = zoomRowFocus; showZoom = true },
         fontCustomization, onSetFontCustomization, playlistSources,
     )
-    // v155: Fuentes y guias abre directamente las listas de reproduccion sin submenu intermedio.
-    if (group == SettingsGroup.SOURCES && !searching) {
-        ManageSourcesScreen(
-            onBack = { onBack?.invoke() },
-            modifier = modifier,
-        )
-        return
-    }
-    // v157: Servicios externos (TMDB y OpenSubtitles en texto plano y acordeon).
-    if (group == SettingsGroup.CONTENT && !searching) {
-        app.done.dynamic.features.settings.ExternalServicesScreen(
-            settingsVm = settingsVm,
-            onBack = { onBack?.invoke() },
-            modifier = modifier,
-        )
-        return
-    }
+    // v159: Fuentes y Servicios externos eliminados (pasan al futuro panel web).
 
     // Shared with the dialogs below, so the simple ones open in the page's panel.
     val panel = remember { app.done.dynamic.features.settings.SettingsPanelState() }

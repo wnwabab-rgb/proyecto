@@ -87,8 +87,6 @@ import app.done.dynamic.core.model.RecordingStatus
 import app.done.dynamic.core.settings.SettingsRepository
 import app.done.dynamic.features.live.LiveCategories
 import app.done.dynamic.features.live.LiveViewModel
-import app.done.dynamic.features.live.OkAction
-import app.done.dynamic.features.live.okAction
 import app.done.dynamic.core.live.ProviderTags
 import app.done.dynamic.features.live.edgeScrollSpec
 import app.done.dynamic.features.live.liveCategoryEntries
@@ -263,28 +261,15 @@ fun EpgScreen(
     val paneChannel by liveVm.paneChannel.collectAsStateWithLifecycle()
     // Video preview disabled in EPG (screenshot 2606 full-screen grid — instant open).
     val effectivePreview = false
-    val okPreviews: (ChannelEntity) -> Boolean = { ch ->
-        okAction(previewOnOk, effectivePreview, paneChannel?.id?.takeIf { previewArmed }, ch.id) == OkAction.PREVIEW
-    }
-    LaunchedEffect(guidePreview) { if (!guidePreview && previewEnabled) liveVm.stopPreview() }
-    // Auto-select & preview the first TV channel upon entering Guide (clearing any leftover radio).
-    LaunchedEffect(inFolderGrid, state.channels.size, previewChannel?.id, effectivePreview, transparentOverlay) {
+    val okPreviews: (ChannelEntity) -> Boolean = { false }
+    LaunchedEffect(inFolderGrid, state.channels.size, previewChannel?.id, transparentOverlay) {
         if (inFolderGrid || transparentOverlay || state.channels.isEmpty()) return@LaunchedEffect
         val cur = previewChannel
         val curIsRadio = cur != null && app.done.dynamic.core.parser.OtvMetadataStore.isRadioChannel(cur.sourceId, cur.remoteId, cur.name, cur.streamUrl)
         if (curIsRadio) liveVm.clearRadioPreviewIfActive()
         if (cur == null || curIsRadio) {
-            val first = state.channels.first()
-            liveVm.onChannelFocused(first)
-            if (effectivePreview) liveVm.playPreview(first)
+            liveVm.onChannelFocused(state.channels.first())
         }
-    }
-    LaunchedEffect(previewChannel?.id, effectivePreview, previewArmed) {
-        if (!effectivePreview) return@LaunchedEffect
-        val ch = previewChannel ?: return@LaunchedEffect
-        if (app.done.dynamic.core.parser.OtvMetadataStore.isRadioChannel(ch.sourceId, ch.remoteId, ch.name, ch.streamUrl)) return@LaunchedEffect
-        if (!previewOnOk) delay(650)
-        liveVm.playPreview(ch)
     }
 
     val scope = rememberCoroutineScope()
