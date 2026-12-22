@@ -77,7 +77,6 @@ import app.done.dynamic.features.settings.LanguageSettingsViewModel
 import app.done.dynamic.core.settings.SettingsRepository
 import app.done.dynamic.features.settings.SettingsViewModel
 import app.done.dynamic.core.nav.MainSection
-import app.done.dynamic.ui.components.BrowseMode
 import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.components.trapAllFocusExit
 import app.done.dynamic.ui.components.longPressMenuGuard
@@ -961,15 +960,6 @@ fun SettingsScreen(
     if (showVodLayout) VodLayoutDialog(settingsVm, vodLayout, onClose = { showVodLayout = false })
     StageSettingsDialogHost(settingsVm, stageSettings)
     app.done.dynamic.features.settings.lock.SettingsLockDialogHost(settingsLock, settingsLockVm)
-    if (showFocusHighlight) {
-        FocusHighlightDialog(
-            highlight = focusHighlight,
-            widthDp = focusHighlightWidth,
-            onPickColor = { settingsVm.setFocusHighlight(it) },
-            onPickWidth = { settingsVm.setFocusHighlightWidth(it) },
-            onDismiss = { showFocusHighlight = false },
-        )
-    }
     if (showZoom) {
         ZoomDialog(current = uiZoomPercent, onSet = onSetZoom, onDismiss = { showZoom = false })
     }
@@ -1261,62 +1251,6 @@ private fun focusWidthLabel(dp: Int): String = stringResource(
  * still drawn with the *saved* values — without it you could not judge a color before committing.
  * "Reset" clears the color back to the accent.
  */
-@Composable
-private fun FocusHighlightDialog(
-    highlight: String,
-    widthDp: Int,
-    onPickColor: (String) -> Unit,
-    onPickWidth: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    // The Stage colour popup, as Accent colour and the clock colours; its preview is the ring
-    // itself and the thickness under it.
-    val start = remember { highlight }
-    val ring = app.done.dynamic.ui.theme.parseAccentHex(highlight) ?: app.done.dynamic.ui.theme.stageAccent.focus
-    val defaultRing = app.done.dynamic.ui.theme.stageAccent.focus
-    app.done.dynamic.features.settings.StageColorPopup(
-        eyebrow = stringResource(R.string.settings_group_appearance),
-        title = stringResource(R.string.settings_focus_highlight),
-        presets = listOf(app.done.dynamic.features.settings.ColorChoice(defaultRing, stringResource(R.string.settings_subtitle_default)) { onPickColor("") }) +
-            // The same seven as before, named rather than written as codes.
-            (listOf(R.string.settings_subtitle_color_yellow, R.string.settings_clock_color_white) + AccentPresetChoices.map { it.labelRes })
-                .zip(FocusHighlightPresets) { label, hex ->
-                    val c = app.done.dynamic.ui.theme.parseAccentHex(hex) ?: defaultRing
-                    app.done.dynamic.features.settings.ColorChoice(c, stringResource(label)) { onPickColor(hex) }
-                },
-        start = ring,
-        current = ring,
-        onLive = onPickColor,
-        onCancel = { onPickColor(start) },
-        onDone = { hex -> if (hex != null) onPickColor(hex) },
-        onDismiss = onDismiss,
-    ) {
-        Column(Modifier.padding(top = 20.mpx)) {
-            Box(
-                Modifier.fillMaxWidth().height(64.mpx)
-                    .background(StageColors.Ink.copy(alpha = 0.04f), RoundedCornerShape(18.mpx))
-                    .border(widthDp.dp, ring, RoundedCornerShape(18.mpx)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(stringResource(R.string.settings_focus_highlight_sample), style = app.done.dynamic.ui.theme.stageText(19, 700), color = app.done.dynamic.ui.theme.StageColors.Text)
-            }
-            Text(
-                stringResource(R.string.settings_focus_thickness).uppercase(),
-                style = app.done.dynamic.ui.theme.stageText(14, 800, androidx.compose.ui.unit.TextUnit(0.12f, androidx.compose.ui.unit.TextUnitType.Em)),
-                color = app.done.dynamic.ui.theme.StageColors.Dim,
-                modifier = Modifier.padding(top = 18.mpx, bottom = 4.mpx),
-            )
-            val widths = app.done.dynamic.ui.theme.FocusBorderWidthChoices
-            app.done.dynamic.ui.stage.StageMenuChoice(
-                options = widths.map { focusWidthLabel(it) },
-                selected = widths.indexOf(widthDp),
-                onSelect = { onPickWidth(widths[it]) },
-            )
-        }
-    }
-}
-
-
 /** The global catch-up time and player dialog, moved out of [SettingsScreen] unchanged (its body is at the JVM method limit). */
 @Composable
 private fun CatchupTimeHost(

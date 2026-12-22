@@ -1059,7 +1059,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             val existing = sourceDao.getById(id) ?: return@launch
             // A Stalker edit re-canonicalizes the MAC; a garbled edit keeps the stored one.
-            val newMac = app.done.dynamic.core.stalker.StalkerClient.canonicalizeMac(mac) ?: existing.mac
+            val newMac = mac.trim().takeIf { it.isNotBlank() } ?: existing.mac
             // A Stalker login is optional, so a cleared username removes it (and its password).
             val stalker = existing.type == app.done.dynamic.core.model.SourceType.STALKER
             val newUser = user.trim().takeIf { it.isNotBlank() } ?: existing.username.takeUnless { stalker }
