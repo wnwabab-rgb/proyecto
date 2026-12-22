@@ -71,7 +71,6 @@ import androidx.tv.material3.Text
 import app.done.dynamic.R
 import app.done.dynamic.core.i18n.SupportedLocales
 import app.done.dynamic.core.player.SurroundMode
-import app.done.dynamic.features.settings.HomeSettingsScreen
 import app.done.dynamic.features.settings.NO_ARGS
 import app.done.dynamic.features.settings.LanguageSettingsScreen
 import app.done.dynamic.features.settings.LanguageSettingsViewModel
@@ -144,7 +143,6 @@ fun SettingsScreen(
     start: SettingsStart? = null,
     onStartConsumed: () -> Unit = {},
     /** Settings → Sports → My teams: OK on a followed team opens its page in the Sports section. */
-    onOpenSportsTeam: (app.done.dynamic.core.sports.FollowedTeam) -> Unit = {},
 ) {
     // A cross-script language change recreates the Activity so Android can apply the new script's
     // shaping and font fallback. Keep the open settings sub-screen across that configuration change
@@ -381,24 +379,21 @@ fun SettingsScreen(
         SettingsTab.EPG -> { tab = SettingsTab.ROOT; consumeEpgAdd = false }
         SettingsTab.BACKUP -> { tab = SettingsTab.ROOT }
         SettingsTab.CUSTOMIZE -> { tab = SettingsTab.ROOT }
-        SettingsTab.HOME -> { HomeSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-        SettingsTab.NETWORK -> { app.done.dynamic.features.settings.NetworkSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-        SettingsTab.DNS -> { app.done.dynamic.features.settings.DnsSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
+        SettingsTab.HOME -> { tab = SettingsTab.ROOT }
+        SettingsTab.NETWORK -> { tab = SettingsTab.ROOT }
+        SettingsTab.DNS -> { tab = SettingsTab.ROOT }
         SettingsTab.METADATA -> { tab = SettingsTab.ROOT }
         SettingsTab.THEINTRODB -> { tab = SettingsTab.ROOT }
         SettingsTab.OPEN_SUBTITLES -> { tab = SettingsTab.ROOT }
         SettingsTab.WEATHER -> { tab = SettingsTab.ROOT }
         SettingsTab.CH_NAV -> { app.done.dynamic.features.settings.ChNavSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-        SettingsTab.CONTENT_MENUS -> { app.done.dynamic.features.settings.ContentMenuSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-            SettingsTab.PANEL_WIDTH -> { app.done.dynamic.features.settings.PanelWidthSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-            SettingsTab.GUIDE_WIDTH -> { app.done.dynamic.features.settings.GuideWidthSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
+        SettingsTab.CONTENT_MENUS -> { tab = SettingsTab.ROOT }
+            SettingsTab.PANEL_WIDTH -> { tab = SettingsTab.ROOT }
+            SettingsTab.GUIDE_WIDTH -> { tab = SettingsTab.ROOT }
             SettingsTab.SUBTITLE_STYLE -> app.done.dynamic.features.settings.SubtitleStylePage(onBack = { tab = SettingsTab.ROOT }, modifier = modifier)
-            SettingsTab.BROWSING -> app.done.dynamic.features.settings.BrowsingListsSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier)
+            SettingsTab.BROWSING -> { tab = SettingsTab.ROOT }
             SettingsTab.SPORTS -> { tab = SettingsTab.ROOT }
-            SettingsTab.FONTS -> app.done.dynamic.features.settings.FontSettingsScreen(
-                current = fontCustomization, onSet = onSetFontCustomization,
-                onBack = { tab = SettingsTab.ROOT }, modifier = modifier,
-            )
+            SettingsTab.FONTS -> { tab = SettingsTab.ROOT }
             SettingsTab.ROOT -> Unit
     }
     }
@@ -800,12 +795,6 @@ fun SettingsScreen(
         val screenRowEntries =
             rowsOf(stringResource(R.string.settings_breadcrumb, app.done.dynamic.features.settings.videoRowPath("vp_sub_style"), stringResource(R.string.settings_subtitle_appearance)),
                 app.done.dynamic.features.settings.SUBTITLE_APPEARANCE_SEARCH_ROWS, R.string.settings_search_keywords_subtitle_appearance, DOneIcon.SUBTITLE, jumpTo(subStyleRef)) +
-            rowsOf(stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_group_app), stringResource(R.string.settings_group_network)), stringResource(R.string.common_proxy)),
-                app.done.dynamic.features.settings.PROXY_SEARCH_ROWS, R.string.settings_search_keywords_proxy, DOneIcon.NETWORK) { open(SettingsTab.NETWORK) } +
-            rowsOf(stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_group_app), stringResource(R.string.settings_group_network)), stringResource(R.string.settings_dns)),
-                app.done.dynamic.features.settings.DNS_SEARCH_ROWS, R.string.settings_search_keywords_dns, DOneIcon.DNS) { open(SettingsTab.DNS) } +
-            rowsOf(stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_group_layout), stringResource(R.string.settings_remote_shortcuts)),
-                app.done.dynamic.features.settings.PLAYER_BUTTONS_SEARCH_ROWS, R.string.settings_search_keywords_ch, DOneIcon.CH_NAV) { open(SettingsTab.CH_NAV) } +
             // The Catch-up popup's second row; its first (the time zone) is the Catch-up entry above.
             rowsOf(stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_group_sources), stringResource(R.string.settings_catchup)),
                 listOf(R.string.settings_catchup_player), R.string.settings_search_keywords_catchup, DOneIcon.CATCHUP) { saveScroll(); dialogReturn = searchFieldFocus; showCatchupTime = true }
@@ -847,10 +836,7 @@ fun SettingsScreen(
             } + rowsOf(
                 stringResource(R.string.settings_breadcrumb, app.done.dynamic.features.settings.videoRowPath("vp_sub_style"), stringResource(R.string.settings_subtitle_appearance)),
                 app.done.dynamic.features.settings.SUBTITLE_APPEARANCE_SEARCH_ROWS, R.string.settings_search_keywords_subtitle_appearance, DOneIcon.SUBTITLE, jumpTo(subStyleRef),
-            ) + rowsOf(
-                stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_group_app), "Control remoto y teclas"),
-                app.done.dynamic.features.settings.PLAYER_BUTTONS_SEARCH_ROWS, R.string.settings_search_keywords_ch, DOneIcon.CH_NAV,
-            ) { open(SettingsTab.CH_NAV) }
+            )
         if (false) (entries + videoEntries + screenRowEntries).size
         activeSearchEntries
             .filter { e -> e.title.lowercase().contains(needle) }
@@ -923,7 +909,7 @@ fun SettingsScreen(
                         focusRowKey = videoRowKey,
                     )
                 }
-                group == SettingsGroup.PROFILE -> app.done.dynamic.features.settings.ProfileSettingsRows(onOpenBackup = { open(SettingsTab.BACKUP) })
+                group == SettingsGroup.PROFILE -> Unit
                 // Only Quick can be empty, and only because the user emptied it.
                 selectedRows.isEmpty() -> StageSettingsNote(stringResource(R.string.settings_quick_empty_title), stringResource(R.string.settings_quick_empty_hint))
                 else -> {
@@ -983,15 +969,6 @@ fun SettingsScreen(
             onPickColor = { settingsVm.setFocusHighlight(it) },
             onPickWidth = { settingsVm.setFocusHighlightWidth(it) },
             onDismiss = { showFocusHighlight = false },
-        )
-    }
-    if (showAccent) {
-        app.done.dynamic.features.settings.AccentPopup(
-            accent = accent,
-            customAccent = customAccent,
-            onPickPreset = { settingsVm.setAccent(it) },
-            onPickCustom = { settingsVm.setCustomAccent(it) },
-            onDismiss = { showAccent = false },
         )
     }
     if (showZoom) {
@@ -1187,7 +1164,7 @@ private fun ReminderLeadDialog(settingsVm: SettingsViewModel, onClose: () -> Uni
     app.done.dynamic.features.settings.PickerDialog(
         title = stringResource(R.string.settings_reminder_lead),
         subtitle = stringResource(R.string.settings_reminder_lead_description),
-        options = app.done.dynamic.core.reminder.ReminderSchedule.LEAD_CHOICES.map { it.toString() to app.done.dynamic.features.live.reminderLeadText(it) },
+        options = listOf(0, 1, 5, 10, 15).map { it.toString() to app.done.dynamic.features.live.reminderLeadText(it) },
         selected = current.toString(),
         onSelect = { settingsVm.setReminderLeadMinutes(it.toInt()); onClose() },
         onDismiss = onClose,

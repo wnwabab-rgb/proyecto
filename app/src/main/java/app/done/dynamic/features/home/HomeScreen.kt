@@ -172,7 +172,6 @@ fun HomeScreen(
      */
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
     /** Sports Hub: ▶ on a Live sports card opens its match page. */
-    onOpenMatch: (app.done.dynamic.core.sports.model.Match) -> Unit = {},
     autoFocusToken: Int = 0,
     onHeaderVisibleChange: (Boolean) -> Unit = {},
 ) {
@@ -201,7 +200,6 @@ fun HomeScreen(
     var detailsItem by remember { mutableStateOf<TrendingHomeItem?>(null) }
     var contextContinueHero by remember { mutableStateOf<HeroItem?>(null) }
     var contextContinuePoster by remember { mutableStateOf<Pair<LauncherContinuationItem, Boolean>?>(null) }
-    val movieDownloads by movieVm.downloadStates.collectAsStateWithLifecycle()
     val alreadyDownloadedMessage = stringResource(R.string.content_already_downloaded)
     var detailsMetadata by remember { mutableStateOf<MetadataCacheEntity?>(null) }
     var detailsTmdbWins by remember { mutableStateOf(false) }
@@ -1304,15 +1302,6 @@ fun HomeScreen(
         }
     }
     // "Download all episodes" from the trending menu asks first, as it does on the Series page.
-    seriesVm.bulkDownloadAsk.collectAsStateWithLifecycle().value?.let { ask ->
-        app.done.dynamic.features.settings.ConfirmDialog(
-            title = pluralStringResource(R.plurals.content_download_episodes_confirm, ask.episodes, ask.episodes),
-            message = stringResource(R.string.content_download_episodes_confirm_message),
-            onConfirm = { seriesVm.answerBulkDownload(true) },
-            onDismiss = { seriesVm.answerBulkDownload(false) },
-            confirmLabel = R.string.content_download,
-        )
-    }
     InAppToast(trendingToast)
 }
 

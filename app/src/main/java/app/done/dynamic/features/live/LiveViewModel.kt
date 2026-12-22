@@ -51,7 +51,6 @@ import app.done.dynamic.core.customize.planCategoryRestore
 import app.done.dynamic.core.customize.restoreCategoryToDefault
 import app.done.dynamic.core.epg.CatchupUrl
 import app.done.dynamic.core.live.StreamGrant
-import app.done.dynamic.core.recording.RecordingSchedule
 import app.done.dynamic.core.customize.SectionCustomizations
 import app.done.dynamic.core.customize.sealsItemIn
 import app.done.dynamic.core.categorylock.lockAwareCatchupCount
@@ -75,7 +74,6 @@ import app.done.dynamic.core.database.entity.ContentOrderEntity
 import app.done.dynamic.core.database.entity.FavoriteEntity
 import app.done.dynamic.core.database.entity.SourceEntity
 import app.done.dynamic.core.database.entity.WatchHistoryEntity
-import app.done.dynamic.core.launcher.LauncherIntegrationRepository
 import app.done.dynamic.core.model.MediaType
 import app.done.dynamic.core.util.throttleLatest
 import app.done.dynamic.core.model.SourceType
@@ -114,7 +112,6 @@ class LiveViewModel(
     private val settings: SettingsRepository,
     private val xtreamClient: XtreamClient,
     private val customize: CustomizationStore,
-    private val launcherIntegrationRepository: LauncherIntegrationRepository,
     private val epgDao: app.done.dynamic.core.database.dao.EpgDao,
     /** Shared with the Guide: one now/next cache, so an invalidation reaches both screens. */
     private val epgReader: LiveEpgReader,
@@ -125,10 +122,6 @@ class LiveViewModel(
     private val customCategoryDao: CustomCategoryDao,
     private val streamUrlResolver: app.done.dynamic.core.stalker.StreamUrlResolver,
     private val guideMatches: app.done.dynamic.core.epg.GuideMatches,
-    private val externalPlayerLauncher: app.done.dynamic.core.player.ExternalPlayerLauncher,
-    private val recordings: app.done.dynamic.core.recording.RecordingManager,
-    /** Keeps the preview pane off a one-stream playlist while a download is using it. */
-    private val downloadWatchGuard: app.done.dynamic.core.download.DownloadWatchGuard,
     /** Home and the screensaver reach the tuner through these, in the same call that frees the engines. */
     private val engines: app.done.dynamic.player.PlaybackEngines,
 ) : ViewModel() {
@@ -141,148 +134,6 @@ class LiveViewModel(
      * Held here rather than derived from the table because this recording belongs to *this* playing
      * stream: it ends when the stream does, and nothing in the database says which stream that was.
      */
-    private val _playerRecording =
-        MutableStateFlow<app.done.dynamic.core.database.entity.RecordingEntity?>(null)
-
-    val playerRecording: StateFlow<app.done.dynamic.core.database.entity.RecordingEntity?> = _playerRecording
-
-    /**
-     * Start or stop recording the channel on screen, from its start time of *now*.
-     *
-     * **This fetches the channel itself rather than copying the open stream, and that is deliberate.**
-     * The original design tapped mpv's `stream-record`, which costs no second connection — but that
-     * copies bytes as they pass through mpv's stream layer, and an HLS channel never puts them there:
-     * FFmpeg's `hls` demuxer opens each segment on its own. mpv accepted the instruction
-     * (`Set property: stream-record="…" -> 1`) and wrote nothing, every time, on every HLS channel —
-     * which on a normal IPTV playlist is all of them. Proven on the television's own mpv log.
-     *
-     * So it goes through the same engine as a scheduled recording, and inherits its behaviour: it
-     * costs one of the playlist's connections, it **keeps running** when the channel is changed or the
-     * player is left, and the Recordings screen can stop it. The connection is why
-     * [RecordingManager.canRecordOn] is asked first — a refusal is a sentence, not a failed recording.
-     */
-    fun togglePlayerRecording(channel: ChannelEntity) {
-        viewModelScope.launch {
-            val open = _playerRecording.value
-            if (open != null) {
-                recordings.stop(open)
-                _playerRecording.value = null
-                return@launch
-            }
-            val pid = currentProfileId() ?: return@launch
-            _playerRecording.value = startRecordingNow(channel, pid, nowNext.value?.now)
-        }
-    }
-
-    /**
-     * Record this channel from now, whether or not it is the one on screen.
-     *
-     * The guide's Record needs a programme to record, so a channel the provider publishes no guide
-     * for cannot be recorded from there at all — and those are exactly the channels a user is most
-     * likely to want kept. This is the same recording by another door: long-press the channel in the
-     * list. With a programme on screen it ends when that programme does; with none it runs for
-     * [RecordingSchedule.NO_GUIDE_RUNTIME_MINUTES] and is stopped from Downloads → Live TV.
-     */
-    fun recordNow(channel: ChannelEntity) {
-        viewModelScope.launch {
-            val pid = currentProfileId() ?: return@launch
-            // The programme is only known for the channel the guide pane is showing; from the list
-            // this is a channel like any other, so its own now-programme is looked up here.
-            startRecordingNow(channel, pid, epgReader.nowNext(channel, custom.value, epgOffset.value)?.now)
-        }
-    }
-
-    /** Channels with a recording running right now, so their menu offers Stop instead of Record. */
-    val recordingChannelIds: StateFlow<Set<Long>> = recordings.observeRunning()
-        .map { rows -> rows.mapTo(HashSet()) { it.channelId } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
-
-    /** What the remote's Record shortcut did, so it can say so. */
-    sealed interface RecordToggle {
-        data object Started : RecordToggle
-        data object Stopped : RecordToggle
-        /** The playlist has no connection to spare; [grant] says what holds them. */
-        data class Refused(val grant: StreamGrant.Refused) : RecordToggle
-        data object Failed : RecordToggle
-    }
-
-    /**
-     * The remote's Record shortcut: stop this channel's recording if one runs, else record it from now
-     * as [recordNow] does — but answering what happened, because a key press has no menu to show it.
-     */
-    suspend fun toggleRecordingNow(channel: ChannelEntity): RecordToggle {
-        val running = recordings.observeRunning().first().filter { it.channelId == channel.id }
-        if (running.isNotEmpty()) {
-            running.forEach { row ->
-                recordings.stop(row)
-                if (_playerRecording.value?.id == row.id) _playerRecording.value = null
-            }
-            return RecordToggle.Stopped
-        }
-        (recordings.canRecordOn(channel.sourceId) as? StreamGrant.Refused)?.let { return RecordToggle.Refused(it) }
-        val pid = currentProfileId() ?: return RecordToggle.Failed
-        val programme = epgReader.nowNext(channel, custom.value, epgOffset.value)?.now
-        return if (startRecordingNow(channel, pid, programme) != null) RecordToggle.Started else RecordToggle.Failed
-    }
-
-    /** Stop the running recording(s) of this channel, keeping what was captured. */
-    fun stopRecordingOn(channel: ChannelEntity) {
-        viewModelScope.launch {
-            recordings.observeRunning().first().filter { it.channelId == channel.id }.forEach { row ->
-                recordings.stop(row)
-                if (_playerRecording.value?.id == row.id) _playerRecording.value = null
-            }
-        }
-    }
-
-    /** What already claims this channel's playlist over the window — the clash the dialog warns about. */
-    suspend fun recordingClashes(channel: ChannelEntity, startMs: Long, stopMs: Long): List<app.done.dynamic.core.database.entity.RecordingEntity> {
-        val window = RecordingSchedule.manualWindow(startMs, stopMs, System.currentTimeMillis()) ?: return emptyList()
-        return recordings.clashesWith(channel.sourceId, window.first, window.last)
-    }
-
-    /** Record [channel] between two picked times (#2); [onScheduled] gets the start once it is saved. */
-    fun scheduleRecording(channel: ChannelEntity, startMs: Long, stopMs: Long, onScheduled: (Long) -> Unit) {
-        viewModelScope.launch {
-            val pid = currentProfileId() ?: return@launch
-            recordings.scheduleManual(pid, channel, startMs, stopMs)?.let { onScheduled(it.programmeStartMs) }
-        }
-    }
-
-    private suspend fun startRecordingNow(
-        channel: ChannelEntity,
-        profileId: Long,
-        programme: app.done.dynamic.core.parser.XtEpgEntry?,
-    ): app.done.dynamic.core.database.entity.RecordingEntity? {
-        if (recordings.canRecordOn(channel.sourceId) !is StreamGrant.Allowed) return null
-        val startMs = System.currentTimeMillis()
-        // Start now: the programme is already under way and a live edge cannot be rewound, so the
-        // pre-roll has nothing to reach back to. The end is the programme's own, padding included.
-        val stopMs = programme
-            ?.let { recordings.windowFor(it.startMs, it.stopMs).last }
-            ?.takeIf { it > startMs }
-            ?: (startMs + RecordingSchedule.NO_GUIDE_RUNTIME_MINUTES * 60_000L)
-        return recordings.schedule(
-            app.done.dynamic.core.database.entity.RecordingEntity(
-                profileId = profileId,
-                sourceId = channel.sourceId,
-                channelId = channel.id,
-                channelName = channel.name,
-                channelIconUrl = channel.logoUrl,
-                epgChannelId = channel.epgChannelId,
-                streamUrl = channel.streamUrl,
-                httpHeaders = channel.httpHeaders,
-                title = programme?.title ?: channel.name,
-                description = programme?.description,
-                programmeStartMs = programme?.startMs ?: startMs,
-                programmeStopMs = programme?.stopMs ?: stopMs,
-                startMs = startMs,
-                stopMs = stopMs,
-            ),
-        )
-    }
-
-
     data class ChannelMoveState(val items: List<ChannelEntity>, val activeIndex: Int, val contextKey: String, val carried: Set<Long> = emptySet())
     private val _moveState = MutableStateFlow<ChannelMoveState?>(null)
     val moveState: StateFlow<ChannelMoveState?> = _moveState.asStateFlow()
@@ -1300,7 +1151,7 @@ class LiveViewModel(
             sourceLookup = { id -> sourceById[id] },
             // A handover re-opens the channel at its live edge: the rewind is over.
             backToLiveEdge = { clearTimeshift() },
-            downloadHolds = downloadWatchGuard::holdsOnlyStream,
+            downloadHolds = { false },
         ),
     )
 
@@ -1976,36 +1827,10 @@ class LiveViewModel(
 
     /** "External player" is on for Live TV — the screen must NOT open the fullscreen in-app player
      *  (mounting it spins up an engine even though the channel went to the external app). */
-    val externalPlayerOn: StateFlow<Boolean> = settings.externalPlayerLive
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Hand [channel] to an external app (VLC, MX Player). Used by the Live TV long-press menu, and by
      *  [playChannel] when Live TV's external-player default is on. Stalker channels store a portal
      *  cmd rather than a URL, so it's resolved first — an external app can't mint one. */
-    fun playExternal(channel: ChannelEntity) {
-        viewModelScope.launch {
-            val pid = currentProfileId() ?: return@launch
-            if (!app.done.dynamic.core.content.AdultCategoryClassifier.allows(pid, channel.categoryId, profileDao, categoryDao) || customize.sealsCategory(pid, channel.categoryId)) return@launch
-            val source = withContext(Dispatchers.IO) { sourceDao.getById(channel.sourceId) }
-            val url = if (streamUrlResolver.needsResolve(source)) {
-                withContext(Dispatchers.IO) {
-                    runCatching { streamUrlResolver.resolve(source!!, channel.streamUrl) }
-                        .onFailure { Log.w(TAG, "stalker resolve failed channelId=${channel.id}", it) }
-                        .getOrNull()
-                } ?: return@launch
-            } else {
-                channel.streamUrl
-            }
-            externalPlayerLauncher.launch(
-                url = url,
-                title = channel.name,
-                userAgent = source?.userAgent,
-                httpHeaders = SourceOverrides.headersWithReferer(channel.httpHeaders, source),
-            )
-            recordLiveHistory(channel, immediate = true)
-        }
-    }
-
     /** Go full-screen on [channel]. Cancels any pending direct-tune zap rebuild first, so normal
      *  navigation always wins over an in-flight rebuild. ExoPlayer is the **primary** live engine
      *  (instant for HLS, and it plays the channels mpv struggles to open): promote the running
@@ -2047,7 +1872,6 @@ class LiveViewModel(
         // History is still recorded, so the channel shows up in History/Recently watched either way.
         // A protected channel stays in-app whatever this setting says: no standard intent extra
         // carries a licence URL, so the external player would open it and fail immediately.
-        if (externalPlayerOn.value && channel.drmConfig == null) { playExternal(channel); return }
         tuned(channel)
         clearTimeshift() // normal live = not timeshifted
         _catchupActive.value = false // tuning live ends any archive playback the HUD was showing
@@ -2129,7 +1953,6 @@ class LiveViewModel(
             }.onFailure { t ->
                 Log.w(TAG, "ensurePlaying history record failed channelId=${channel.id} profile=$pid", t)
             }
-            runCatching { launcherIntegrationRepository.refreshRecentLive(pid) }
         }
     }
 
@@ -2167,28 +1990,6 @@ class LiveViewModel(
      */
     private val _catchupUnavailable = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val catchupUnavailable: SharedFlow<Unit> = _catchupUnavailable.asSharedFlow()
-
-    /** Hand an archive programme to an external app (VLC, MX Player). No HUD, resume or engine toggle
-     *  once it leaves, but external players cope with mid-GOP archive segments some providers serve. */
-    fun playCatchupExternal(ch: ChannelEntity, programme: app.done.dynamic.core.database.entity.EpgProgrammeEntity) {
-        viewModelScope.launch {
-            val pid = currentProfileId() ?: return@launch
-            if (!app.done.dynamic.core.content.AdultCategoryClassifier.allows(pid, ch.categoryId, profileDao, categoryDao) || customize.sealsCategory(pid, ch.categoryId)) return@launch
-            val url = archiveUrls.forProgramme(ch, programme) ?: run {
-                _catchupUnavailable.tryEmit(Unit)
-                return@launch
-            }
-            Log.i(ENGINE_TAG, "catch-up external '${ch.name}' prog='${programme.title}'")
-            // The same identity the in-app catch-up opens with: playlist User-Agent, the channel's own
-            // headers and the playlist's Referer — a provider that checks them checks the archive too.
-            externalPlayerLauncher.launch(
-                url, ch.name, programme.title,
-                userAgent = sourceById[ch.sourceId]?.userAgent,
-                httpHeaders = headersFor(ch),
-            )
-            recordLiveHistory(ch, immediate = true)
-        }
-    }
 
     /** The archive programme on screen, for [continueAfterCatchup] to find the one after it. Null
      *  whenever the picture is not a fixed catch-up programme. */

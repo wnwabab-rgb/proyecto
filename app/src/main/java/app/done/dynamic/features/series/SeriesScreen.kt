@@ -232,15 +232,6 @@ fun SeriesScreen(
             )
         }
     }
-    vm.bulkDownloadAsk.collectAsStateWithLifecycle().value?.let { ask ->
-        app.done.dynamic.features.settings.ConfirmDialog(
-            title = pluralStringResource(R.plurals.content_download_episodes_confirm, ask.episodes, ask.episodes),
-            message = stringResource(R.string.content_download_episodes_confirm_message),
-            onConfirm = { vm.answerBulkDownload(true) },
-            onDismiss = { vm.answerBulkDownload(false) },
-            confirmLabel = R.string.content_download,
-        )
-    }
 }
 
 @Composable
@@ -1384,11 +1375,11 @@ private fun EpisodeView(
 ) {
     val alreadyDownloadedMessage = stringResource(R.string.content_already_downloaded)
     val episodes by vm.episodes.collectAsStateWithLifecycle()
-    val downloadsAllowed by vm.downloadsAllowed.collectAsStateWithLifecycle()
+    val downloadsAllowed = false
     val loading by vm.episodesLoading.collectAsStateWithLifecycle()
     val episodesFailure by vm.episodesFailure.collectAsStateWithLifecycle()
     val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
-    val downloads by vm.episodeDownloads.collectAsStateWithLifecycle()
+    val downloads = emptyMap<Long, Any>()
     val selectedSeason by vm.selectedSeason.collectAsStateWithLifecycle()
     val lastPlayedId by vm.lastPlayedEpisodeId.collectAsStateWithLifecycle()
     val selectedEpisode by vm.selectedEpisode.collectAsStateWithLifecycle()
@@ -1524,8 +1515,7 @@ private fun EpisodeView(
     val resumeMode by vm.resumeMode.collectAsStateWithLifecycle()
     // Global external-player toggle: never mount the fullscreen in-app player (it spins up mpv)
     // when playback is handed to an external app.
-    val externalPlayerOn by vm.externalPlayerOn.collectAsStateWithLifecycle()
-    val goFullscreen: () -> Unit = { if (!externalPlayerOn) onFullscreen() }
+    val goFullscreen: () -> Unit = { onFullscreen() }
     val scope = rememberCoroutineScope()
     // CH+- key paging for the episodes.
     val settingsVm: app.done.dynamic.features.settings.SettingsViewModel = koinViewModel()

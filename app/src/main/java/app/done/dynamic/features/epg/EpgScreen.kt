@@ -83,7 +83,6 @@ import app.done.dynamic.R
 import app.done.dynamic.core.database.entity.ChannelEntity
 import app.done.dynamic.core.database.entity.EpgProgrammeEntity
 import app.done.dynamic.core.live.LiveKey
-import app.done.dynamic.core.model.RecordingStatus
 import app.done.dynamic.core.settings.SettingsRepository
 import app.done.dynamic.features.live.LiveCategories
 import app.done.dynamic.features.live.LiveViewModel
@@ -224,8 +223,7 @@ fun EpgScreen(
     val categoryFilter by vm.categoryFilter.collectAsStateWithLifecycle()
     val guideWidthShares by vm.guideWidthShares.collectAsStateWithLifecycle()
     val catchupPlayer by vm.catchupPlayer.collectAsStateWithLifecycle()
-    val recordingRows by vm.recordingRows.collectAsStateWithLifecycle()
-    val reminderRows by vm.reminderRows.collectAsStateWithLifecycle()
+
     val favoriteChannelIds by vm.favoriteChannelIds.collectAsStateWithLifecycle()
     val epgToast = app.done.dynamic.ui.components.rememberInAppToast()
     val railItems = liveVm.railItems.collectAsStateWithLifecycle().value.let { all -> remember(all) { all.filterNot { it.sealed } } }
@@ -419,7 +417,7 @@ fun EpgScreen(
         when (catchupPlayer) {
             SettingsRepository.CatchupPlayer.ASK -> askPlayerFor = ch to p
             SettingsRepository.CatchupPlayer.INTERNAL -> { vm.noteChannelTuned(ch); onPlayCatchup(ch, p) }
-            SettingsRepository.CatchupPlayer.EXTERNAL -> { vm.noteChannelTuned(ch); vm.playCatchupExternal(ch, p) }
+            SettingsRepository.CatchupPlayer.EXTERNAL -> { vm.noteChannelTuned(ch); onWatchCatchup(ch, p) }
         }
     }
     val onOk: (ChannelEntity, EpgProgrammeEntity?) -> Unit = { ch, p ->
@@ -457,11 +455,6 @@ fun EpgScreen(
         val name = ProviderTags.parse(ch.name).name
         val rest = prefix?.let { p -> name.takeIf { it.startsWith("$p ", ignoreCase = true) }?.substring(p.length)?.trim() }
         return rest?.takeIf { it.isNotEmpty() } ?: name
-    }
-    val remindersByChannel = remember(reminderRows) { reminderRows.groupBy({ it.channelId }, { it.startMs }).mapValues { it.value.toSet() } }
-    val recordingsByChannel = remember(recordingRows) {
-        recordingRows.filter { it.status != RecordingStatus.CANCELLED }
-            .groupBy({ it.channelId }, { it.programmeStartMs }).mapValues { it.value.toSet() }
     }
 
     val dayTool = remember { FocusRequester() }
@@ -969,8 +962,8 @@ fun EpgScreen(
                                                 if (cursorTime <= 0L) cursorTime = liveNow
                                                 inCellMode = true
                                             },
-                                            recordingStarts = recordingsByChannel[channel.id].orEmpty(),
-                                            reminderStarts = remindersByChannel[channel.id].orEmpty(),
+                                            recordingStarts = emptySet(),
+                                            reminderStarts = emptySet(),
                                             onFocused = {
                                                 focusedRow = index
                                                 if (!transparentOverlay && (!effectivePreview || !previewOnOk)) liveVm.onChannelFocused(channel)
@@ -1009,7 +1002,7 @@ fun EpgScreen(
     askPlayerFor?.let { (ch, p) ->
         GuideCatchupChooser(
             onInternal = { vm.noteChannelTuned(ch); onPlayCatchup(ch, p) },
-            onExternal = { vm.noteChannelTuned(ch); vm.playCatchupExternal(ch, p) },
+            onExternal = {},
             onDismiss = { askPlayerFor = null },
         )
     }

@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.koinInject
 import androidx.tv.material3.Text
-import app.done.dynamic.core.download.DownloadActivityTracker
-import app.done.dynamic.core.recording.RecordingActivityTracker
 import app.done.dynamic.core.sync.EpgActivityTracker
 import app.done.dynamic.core.sync.SyncActivityTracker
 import androidx.compose.runtime.mutableStateListOf
@@ -63,36 +61,16 @@ import app.done.dynamic.ui.components.displayText
 fun SyncStatusPill(modifier: Modifier = Modifier) {
     val catalogTracker: SyncActivityTracker = koinInject()
     val epgTracker: EpgActivityTracker = koinInject()
-    val downloadTracker: DownloadActivityTracker = koinInject()
-    val recordingTracker: RecordingActivityTracker = koinInject()
     val connectivity: ConnectivityObserver = koinInject()
     val activeCatalog by catalogTracker.active.collectAsStateWithLifecycle()
     val activeEpg by epgTracker.active.collectAsStateWithLifecycle()
-    val activeDownload by downloadTracker.active.collectAsStateWithLifecycle()
-    val activeRecordings by recordingTracker.active.collectAsStateWithLifecycle()
     val lastCompleted by catalogTracker.lastCompleted.collectAsStateWithLifecycle()
-    val sportsTracker: app.done.dynamic.core.sports.SportsActivityTracker = koinInject()
-    val sportsRebuild by sportsTracker.rebuild.collectAsStateWithLifecycle()
-    // A failed rebuild is said once, for 5 s, when it happens — not again each time the pill returns.
-    var sportsSeen by remember { mutableStateOf(sportsRebuild) }
-    var sportsFailed by remember { mutableStateOf(false) }
-    LaunchedEffect(sportsRebuild) {
-        val was = sportsSeen
-        sportsSeen = sportsRebuild
-        if (sportsRebuild == app.done.dynamic.core.sports.RebuildState.Failed && was is app.done.dynamic.core.sports.RebuildState.Running) {
-            sportsFailed = true
-            delay(5000)
-            sportsFailed = false
-        }
-    }
-    val named = rememberPillNamedTitles(downloadTracker, recordingTracker)
 
 
     val completedQueue = remember { mutableStateListOf<SyncActivityTracker.CompletedSync>() }
     var currentCompleted by remember { mutableStateOf<SyncActivityTracker.CompletedSync?>(null) }
 
-    val anyActive = activeCatalog.isNotEmpty() || activeEpg.isNotEmpty() ||
-        activeDownload != null || activeRecordings.isNotEmpty() || sportsRebuild is app.done.dynamic.core.sports.RebuildState.Running
+    val anyActive = activeCatalog.isNotEmpty() || activeEpg.isNotEmpty()
 
     LaunchedEffect(lastCompleted) {
         val completed = lastCompleted ?: return@LaunchedEffect
@@ -118,7 +96,7 @@ fun SyncStatusPill(modifier: Modifier = Modifier) {
         }
     }
 
-    if (!anyActive && currentCompleted == null && !sportsFailed) return
+    if (!anyActive && currentCompleted == null) return
 
     // Catalog syncs first (they're the slower, more interesting ones), then guides, in a stable
     // order so a row doesn't jump around as progress updates arrive.
@@ -127,16 +105,13 @@ fun SyncStatusPill(modifier: Modifier = Modifier) {
         // collapsed into "+N more" can be watched again in a minute, a programme that is being
         // recorded cannot. Then downloads, which are deliberately started and time-limited. Then the
         // background syncs, which are the ones that can afford to be hidden.
-        activeRecordings.values.sortedBy { it.id }.forEach { add(SyncLine.Recording(it, it.id in named.recordings)) }
-        activeDownload?.let { add(SyncLine.Download(it, it.id in named.downloads)) }
         activeCatalog.values.sortedBy { it.sourceId }.forEach { add(SyncLine.Catalog(it)) }
         activeEpg.values.sortedBy { it.sourceId }.forEach { add(SyncLine.Epg(it)) }
-        if (sportsRebuild is app.done.dynamic.core.sports.RebuildState.Running) add(SyncLine.Sports)
     }
     val shown = rows.take(MAX_ROWS)
     val hidden = rows.size - shown.size
     val lineCount = shown.size + (if (hidden > 0) 1 else 0) +
-        (if (currentCompleted != null) 1 else 0) + (if (sportsFailed) 1 else 0)
+        (if (currentCompleted != null) 1 else 0)
 
     // Pure-black rounded floating pill with static emerald dot (zero 18-FPS spinner redraws over browse UI).
     val pillShape = RoundedCornerShape(if (lineCount > 1) 20.mpx else 999.mpx)
@@ -183,15 +158,7 @@ fun SyncStatusPill(modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (sportsFailed) {
-            Text(
-                stringResource(R.string.sports_rebuild_failed),
-                style = stageText(16, 600),
-                color = StageColors.ItemText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+
     }
 }
 
@@ -203,16 +170,11 @@ fun SyncStatusPill(modifier: Modifier = Modifier) {
  */
 private sealed interface SyncLine {
     data class Catalog(val sync: SyncActivityTracker.ActiveSync) : SyncLine
-    /** [named]: the title may show; false while its category is locked and sealed. */
-    data class Download(val download: DownloadActivityTracker.ActiveDownload, val named: Boolean) : SyncLine
-    data class Recording(val recording: app.done.dynamic.core.recording.RecordingProgress, val named: Boolean) : SyncLine
     data class Epg(val sync: EpgActivityTracker.ActiveEpgSync) : SyncLine
-    data object Sports : SyncLine
 }
 
 @Composable
 private fun SyncLine.text(): String = when (this) {
-    SyncLine.Sports -> stringResource(R.string.sports_rebuilding)
     is SyncLine.Catalog -> {
         val stage = sync.stage
         val counts = stage?.let {
@@ -238,24 +200,6 @@ private fun SyncLine.text(): String = when (this) {
         val countsText = countParts.joinToString(stringResource(R.string.sync_counts_separator))
         if (countsText.isBlank()) stringResource(R.string.sync_status_epg, sync.sourceName)
         else stringResource(R.string.sync_status_epg_with_counts, sync.sourceName, countsText)
-    }
-    // No percentage: a recording ends on the clock, not on a byte count, so there is nothing to be
-    // a percentage of.
-    // With the size as it grows: a recording has no total to count towards, so the bytes already
-    // written are the only sign it is moving rather than stuck.
-    is SyncLine.Recording -> listOfNotNull(
-        if (named) stringResource(R.string.recording_pill_line, recording.title) else stringResource(R.string.recording_pill_line_locked),
-        recording.bytes.takeIf { it > 0 }
-            ?.let { stringResource(R.string.common_size_mb, recordingSizeMb(it)) },
-    ).joinToString(stringResource(R.string.content_epg_bits_separator))
-    is SyncLine.Download -> {
-        val percent = download.progress?.let { (it * 100).toInt() }
-        when {
-            percent == null -> if (named) stringResource(R.string.sync_status_download, download.title)
-                else stringResource(R.string.sync_status_download_locked)
-            named -> stringResource(R.string.sync_status_download_with_progress, download.title, percent)
-            else -> stringResource(R.string.sync_status_download_locked_with_progress, percent)
-        }
     }
 }
 
@@ -284,8 +228,3 @@ private fun completedLine(completed: SyncActivityTracker.CompletedSync, online: 
 private const val MAX_ROWS = 4
 
 /** Megabytes to one decimal, formatted for the locale. */
-private fun recordingSizeMb(bytes: Long): String =
-    java.text.NumberFormat.getNumberInstance().apply {
-        minimumFractionDigits = 1
-        maximumFractionDigits = 1
-    }.format(bytes / 1_048_576.0)

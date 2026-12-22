@@ -17,7 +17,6 @@
 
     <!-- Settings › App › Auto start. RECEIVE_BOOT_COMPLETED merges in from :core. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- TV-first app: leanback optional at repo level (workflow enforces required=true for TV Box). -->
     <uses-feature
@@ -119,15 +118,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <service
-            android:name=".features.autostart.WakeListenerService"
-            android:process=":autostart"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Listens for the screen turning on so the app can open when the TV wakes from sleep, a setting the user turns on." />
-        </service>
+        
 
     </application>
 

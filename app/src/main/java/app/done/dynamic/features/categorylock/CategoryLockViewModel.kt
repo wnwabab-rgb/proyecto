@@ -15,7 +15,6 @@ import app.done.dynamic.core.customize.CategoryUnlockSession
 import app.done.dynamic.core.customize.CustomizationStore
 import app.done.dynamic.core.database.dao.CategoryDao
 import app.done.dynamic.core.database.dao.ProfileDao
-import app.done.dynamic.core.launcher.LauncherIntegrationRepository
 import app.done.dynamic.core.live.LiveKey
 import app.done.dynamic.core.model.MediaType
 import app.done.dynamic.core.settings.SettingsRepository
@@ -28,7 +27,6 @@ class CategoryLockViewModel(
     customize: CustomizationStore,
     session: CategoryUnlockSession,
     limiters: PinAttemptLimiters,
-    private val launcher: LauncherIntegrationRepository,
 ) : ViewModel() {
     private val flow = CategoryLockFlow(
         viewModelScope, settings, profileDao, categoryDao, customize, session, limiters.of(PinDoor.CATEGORY), onLocksChanged = ::refreshHomeRows,
@@ -50,7 +48,6 @@ class CategoryLockViewModel(
      * them. A launcher that refuses the write must not undo the lock: the failure is logged and the lock stands.
      */
     private suspend fun refreshHomeRows(pid: Long) {
-        runCatching { launcher.refreshProfile(pid) }
             .onFailure { t -> Log.w(TAG, "home rows refresh after a lock change failed profile=$pid", t) }
     }
 }

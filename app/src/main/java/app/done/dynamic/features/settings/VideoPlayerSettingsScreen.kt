@@ -152,7 +152,6 @@ internal val VIDEO_QUICK_ROWS: List<VideoQuickRef> = listOf(
     VideoQuickRef("vp_vod_engine", SECTION_PLAYER, DOneIcon.PLAY, R.string.settings_movies_series_player, R.string.settings_movies_player_description),
     VideoQuickRef("vp_vod_engine_sources", SECTION_PLAYER, DOneIcon.PLAY, R.string.settings_vod_engine_per_playlist, R.string.settings_vod_engine_per_playlist_description),
     VideoQuickRef("vp_reset_pins", SECTION_PLAYER, DOneIcon.PLAY, R.string.settings_reset_player_choices, R.string.settings_reset_player_choices_description),
-    VideoQuickRef("vp_external", SECTION_PLAYER, DOneIcon.PLAY, R.string.settings_external_player, R.string.settings_external_player_row_description),
     VideoQuickRef("vp_hw", SECTION_PICTURE, DOneIcon.VIDEO, R.string.settings_hardware_decoding, R.string.settings_hardware_decoding_description),
     VideoQuickRef("vp_sw_above_1080p", SECTION_PICTURE, DOneIcon.VIDEO, R.string.settings_software_decode_above_1080p, R.string.settings_software_decode_above_1080p_description),
     VideoQuickRef("vp_hdr", SECTION_PICTURE, DOneIcon.VIDEO, R.string.settings_quick_prefer_sdr, R.string.settings_prefer_sdr_description),
@@ -288,12 +287,6 @@ internal fun videoQuickBinding(key: String, vm: SettingsViewModel): VideoQuickBi
         "vp_reset_live_pins" -> {
             val pins by vm.livePinCount.collectAsStateWithLifecycle()
             link(saved(pins), pins > 0)
-        }
-        "vp_external" -> {
-            val live by vm.externalPlayerLive.collectAsStateWithLifecycle()
-            val movies by vm.externalPlayerMovies.collectAsStateWithLifecycle()
-            val series by vm.externalPlayerSeries.collectAsStateWithLifecycle()
-            link(externalPlayerChip(live, movies, series), live || movies || series)
         }
         "vp_zoom" -> {
             val zoom by vm.defaultZoom.collectAsStateWithLifecycle()
@@ -561,9 +554,6 @@ internal fun VideoPlayerGroupRows(
     val vodNetworkTimeoutSecs by vm.vodNetworkTimeoutSecs.collectAsStateWithLifecycle()
     val vodReconnects by vm.vodReconnects.collectAsStateWithLifecycle()
     val afrMatchResolution by vm.afrMatchResolution.collectAsStateWithLifecycle()
-    val externalLive by vm.externalPlayerLive.collectAsStateWithLifecycle()
-    val externalMovies by vm.externalPlayerMovies.collectAsStateWithLifecycle()
-    val externalSeries by vm.externalPlayerSeries.collectAsStateWithLifecycle()
     val zoom by vm.defaultZoom.collectAsStateWithLifecycle()
     val subStyleOn by vm.subtitleStyleEnabled.collectAsStateWithLifecycle()
     val openSubtitleStyle = LocalOpenSubtitleStyle.current
@@ -812,15 +802,6 @@ internal fun VideoPlayerGroupRows(
             onClick = { savedScroll = scrollState.value; dialog = Dialog.RESET_PINS },
         )
         }
-        KeyedSettingRow(
-            quickKey = "vp_external",
-            icon = DOneIcon.PLAY,
-            title = stringResource(R.string.settings_external_player),
-            desc = stringResource(R.string.settings_external_player_row_description),
-            value = SettingValue.Opens(externalPlayerChip(externalLive, externalMovies, externalSeries)),
-            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.EXTERNAL_PLAYER)),
-            onClick = { savedScroll = scrollState.value; dialog = Dialog.EXTERNAL_PLAYER },
-        )
                     }
                     SECTION_PICTURE -> {
         KeyedSettingRow(
@@ -1542,11 +1523,7 @@ internal fun VideoPlayerGroupRows(
             onDismiss = { dialog = Dialog.LIVE_PREROLL_SOURCES }, // back one level, to the playlist list
         )
         Dialog.MINI_PLAYER -> { dialog = Dialog.NONE }
-        Dialog.EXTERNAL_PLAYER -> ExternalPlayerDialog(
-            live = externalLive, movies = externalMovies, series = externalSeries,
-            onToggle = { section, enabled -> vm.setExternalPlayer(section, enabled) },
-            onDismiss = { dialog = Dialog.NONE },
-        )
+        Dialog.EXTERNAL_PLAYER -> { dialog = Dialog.NONE }
         Dialog.PREVIEW_ON_OK -> PreviewOnOkDialog(
             guide = guidePreviewOnOk, live = livePreviewOnOk,
             onGuide = { vm.setGuidePreviewOnOk(!guidePreviewOnOk) },
@@ -1807,20 +1784,6 @@ private fun engineOptions(default: EnginePreference): List<Pair<String, String>>
         }
     }
 
-/** Row chip for the External player row: "Off", "On" (all three), or the sections that are on. */
-@Composable
-private fun externalPlayerChip(live: Boolean, movies: Boolean, series: Boolean): String {
-    val on = buildList {
-        if (live) add(stringResource(R.string.common_nav_live_tv))
-        if (movies) add(stringResource(R.string.common_nav_movies))
-        if (series) add(stringResource(R.string.common_nav_series))
-    }
-    return when (on.size) {
-        0 -> stringResource(R.string.common_off)
-        3 -> stringResource(R.string.common_on)
-        else -> on.joinToString(", ")
-    }
-}
 
 /**
  * A [StageSettingRow] whose words and help come from its key in [SETTING_TITLE] / [SETTING_LINE] /
@@ -1860,42 +1823,6 @@ internal fun KeyedSettingRow(
         pinned = false,
         modifier = modifier.then(if (pin != null && pin.focusKey == quickKey) Modifier.focusRequester(pin.focusRequester) else Modifier),
     )
-}
-
-/**
- * External player defaults, one independent toggle per section. Unlike [PickerDialog] these aren't
- * mutually exclusive, so the dialog stays open as rows are flipped and closes only on Close/Back.
- * A Stage popup like every other settings popup, so it follows the Glass setting instead of
- * hard-coding a solid panel.
- */
-@Composable
-private fun ExternalPlayerDialog(
-    live: Boolean,
-    movies: Boolean,
-    series: Boolean,
-    onToggle: (app.done.dynamic.core.settings.SettingsRepository.ExternalPlayerSection, Boolean) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sections = listOf(
-        app.done.dynamic.core.settings.SettingsRepository.ExternalPlayerSection.LIVE_TV to (stringResource(R.string.common_nav_live_tv) to live),
-        app.done.dynamic.core.settings.SettingsRepository.ExternalPlayerSection.MOVIES to (stringResource(R.string.common_nav_movies) to movies),
-        app.done.dynamic.core.settings.SettingsRepository.ExternalPlayerSection.SERIES to (stringResource(R.string.common_nav_series) to series),
-    )
-    val switches: @Composable () -> Unit = {
-        PanelSwitches(sections.map { (section, v) -> Triple(v.first, v.second) { onToggle(section, !v.second) } }, onDone = onDismiss)
-    }
-    // Three switches: in the page's panel, a Stage popup elsewhere.
-    if (panelEditor(onDismiss) { switches() }) return
-    app.done.dynamic.ui.stage.StagePopup(onDismiss = onDismiss, title = stringResource(R.string.settings_external_player), body = stringResource(R.string.settings_external_player_description)) { switches() }
-}
-
-/** Row chip for OK previews first: "Off", "On" (both screens), or the one screen it is on for. */
-@Composable
-private fun previewOnOkChip(guide: Boolean, live: Boolean): String = when {
-    guide && live -> stringResource(R.string.common_on)
-    guide -> stringResource(R.string.common_nav_guide)
-    live -> stringResource(R.string.common_nav_live_tv)
-    else -> stringResource(R.string.common_off)
 }
 
 /** OK previews first, one switch per screen; stays open as they are flipped, like [ExternalPlayerDialog]. */

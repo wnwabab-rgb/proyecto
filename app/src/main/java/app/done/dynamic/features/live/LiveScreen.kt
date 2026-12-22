@@ -150,7 +150,6 @@ fun LiveScreen(
     val count by vm.count.collectAsStateWithLifecycle()
     val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
     val showChannelNumbers by vm.showChannelNumbers.collectAsStateWithLifecycle()
-    val externalPlayerOn by vm.externalPlayerOn.collectAsStateWithLifecycle()
     val previewChannel by vm.previewChannel.collectAsStateWithLifecycle()
     val previewCategoryName by vm.previewCategoryName.collectAsStateWithLifecycle()
     val previewArmed by vm.previewArmed.collectAsStateWithLifecycle()
@@ -1030,7 +1029,7 @@ fun LiveScreen(
                                     onClick = {
                                         vm.saveListScroll(selectedKey, effectiveListState.firstVisibleItemIndex, effectiveListState.firstVisibleItemScrollOffset)
                                         vm.watchFullscreen(channel, channels.itemSnapshotList.items.filterNotNull())
-                                        if (!externalPlayerOn) onFullscreen()
+                                        onFullscreen()
                                     },
                                     onLongClick = {
                                         val wasFav = favoriteIds.contains(channel.id)

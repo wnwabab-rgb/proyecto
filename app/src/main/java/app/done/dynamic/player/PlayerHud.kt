@@ -799,7 +799,6 @@ fun PlayerHud(
             }
         }
 
-        RecordingBadge(modifier = Modifier.align(Alignment.TopEnd))
 
         val cleanChips = streamChips.ifEmpty { listOfNotNull(videoRes) }
 
@@ -1180,30 +1179,8 @@ fun PlayerHud(
                     Spacer(Modifier.height(6.dp))
                     Text(it.displayText(), style = app.done.dynamic.ui.theme.stageText(22, 400), color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(0.75f))
                 }
-                val recordingConflict = rememberRecordingConflict(error)
                 Spacer(Modifier.height(18.dp))
-                if (recordingConflict != null) {
-                    Text(
-                        stringResource(R.string.player_recording_conflict),
-                        style = app.done.dynamic.ui.theme.stageText(24, 400),
-                        color = Color.White.copy(alpha = 0.92f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(0.8f),
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        app.done.dynamic.ui.stage.StageButton(
-                            stringResource(R.string.player_keep_watching_stop_recording),
-                            onClick = { recordingConflict.stopAndRetry() },
-                            modifier = Modifier.focusRequester(retryFocus),
-                            icon = DOneIcon.PLAY,
-                            tinted = true,
-                        )
-                        app.done.dynamic.ui.stage.StageButton(
-                            stringResource(R.string.settings_close),
-                            onClick = onBack,
-                        )
-                    }
+                if (false) {
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         app.done.dynamic.ui.stage.StageButton(

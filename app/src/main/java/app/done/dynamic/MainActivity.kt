@@ -33,7 +33,6 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import app.done.dynamic.core.database.DatabaseUpgrade
 import app.done.dynamic.core.util.Perf
-import app.done.dynamic.core.launcher.LauncherDeepLink
 import app.done.dynamic.features.profiles.ProfileGate
 import app.done.dynamic.features.profiles.ProfileGateSessionViewModel
 import app.done.dynamic.features.profiles.ProfilesViewModel
@@ -99,7 +98,6 @@ open class MainActivity : ComponentActivity() {
     private val shellViewModel: ShellViewModel by viewModel()
     // The sole locale authority (SharedPreferences-backed; see docs/internationalization.md 0b).
     private val localeStore: app.done.dynamic.core.i18n.LocaleStore by inject()
-    private var pendingDeepLink by mutableStateOf<LauncherDeepLink?>(null)
 
     /**
      * Wrap the Activity base with the selected locale so its own `Resources` resolve correctly —
@@ -115,8 +113,7 @@ open class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingDeepLink = LauncherDeepLink.parse(intent.data)
-        Log.d(TAG, "onNewIntent deepLinkHost=${intent.data?.host} deepLinkType=${pendingDeepLink?.javaClass?.simpleName ?: "none"}")
+
     }
 
     /**
@@ -208,8 +205,7 @@ open class MainActivity : ComponentActivity() {
             // Then until the shell is on the start-up screen, so Home does not flash first.
             !startupSettled && now < readyAt + STARTUP_SETTLE_TIMEOUT_MS
         }
-        pendingDeepLink = LauncherDeepLink.parse(intent.data)
-        Log.d(TAG, "onCreate deepLinkHost=${intent.data?.host} deepLinkType=${pendingDeepLink?.javaClass?.simpleName ?: "none"}")
+
         val dbError = probeDatabase()
         if (dbError != null) {
             contentReady = true // the recovery screen IS the destination — don't hold the splash over it
@@ -286,8 +282,7 @@ open class MainActivity : ComponentActivity() {
             val sourceSummary by viewModel.sourceSummary.collectAsStateWithLifecycle()
             val playlists by viewModel.playlists.collectAsStateWithLifecycle()
             val activePlaylistId by viewModel.activePlaylistId.collectAsStateWithLifecycle()
-            val weather by viewModel.weather.collectAsStateWithLifecycle()
-            val weatherFahrenheit by viewModel.weatherFahrenheit.collectAsStateWithLifecycle()
+
             val selectedSection by viewModel.selectedSection.collectAsStateWithLifecycle()
             val visibleSections by viewModel.visibleSections.collectAsStateWithLifecycle()
             val activeProfileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
@@ -433,11 +428,7 @@ open class MainActivity : ComponentActivity() {
                                 playlists = playlists,
                                 activePlaylistId = activePlaylistId,
                                 onSelectPlaylist = viewModel::setActivePlaylist,
-                                weatherInfo = weather,
-                                weatherFahrenheit = weatherFahrenheit,
                                 activeProfileId = activeProfileId,
-                                pendingDeepLink = pendingDeepLink,
-                                onDeepLinkConsumed = { pendingDeepLink = null },
                                 isOffline = !isOnline,
                                 onExitApp = { finish() },
                                 onStartupSettled = { startupSettled = true },

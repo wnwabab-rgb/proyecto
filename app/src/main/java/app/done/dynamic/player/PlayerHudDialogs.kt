@@ -641,48 +641,9 @@ internal fun SleepTimerDialog(
                 )
             }
         }
-        item { ScreenOffRow() }
     }
 }
 
-@Composable
-private fun ScreenOffRow(screenOff: ScreenOff = koinInject()) {
-    val context = LocalContext.current
-    var allowed by remember { mutableStateOf(screenOff.isAllowed()) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { allowed = screenOff.isAllowed() }
-    app.done.dynamic.ui.stage.StagePopupOption(
-        title = stringResource(R.string.player_sleep_timer_screen_off),
-        leading = { f -> app.done.dynamic.ui.stage.StagePopupCheck(allowed, f) },
-        onClick = {
-            if (allowed) {
-                screenOff.revoke()
-                allowed = false
-            } else {
-                runCatching { ask.launch(screenOff.requestIntent()) }.onFailure {
-                    android.widget.Toast.makeText(context, R.string.player_sleep_timer_screen_off_unavailable, android.widget.Toast.LENGTH_LONG).show()
-                }
-            }
-        },
-    )
-}
-
-@Composable
-internal fun ZoomDialog(current: ZoomMode, onSelect: (ZoomMode) -> Unit, onDismiss: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { requestFocusRetrying(focus) }
-    BackHandler { onDismiss() }
-    val selectedIndex = ZoomMode.entries.indexOf(current).coerceAtLeast(0)
-    DialogScaffold(
-        title = stringResource(R.string.settings_player_zoom),
-        onDismiss = onDismiss,
-        modifier = Modifier.longPressMenuGuard(),
-    ) {
-        items(ZoomMode.entries.size) { index ->
-            val mode = ZoomMode.entries[index]
-            OptionRow(label = stringResource(mode.labelRes), selected = mode == current, modifier = if (index == selectedIndex) Modifier.focusRequester(focus) else Modifier, onClick = { onSelect(mode) })
-        }
-    }
-}
 
 @Composable
 internal fun SourcesDialog(sources: HudSources, onDismiss: () -> Unit) {

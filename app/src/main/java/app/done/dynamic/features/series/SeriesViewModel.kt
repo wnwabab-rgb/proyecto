@@ -60,17 +60,14 @@ import app.done.dynamic.core.database.dao.SeriesDao
 import app.done.dynamic.core.database.dao.SeriesSortOrderDao
 import app.done.dynamic.core.database.dao.SourceDao
 import app.done.dynamic.core.database.dao.resolveExistingProfileId
-import app.done.dynamic.core.database.entity.DownloadEntity
 import app.done.dynamic.core.database.entity.EpisodeEntity
 import app.done.dynamic.core.database.entity.FavoriteEntity
 import app.done.dynamic.core.database.entity.PlaybackProgressEntity
 import app.done.dynamic.core.database.entity.ContentOrderEntity
 import app.done.dynamic.core.database.entity.SeriesEntity
 import app.done.dynamic.core.database.entity.WatchHistoryEntity
-import app.done.dynamic.core.launcher.LauncherIntegrationRepository
 import app.done.dynamic.core.model.MediaType
 import app.done.dynamic.core.util.throttleLatest
-import app.done.dynamic.core.download.DownloadManager
 import app.done.dynamic.core.repository.EpisodeLoad
 import app.done.dynamic.core.repository.SeriesRepository
 import app.done.dynamic.core.storage.StorageAccess
@@ -105,12 +102,9 @@ class SeriesViewModel(
     private val settings: SettingsRepository,
     private val customize: CustomizationStore,
     private val player: DOnePlayer,
-    private val downloadManager: DownloadManager,
-    private val launcherIntegrationRepository: LauncherIntegrationRepository,
     private val contentOrderDao: ContentOrderDao,
     private val customCategoryDao: CustomCategoryDao,
     private val seriesSortOrderDao: SeriesSortOrderDao,
-    private val externalPlayerLauncher: app.done.dynamic.core.player.ExternalPlayerLauncher,
     private val streamUrlResolver: app.done.dynamic.core.stalker.StreamUrlResolver,
 ) : ViewModel() {
 
@@ -587,7 +581,6 @@ class SeriesViewModel(
                 }.onFailure { t ->
                     Log.w(TAG, "saveEpisodeProgressNow progress save failed episodeId=${ep.id} profile=$pid", t)
                 }
-                launcherIntegrationRepository.publishEpisodeProgress(pid, ep.id, pos, dur)
             }
         }
     }
@@ -1199,8 +1192,6 @@ class SeriesViewModel(
 
     /** Global "External player" toggle — screens must NOT open the fullscreen in-app player when on
      *  (mounting it spins up an mpv instance even though playback branched to the external app). */
-    val externalPlayerOn: StateFlow<Boolean> = settings.externalPlayerSeries
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Long-press "Play with external player" — always external, regardless of the global toggle. */
     /** Stalker episodes resolve to a real URL at play time (create_link, series=<ep>); anything else
@@ -1217,33 +1208,6 @@ class SeriesViewModel(
         }
     }
 
-    fun playEpisodeExternal(episode: EpisodeEntity) {
-        _lastPlayedEpisodeId.value = episode.id
-        viewModelScope.launch {
-            val pid = currentProfileId()
-            val show = seriesDao.getSeriesById(episode.seriesId) ?: return@launch
-            if (pid != null && (!app.done.dynamic.core.content.AdultCategoryClassifier.allows(pid, show.categoryId, profileDao, categoryDao) || customize.sealsCategory(pid, show.categoryId))) return@launch
-            Log.d(TAG, "playEpisodeExternal episodeId=${episode.id}")
-            val url = resolvedEpisodeUrlOrNull(episode) ?: return@launch
-            val source = sourceDao.getById(show.sourceId)
-            externalPlayerLauncher.launch(
-                url = url,
-                title = episode.name.takeIf { it.isNotBlank() },
-                subtitle = show.name,
-                userAgent = source?.userAgent,
-                httpHeaders = app.done.dynamic.core.settings.SourceOverrides.headersWithReferer(episode.httpHeaders, source),
-                startPositionMs = savedPositionMs(episode),
-            )
-            if (pid != null && settings.savesHistory(pid, MediaType.EPISODE)) {
-                runCatching {
-                    historyDao.record(WatchHistoryEntity(profileId = pid, mediaType = MediaType.EPISODE, itemId = episode.id))
-                }.onFailure { t -> Log.w(TAG, "external play episode history record failed episodeId=${episode.id} profile=$pid", t) }
-                runCatching {
-                    historyDao.record(WatchHistoryEntity(profileId = pid, mediaType = MediaType.SERIES, itemId = episode.seriesId))
-                }.onFailure { t -> Log.w(TAG, "external play series history record failed seriesId=${episode.seriesId} profile=$pid", t) }
-            }
-        }
-    }
 
     /** Switch the currently playing episode to another OTV server/quality variant keeping current position. */
     fun playEpisodeVariant(
@@ -1315,28 +1279,6 @@ class SeriesViewModel(
             // A protected item cannot go to an external player: no standard intent extra
             // carries a licence URL, so the other app would open it and fail on the first segment.
             // Play it here instead, where the licence request can actually be made.
-            if (settings.externalPlayerSeries.first() && episode.drmConfig == null) {
-                Log.d(TAG, "playEpisodeQueue seriesId=${show.id} episodeId=${episode.id} -> external player")
-                val url = resolvedEpisodeUrlOrNull(episode) ?: return@launch
-                val source = sourceDao.getById(show.sourceId)
-                externalPlayerLauncher.launch(
-                    url = url,
-                    title = episode.name.takeIf { it.isNotBlank() },
-                    subtitle = show.name,
-                    userAgent = source?.userAgent,
-                    httpHeaders = app.done.dynamic.core.settings.SourceOverrides.headersWithReferer(episode.httpHeaders, source),
-                    startPositionMs = startPositionMs, // the screen's Resume / Start over answer
-                )
-                if (pid != null && settings.savesHistory(pid, MediaType.EPISODE)) {
-                    runCatching {
-                        historyDao.record(WatchHistoryEntity(profileId = pid, mediaType = MediaType.EPISODE, itemId = episode.id))
-                    }.onFailure { t -> Log.w(TAG, "external play episode history record failed episodeId=${episode.id} profile=$pid", t) }
-                    runCatching {
-                        historyDao.record(WatchHistoryEntity(profileId = pid, mediaType = MediaType.SERIES, itemId = episode.seriesId))
-                    }.onFailure { t -> Log.w(TAG, "external play series history record failed seriesId=${episode.seriesId} profile=$pid", t) }
-                }
-                return@launch
-            }
             val startIndex = queue.indexOfFirst { it.id == episode.id }.coerceAtLeast(0)
             Log.d(TAG, "playEpisodeQueue seriesId=${show.id} episodeId=${episode.id} profile=$pid queue=${queue.size} startIndex=$startIndex startPositionMs=$startPositionMs")
             val source = sourceDao.getById(show.sourceId)
@@ -1455,81 +1397,6 @@ class SeriesViewModel(
     private suspend fun currentProfileId(): Long? {
         val preferred = settings.activeProfileId.first()
         return if (preferred >= 0) profileDao.resolveExistingProfileId(preferred) else null
-    }
-
-    /** Download states for the open show's episodes, keyed by episode id. */
-    val episodeDownloads: StateFlow<Map<Long, DownloadEntity>> = ctx
-        .flatMapLatest { c -> if (c.profileId < 0) flowOf(emptyList()) else downloadManager.observe(c.profileId) }
-        .map { list -> list.filter { it.mediaType == MediaType.EPISODE }.associateBy { it.itemId } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
-    fun downloadEpisode(episode: EpisodeEntity) {
-        val show = _openedSeries.value
-        val showDir = StorageAccess.sanitize(show?.name ?: "Series")
-        val ext = episode.containerExt ?: StorageAccess.extOf(episode.streamUrl)
-        viewModelScope.launch {
-            val pid = currentProfileId() ?: return@launch
-            val actualShow = show ?: seriesDao.getSeriesById(episode.seriesId)
-            if (!app.done.dynamic.core.content.AdultCategoryClassifier.allows(pid, actualShow?.categoryId, profileDao, categoryDao) || customize.sealsCategory(pid, actualShow?.categoryId)) return@launch
-            downloadManager.enqueue(
-                profileId = pid,
-                mediaType = MediaType.EPISODE,
-                itemId = episode.id,
-                title = episode.name.takeIf { it.isNotBlank() } ?: show?.name.orEmpty(),
-                posterUrl = show?.posterUrl,
-                streamUrl = episode.streamUrl,
-                relativeDir = MediaFolders.seasonDir(showDir, episode.seasonNumber),
-                fileName = "${StorageAccess.sanitize(episode.name.ifBlank { "episode-${episode.episodeNumber}" })}.$ext",
-            )
-        }
-    }
-
-    /** Whether the profile in use may download; every Download button follows it. */
-    val downloadsAllowed: StateFlow<Boolean> =
-        settings.activeDownloadsAllowed.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-
-    /** A whole show or season waiting for the user to confirm it, with how many episodes that is. */
-    data class BulkDownloadAsk(val series: SeriesEntity, val season: Int?, val episodes: Int)
-
-    private val _bulkDownloadAsk = MutableStateFlow<BulkDownloadAsk?>(null)
-    val bulkDownloadAsk: StateFlow<BulkDownloadAsk?> = _bulkDownloadAsk.asStateFlow()
-
-    /**
-     * "Download all episodes" ([season] null) or "Download season" (only [season]'s episodes). Asks
-     * first, saying how many, because one press queues every file of the show and can fill the box.
-     */
-    fun askBulkDownload(series: SeriesEntity, season: Int?) {
-        viewModelScope.launch {
-            val episodes = seriesDao.episodesBySeries(series.id).first().count { season == null || it.seasonNumber == season }
-            if (episodes > 0) _bulkDownloadAsk.value = BulkDownloadAsk(series, season, episodes)
-        }
-    }
-
-    fun answerBulkDownload(confirmed: Boolean) {
-        val ask = _bulkDownloadAsk.value ?: return
-        _bulkDownloadAsk.value = null
-        if (confirmed) downloadEpisodes(ask.series, ask.season)
-    }
-
-    private fun downloadEpisodes(series: SeriesEntity, season: Int?) {
-        val showDir = StorageAccess.sanitize(series.name)
-        viewModelScope.launch {
-            val pid = currentProfileId() ?: return@launch
-            if (!app.done.dynamic.core.content.AdultCategoryClassifier.allows(pid, series.categoryId, profileDao, categoryDao) || customize.sealsCategory(pid, series.categoryId)) return@launch
-            seriesDao.episodesBySeries(series.id).first().filter { season == null || it.seasonNumber == season }.forEach { ep ->
-                val ext = ep.containerExt ?: StorageAccess.extOf(ep.streamUrl)
-                downloadManager.enqueue(
-                    profileId = pid,
-                    mediaType = MediaType.EPISODE,
-                    itemId = ep.id,
-                    title = ep.name.takeIf { it.isNotBlank() } ?: series.name,
-                    posterUrl = series.posterUrl,
-                    streamUrl = ep.streamUrl,
-                    relativeDir = MediaFolders.seasonDir(showDir, ep.seasonNumber),
-                    fileName = "${StorageAccess.sanitize(ep.name.ifBlank { "episode-${ep.episodeNumber}" })}.$ext",
-                )
-            }
-        }
     }
 
     fun toggleFavorite(s: SeriesEntity) {

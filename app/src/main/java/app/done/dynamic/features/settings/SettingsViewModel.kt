@@ -36,14 +36,12 @@ import app.done.dynamic.core.sync.SyncContentTypes
 import app.done.dynamic.core.sync.SyncCounts
 import app.done.dynamic.core.sync.SyncScopeChoice
 import app.done.dynamic.core.sync.SyncWarning
-import app.done.dynamic.core.stalker.stalkerCredentials
 import app.done.dynamic.core.util.FriendlySyncFailure
 import app.done.dynamic.core.util.classifySyncFailure
 import app.done.dynamic.core.sync.work.CatalogSyncState
 import app.done.dynamic.core.sync.work.CatalogSyncScheduler
 import app.done.dynamic.core.database.dao.resolveExistingProfileId
 import app.done.dynamic.core.database.entity.nameKeyOf
-import app.done.dynamic.core.launcher.LauncherIntegrationRepository
 import app.done.dynamic.core.settings.ChNavLimits
 import app.done.dynamic.core.settings.EpgRefresh
 import app.done.dynamic.core.settings.PanelSection
@@ -70,11 +68,8 @@ class SettingsViewModel(
     private val userDataWriter: app.done.dynamic.core.backup.UserDataWriter,
     private val epgRepository: app.done.dynamic.core.repository.EpgRepository,
     private val epgSourceStore: app.done.dynamic.core.epg.EpgSourceStore,
-    private val launcherIntegrationRepository: LauncherIntegrationRepository,
     private val catalogSyncScheduler: CatalogSyncScheduler,
     private val okHttpClient: okhttp3.OkHttpClient,
-    private val stalkerAuth: app.done.dynamic.core.stalker.StalkerAuthManager,
-    private val stalkerClient: app.done.dynamic.core.stalker.StalkerClient,
     private val xtreamClient: app.done.dynamic.core.parser.XtreamClient,
     private val sourceTester: app.done.dynamic.core.repository.SourceTester,
     private val vodEngineStore: app.done.dynamic.core.player.VodEngineStore,
@@ -103,7 +98,6 @@ class SettingsViewModel(
             // deletion so a local sync does not hand the cleared history straight back.
             userDataWriter.clearHistory(pid, type)
             // Rebuild the Android TV home cards so the cleared items also leave the system Continue Watching row.
-            runCatching { launcherIntegrationRepository.refreshProfile(pid) }
         }
     }
 
@@ -162,17 +156,7 @@ class SettingsViewModel(
             app.done.dynamic.core.model.SourceType.XTREAM -> xtreamClient.accountExpiryMs(s)?.let {
                 java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(it))
             }
-            app.done.dynamic.core.model.SourceType.STALKER ->
-                s.mac?.let { app.done.dynamic.core.stalker.StalkerClient.canonicalizeMac(it) }?.let { mac ->
-                    val creds = s.stalkerCredentials(mac)
-                    stalkerAuth.withAuthRetry(creds) { session ->
-                        val info = runCatching {
-                            stalkerClient.getAccountInfo(session.apiBase, mac, session.token, creds.userAgent)
-                        }.getOrDefault(emptyMap())
-                        app.done.dynamic.core.stalker.stalkerExpiryOf(info)
-                            ?: app.done.dynamic.core.stalker.stalkerExpiryOf(session.profile)
-                    }
-                }
+            app.done.dynamic.core.model.SourceType.STALKER -> null
             else -> null
         }
     }.getOrNull()
@@ -407,7 +391,6 @@ class SettingsViewModel(
             if (enabled) {
                 refreshActiveTvHome(allowBrowsableRequest = true)
             } else {
-                profileDao.getAllOnce().forEach { profile -> launcherIntegrationRepository.clearProfile(profile.id) }
             }
         }
     }
@@ -546,13 +529,7 @@ class SettingsViewModel(
 
     // External player is per-section (Live TV / Movies / Series) — the settings row opens a popup with
     // one toggle each rather than a single global On/Off.
-    val externalPlayerLive: StateFlow<Boolean> = settings.externalPlayerLive.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-    val externalPlayerMovies: StateFlow<Boolean> = settings.externalPlayerMovies.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-    val externalPlayerSeries: StateFlow<Boolean> = settings.externalPlayerSeries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    fun setExternalPlayer(section: SettingsRepository.ExternalPlayerSection, enabled: Boolean) {
-        viewModelScope.launch { settings.setExternalPlayer(section, enabled) }
-    }
 
     /** The Settings rows pinned to the Quick group, in display order. */
     val quickPinnedKeys: StateFlow<List<String>> =
@@ -699,10 +676,10 @@ class SettingsViewModel(
         settings.recordingReserveConnection.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
     fun setRecordingReserveConnection(reserve: Boolean) { viewModelScope.launch { settings.setRecordingReserveConnection(reserve) } }
     val recordingPreRollMinutes: StateFlow<Int> = settings.recordingPreRollMinutes
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), app.done.dynamic.core.recording.RecordingSchedule.DEFAULT_PRE_ROLL_MINUTES)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 2)
     fun setRecordingPreRollMinutes(minutes: Int) { viewModelScope.launch { settings.setRecordingPreRollMinutes(minutes) } }
     val recordingPostRollMinutes: StateFlow<Int> = settings.recordingPostRollMinutes
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), app.done.dynamic.core.recording.RecordingSchedule.DEFAULT_POST_ROLL_MINUTES)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 5)
     fun setRecordingPostRollMinutes(minutes: Int) { viewModelScope.launch { settings.setRecordingPostRollMinutes(minutes) } }
 
     val chNavEnabled: StateFlow<Boolean> = settings.chNavEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
@@ -970,7 +947,7 @@ class SettingsViewModel(
         settings.reminderMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), app.done.dynamic.core.settings.SettingsRepository.ReminderMode.ASK)
     fun setReminderMode(mode: app.done.dynamic.core.settings.SettingsRepository.ReminderMode) { viewModelScope.launch { settings.setReminderMode(mode) } }
     val reminderLeadMinutes: StateFlow<Int> =
-        settings.reminderLeadMinutes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), app.done.dynamic.core.reminder.ReminderSchedule.DEFAULT_LEAD_MINUTES)
+        settings.reminderLeadMinutes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 5)
     fun setReminderLeadMinutes(minutes: Int) { viewModelScope.launch { settings.setReminderLeadMinutes(minutes) } }
     /** Live TV's Stage-layout widths: the categories sheet on its own, list + preview = 100. */
     val liveStageWidths: StateFlow<app.done.dynamic.core.settings.LiveStageWidths?> =
@@ -1256,7 +1233,6 @@ class SettingsViewModel(
             _deletingSourceIds.value = _deletingSourceIds.value + source.id
             try {
                 catalogSyncScheduler.cancelSync(source.id)
-                stalkerAuth.invalidate(source.id)
                 // NonCancellable: once confirmed, finish the cascade even if the user leaves the
                 // screen mid-delete — an interrupted half-deleted source is worse than a short wait.
                 withContext(NonCancellable) {
@@ -1280,11 +1256,7 @@ class SettingsViewModel(
     }
 
 
-    private suspend fun refreshActiveTvHome(allowBrowsableRequest: Boolean = true) {
-        val pid = profileDao.resolveExistingProfileId(settings.activeProfileId.first()) ?: return
-        Log.d(TAG, "refreshActiveTvHome profile=$pid allowBrowsable=$allowBrowsableRequest")
-        launcherIntegrationRepository.refreshProfile(pid, allowBrowsableRequest)
-    }
+    private suspend fun refreshActiveTvHome(allowBrowsableRequest: Boolean = true) = Unit
 
     // --- Global proxy (Approach 1 — one app-wide HTTP proxy) ---
 

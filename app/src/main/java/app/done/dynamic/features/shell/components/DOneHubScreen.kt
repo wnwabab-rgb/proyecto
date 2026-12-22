@@ -37,7 +37,6 @@ import app.done.dynamic.core.model.SourceType
 import app.done.dynamic.core.parser.XtreamAccountCache
 import app.done.dynamic.core.parser.XtreamClient
 import app.done.dynamic.core.settings.ClockColors
-import app.done.dynamic.core.weather.WeatherInfo
 import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.stage.StageFocus
 import app.done.dynamic.ui.stage.StageSurface
@@ -62,8 +61,6 @@ fun DOneHubScreen(
     showSports: Boolean,
     showRadio: Boolean,
     vodSyncing: Boolean,
-    weatherInfo: WeatherInfo?,
-    weatherFahrenheit: Boolean,
     clockColors: ClockColors,
     onOpenLiveTv: () -> Unit,
     onOpenLibrary: () -> Unit,

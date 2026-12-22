@@ -55,11 +55,7 @@ import org.koin.compose.koinInject
 import androidx.tv.material3.Text
 import app.done.dynamic.R
 import app.done.dynamic.core.database.entity.ChannelEntity
-import app.done.dynamic.core.launcher.LauncherDeepLink
 import app.done.dynamic.core.nav.MainSection
-import app.done.dynamic.core.launcher.LauncherIntegrationRepository
-import app.done.dynamic.core.launcher.LauncherLaunch
-import app.done.dynamic.features.categorylock.rememberDueReminder
 import app.done.dynamic.features.epg.EpgScreen
 import app.done.dynamic.features.home.HomeScreen
 import app.done.dynamic.features.home.HomeViewModel
@@ -129,11 +125,7 @@ fun DOneShell(
     playlists: List<app.done.dynamic.core.database.entity.SourceEntity> = emptyList(),
     activePlaylistId: Long = -1L,
     onSelectPlaylist: (Long) -> Unit = {},
-    weatherInfo: app.done.dynamic.core.weather.WeatherInfo? = null,
-    weatherFahrenheit: Boolean = false,
     activeProfileId: Long?,
-    pendingDeepLink: LauncherDeepLink?,
-    onDeepLinkConsumed: () -> Unit,
     isOffline: Boolean = false,
     onExitApp: () -> Unit,
     onSwitchProfile: () -> Unit,
@@ -297,7 +289,6 @@ fun DOneShell(
     // Audio focus + MediaSession. This is the only place that knows which engine currently owns
     // the speaker, so it hands that engine over and takes it back when the player closes.
     val playbackSession = koinInject<app.done.dynamic.player.PlaybackSession>()
-    val launcherIntegrationRepository = koinInject<LauncherIntegrationRepository>()
     val homeVm = org.koin.androidx.compose.koinViewModel<HomeViewModel>()
     val movieVm = org.koin.androidx.compose.koinViewModel<MovieViewModel>()
     val seriesVm = org.koin.androidx.compose.koinViewModel<SeriesViewModel>()
@@ -423,7 +414,6 @@ fun DOneShell(
             extraTab = null
         }
     }
-    val playerRecording by liveVm.playerRecording.collectAsStateWithLifecycle()
     val overlayProgrammes by liveVm.nowProgrammes.collectAsStateWithLifecycle()
     val overlayFavoriteIds by liveVm.favoriteIds.collectAsStateWithLifecycle()
     val overlayPlaylistMarks by liveVm.playlistMarks.collectAsStateWithLifecycle()
@@ -574,37 +564,7 @@ fun DOneShell(
                 restoreFocus = true
             }
             app.done.dynamic.core.settings.StartupMode.SPECIFIC_CHANNEL -> {
-                val ref = resumeSettings.startupChannel(pid).first()
-                var launch: LauncherLaunch? = null
-                if (ref != null) {
-                    if (!ref.remoteId.isNullOrBlank()) {
-                        launch = launcherIntegrationRepository.resolveLaunch(
-                            pid,
-                            LauncherDeepLink.Live(sourceId = ref.sourceId, remoteId = ref.remoteId),
-                        )
-                    }
-                    if (launch == null) {
-                        launch = launcherIntegrationRepository.resolveLaunch(
-                            pid,
-                            LauncherDeepLink.Live(sourceId = ref.sourceId, name = ref.name),
-                        )
-                    }
-                    if (launch == null && ref.itemId > 0L) {
-                        launch = launcherIntegrationRepository.resolveLaunch(
-                            pid,
-                            LauncherDeepLink.Live(sourceId = ref.sourceId, itemId = ref.itemId),
-                        )
-                    }
-                }
-                val channel = (launch as? LauncherLaunch.Live)?.channel
-                if (channel != null && liveVm.isVisibleToActiveProfile(channel) && playerMode == PlayerMode.NONE) {
-                    zapSource = MainSection.LIVE_TV
-                    liveVm.watchFullscreen(channel, emptyList())
-                    playerMode = PlayerMode.FULLSCREEN
-                } else {
-                    onSelectSection(MainSection.HOME)
-                    localSubToast.show(startupChannelUnavailable)
-                }
+                onSelectSection(MainSection.HOME)
             }
             app.done.dynamic.core.settings.StartupMode.HOME -> Unit
         }
@@ -798,9 +758,9 @@ fun DOneShell(
                     app.done.dynamic.features.home.ContinueKind.LIVE ->
                         if (liveVm.ensurePlayingByIdAsync(target.channelId)) openFullscreen(MainSection.LIVE_TV)
                     app.done.dynamic.features.home.ContinueKind.MOVIE ->
-                        if (movieVm.playByIdAsync(target.movieId, target.positionMs) && !movieVm.externalPlayerOn.value) openFullscreen(MainSection.MOVIES)
+                        if (movieVm.playByIdAsync(target.movieId, target.positionMs)) openFullscreen(MainSection.MOVIES)
                     app.done.dynamic.features.home.ContinueKind.EPISODE ->
-                        if (seriesVm.playFromHomeAsync(target.seriesId, target.episodeId, target.positionMs) && !seriesVm.externalPlayerOn.value) openFullscreen(MainSection.SERIES)
+                        if (seriesVm.playFromHomeAsync(target.seriesId, target.episodeId, target.positionMs)) openFullscreen(MainSection.SERIES)
                 }
             }
         }
@@ -845,46 +805,7 @@ fun DOneShell(
             localSubToast.show(shortcutRes.getString(said, app.done.dynamic.core.live.ProviderTags.parse(name).name))
         }
     }
-    val recordOrDownloadByShortcut: () -> Unit = {
-        val full = playerMode == PlayerMode.FULLSCREEN
-        when (shortcutSection) {
-            MainSection.LIVE_TV -> previewChannel?.let { ch ->
-                scope.launch {
-                    val name = app.done.dynamic.core.live.ProviderTags.parse(ch.name).name
-                    when (val r = liveVm.toggleRecordingNow(ch)) {
-                        app.done.dynamic.features.live.LiveViewModel.RecordToggle.Started ->
-                            localSubToast.show(shortcutRes.getString(R.string.recording_pill_line, name))
-                        app.done.dynamic.features.live.LiveViewModel.RecordToggle.Stopped ->
-                            localSubToast.show(shortcutRes.getString(R.string.recording_stopped_named, name))
-                        is app.done.dynamic.features.live.LiveViewModel.RecordToggle.Refused ->
-                            localSubToast.show(r.grant.displayText(shortcutRes))
-                        app.done.dynamic.features.live.LiveViewModel.RecordToggle.Failed -> Unit
-                    }
-                }
-            }
-            MainSection.MOVIES -> (if (full) playingMovie else movieVm.selectedMovie.value)?.let { m ->
-                scope.launch {
-                    if (!resumeSettings.activeDownloadsAllowed.first()) return@launch
-                    movieVm.download(m)
-                    localSubToast.show(shortcutRes.getString(R.string.sync_status_download, m.name))
-                }
-            }
-            // In the player, the episode on screen; in the list, the show — which asks first, saying how
-            // many files that is, as its own Download all does.
-            MainSection.SERIES -> scope.launch {
-                if (!resumeSettings.activeDownloadsAllowed.first()) return@launch
-                if (full) {
-                    seriesVm.playingEpisode()?.let { ep ->
-                        seriesVm.downloadEpisode(ep)
-                        localSubToast.show(shortcutRes.getString(R.string.sync_status_download, ep.name.ifBlank { playingSeries?.name.orEmpty() }))
-                    }
-                } else {
-                    seriesVm.selectedSeries.value?.let { seriesVm.askBulkDownload(it, null) }
-                }
-            }
-            else -> Unit
-        }
-    }
+    val recordOrDownloadByShortcut: () -> Unit = {}
     val dispatchRemoteShortcut: (RemoteShortcutAction) -> Unit = { action ->
         when (action) {
             RemoteShortcutAction.OPEN_HOME -> openShortcutSection(MainSection.HOME)
@@ -938,49 +859,6 @@ fun DOneShell(
         app.done.dynamic.core.util.Perf.stamp("shell-composed")
         withFrameNanos { }
         if (!inHub) focusRail()
-    }
-
-    LaunchedEffect(pendingDeepLink, activeProfileId) {
-        val deepLink = pendingDeepLink ?: return@LaunchedEffect
-        val pid = activeProfileId ?: return@LaunchedEffect
-        if (pid < 0) return@LaunchedEffect
-        inHub = false
-        when (deepLink) {
-            LauncherDeepLink.OpenLiveSection -> {
-                onSelectSection(MainSection.LIVE_TV)
-                onDeepLinkConsumed()
-            }
-            else -> when (val launch = launcherIntegrationRepository.resolveLaunch(pid, deepLink)) {
-                is LauncherLaunch.Movie -> {
-                    onSelectSection(MainSection.MOVIES)
-                    movieVm.play(launch.movie, launch.startPositionMs)
-                    openFullscreen(MainSection.MOVIES)
-                    onDeepLinkConsumed()
-                }
-                is LauncherLaunch.Episode -> {
-                    onSelectSection(MainSection.SERIES)
-                    seriesVm.playEpisodeQueue(launch.show, launch.queue, launch.episode, launch.startPositionMs)
-                    openFullscreen(MainSection.SERIES)
-                    onDeepLinkConsumed()
-                }
-                is LauncherLaunch.Live -> {
-                    onSelectSection(MainSection.LIVE_TV)
-                    // A launcher tile has no browse rail, so arm the channel's provider context before
-                    // opening the player. A bare ensurePlaying() leaves CH+/CH- with no list to step through.
-                    liveVm.watchFullscreen(launch.channel, emptyList())
-                    openFullscreen(MainSection.LIVE_TV)
-                    onDeepLinkConsumed()
-                }
-                is LauncherLaunch.Series -> {
-                    onSelectSection(MainSection.SERIES)
-                    seriesVm.openSeries(launch.show)
-                    onDeepLinkConsumed()
-                }
-                null -> {
-                    onDeepLinkConsumed()
-                }
-            }
-        }
     }
 
     // Stop a leftover live preview when you leave the Live section or the Guide, which previews through it
@@ -1290,8 +1168,6 @@ fun DOneShell(
                     showSports = false,
                     showRadio = hasRadioStations,
                     vodSyncing = activeSyncsNow.isNotEmpty(),
-                    weatherInfo = null,
-                    weatherFahrenheit = weatherFahrenheit,
                     clockColors = clockColors,
                     onOpenLiveTv = {
                         extraTab = null
@@ -1475,8 +1351,6 @@ fun DOneShell(
                     playlistInteractive = playlists.size > 1,
                     onPlaylistClick = { showPlaylistPicker = true },
                     pillsFocusable = false,
-                    weatherInfo = null,
-                    weatherFahrenheit = false,
                     clockColors = clockColors,
                     playlistDownFocusRequester = homeFirstRowFocus.takeIf { selectedSection == MainSection.HOME },
                     onPlaylistPillBounds = { playlistPillBounds = it },
@@ -1510,7 +1384,7 @@ fun DOneShell(
                     homeVm.stopPreview()
                     // Live TV set to play externally → the channel went to another app;
                     // don't mount the fullscreen player over it.
-                    if (!liveVm.externalPlayerOn.value) playerMode = PlayerMode.FULLSCREEN
+                    playerMode = PlayerMode.FULLSCREEN
                 }
                 val guidePlayCatchup: (ChannelEntity, app.done.dynamic.core.database.entity.EpgProgrammeEntity) -> Unit = { ch, prog ->
                     restoreFocus = false
@@ -1589,8 +1463,8 @@ fun DOneShell(
                             },
                             // The same paths Home uses, so the engine ladder, resume and Continue all apply.
                             onPlayChannel = { id -> scope.launch { if (liveVm.ensurePlayingByIdAsync(id)) openFullscreen(MainSection.LIVE_TV) } },
-                            onPlayMovie = { id, pos -> scope.launch { if (movieVm.playByIdAsync(id, pos) && !movieVm.externalPlayerOn.value) openFullscreen(MainSection.MOVIES) } },
-                            onPlayEpisode = { seriesId, epId, pos -> scope.launch { if (seriesVm.playFromHomeAsync(seriesId, epId, pos) && !seriesVm.externalPlayerOn.value) openFullscreen(MainSection.SERIES) } },
+                            onPlayMovie = { id, pos -> scope.launch { if (movieVm.playByIdAsync(id, pos)) openFullscreen(MainSection.MOVIES) } },
+                            onPlayEpisode = { seriesId, epId, pos -> scope.launch { if (seriesVm.playFromHomeAsync(seriesId, epId, pos)) openFullscreen(MainSection.SERIES) } },
                             onOpenSeries = { id -> seriesVm.openSeriesById(id); restoreFocus = true; onSelectSection(MainSection.SERIES) },
                             onPlayRadio = { st -> extraTab = app.done.dynamic.features.shell.components.ShellExtraTab.RADIO; liveVm.playRadioInPlace(st) },
                             onChildFocused = { focusedLayer = ShellLayer.CONTENT },
@@ -1629,8 +1503,8 @@ fun DOneShell(
                             seriesVm = seriesVm,
                             // Skip the fullscreen player when the global external-player toggle is on
                             // (mounting it spins up mpv even though playback went to the external app).
-                            onPlayMovie = { id, pos -> scope.launch { if (movieVm.playByIdAsync(id, pos) && !movieVm.externalPlayerOn.value) openFullscreen(MainSection.MOVIES) } },
-                            onPlayEpisode = { seriesId, epId, pos -> scope.launch { if (seriesVm.playFromHomeAsync(seriesId, epId, pos) && !seriesVm.externalPlayerOn.value) openFullscreen(MainSection.SERIES) } },
+                            onPlayMovie = { id, pos -> scope.launch { if (movieVm.playByIdAsync(id, pos)) openFullscreen(MainSection.MOVIES) } },
+                            onPlayEpisode = { seriesId, epId, pos -> scope.launch { if (seriesVm.playFromHomeAsync(seriesId, epId, pos)) openFullscreen(MainSection.SERIES) } },
                             onPlayChannel = { id, zap -> scope.launch { if (liveVm.ensurePlayingByIdAsync(id, zap)) openFullscreen(MainSection.LIVE_TV) } },
                             onActivateTrending = { selected, onUnavailable ->
                                 scope.launch {
@@ -1638,7 +1512,7 @@ fun DOneShell(
                                         is TrendingHomeItem.Movie -> {
                                             val played = movieVm.playByIdAsync(current.movie.id)
                                             if (!played) onUnavailable()
-                                            else if (!movieVm.externalPlayerOn.value) openFullscreen(MainSection.MOVIES)
+                                            else openFullscreen(MainSection.MOVIES)
                                         }
                                         is TrendingHomeItem.Series -> {
                                             seriesVm.openSeries(current.series)
@@ -2029,7 +1903,7 @@ fun DOneShell(
                     // becomes tile 1 and the grid takes over. Everything it needs is already tuned.
                     onMultiview = null,
                     onRecordThis = null,
-                    recordingThis = playerRecording != null,
+                    recordingThis = false,
                     onOpenHistoryList = if (isTunedLive) { { showHistoryList = true } } else null,
                     onRewindLive = if (isTunedLive && canRewindLive) liveVm::rewindLive else null,
                     onForwardLive = if (isTunedLive) liveVm::forwardLive else null,
@@ -2206,39 +2080,9 @@ fun DOneShell(
                     )
                 }
 
-                // Programme reminders: when one comes up, ask to switch, switch, or only say so (the
-                // Programme reminders setting) — over whatever is on screen, the player included.
-                val reminderManager = koinInject<app.done.dynamic.core.reminder.ReminderManager>()
-                val reminderMode by settingsRepo.reminderMode.collectAsStateWithLifecycle(app.done.dynamic.core.settings.SettingsRepository.ReminderMode.ASK)
-                val dueReminder = rememberDueReminder(activeProfileId)
-                val watchReminder: (app.done.dynamic.core.database.entity.ReminderEntity) -> Unit = { r ->
-                    scope.launch {
-                        reminderManager.dismiss(r.id)
-                        if (liveVm.ensurePlayingByIdAsync(r.channelId)) openFullscreen(MainSection.LIVE_TV)
-                    }
-                }
-                val reminderText = dueReminder?.let { listOf(it.title, app.done.dynamic.features.epg.reminderEyebrow(it)).joinToString(" · ") }
-                LaunchedEffect(dueReminder?.id, reminderMode) {
-                    val r = dueReminder ?: return@LaunchedEffect
-                    when (reminderMode) {
-                        app.done.dynamic.core.settings.SettingsRepository.ReminderMode.SWITCH -> watchReminder(r)
-                        app.done.dynamic.core.settings.SettingsRepository.ReminderMode.NOTIFY -> {
-                            reminderText?.let(localSubToast::show)
-                            reminderManager.dismiss(r.id)
-                        }
-                        app.done.dynamic.core.settings.SettingsRepository.ReminderMode.ASK -> Unit
-                    }
-                }
-                if (dueReminder != null && reminderMode == app.done.dynamic.core.settings.SettingsRepository.ReminderMode.ASK) {
-                    app.done.dynamic.features.epg.ReminderPrompt(
-                        reminder = dueReminder,
-                        onWatch = { watchReminder(dueReminder) },
-                        onDismiss = { scope.launch { reminderManager.dismiss(dueReminder.id) } },
-                    )
-                }
                 // Back on a channel whose saved copy was kept: continue from there, or stay live.
                 val timeshiftResumeAt by liveVm.timeshiftResumeAt.collectAsStateWithLifecycle()
-                if (isFull && timeshiftResumeAt != null) {
+                if (timeshiftResumeAt != null) {
                     app.done.dynamic.ui.components.TimeshiftResumeDialog(
                         onResume = liveVm::resumeTimeshift,
                         onGoLive = liveVm::dismissTimeshiftResume,

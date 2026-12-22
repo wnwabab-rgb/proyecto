@@ -202,13 +202,11 @@ fun MoviesScreen(
     val contextFocus = remember { FocusRequester() }
     val selectedProgress by vm.selectedProgress.collectAsStateWithLifecycle()
     val movieProgress by vm.movieProgress.collectAsStateWithLifecycle()
-    val downloadStates by vm.downloadStates.collectAsStateWithLifecycle()
     val movies = vm.movies.collectAsLazyPagingItems()
     val resumeMode by vm.resumeMode.collectAsStateWithLifecycle()
     // Global external-player toggle: never mount the fullscreen in-app player (it spins up mpv)
     // when playback is handed to an external app.
-    val externalPlayerOn by vm.externalPlayerOn.collectAsStateWithLifecycle()
-    val goFullscreen: () -> Unit = { if (!externalPlayerOn) onFullscreen() }
+    val goFullscreen: () -> Unit = { onFullscreen() }
 
     val selectedIndex = railItems.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
     val selectedItem = railItems.getOrNull(selectedIndex)
@@ -1226,8 +1224,8 @@ fun MoviesScreen(
             playFocus = detailPlayFocus,
             vm = vm,
             isFavorite = movie.id in favoriteIds,
-            downloadsAllowed = true,
-            isDownloaded = downloadStates[movie.id] != null,
+            downloadsAllowed = false,
+            isDownloaded = false,
             progressMs = detailProgressMs,
             durationMs = detailDurationMs,
             onPlay = {
@@ -1245,11 +1243,11 @@ fun MoviesScreen(
             },
             onPlayVariant = { variant ->
                 vm.playVariant(movie, variant, 0L)
-                if (!vm.externalPlayerOn.value) onFullscreen()
+                onFullscreen()
             },
             onTrailer = { key -> trailerTitle = movie.name; trailerVideoKey = key },
             onToggleFavorite = { vm.toggleFavorite(movie) },
-            onDownload = { vm.download(movie) },
+            onDownload = {},
             onOpenRelated = { rel -> vm.openMovie(rel, pushToBackStack = true) },
             onFilterGenre = { g ->
                 vm.clearCatalogFilter()

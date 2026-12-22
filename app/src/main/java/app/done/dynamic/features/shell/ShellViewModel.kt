@@ -25,11 +25,8 @@ import app.done.dynamic.core.customize.CustomizationStore
 import app.done.dynamic.core.nav.MainSection
 import app.done.dynamic.core.nav.NavVisibility
 import app.done.dynamic.core.network.ConnectivityObserver
-import app.done.dynamic.core.weather.WeatherInfo
-import app.done.dynamic.core.weather.WeatherRepository
 import app.done.dynamic.core.database.dao.resolveExistingProfileId
 import app.done.dynamic.core.repository.SourceRepository
-import app.done.dynamic.core.launcher.LauncherIntegrationRepository
 import app.done.dynamic.core.settings.SettingsRepository
 import app.done.dynamic.core.theme.AccentColor
 import app.done.dynamic.core.theme.FontCustomization
@@ -45,10 +42,8 @@ class ShellViewModel(
     private val sourceRepository: SourceRepository,
     private val profileDao: app.done.dynamic.core.database.dao.ProfileDao,
     connectivity: ConnectivityObserver,
-    private val launcherIntegrationRepository: LauncherIntegrationRepository,
     private val epgMigration: app.done.dynamic.core.epg.EpgMigration,
     private val autoRefresh: app.done.dynamic.core.sync.AutoRefresh,
-    private val weatherRepository: WeatherRepository,
     private val navVisibility: NavVisibility,
     private val profiles: app.done.dynamic.core.profile.ProfileManager,
     private val catalogSyncScheduler: app.done.dynamic.core.sync.work.CatalogSyncScheduler,
@@ -90,8 +85,7 @@ class ShellViewModel(
                         runCatching { profiles.deduplicateKidsProfiles() }
                     }
                     if (pid >= 0 && settings.androidTvHomeEnabled.first()) {
-                        runCatching { launcherIntegrationRepository.refreshProfile(pid, allowBrowsableRequest = true) }
-                    }
+                            }
                 }
         }
     }
@@ -261,16 +255,7 @@ class ShellViewModel(
         }
     }
 
-    /**
-     * Weather chip. Refreshes when connectivity returns, cached 30 min by repository.
-     * Gated by the "Show weather" setting (OFF hides the chip) and honouring a manual location
-     * override so users on a VPN get their real city instead of the VPN server's.
-     */
-    val weather: StateFlow<WeatherInfo?> = MutableStateFlow<WeatherInfo?>(null).asStateFlow()
 
-    /** °F display for the weather chip (default °C). */
-    val weatherFahrenheit: StateFlow<Boolean> = settings.weatherFahrenheit
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** null = still loading; < 0 = first run (show setup wizard); >= 0 = active profile (show shell). */
     val activeProfileId: StateFlow<Long?> = settings.activeProfileId

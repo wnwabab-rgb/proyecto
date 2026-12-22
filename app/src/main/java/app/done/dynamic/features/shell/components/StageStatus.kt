@@ -33,7 +33,6 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import app.done.dynamic.R
 import app.done.dynamic.core.settings.ClockColors
-import app.done.dynamic.core.weather.WeatherInfo
 import app.done.dynamic.ui.components.DOneIcon
 import app.done.dynamic.ui.theme.LocalStagePalette
 import app.done.dynamic.ui.theme.StageColors
@@ -58,8 +57,6 @@ fun StageStatusCluster(
     playlistInteractive: Boolean,
     onPlaylistClick: () -> Unit,
     pillsFocusable: Boolean,
-    weatherInfo: WeatherInfo?,
-    weatherFahrenheit: Boolean,
     clockColors: ClockColors,
     modifier: Modifier = Modifier,
     playlistDownFocusRequester: FocusRequester? = null,
@@ -73,11 +70,11 @@ fun StageStatusCluster(
         if (audioBar != null) {
             audioBar()
         }
-        StageClock(weatherInfo, weatherFahrenheit, clockColors)
+        StageClock(clockColors)
     }
 }
 
-val LocalClockWeather = staticCompositionLocalOf<Pair<WeatherInfo?, Boolean>> { null to false }
+val LocalClockWeather = staticCompositionLocalOf<Pair<Any?, Boolean>> { null to false }
 
 @Composable
 fun clockColor(stored: String, default: Color): Color = when (stored) {
@@ -87,7 +84,7 @@ fun clockColor(stored: String, default: Color): Color = when (stored) {
 }
 
 @Composable
-fun StageClock(weatherInfo: WeatherInfo?, fahrenheit: Boolean, colors: ClockColors) {
+fun StageClock(colors: ClockColors) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }

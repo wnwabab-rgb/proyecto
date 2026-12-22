@@ -496,40 +496,22 @@ internal fun guideProgrammeActions(
     onPlayFromStart: () -> Unit,
     onEpgOffset: () -> Unit,
 ): GuideProgrammeActions {
-    val recordingRows by vm.recordingRows.collectAsStateWithLifecycle()
-    val reminderRows by vm.reminderRows.collectAsStateWithLifecycle()
     val favoriteIds by vm.favoriteChannelIds.collectAsStateWithLifecycle()
     val catchupPlayer by vm.catchupPlayer.collectAsStateWithLifecycle()
-    val recording = remember(recordingRows, ch.id, p.startMs) { vm.recordingFor(ch, p) }
-    val seriesRule by androidx.compose.runtime.produceState<app.done.dynamic.core.database.entity.RecordingRuleEntity?>(null, ch.id, p.title, recordingRows) {
-        value = vm.seriesRuleFor(ch, p)
-    }
     val canCatchup = vm.canCatchup(ch, p, now)
-    val upcoming = p.stopMs > now
-    val status = recording?.status
     return GuideProgrammeActions(
-        reminderSet = reminderRows.any { it.channelId == ch.id && it.startMs == p.startMs },
-        onReminder = if (p.startMs > now) ({ vm.toggleReminder(ch, p) }) else null,
+        reminderSet = false,
+        onReminder = null,
         onWatchChannel = onWatch,
         onWatchFromStart = if (canCatchup) onPlayFromStart else null,
         startsAt = p.startMs,
         catchupPlayer = catchupPlayer,
         onCatchupPlayer = vm::setCatchupPlayer,
-        recordLabel = stringResource(
-            when (status) {
-                app.done.dynamic.core.model.RecordingStatus.RECORDING -> R.string.recording_stop
-                app.done.dynamic.core.model.RecordingStatus.SCHEDULED -> R.string.common_cancel
-                else -> R.string.recording_record
-            },
-        ),
-        onRecord = when (status) {
-            app.done.dynamic.core.model.RecordingStatus.RECORDING -> ({ vm.stopRecording(recording) })
-            app.done.dynamic.core.model.RecordingStatus.SCHEDULED -> ({ vm.cancelRecording(recording) })
-            else -> if (upcoming) ({ vm.record(ch, p) }) else null
-        },
-        seriesActive = seriesRule != null,
-        onSeries = if (upcoming) ({ seriesRule?.let { vm.stopSeries(it) } ?: vm.recordSeries(ch, p) }) else null,
-        onRecordFromCatchup = if (!upcoming && canCatchup && recording == null) ({ vm.record(ch, p) }) else null,
+        recordLabel = "",
+        onRecord = null,
+        seriesActive = false,
+        onSeries = null,
+        onRecordFromCatchup = null,
         isFavorite = ch.id in favoriteIds,
         onFavorite = { vm.toggleFavoriteChannel(ch) },
         epgOffsetValue = vm.currentEpgShift(ch)?.let { app.done.dynamic.features.live.liveEpgShiftLabel(it) }
@@ -679,54 +661,7 @@ internal fun GuideCatchupChooser(onInternal: () -> Unit, onExternal: () -> Unit,
     GuideMenuHost(x = 750f, top = 400.mpx, width = 470.mpx, onDismiss = onDismiss) {
         StageMenuHeader(title = stringResource(R.string.settings_catchup_player), subtitle = stringResource(R.string.content_epg_player_choice_description))
         StageMenuItem(text = stringResource(R.string.content_epg_own_player), icon = DOneIcon.PLAY, onClick = { onDismiss(); onInternal() }, modifier = Modifier.focusRequester(focus))
-        StageMenuItem(text = stringResource(R.string.content_epg_external_player), icon = DOneIcon.EXTERNAL, onClick = { onDismiss(); onExternal() })
     }
 }
 
 @Composable
-internal fun reminderEyebrow(reminder: app.done.dynamic.core.database.entity.ReminderEntity): String = programmeEyebrow(
-    EpgProgrammeEntity(sourceId = 0, epgChannelId = "", startMs = reminder.startMs, stopMs = reminder.stopMs, title = reminder.title),
-    reminder.channelName,
-    System.currentTimeMillis(),
-)
-
-@Composable
-internal fun ReminderPrompt(
-    reminder: app.done.dynamic.core.database.entity.ReminderEntity,
-    onWatch: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val a = stageAccent
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(reminder.id) { delay(60); runCatching { focus.requestFocus() } }
-    BackHandler { onDismiss() }
-    val eyebrow = reminderEyebrow(reminder)
-    DOnePopup(onDismissRequest = onDismiss, stageLayout = true) {
-        Box(Modifier.fillMaxSize().background(StageColors.Scrim), contentAlignment = Alignment.Center) {
-            Column(
-                Modifier
-                    .width(760.mpx)
-                    .stageGlass(30.mpx, overContent = true)
-                    .padding(30.mpx)
-                    .trapAllFocusExit()
-                    .focusGroup(),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.mpx), verticalAlignment = Alignment.CenterVertically) {
-                    DOneIcon(DOneIcon.BELL, a.accent, Modifier.size(18.mpx))
-                    Text(eyebrow, style = stageText(18, 700, 0.02.em), color = a.accent, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Text(
-                    reminder.title, style = stageText(38, 800), color = StageColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 8.mpx, bottom = 24.mpx),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.mpx)) {
-                    StageButton(
-                        stringResource(R.string.content_epg_watch_channel), onClick = onWatch, icon = DOneIcon.LIVE_TV,
-                        height = 56.mpx, textSize = 19, modifier = Modifier.focusRequester(focus),
-                    )
-                    StageButton(stringResource(R.string.common_dismiss), onClick = onDismiss, height = 56.mpx, textSize = 19)
-                }
-            }
-        }
-    }
-}

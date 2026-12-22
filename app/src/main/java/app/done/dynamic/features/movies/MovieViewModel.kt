@@ -60,12 +60,10 @@ import app.done.dynamic.core.database.dao.ProfileDao
 import app.done.dynamic.core.database.dao.SourceDao
 import app.done.dynamic.core.database.dao.resolveExistingProfileId
 import app.done.dynamic.core.database.entity.ContentOrderEntity
-import app.done.dynamic.core.database.entity.DownloadEntity
 import app.done.dynamic.core.database.entity.FavoriteEntity
 import app.done.dynamic.core.database.entity.MovieEntity
 import app.done.dynamic.core.database.entity.PlaybackProgressEntity
 import app.done.dynamic.core.database.entity.WatchHistoryEntity
-import app.done.dynamic.core.launcher.LauncherIntegrationRepository
 import app.done.dynamic.core.model.MediaType
 import app.done.dynamic.core.util.throttleLatest
 import app.done.dynamic.core.customize.CategoryRestorePlan
@@ -73,7 +71,6 @@ import app.done.dynamic.core.customize.planCategoryRestore
 import app.done.dynamic.core.customize.restoreCategoryToDefault
 import app.done.dynamic.core.database.entity.nameKeyOf
 import app.done.dynamic.features.live.LiveRailItem
-import app.done.dynamic.core.download.DownloadManager
 import app.done.dynamic.core.storage.StorageAccess
 import app.done.dynamic.core.storage.MediaFolders
 import app.done.dynamic.core.repository.activeProfileSources
@@ -100,11 +97,8 @@ class MovieViewModel(
     private val settings: SettingsRepository,
     private val customize: CustomizationStore,
     private val player: DOnePlayer,
-    private val downloadManager: DownloadManager,
-    private val launcherIntegrationRepository: LauncherIntegrationRepository,
     private val contentOrderDao: ContentOrderDao,
     private val customCategoryDao: CustomCategoryDao,
-    private val externalPlayerLauncher: app.done.dynamic.core.player.ExternalPlayerLauncher,
     private val streamUrlResolver: app.done.dynamic.core.stalker.StreamUrlResolver,
     private val xtreamClient: app.done.dynamic.core.parser.XtreamClient,
 ) : ViewModel() {
@@ -1002,8 +996,6 @@ class MovieViewModel(
 
     /** Global "External player" toggle — screens must NOT open the fullscreen in-app player when on
      *  (mounting it spins up an mpv instance even though play() branched to the external app). */
-    val externalPlayerOn: StateFlow<Boolean> = settings.externalPlayerMovies
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _openFailed = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** A film whose playable link could not be made (a Stalker portal that would not answer). */
@@ -1026,28 +1018,6 @@ class MovieViewModel(
     }
 
     /** Long-press "Play with external player" — always external, regardless of the global toggle. */
-    fun playExternal(movie: MovieEntity) {
-        viewModelScope.launch {
-            val pid = currentProfileId()
-            if (pid != null && (!app.done.dynamic.core.content.AdultCategoryClassifier.allows(pid, movie.categoryId, profileDao, categoryDao) || customize.sealsCategory(pid, movie.categoryId))) return@launch
-            Log.d(TAG, "playExternal movieId=${movie.id}")
-            val url = resolvedUrlOrNull(movie) ?: return@launch
-            val source = sourceDao.getById(movie.sourceId)
-            externalPlayerLauncher.launch(
-                url = url,
-                title = movie.name,
-                userAgent = source?.userAgent,
-                httpHeaders = SourceOverrides.headersWithReferer(movie.httpHeaders, source),
-                startPositionMs = savedPositionMs(movie),
-            )
-            if (pid != null && settings.savesHistory(pid, MediaType.MOVIE)) {
-                runCatching {
-                    historyDao.record(WatchHistoryEntity(profileId = pid, mediaType = MediaType.MOVIE, itemId = movie.id))
-                }.onFailure { t -> Log.w(TAG, "external play history record failed movieId=${movie.id} profile=$pid", t) }
-            }
-        }
-    }
-
     fun play(movie: MovieEntity, startPositionMs: Long = 0) {
         viewModelScope.launch {
             val pid = currentProfileId()
@@ -1059,24 +1029,6 @@ class MovieViewModel(
             // A protected item cannot go to an external player: no standard intent extra
             // carries a licence URL, so the other app would open it and fail on the first segment.
             // Play it here instead, where the licence request can actually be made.
-            if (settings.externalPlayerMovies.first() && movie.drmConfig == null) {
-                Log.d(TAG, "play movieId=${movie.id} -> external player")
-                val url = resolvedUrlOrNull(movie) ?: return@launch
-                val source = sourceDao.getById(movie.sourceId)
-                externalPlayerLauncher.launch(
-                    url = url,
-                    title = movie.name,
-                    userAgent = source?.userAgent,
-                    httpHeaders = SourceOverrides.headersWithReferer(movie.httpHeaders, source),
-                    startPositionMs = startPositionMs, // the screen's Resume / Start over answer
-                )
-                if (pid != null && settings.savesHistory(pid, MediaType.MOVIE)) {
-                    runCatching {
-                        historyDao.record(WatchHistoryEntity(profileId = pid, mediaType = MediaType.MOVIE, itemId = movie.id))
-                    }.onFailure { t -> Log.w(TAG, "external play history record failed movieId=${movie.id} profile=$pid", t) }
-                }
-                return@launch
-            }
             val source = sourceDao.getById(movie.sourceId)
             val sourceUa = source?.userAgent
             // Stalker: mint the playable URL right before playback (create_link, type=vod). The stored
@@ -1188,31 +1140,6 @@ class MovieViewModel(
         play(movie, startPositionMs)
         return true
     }
-
-    /** Download states for the currently visible movies, keyed by movie id. */
-    val downloadStates: StateFlow<Map<Long, DownloadEntity>> = ctx
-        .flatMapLatest { c -> if (c.profileId < 0) flowOf(emptyList()) else downloadManager.observe(c.profileId) }
-        .map { list -> list.filter { it.mediaType == MediaType.MOVIE }.associateBy { it.itemId } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
-    fun download(movie: MovieEntity) {
-        viewModelScope.launch {
-            val pid = currentProfileId() ?: return@launch
-            if (!app.done.dynamic.core.content.AdultCategoryClassifier.allows(pid, movie.categoryId, profileDao, categoryDao) || customize.sealsCategory(pid, movie.categoryId)) return@launch
-            downloadManager.enqueue(
-                profileId = pid,
-                mediaType = MediaType.MOVIE,
-                itemId = movie.id,
-                title = movie.name,
-                posterUrl = movie.posterUrl,
-                streamUrl = movie.streamUrl,
-                relativeDir = MediaFolders.MOVIES,
-                fileName = "${StorageAccess.sanitize(movie.name)}.${movie.containerExt ?: StorageAccess.extOf(movie.streamUrl)}",
-            )
-        }
-    }
-
-
 
     fun toggleFavorite(movie: MovieEntity) {
         viewModelScope.launch {
@@ -1349,7 +1276,6 @@ class MovieViewModel(
                 }.onFailure { t ->
                     Log.w(TAG, "saveProgressNow progress save failed movieId=${m.id} profile=$pid", t)
                 }
-                launcherIntegrationRepository.publishMovieProgress(pid, m.id, pos, dur)
             }
         }
     }

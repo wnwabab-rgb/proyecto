@@ -113,9 +113,7 @@ class EpgViewModel(
     private val userDataWriter: app.done.dynamic.core.backup.UserDataWriter,
     private val categoryDao: app.done.dynamic.core.database.dao.CategoryDao,
     private val streamUrlResolver: app.done.dynamic.core.stalker.StreamUrlResolver,
-    private val externalPlayerLauncher: app.done.dynamic.core.player.ExternalPlayerLauncher,
     private val customCategoryDao: app.done.dynamic.core.database.dao.CustomCategoryDao,
-    private val recordings: app.done.dynamic.core.recording.RecordingManager,
     /** The provider-guide half of a row, for channels whose stored guide stops short — the app-wide
      *  reader Live TV uses too, so both screens share one cache. */
     private val liveEpgReader: app.done.dynamic.core.live.LiveEpgReader,
@@ -123,7 +121,6 @@ class EpgViewModel(
     private val epgActivity: app.done.dynamic.core.sync.EpgActivityTracker,
     /** "Recently watched" in the category list reads the same history Live TV does. */
     private val historyDao: app.done.dynamic.core.database.dao.HistoryDao,
-    private val reminderManager: app.done.dynamic.core.reminder.ReminderManager,
     private val archiveGuide: app.done.dynamic.core.epg.ArchiveGuideFiller,
 ) : ViewModel() {
 
@@ -146,100 +143,6 @@ class EpgViewModel(
      * The whole list rather than a per-programme lookup: the guide draws hundreds of cells and a
      * query each would be hundreds of queries. There are never many recordings.
      */
-    val recordingRows: StateFlow<List<app.done.dynamic.core.database.entity.RecordingEntity>> =
-        settings.activeProfileId
-            .flatMapLatest { pid -> if (pid < 0) flowOf(emptyList()) else recordings.observe(pid) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** The recording already covering this programme, if there is one. */
-    fun recordingFor(
-        channel: ChannelEntity,
-        programme: EpgProgrammeEntity,
-    ): app.done.dynamic.core.database.entity.RecordingEntity? = recordingRows.value.firstOrNull {
-        it.channelId == channel.id && it.programmeStartMs == programme.startMs &&
-            it.status != app.done.dynamic.core.model.RecordingStatus.CANCELLED
-    }
-
-    /**
-     * Record this programme — scheduled if it is still to come, pulled from the archive if it has
-     * already been on and the channel keeps one.
-     *
-     * A programme that has already finished and whose channel has no catch-up cannot be recorded at
-     * all; [canRecord] is what stops the button being offered for it.
-     */
-    fun record(channel: ChannelEntity, programme: EpgProgrammeEntity) {
-        viewModelScope.launch {
-            val pid = currentProfileId() ?: return@launch
-            val source = sourceDao.getById(channel.sourceId) ?: return@launch
-            val now = System.currentTimeMillis()
-            if (programme.stopMs <= now) {
-                recordings.recordFromArchive(
-                    profileId = pid,
-                    channel = channel,
-                    programme = programme,
-                    source = source,
-                    timeZone = settings.resolveCatchupTimeZone(source),
-                    xtream = xtream,
-                )
-                return@launch
-            }
-            val window = recordings.windowFor(programme.startMs, programme.stopMs)
-            recordings.schedule(
-                app.done.dynamic.core.database.entity.RecordingEntity(
-                    profileId = pid,
-                    sourceId = channel.sourceId,
-                    channelId = channel.id,
-                    channelName = channel.name,
-                    channelIconUrl = channel.logoUrl,
-                    epgChannelId = channel.epgChannelId,
-                    streamUrl = channel.streamUrl,
-                    httpHeaders = channel.httpHeaders,
-                    title = programme.title,
-                    description = programme.description,
-                    programmeStartMs = programme.startMs,
-                    programmeStopMs = programme.stopMs,
-                    startMs = window.first,
-                    stopMs = window.last,
-                ),
-            )
-        }
-    }
-
-    /**
-     * Whether Record can be offered for this programme at all: still to come, or already been on and
-     * within a catch-up channel's archive.
-     */
-    fun canRecord(channel: ChannelEntity, programme: EpgProgrammeEntity, now: Long): Boolean =
-        programme.stopMs > now || canCatchup(channel, programme, now)
-
-    fun stopRecording(recording: app.done.dynamic.core.database.entity.RecordingEntity) =
-        recordings.stop(recording)
-
-    fun cancelRecording(recording: app.done.dynamic.core.database.entity.RecordingEntity) =
-        recordings.cancel(recording)
-
-    /** The standing "record every showing" rule covering this programme, or null. */
-    suspend fun seriesRuleFor(
-        channel: ChannelEntity,
-        programme: EpgProgrammeEntity,
-    ): app.done.dynamic.core.database.entity.RecordingRuleEntity? {
-        val pid = currentProfileId() ?: return null
-        return recordings.ruleFor(pid, channel.id, programme.title)
-    }
-
-    /** Record every future showing of this title on this channel. */
-    fun recordSeries(channel: ChannelEntity, programme: EpgProgrammeEntity) {
-        viewModelScope.launch {
-            val pid = currentProfileId() ?: return@launch
-            recordings.addSeriesRule(pid, channel, programme.title)
-        }
-    }
-
-    /** Stop the standing rule, and drop the showings it had queued but not yet recorded. */
-    fun stopSeries(rule: app.done.dynamic.core.database.entity.RecordingRuleEntity) {
-        viewModelScope.launch { recordings.removeSeriesRule(rule) }
-    }
-
     /** Every windowed guide read this screen makes. The caches around it stay here — what to keep
      *  depends on how the grid scrolls, which is the screen's business, not core's. */
     private val guideReader =
@@ -826,25 +729,6 @@ class EpgViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, SettingsRepository.CatchupPlayer.INTERNAL)
 
     /** Hand an archive programme to an external app (VLC, MX Player) instead of the in-app player. */
-    fun playCatchupExternal(channel: ChannelEntity, programme: EpgProgrammeEntity) {
-        viewModelScope.launch {
-            val profileId = settings.activeProfileId.first()
-            if (!app.done.dynamic.core.content.AdultCategoryClassifier.allows(profileId, channel.categoryId, profileDao, categoryDao) || customize.sealsCategory(profileId, channel.categoryId)) return@launch
-            val url = withContext(kotlinx.coroutines.Dispatchers.IO) { catchupUrlFor(channel, programme) }
-            if (url == null) {
-                _matchSummary.value = EpgMatchSummary.CatchupUnavailable
-                return@launch
-            }
-            val source = withContext(kotlinx.coroutines.Dispatchers.IO) { sourceDao.getById(channel.sourceId) }
-            externalPlayerLauncher.launch(
-                url = url,
-                title = channel.name,
-                subtitle = programme.title,
-                userAgent = source?.userAgent,
-                httpHeaders = app.done.dynamic.core.settings.SourceOverrides.headersWithReferer(channel.httpHeaders, source),
-            )
-        }
-    }
 
     /** Build the catch-up URL for a [programme] on [channel], or null if the provider can't serve it. */
     private suspend fun catchupUrlFor(channel: ChannelEntity, programme: EpgProgrammeEntity): String? {
@@ -886,33 +770,6 @@ class EpgViewModel(
             }
             // The "Favorites" guide sort shows only favourited channels — refresh it to match.
             if (settings.sortGuide.first() == SettingsRepository.GuideSort.FAVORITES) load()
-        }
-    }
-
-    // --- Programme reminders ----------------------------------------------------------
-
-    /** This profile's reminders: the bell in a cell, and "Reminder set" on the programme's button. */
-    val reminderRows: StateFlow<List<app.done.dynamic.core.database.entity.ReminderEntity>> =
-        settings.activeProfileId
-            .flatMapLatest { pid -> if (pid < 0) flowOf(emptyList()) else reminderManager.observe(pid) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** How early a reminder comes (Settings › Sources & guide › Reminder time) — the menu's "5 min before". */
-    val reminderLeadMinutes: StateFlow<Int> = settings.reminderLeadMinutes
-        .stateIn(viewModelScope, SharingStarted.Eagerly, app.done.dynamic.core.reminder.ReminderSchedule.DEFAULT_LEAD_MINUTES)
-
-    fun reminderFor(channel: ChannelEntity, programme: EpgProgrammeEntity): app.done.dynamic.core.database.entity.ReminderEntity? =
-        reminderRows.value.firstOrNull { it.channelId == channel.id && it.startMs == programme.startMs }
-
-    /** Remind me — or, when this programme already has a reminder, take it away again. */
-    fun toggleReminder(channel: ChannelEntity, programme: EpgProgrammeEntity) {
-        viewModelScope.launch {
-            reminderFor(channel, programme)?.let { reminderManager.dismiss(it.id); return@launch }
-            val pid = currentProfileId() ?: return@launch
-            reminderManager.add(
-                pid, channel.id, channel.name, channel.epgChannelId, programme.title,
-                programme.startMs, programme.stopMs, reminderLeadMinutes.value,
-            )
         }
     }
 
