@@ -32,8 +32,6 @@ import androidx.tv.material3.Text
 import app.done.dynamic.R
 import app.done.dynamic.ui.theme.mpx
 import app.done.dynamic.core.database.entity.ProfileEntity
-import app.done.dynamic.ui.components.DOneAvatar
-import app.done.dynamic.ui.components.DOneAvatars
 
 /** The profile dialogs' Stage popup: [title], [content], [buttons] bottom right. It scrolls, so small
  *  screens still reach the lower controls; the popup window keeps D-pad focus inside. */
@@ -158,22 +156,6 @@ internal fun ProfileEditorDialog(
                 style = stageText(17, 600), color = StageColors.Danger,
                 modifier = Modifier.padding(top = 8.mpx),
             )
-        }
-        app.done.dynamic.ui.stage.StagePopupLabel(stringResource(R.string.profiles_avatar).uppercase(), Modifier.padding(top = 18.mpx))
-        val accent = stageAccent.accent
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.mpx), contentPadding = androidx.compose.foundation.layout.PaddingValues(6.mpx)) {
-            items((-1 until DOneAvatars.COUNT).toList()) { id -> // includes "no avatar" (-1)
-                app.done.dynamic.ui.stage.StageSurface(
-                    onClick = { avatarId = id },
-                    radius = 44.mpx,
-                    modifier = Modifier.size(88.mpx),
-                    focusStyle = app.done.dynamic.ui.stage.StageFocus.FX,
-                    idle = if (id == avatarId) Modifier.border(3.mpx, accent, CircleShape) else Modifier,
-                    contentAlignment = Alignment.Center,
-                ) { _ ->
-                    DOneAvatar(avatarId = id, modifier = Modifier.size(70.mpx))
-                }
-            }
         }
         app.done.dynamic.ui.stage.StagePopupDivider()
         ToggleRow(label = stringResource(R.string.profiles_kids), desc = stringResource(R.string.profiles_kids_description), checked = isKids) { isKids = it }

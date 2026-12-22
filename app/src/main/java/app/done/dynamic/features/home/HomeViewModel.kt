@@ -199,7 +199,6 @@ class HomeViewModel(
     private val profileDao: ProfileDao,
     private val historyDao: app.done.dynamic.core.database.dao.HistoryDao,
     private val progressDao: app.done.dynamic.core.database.dao.ProgressDao,
-    private val trendingDao: TrendingDao,
     private val favoriteDao: app.done.dynamic.core.database.dao.FavoriteDao,
     private val userDataWriter: app.done.dynamic.core.backup.UserDataWriter,
     private val customize: CustomizationStore,
@@ -241,11 +240,6 @@ class HomeViewModel(
         // On a cold start that duplicate was the single largest delay on the screen — the two triggers
         // arrived hundreds of milliseconds apart, so no amount of coalescing could merge them without
         // holding the first one back. Only genuine post-first invalidations reach here now.
-        viewModelScope.launch {
-            trendingDao.observeAllItems().drop(1).collect {
-                reloadRequests.emit(null)
-            }
-        }
         viewModelScope.launch {
             app.done.dynamic.core.parser.OtvMetadataStore.lastSyncNotice.drop(1).collect { notice ->
                 if (notice != null) reloadRequests.emit(null)

@@ -27,8 +27,8 @@ import app.done.dynamic.ui.theme.mpx
 fun MoreScreen(
     profileName: String,
     playlistLabel: String,
-    avatarId: Int,
-    avatarPath: String,
+    avatarId: Int = -1,
+    avatarPath: String = "",
     onSwitchProfile: () -> Unit,
     onPickAvatar: () -> Unit,
     onOpenSettings: (group: Int?, search: Boolean) -> Unit,

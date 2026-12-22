@@ -2106,31 +2106,11 @@ class LiveViewModel(
     /** How far behind live the picture is. Null at the live edge. */
     val timeshiftOffsetSec: StateFlow<Int?> = timeshift.offsetSec
 
-    /** True when the channel on screen records an archive, or is saved on this device — the HUD
-     *  then offers "Rewind" on live. */
-    val canRewindLive: StateFlow<Boolean> =
-        combine(_previewChannel, live.localTimeshift) { ch, copy -> ch?.catchup == true || (ch != null && copy != null) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    /** The user came back to a channel whose copy was kept: where they were, for "Resume from
-     *  buffer / Go live". Null when there is nothing to offer. */
-    val timeshiftResumeAt: StateFlow<Long?> = live.localTimeshift.map { it?.resumeAtWallMs }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    fun resumeTimeshift() {
-        val at = timeshiftResumeAt.value ?: return
-        live.dismissResumeOffer()
-        live.seekTimeshift(at)
-    }
-
-    fun dismissTimeshiftResume() = live.dismissResumeOffer()
-
-    /** The wall-clock holes in the saved copy on screen, for the rewind bar. */
-    fun timeshiftGaps(): List<LongRange> = live.localGaps()
-
-    /** The channel on screen plays from its saved copy. */
-    val onLocalCopy: StateFlow<Boolean> = live.localTimeshift.map { it != null }
+    /** True when the channel on screen has provider catch-up archive. */
+    val canRewindLive: StateFlow<Boolean> = _previewChannel.map { it?.catchup == true }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun timeshiftGaps(): List<LongRange> = emptyList()
 
     /** Settings → Live rewind step (default 30 s), read live so a change applies without a restart. */
     private val rewindStepSec: StateFlow<Int> = settings.liveRewindStepSec

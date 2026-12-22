@@ -94,7 +94,6 @@ internal fun videoRowPath(key: String): String {
 internal fun videoSectionCounts(vm: SettingsViewModel): List<Int> {
     val sources by vm.sources.collectAsStateWithLifecycle()
     val livePreview by vm.livePreviewEnabled.collectAsStateWithLifecycle()
-    val timeshift by vm.timeshiftEnabled.collectAsStateWithLifecycle()
     val multiview by vm.multiviewEnabled.collectAsStateWithLifecycle()
     val perPlaylist = sources.isNotEmpty()
     return listOf(
@@ -170,9 +169,6 @@ internal val VIDEO_QUICK_ROWS: List<VideoQuickRef> = listOf(
     VideoQuickRef("vp_live_preview", SECTION_LIVE, DOneIcon.LIVE_TV, R.string.settings_quick_live_preview, R.string.settings_live_preview_description),
     VideoQuickRef("vp_preview_audio", SECTION_LIVE, DOneIcon.AUDIO, R.string.settings_preview_audio, R.string.settings_preview_audio_description),
     VideoQuickRef("vp_preview_on_ok", SECTION_LIVE, DOneIcon.LIVE_TV, R.string.settings_preview_on_ok, R.string.settings_preview_on_ok_description),
-    VideoQuickRef("vp_timeshift", SECTION_LIVE, DOneIcon.REWIND, R.string.settings_timeshift, R.string.settings_timeshift_description),
-    VideoQuickRef("vp_timeshift_window", SECTION_LIVE, DOneIcon.REWIND, R.string.settings_timeshift_window, R.string.settings_timeshift_window_description),
-    VideoQuickRef("vp_timeshift_resume", SECTION_LIVE, DOneIcon.PLAY, R.string.settings_timeshift_resume, R.string.settings_timeshift_resume_description),
     VideoQuickRef("vp_live_left_right", SECTION_LIVE, DOneIcon.SEEK_BACK, R.string.settings_live_left_right_rewinds, R.string.settings_live_left_right_rewinds_description),
     VideoQuickRef("vp_live_latency", SECTION_LIVE_TUNING, DOneIcon.LIVE_TV, R.string.settings_live_latency, R.string.settings_live_latency_description),
     VideoQuickRef("vp_latency_sources", SECTION_LIVE_TUNING, DOneIcon.LIVE_TV, R.string.settings_live_latency_per_playlist, R.string.settings_live_latency_per_playlist_description),
@@ -378,18 +374,6 @@ internal fun videoQuickBinding(key: String, vm: SettingsViewModel): VideoQuickBi
             val on by vm.liveLeftRightRewinds.collectAsStateWithLifecycle()
             toggle(onOff(on), on) { vm.setLiveLeftRightRewinds(!on) }
         }
-        "vp_timeshift" -> {
-            val on by vm.timeshiftEnabled.collectAsStateWithLifecycle()
-            toggle(onOff(on), on) { vm.setTimeshiftEnabled(!on) }
-        }
-        "vp_timeshift_window" -> {
-            val minutes by vm.timeshiftWindowMinutes.collectAsStateWithLifecycle()
-            link(stringResource(R.string.player_duration_minutes, minutes))
-        }
-        "vp_timeshift_resume" -> {
-            val mode by vm.timeshiftResumeMode.collectAsStateWithLifecycle()
-            link(stringResource(resumeModeLabelRes(mode)))
-        }
         "vp_volume" -> {
             val volume by vm.defaultVolume.collectAsStateWithLifecycle()
             link(stringResource(R.string.player_percent, volume))
@@ -546,9 +530,6 @@ internal fun VideoPlayerGroupRows(
     val detailedDiagnostics by vm.detailedDiagnostics.collectAsStateWithLifecycle()
     val directTune by vm.directTune.collectAsStateWithLifecycle()
     val liveLeftRightRewinds by vm.liveLeftRightRewinds.collectAsStateWithLifecycle()
-    val timeshiftEnabled by vm.timeshiftEnabled.collectAsStateWithLifecycle()
-    val timeshiftWindowMinutes by vm.timeshiftWindowMinutes.collectAsStateWithLifecycle()
-    val timeshiftResumeMode by vm.timeshiftResumeMode.collectAsStateWithLifecycle()
     val afrPauseSecs by vm.afrPauseSecs.collectAsStateWithLifecycle()
     val vodBufferSecs by vm.vodBufferSecs.collectAsStateWithLifecycle()
     val vodNetworkTimeoutSecs by vm.vodNetworkTimeoutSecs.collectAsStateWithLifecycle()
@@ -1582,22 +1563,7 @@ internal fun VideoPlayerGroupRows(
             onSelect = { vm.setVodNetworkTimeoutSecs(it.toIntOrNull() ?: 0); dialog = Dialog.NONE },
             onDismiss = { dialog = Dialog.NONE },
         )
-        Dialog.TIMESHIFT_WINDOW -> PickerDialog(
-            title = stringResource(R.string.settings_timeshift_window),
-            options = app.done.dynamic.core.timeshift.TimeshiftRules.WINDOW_CHOICES_MINUTES.map {
-                it.toString() to stringResource(R.string.player_duration_minutes, it)
-            },
-            selected = timeshiftWindowMinutes.toString(),
-            onSelect = { choice -> choice.toIntOrNull()?.let { vm.setTimeshiftWindowMinutes(it) }; dialog = Dialog.NONE },
-            onDismiss = { dialog = Dialog.NONE },
-        )
-        Dialog.TIMESHIFT_RESUME -> PickerDialog(
-            title = stringResource(R.string.settings_timeshift_resume),
-            options = app.done.dynamic.core.settings.SettingsRepository.ResumeMode.entries.map { it.name to stringResource(resumeModeLabelRes(it)) },
-            selected = timeshiftResumeMode.name,
-            onSelect = { vm.setTimeshiftResumeMode(it); dialog = Dialog.NONE },
-            onDismiss = { dialog = Dialog.NONE },
-        )
+        Dialog.TIMESHIFT_WINDOW, Dialog.TIMESHIFT_RESUME -> { dialog = Dialog.NONE }
         Dialog.VOD_RECONNECTS -> PickerDialog(
             title = stringResource(R.string.settings_vod_reconnects),
             options = vm.vodReconnectChoices.map { it.toString() to stringResource(R.string.settings_vod_reconnects_value, it) },

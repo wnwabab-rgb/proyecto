@@ -70,8 +70,6 @@ import app.done.dynamic.core.model.MediaType
 import app.done.dynamic.core.util.throttleLatest
 import app.done.dynamic.core.repository.EpisodeLoad
 import app.done.dynamic.core.repository.SeriesRepository
-import app.done.dynamic.core.storage.StorageAccess
-import app.done.dynamic.core.storage.MediaFolders
 import app.done.dynamic.core.customize.CategoryRestorePlan
 import app.done.dynamic.core.customize.planCategoryRestore
 import app.done.dynamic.core.customize.restoreCategoryToDefault

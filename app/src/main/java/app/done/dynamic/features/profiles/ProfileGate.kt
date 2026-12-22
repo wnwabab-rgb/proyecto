@@ -33,7 +33,6 @@ import org.koin.androidx.compose.koinViewModel
 import androidx.tv.material3.Text
 import app.done.dynamic.R
 import app.done.dynamic.core.database.entity.ProfileEntity
-import app.done.dynamic.ui.components.DOneAvatar
 import app.done.dynamic.ui.components.DOneIcon
 
 /**
@@ -111,7 +110,16 @@ private fun ProfileTile(profile: ProfileEntity, modifier: Modifier = Modifier, o
             contentAlignment = Alignment.Center,
         ) { _ ->
             Box(contentAlignment = Alignment.TopEnd) {
-                DOneAvatar(avatarId = profile.avatarId, imagePath = profile.avatarPath.orEmpty(), modifier = Modifier.size(104.dp))
+                Box(
+                    Modifier.size(96.dp).clip(CircleShape).background(app.done.dynamic.ui.theme.stageAccent.accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        profile.name.trim().firstOrNull()?.uppercase() ?: "D",
+                        style = app.done.dynamic.ui.theme.stageText(40, 800),
+                        color = app.done.dynamic.ui.theme.stageAccent.onAccent,
+                    )
+                }
                 if (profile.pinHash != null) {
                     Box(Modifier.size(26.dp).clip(CircleShape).background(app.done.dynamic.ui.theme.StageColors.Ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                         DOneIcon(DOneIcon.SETTINGS, tint = app.done.dynamic.ui.theme.StageColors.Text, modifier = Modifier.size(14.dp))

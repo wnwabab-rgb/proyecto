@@ -51,8 +51,8 @@ import java.util.Locale
 @Composable
 fun DOneHubScreen(
     profileName: String,
-    avatarId: Int,
-    avatarPath: String,
+    avatarId: Int = -1,
+    avatarPath: String = "",
     isKidsProfile: Boolean,
     playlists: List<SourceEntity>,
     showLiveTv: Boolean,

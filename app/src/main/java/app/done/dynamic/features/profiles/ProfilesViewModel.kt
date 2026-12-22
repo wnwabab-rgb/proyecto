@@ -89,25 +89,8 @@ class ProfilesViewModel(
     fun create(name: String, avatarId: Int, isKids: Boolean, pin: String?, defaultName: String, picture: java.io.File? = null, onCreated: (Long) -> Unit = {}) {
         viewModelScope.launch {
             val id = manager.create(name, avatarId, isKids, pin, defaultName)
-            if (picture != null) setPictureNow(id, picture)
             onCreated(id)
         }
-    }
-
-    /** Give the profile [profileId] the picture in [source]; core copies and scales it. */
-    fun setPicture(profileId: Long, source: java.io.File) {
-        viewModelScope.launch { setPictureNow(profileId, source) }
-    }
-
-    /** Drop [profileId]'s own picture; the drawn tile it already had comes back. */
-    fun clearPicture(profileId: Long) {
-        viewModelScope.launch { profileDao.getById(profileId)?.let { manager.clearCustomAvatar(it) } }
-    }
-
-    // Read fresh by id rather than taking a caller's entity: the picture is written as a copy of the
-    // whole row, so a stale one would put back whatever the editor has just changed.
-    private suspend fun setPictureNow(profileId: Long, source: java.io.File) {
-        profileDao.getById(profileId)?.let { manager.setCustomAvatar(it, source) }
     }
 
     /**

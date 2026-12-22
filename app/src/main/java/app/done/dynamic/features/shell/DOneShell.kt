@@ -73,9 +73,7 @@ import app.done.dynamic.core.settings.RemoteShortcutBindings
 import app.done.dynamic.player.MpvVideoSurface
 import app.done.dynamic.player.DOnePlayer
 import app.done.dynamic.player.PlayerHud
-import app.done.dynamic.features.shell.components.AvatarPickerDialog
 import app.done.dynamic.features.shell.components.ExitDialog
-import app.done.dynamic.features.shell.components.IncompleteRestoreDialog
 import app.done.dynamic.features.shell.components.SettingsScreen
 import app.done.dynamic.features.shell.components.SolidAmbientBackdrop
 import androidx.compose.ui.res.stringResource
@@ -112,13 +110,7 @@ fun DOneShell(
     onSetZoom: (Int) -> Unit,
     fontCustomization: app.done.dynamic.core.theme.FontCustomization,
     onSetFontCustomization: (app.done.dynamic.core.theme.FontCustomization) -> Unit,
-    avatarId: Int,
-    onSetAvatar: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    // The active profile's own picture, and the two things that can be done to it. Blank = none.
-    avatarPath: String = "",
-    onSetCustomAvatar: (java.io.File) -> Unit = {},
-    onClearCustomAvatar: () -> Unit = {},
     profileName: String,
     isKidsProfile: Boolean = false,
     sourceSummary: String?,
@@ -191,8 +183,6 @@ fun DOneShell(
         s
     }
     var showExit by remember { mutableStateOf(false) }
-    var showAvatarPicker by remember { mutableStateOf(false) }
-    var showAvatarChooser by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     // Held by the Activity-scoped ShellViewModel, so a recreation (a script-family language switch)
     // does not close a film that is playing.
@@ -351,7 +341,6 @@ fun DOneShell(
     // just the on/off fact, which changes when the user enters or leaves the rewind and no oftener.
     val timeshiftOffsetState = liveVm.timeshiftOffsetSec.collectAsStateWithLifecycle()
     val watchingWallState = liveVm.watchingWallMs.collectAsStateWithLifecycle()
-    val onLocalCopy by liveVm.onLocalCopy.collectAsStateWithLifecycle()
     val timeshifted by remember(liveVm) {
         liveVm.timeshiftOffsetSec.map { it != null }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(false)
@@ -944,7 +933,6 @@ fun DOneShell(
     BackHandler {
         when {
             playerMode == PlayerMode.FULLSCREEN -> exitPlayer()
-            showAvatarPicker -> showAvatarPicker = false
             showPlaylistPicker -> showPlaylistPicker = false
             showExit -> showExit = false
             // Settings is reached through More now, so Back out of its root goes back there — one
@@ -1156,9 +1144,7 @@ fun DOneShell(
                 if (isOffline) OfflineBanner()
                 app.done.dynamic.features.shell.components.DOneHubScreen(
                     profileName = profileName.ifBlank { stringResource(R.string.common_own_tv_user) },
-                    avatarId = avatarId,
-                    avatarPath = avatarPath,
-                    isKidsProfile = isKidsProfile,
+                                                            isKidsProfile = isKidsProfile,
                     playlists = listOfNotNull(activePlaylist),
                     showLiveTv = MainSection.LIVE_TV in effectiveVisibleSections,
                     showLibrary = MainSection.MOVIES in effectiveVisibleSections ||
@@ -1298,10 +1284,8 @@ fun DOneShell(
                     profileName = profileName.ifBlank { stringResource(R.string.common_own_tv_user) },
                     profileLine = stringResource(R.string.shell_rail_profile_line, playlistLabel),
                     onSwitchProfile = onSwitchProfile,
-                    onPickAvatar = { showAvatarPicker = true },
-                    avatarId = avatarId,
-                    avatarPath = avatarPath,
-                    selectedItemFocusRequester = sidebarFocus,
+                    onPickAvatar = {},
+                                                            selectedItemFocusRequester = sidebarFocus,
                     contentFocusRequester = contentAreaFocus,
                     enterContent = when {
                         extraTab == app.done.dynamic.features.shell.components.ShellExtraTab.MY_LIST -> myListEntry
@@ -1452,10 +1436,8 @@ fun DOneShell(
                         selectedSection == MainSection.MORE -> app.done.dynamic.features.more.MoreScreen(
                             profileName = profileName.ifBlank { stringResource(R.string.common_own_tv_user) },
                             playlistLabel = playlistLabel,
-                            avatarId = avatarId,
-                            avatarPath = avatarPath,
-                            onSwitchProfile = onSwitchProfile,
-                            onPickAvatar = { showAvatarPicker = true },
+                                                                                    onSwitchProfile = onSwitchProfile,
+                            onPickAvatar = {},
                             onOpenSettings = { group, search ->
                                 settingsReturnSection = MainSection.MORE
                                 settingsStart = app.done.dynamic.features.shell.components.SettingsStart(group, search)
@@ -1944,7 +1926,7 @@ fun DOneShell(
                     compatMode = if (isTunedLive) {
                         if (previewChannel?.drmConfig != null) exoSwVideo else (!liveOnExo || exoSwVideo)
                     } else null,
-                    onToggleCompatMode = if (isTunedLive && (!timeshifted || onLocalCopy)) {
+                    onToggleCompatMode = if (isTunedLive && !timeshifted) {
                         if (previewChannel?.drmConfig != null) liveVm.previewEngine::toggleVideoDecoderMode
                         else liveVm::toggleForceMpv
                     } else null,
@@ -2080,14 +2062,6 @@ fun DOneShell(
                     )
                 }
 
-                // Back on a channel whose saved copy was kept: continue from there, or stay live.
-                val timeshiftResumeAt by liveVm.timeshiftResumeAt.collectAsStateWithLifecycle()
-                if (timeshiftResumeAt != null) {
-                    app.done.dynamic.ui.components.TimeshiftResumeDialog(
-                        onResume = liveVm::resumeTimeshift,
-                        onGoLive = liveVm::dismissTimeshiftResume,
-                    )
-                }
                 // Left — channel list + optional Categories browser (ONLY when real group-title/Xtream categories exist,
                 // excluding radios). Picking a channel closes both overlays and syncs the category for list & transparent guide!
                 if (showChannelList && isLiveChannel) {
@@ -2170,27 +2144,6 @@ fun DOneShell(
     if (showExit) {
         ExitDialog(onConfirm = onExitApp, onDismiss = { showExit = false })
     }
-    if (showAvatarPicker) {
-        AvatarPickerDialog(
-                selectedId = avatarId,
-                onSelect = onSetAvatar,
-                customPath = avatarPath,
-                onPickCustom = { showAvatarPicker = false; showAvatarChooser = true },
-                onClearCustom = { onClearCustomAvatar(); showAvatarPicker = false },
-                onDismiss = { showAvatarPicker = false },
-        )
-    }
-    if (showAvatarChooser) {
-        app.done.dynamic.features.profiles.ProfilePictureChooser(
-                hasImage = avatarPath.isNotBlank(),
-                onPicked = { file -> onSetCustomAvatar(file); showAvatarChooser = false },
-                onClear = { onClearCustomAvatar(); showAvatarChooser = false },
-                onDismiss = { showAvatarChooser = false },
-            )
-    }
-
-
-
     // The shell's own notices — subtitle loads, a refused recording, the remote's Favorite and Record
     // keys, a film or catch-up that could not be opened — on this layer, which is on screen everywhere,
     // the player included. Drawn inside the full-screen player, they were lost on every other screen.
@@ -2224,23 +2177,6 @@ fun DOneShell(
         app.done.dynamic.core.parser.OtvMetadataStore.clearSyncNotice()
     }
     app.done.dynamic.ui.components.InAppToast(localSubToast)
-
-        // Interrupted restore: the marker outlives the process, so if it's still set at launch
-        // the last restore didn't complete. Acknowledging clears it.
-        val restoreSettings = koinInject<app.done.dynamic.core.settings.SettingsRepository>()
-    // The marker as this launch found it, not live: every local auto-sync import sets and clears it too.
-    val incompleteRestore by produceState<String?>(null) { value = restoreSettings.restoreMarkerAtLaunch() }
-    var restoreNoticeDismissed by remember { mutableStateOf(false) }
-    incompleteRestore?.takeIf { !restoreNoticeDismissed }?.let { description ->
-        val dismissRestoreNotice: () -> Unit = {
-            restoreNoticeDismissed = true
-            scope.launch { restoreSettings.dismissLaunchRestoreMarker() }
-        }
-        IncompleteRestoreDialog(
-                description = description,
-                onDismiss = dismissRestoreNotice,
-            )
-    }
 
         // Silently refresh Home once background catalog/EPG sync finishes (only when Library is open).
         val epgTracker = koinInject<app.done.dynamic.core.sync.EpgActivityTracker>()

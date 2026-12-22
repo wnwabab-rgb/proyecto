@@ -61,7 +61,6 @@ val appModule = module {
             vodEngineStore = get(),
             forceMpvStore = get(),
             playbackPrefs = get(),
-            connectionLimits = get(),
             player = get(),
             livePreview = get(),
             sourceEditor = get(),

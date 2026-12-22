@@ -275,8 +275,6 @@ open class MainActivity : ComponentActivity() {
                 style = app.done.dynamic.core.theme.BackgroundStyle.PLAIN,
                 accentLight = false,
             )
-            val avatarId by viewModel.avatarId.collectAsStateWithLifecycle()
-            val avatarPath by viewModel.avatarPath.collectAsStateWithLifecycle()
             val profileName by viewModel.profileName.collectAsStateWithLifecycle()
             val isKidsProfile by viewModel.isKidsProfile.collectAsStateWithLifecycle()
             val sourceSummary by viewModel.sourceSummary.collectAsStateWithLifecycle()
@@ -417,11 +415,6 @@ open class MainActivity : ComponentActivity() {
                                 onSetZoom = viewModel::setUiZoom,
                                 fontCustomization = fontCustomization,
                                 onSetFontCustomization = viewModel::setFontCustomization,
-                                avatarId = avatarId,
-                                onSetAvatar = viewModel::setAvatar,
-                                avatarPath = avatarPath,
-                                onSetCustomAvatar = { file -> viewModel.setCustomAvatar(file) },
-                                onClearCustomAvatar = viewModel::clearCustomAvatar,
                                 profileName = profileName,
                                 isKidsProfile = isKidsProfile,
                                 sourceSummary = sourceSummary,
