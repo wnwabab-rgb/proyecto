@@ -320,9 +320,13 @@ fun MoviesScreen(
     LaunchedEffect(effectiveGridState, effectiveListState, viewMode, movies.itemCount, selectedKey, cachedPosters) {
         val grid = !usesList
         snapshotFlow {
-            val info = if (grid) effectiveGridState.layoutInfo.visibleItemsInfo
-            else effectiveListState.layoutInfo.visibleItemsInfo
-            (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
+            if (grid) {
+                val info = effectiveGridState.layoutInfo.visibleItemsInfo
+                (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
+            } else {
+                val info = effectiveListState.layoutInfo.visibleItemsInfo
+                (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
+            }
         }.distinctUntilChanged().collect { (firstIdx, lastIdx) ->
             val count = movies.itemCount
             if (count <= 0) return@collect

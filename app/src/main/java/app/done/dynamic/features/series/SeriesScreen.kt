@@ -380,9 +380,13 @@ private fun SeriesGrid(
     LaunchedEffect(effectiveGridState, effectiveListState, viewMode, series.itemCount, selectedKey, cachedPosters) {
         val grid = !usesList
         snapshotFlow {
-            val info = if (grid) effectiveGridState.layoutInfo.visibleItemsInfo
-            else effectiveListState.layoutInfo.visibleItemsInfo
-            (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
+            if (grid) {
+                val info = effectiveGridState.layoutInfo.visibleItemsInfo
+                (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
+            } else {
+                val info = effectiveListState.layoutInfo.visibleItemsInfo
+                (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
+            }
         }.distinctUntilChanged().collect { (firstIdx, lastIdx) ->
             val count = series.itemCount
             if (count <= 0) return@collect
@@ -755,7 +759,7 @@ private fun SeriesGrid(
                                         withFrameNanos { }
                                         if (!gridPaneFocused) {
                                             if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
-                                                runCatching { selFocus.requestFocus() }
+                                                runCatching { gridSelFocus.requestFocus() }
                                             }
                                         } else if (frame >= 3) {
                                             return@launch
@@ -782,7 +786,7 @@ private fun SeriesGrid(
                                         withFrameNanos { }
                                         if (!gridPaneFocused) {
                                             if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
-                                                runCatching { selFocus.requestFocus() }
+                                                runCatching { gridSelFocus.requestFocus() }
                                             }
                                         } else if (frame >= 3) {
                                             return@launch
@@ -806,7 +810,7 @@ private fun SeriesGrid(
                                         withFrameNanos { }
                                         if (!gridPaneFocused) {
                                             if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
-                                                runCatching { selFocus.requestFocus() }
+                                                runCatching { gridSelFocus.requestFocus() }
                                             }
                                         } else if (frame >= 3) {
                                             return@launch

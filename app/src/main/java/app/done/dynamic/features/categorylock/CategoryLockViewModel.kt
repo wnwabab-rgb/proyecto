@@ -47,9 +47,7 @@ class CategoryLockViewModel(
      * The TV home's Watch Next and Recent rows leave out locked categories, so a lock change republishes
      * them. A launcher that refuses the write must not undo the lock: the failure is logged and the lock stands.
      */
-    private suspend fun refreshHomeRows(pid: Long) {
-            .onFailure { t -> Log.w(TAG, "home rows refresh after a lock change failed profile=$pid", t) }
-    }
+    private suspend fun refreshHomeRows(@Suppress("UNUSED_PARAMETER") pid: Long) = Unit
 }
 
 private const val TAG = "CategoryLock"

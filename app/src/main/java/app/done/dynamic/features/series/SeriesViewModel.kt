@@ -1075,17 +1075,8 @@ class SeriesViewModel(
             .distinctUntilChanged { a, b ->
                 a?.first?.id == b?.first?.id && a?.second?.map { it.id } == b?.second?.map { it.id }
             }
-            .flatMapLatest { pair ->
-                kotlinx.coroutines.flow.flow {
-                    if (pair == null || pair.second.isEmpty()) {
-                        emit(emptyMap())
-                        return@flow
-                    }
-                    // 1. Whatever is already cached, immediately. Coming back to a season you have
-                    //    already opened must not blank the tiles while a timer runs — that reads as
-                    //    the pictures reloading, which is what the dwell used to cause on EVERY switch.
-                    emit(emptyMap())
-                }
+            .flatMapLatest {
+                kotlinx.coroutines.flow.flowOf(emptyMap<Long, app.done.dynamic.core.database.entity.MetadataCacheEntity>())
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 

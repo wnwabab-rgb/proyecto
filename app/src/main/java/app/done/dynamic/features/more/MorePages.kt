@@ -241,7 +241,7 @@ private var lastOpenedCard: Int? = null
 @Composable
 internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int) -> Unit, onSearch: () -> Unit) {
     val back = lastOpenedCard
-    val profiles = app.done.dynamic.features.settings.profileCount()
+    val profiles = 1
     val visibleEntries = remember {
         val activeIndices = setOf(6, 8, 11)
         SettingsCards.mapIndexedNotNull { idx, card ->

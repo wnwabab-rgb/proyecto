@@ -646,6 +646,26 @@ internal fun SleepTimerDialog(
 
 
 @Composable
+internal fun ZoomDialog(current: ZoomMode, onSelect: (ZoomMode) -> Unit, onDismiss: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { requestFocusRetrying(focus) }
+    BackHandler { onDismiss() }
+    val modes = ZoomMode.entries
+    val selectedIndex = modes.indexOf(current).coerceAtLeast(0)
+    DialogScaffold(title = stringResource(R.string.player_tool_aspect), onDismiss = onDismiss) {
+        items(modes.size) { index ->
+            val mode = modes[index]
+            OptionRow(
+                label = stringResource(mode.labelRes),
+                selected = mode == current,
+                modifier = if (index == selectedIndex) Modifier.focusRequester(focus) else Modifier,
+                onClick = { onSelect(mode) },
+            )
+        }
+    }
+}
+
+@Composable
 internal fun SourcesDialog(sources: HudSources, onDismiss: () -> Unit) {
     val versions by produceState<List<app.done.dynamic.core.live.ChannelVersion>?>(null) { value = sources.load() }
     val list = versions ?: return

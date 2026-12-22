@@ -855,9 +855,7 @@ fun SettingsScreen(
         group.video != null -> videoGroupCount(group.video, settingsVm).let { n ->
             pluralStringResource(R.plurals.settings_setting_count, n, n)
         }
-        group == SettingsGroup.PROFILE -> app.done.dynamic.features.settings.profileCount().let { n ->
-            pluralStringResource(R.plurals.settings_profile_count, n, n)
-        }
+        group == SettingsGroup.PROFILE -> pluralStringResource(R.plurals.settings_profile_count, 1, 1)
         else -> (selectedRows.size + if (group == SettingsGroup.APP) 3 else 0).let { n ->
             pluralStringResource(R.plurals.settings_setting_count, n, n)
         }

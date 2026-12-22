@@ -1472,7 +1472,6 @@ fun DOneShell(
                             onEpgAddConsumed = { openEpgAdd = false },
                             start = settingsStart,
                             onStartConsumed = { settingsStart = null },
-                            onOpenSportsTeam = {},
                             modifier = Modifier
                                 .fillMaxSize()
                                 .onFocusChanged { if (it.hasFocus) focusedLayer = ShellLayer.CONTENT }
@@ -1533,7 +1532,6 @@ fun DOneShell(
                             firstRowFocusRequester = homeFirstRowFocus,
                             // Beside the resting capsule; a docked rail already reserves its own width.
                             onEntryHook = { homeEntry = it },
-                            onOpenMatch = {},
                             contentStart = 64.mpx,
                             autoFocusToken = sectionAutoFocusToken,
                             onHeaderVisibleChange = { visible -> hideTopHeader = !visible },

@@ -148,7 +148,7 @@ fun DOneHubScreen(
                     .focusProperties { down = if (hasPrimaryCard) primaryFocus else secondaryFocus }
                     .focusGroup(),
             ) {
-                StageClock(null, false, clockColors)
+                StageClock(clockColors)
                 HubTopIconBtn(
                     icon = DOneIcon.SETTINGS,
                     onClick = onOpenSettings,

@@ -417,7 +417,7 @@ fun EpgScreen(
         when (catchupPlayer) {
             SettingsRepository.CatchupPlayer.ASK -> askPlayerFor = ch to p
             SettingsRepository.CatchupPlayer.INTERNAL -> { vm.noteChannelTuned(ch); onPlayCatchup(ch, p) }
-            SettingsRepository.CatchupPlayer.EXTERNAL -> { vm.noteChannelTuned(ch); onWatchCatchup(ch, p) }
+            SettingsRepository.CatchupPlayer.EXTERNAL -> { vm.noteChannelTuned(ch); onPlayCatchup(ch, p) }
         }
     }
     val onOk: (ChannelEntity, EpgProgrammeEntity?) -> Unit = { ch, p ->

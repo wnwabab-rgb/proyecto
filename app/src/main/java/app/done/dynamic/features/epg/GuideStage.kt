@@ -663,5 +663,3 @@ internal fun GuideCatchupChooser(onInternal: () -> Unit, onExternal: () -> Unit,
         StageMenuItem(text = stringResource(R.string.content_epg_own_player), icon = DOneIcon.PLAY, onClick = { onDismiss(); onInternal() }, modifier = Modifier.focusRequester(focus))
     }
 }
-
-@Composable

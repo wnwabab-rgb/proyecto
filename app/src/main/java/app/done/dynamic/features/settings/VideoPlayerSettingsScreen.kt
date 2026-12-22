@@ -168,7 +168,6 @@ internal val VIDEO_QUICK_ROWS: List<VideoQuickRef> = listOf(
     VideoQuickRef("vp_channel_numbers", SECTION_LIVE, DOneIcon.LIVE_TV, R.string.settings_channel_numbers, R.string.settings_channel_numbers_description),
     VideoQuickRef("vp_live_preview", SECTION_LIVE, DOneIcon.LIVE_TV, R.string.settings_quick_live_preview, R.string.settings_live_preview_description),
     VideoQuickRef("vp_preview_audio", SECTION_LIVE, DOneIcon.AUDIO, R.string.settings_preview_audio, R.string.settings_preview_audio_description),
-    VideoQuickRef("vp_preview_on_ok", SECTION_LIVE, DOneIcon.LIVE_TV, R.string.settings_preview_on_ok, R.string.settings_preview_on_ok_description),
     VideoQuickRef("vp_live_left_right", SECTION_LIVE, DOneIcon.SEEK_BACK, R.string.settings_live_left_right_rewinds, R.string.settings_live_left_right_rewinds_description),
     VideoQuickRef("vp_live_latency", SECTION_LIVE_TUNING, DOneIcon.LIVE_TV, R.string.settings_live_latency, R.string.settings_live_latency_description),
     VideoQuickRef("vp_latency_sources", SECTION_LIVE_TUNING, DOneIcon.LIVE_TV, R.string.settings_live_latency_per_playlist, R.string.settings_live_latency_per_playlist_description),
@@ -329,11 +328,6 @@ internal fun videoQuickBinding(key: String, vm: SettingsViewModel): VideoQuickBi
         "vp_preview_audio" -> {
             val on by vm.livePreviewAudio.collectAsStateWithLifecycle()
             toggle(onOff(on), on) { vm.setLivePreviewAudio(!on) }
-        }
-        "vp_preview_on_ok" -> {
-            val guide by vm.guidePreviewOnOk.collectAsStateWithLifecycle()
-            val live by vm.livePreviewOnOk.collectAsStateWithLifecycle()
-            link(previewOnOkChip(guide, live), guide || live)
         }
         "vp_live_latency" -> {
             val mode by vm.liveLatencyMode.collectAsStateWithLifecycle()
@@ -1505,12 +1499,7 @@ internal fun VideoPlayerGroupRows(
         )
         Dialog.MINI_PLAYER -> { dialog = Dialog.NONE }
         Dialog.EXTERNAL_PLAYER -> { dialog = Dialog.NONE }
-        Dialog.PREVIEW_ON_OK -> PreviewOnOkDialog(
-            guide = guidePreviewOnOk, live = livePreviewOnOk,
-            onGuide = { vm.setGuidePreviewOnOk(!guidePreviewOnOk) },
-            onLive = { vm.setLivePreviewOnOk(!livePreviewOnOk) },
-            onDismiss = { dialog = Dialog.NONE },
-        )
+        Dialog.PREVIEW_ON_OK -> { dialog = Dialog.NONE }
         Dialog.RESET_PINS -> ConfirmResetDialog(
             title = stringResource(R.string.settings_reset_player_choices_confirm),
             description = stringResource(R.string.settings_reset_player_choices_confirm_description),
@@ -1789,22 +1778,6 @@ internal fun KeyedSettingRow(
         pinned = false,
         modifier = modifier.then(if (pin != null && pin.focusKey == quickKey) Modifier.focusRequester(pin.focusRequester) else Modifier),
     )
-}
-
-/** OK previews first, one switch per screen; stays open as they are flipped, like [ExternalPlayerDialog]. */
-@Composable
-private fun PreviewOnOkDialog(guide: Boolean, live: Boolean, onGuide: () -> Unit, onLive: () -> Unit, onDismiss: () -> Unit) {
-    val switches: @Composable () -> Unit = {
-        PanelSwitches(
-            listOf(
-                Triple(stringResource(R.string.common_nav_live_tv), live, onLive),
-                Triple(stringResource(R.string.common_nav_guide), guide, onGuide),
-            ),
-            onDone = onDismiss,
-        )
-    }
-    if (panelEditor(onDismiss) { switches() }) return
-    app.done.dynamic.ui.stage.StagePopup(onDismiss = onDismiss, title = stringResource(R.string.settings_preview_on_ok), body = stringResource(R.string.settings_preview_on_ok_description)) { switches() }
 }
 
 /** The quick text-color presets offered above the full picker (label → "#RRGGBB"). */

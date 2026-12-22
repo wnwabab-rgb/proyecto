@@ -1663,48 +1663,6 @@ internal fun RecommendedMovieEndCard(
 }
 
 @Composable
-internal fun SkipPill(
-    action: app.done.dynamic.player.SkipAction,
-    focus: FocusRequester,
-    onSkip: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val label = stringResource(
-        when (action) {
-            app.done.dynamic.player.SkipAction.SKIP_INTRO -> R.string.player_skip_intro
-            app.done.dynamic.player.SkipAction.SKIP_RECAP -> R.string.player_skip_recap
-            app.done.dynamic.player.SkipAction.SKIP_CREDITS -> R.string.player_skip_credits
-            app.done.dynamic.player.SkipAction.SKIP_PREVIEW -> R.string.player_skip_preview
-            app.done.dynamic.player.SkipAction.NEXT_EPISODE -> R.string.content_action_next_episode
-        },
-    )
-    StageSurface(
-        onClick = onSkip,
-        radius = 999.dp,
-        focusStyle = StageFocus.FX,
-        idle = Modifier.background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(999.dp)),
-        accent = hudFocus(ring = hudAccent),
-        modifier = modifier.height(50.dp).focusRequester(focus),
-        contentAlignment = Alignment.Center,
-    ) { focused ->
-        Row(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            DOneIcon(DOneIcon.SKIP_NEXT, tint = if (focused) Color.White else hudAccent, filled = true, modifier = Modifier.size(20.dp))
-            Text(
-                text = label,
-                style = app.done.dynamic.ui.theme.stageText(18, 800),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun NextEpisodeNotice(title: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier

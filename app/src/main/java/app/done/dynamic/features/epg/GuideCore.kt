@@ -437,8 +437,5 @@ internal fun CatchupPlayerChooser(
             title = stringResource(R.string.content_epg_own_player), onClick = onInternal,
             modifier = Modifier.focusRequester(fr), leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.PLAY) },
         )
-        app.done.dynamic.ui.stage.StagePopupOption(
-            leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.EXTERNAL) },
-        )
     }
 }
