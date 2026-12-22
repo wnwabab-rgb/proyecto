@@ -385,6 +385,33 @@ private fun SeriesGrid(
                 .filter { it.posterUrl.isNullOrBlank() }
         }.distinctUntilChanged().collect { vm.onPosterlessVisible(it) }
     }
+    val seriesPreloadCtx = coil3.compose.LocalPlatformContext.current
+    LaunchedEffect(effectiveGridState, effectiveListState, viewMode, series.itemCount, selectedKey, cachedPosters) {
+        val grid = !usesList
+        snapshotFlow {
+            val info = if (grid) effectiveGridState.layoutInfo.visibleItemsInfo
+            else effectiveListState.layoutInfo.visibleItemsInfo
+            (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
+        }.distinctUntilChanged().collect { (firstIdx, lastIdx) ->
+            val count = series.itemCount
+            if (count <= 0) return@collect
+            val loader = coil3.SingletonImageLoader.get(seriesPreloadCtx)
+            val end = (lastIdx + 12).coerceAtMost(count - 1)
+            for (i in firstIdx.coerceAtLeast(0)..end) {
+                val s = runCatching { series.peek(i) }.getOrNull() ?: continue
+                val u = s.posterUrl?.takeIf { it.isNotBlank() } ?: cachedPosters[s.id] ?: continue
+                loader.enqueue(
+                    coil3.request.ImageRequest.Builder(seriesPreloadCtx)
+                        .data(u)
+                        .size(180, 270)
+                        .precision(coil3.size.Precision.INEXACT)
+                        .memoryCacheKey("poster_hw_180_$u")
+                        .allowHardware(true)
+                        .build(),
+                )
+            }
+        }
+    }
 
     // Back from a show's episodes: scroll the grid to the poster you opened, then focus it. It may be
     // far down and not composed, so without scrolling the focus request fails and focus falls to the
@@ -618,7 +645,7 @@ private fun SeriesGrid(
             vm.onSeriesFocused(show)
         } else {
             focusDebounceJob = scope.launch {
-                kotlinx.coroutines.delay(240L)
+                kotlinx.coroutines.delay(120L)
                 vm.onSeriesFocused(show)
             }
         }
@@ -2245,6 +2272,23 @@ private fun EpisodeView(
                         }
                     }
                 }
+                val epPreloadCtx = coil3.compose.LocalPlatformContext.current
+                LaunchedEffect(activeSeason, visibleEpisodes, seasonMeta) {
+                    if (visibleEpisodes.isEmpty()) return@LaunchedEffect
+                    val loader = coil3.SingletonImageLoader.get(epPreloadCtx)
+                    visibleEpisodes.take(12).forEach { ep ->
+                        val u = episodeStillUrl(ep, seasonMeta[ep.id], series, "w300")?.takeIf { it.isNotBlank() } ?: return@forEach
+                        loader.enqueue(
+                            coil3.request.ImageRequest.Builder(epPreloadCtx)
+                                .data(u)
+                                .size(320, 180)
+                                .precision(coil3.size.Precision.INEXACT)
+                                .memoryCacheKey("ep_hw_320_$u")
+                                .allowHardware(true)
+                                .build(),
+                        )
+                    }
+                }
                 CompositionLocalProvider(LocalBringIntoViewSpec provides carBringSpec) {
                     androidx.compose.foundation.lazy.LazyRow(
                         state = epCarouselState,
@@ -2272,7 +2316,7 @@ private fun EpisodeView(
                                 width = 380.mpx,
                                 height = 214.mpx,
                                 modifier = epModifierFor(index, ep, true),
-                            ) { filter -> EpisodeStill(episodeStillUrl(ep, meta, series, "w780"), filter) }
+                            ) { filter -> EpisodeStill(episodeStillUrl(ep, meta, series, "w300"), filter) }
                         }
                     }
                 }
@@ -2310,7 +2354,7 @@ private fun EpisodeView(
                                 onLongClick = { openMenu(ep) },
                                 width = tileW, height = tileW * (189f / 336f),
                                 modifier = epModifierFor(index, ep, index < columns),
-                            ) { filter -> EpisodeStill(episodeStillUrl(ep, meta, series, "w780"), filter) }
+                            ) { filter -> EpisodeStill(episodeStillUrl(ep, meta, series, "w300"), filter) }
                         }
                     }
                 }
@@ -2419,7 +2463,7 @@ internal fun seriesTitleInfo(
         title = series.name,
         logoUrl = otv?.titleLogoUrl?.takeIf { it.isNotBlank() } ?: app.done.dynamic.core.metadata.MetadataImages.logo(meta?.logoPath),
         backdropUrl = otvBg
-            ?: app.done.dynamic.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w1280")
+            ?: app.done.dynamic.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w780")
             ?: series.backdropUrl?.takeIf { it.isNotBlank() },
         posterUrl = if (tmdbWins) tmdbPoster ?: providerPoster else providerPoster ?: tmdbPoster,
         year = if (tmdbWins) meta?.year ?: series.year else series.year ?: meta?.year,
@@ -2509,6 +2553,7 @@ private fun EpisodeStill(url: String?, filter: androidx.compose.ui.graphics.Colo
                     .data(url)
                     .size(320, 180)
                     .precision(coil3.size.Precision.INEXACT)
+                    .memoryCacheKey("ep_hw_320_$url")
                     .allowHardware(true)
                     .build()
             }

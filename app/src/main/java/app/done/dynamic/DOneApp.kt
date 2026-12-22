@@ -33,7 +33,7 @@ class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Confi
 
     companion object {
         /** Lightweight OTT-style upper bound for image disk cache (24 MB). */
-        private const val MAX_IMAGE_CACHE_BYTES = 48L * 1024 * 1024
+        private const val MAX_IMAGE_CACHE_BYTES = 96L * 1024 * 1024
 
         /** Lower bound (16 MB) so icons & posters stay cached without bloating storage. */
         private const val MIN_IMAGE_CACHE_BYTES = 16L * 1024 * 1024
@@ -202,9 +202,13 @@ class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Confi
             maxRequests = 64
             maxRequestsPerHost = 24
         }
+        val imagePool = okhttp3.ConnectionPool(16, 5, java.util.concurrent.TimeUnit.MINUTES)
         val imageHttpClient = GlobalContext.get().get<OkHttpClient>()
             .newBuilder()
             .dispatcher(imageDispatcher)
+            .connectionPool(imagePool)
+            .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
             .build()

@@ -1,5 +1,6 @@
 package app.done.dynamic.player
 
+import coil3.request.allowHardware
 import app.done.dynamic.ui.theme.hudAccent
 import app.done.dynamic.ui.theme.hudInk
 import androidx.compose.animation.core.Animatable
@@ -1279,9 +1280,20 @@ private fun EpisodesBottomStrip(
                                 watched -> 1f
                                 else -> episodeProgress[ep.id]
                             }
-                            if (!ep.imageUrl.isNullOrBlank()) {
+                            val epThumbUrl = ep.imageUrl?.takeIf { it.isNotBlank() }
+                            if (epThumbUrl != null) {
+                                val epThumbCtx = coil3.compose.LocalPlatformContext.current
+                                val epThumbReq = remember(epThumbUrl, epThumbCtx) {
+                                    coil3.request.ImageRequest.Builder(epThumbCtx)
+                                        .data(epThumbUrl)
+                                        .size(320, 180)
+                                        .precision(coil3.size.Precision.INEXACT)
+                                        .memoryCacheKey("ep_hw_320_$epThumbUrl")
+                                        .allowHardware(true)
+                                        .build()
+                                }
                                 AsyncImage(
-                                    model = ep.imageUrl,
+                                    model = epThumbReq,
                                     contentDescription = ep.name,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),

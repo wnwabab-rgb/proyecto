@@ -318,6 +318,33 @@ fun MoviesScreen(
                 .filter { it.posterUrl.isNullOrBlank() }
         }.distinctUntilChanged().collect { vm.onPosterlessVisible(it) }
     }
+    val moviePreloadCtx = coil3.compose.LocalPlatformContext.current
+    LaunchedEffect(effectiveGridState, effectiveListState, viewMode, movies.itemCount, selectedKey, cachedPosters) {
+        val grid = !usesList
+        snapshotFlow {
+            val info = if (grid) effectiveGridState.layoutInfo.visibleItemsInfo
+            else effectiveListState.layoutInfo.visibleItemsInfo
+            (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
+        }.distinctUntilChanged().collect { (firstIdx, lastIdx) ->
+            val count = movies.itemCount
+            if (count <= 0) return@collect
+            val loader = coil3.SingletonImageLoader.get(moviePreloadCtx)
+            val end = (lastIdx + 12).coerceAtMost(count - 1)
+            for (i in firstIdx.coerceAtLeast(0)..end) {
+                val m = runCatching { movies.peek(i) }.getOrNull() ?: continue
+                val u = m.posterUrl?.takeIf { it.isNotBlank() } ?: cachedPosters[m.id] ?: continue
+                loader.enqueue(
+                    coil3.request.ImageRequest.Builder(moviePreloadCtx)
+                        .data(u)
+                        .size(180, 270)
+                        .precision(coil3.size.Precision.INEXACT)
+                        .memoryCacheKey("poster_hw_180_$u")
+                        .allowHardware(true)
+                        .build(),
+                )
+            }
+        }
+    }
     // Returning from the player: if detail overlay is open, keep focus on its Play button; otherwise restore grid focus.
     LaunchedEffect(restoreFocus, movies.itemCount, openedMovie != null) {
         if (!restoreFocus) return@LaunchedEffect
@@ -588,7 +615,7 @@ fun MoviesScreen(
             vm.onMovieFocused(movie)
         } else {
             focusDebounceJob = scope.launch {
-                kotlinx.coroutines.delay(240L)
+                kotlinx.coroutines.delay(120L)
                 vm.onMovieFocused(movie)
             }
         }
@@ -1390,7 +1417,7 @@ internal fun movieTitleInfo(
         title = movie.name,
         logoUrl = otv?.titleLogoUrl?.takeIf { it.isNotBlank() } ?: app.done.dynamic.core.metadata.MetadataImages.logo(meta?.logoPath),
         backdropUrl = otvBg
-            ?: app.done.dynamic.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w1280")
+            ?: app.done.dynamic.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w780")
             ?: movie.backdropUrl?.takeIf { it.isNotBlank() },
         posterUrl = if (tmdbWins) tmdbPoster ?: providerPoster else providerPoster ?: tmdbPoster,
         year = if (tmdbWins) meta?.year ?: movie.year else movie.year ?: meta?.year,
@@ -1499,7 +1526,7 @@ private fun MovieDetailOverlay(
         ?: app.done.dynamic.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = "w780")
         ?: movie.posterUrl
     val posterUrl = movie.posterUrl
-        ?: app.done.dynamic.core.metadata.MetadataImages.poster(meta?.posterPath, size = "w500")
+        ?: app.done.dynamic.core.metadata.MetadataImages.poster(meta?.posterPath, size = "w342")
     val trailerKey = otv?.youtubeVideoId ?: meta?.trailerKey?.takeIf { it.isNotBlank() }
     val plot = movie.plot?.takeIf { it.isNotBlank() } ?: meta?.overview?.takeIf { it.isNotBlank() }
     val yearText = movie.year?.toString() ?: meta?.year?.toString()

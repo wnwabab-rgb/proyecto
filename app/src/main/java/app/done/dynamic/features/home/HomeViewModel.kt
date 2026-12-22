@@ -768,7 +768,7 @@ class HomeViewModel(
             val cache = if (localLogo != null && localBg != null) null
                 else runCatching { metadata.resolveMovie(item.movie) }.getOrNull()
             val logo = localLogo ?: MetadataImages.logo(cache?.logoPath)
-            val bg = localBg ?: MetadataImages.backdrop(cache?.backdropPath, size = "w1280")
+            val bg = localBg ?: MetadataImages.backdrop(cache?.backdropPath, size = "w780")
             if (logo != null || bg != null || !cache?.overview.isNullOrBlank()) {
                 HomeHeroMetadata(
                     backdropUrl = bg,
@@ -788,7 +788,7 @@ class HomeViewModel(
             val logo = localLogo ?: MetadataImages.logo(show?.logoPath)
             when {
                 epStill != null || logo != null || show != null || episode != null -> HomeHeroMetadata(
-                    backdropUrl = epStill ?: MetadataImages.backdrop(show?.backdropPath, size = "w1280"),
+                    backdropUrl = epStill ?: MetadataImages.backdrop(show?.backdropPath, size = "w780"),
                     logoUrl = logo,
                     plot = episode?.overview?.takeIf { it.isNotBlank() } ?: show?.overview?.takeIf { it.isNotBlank() },
                 )

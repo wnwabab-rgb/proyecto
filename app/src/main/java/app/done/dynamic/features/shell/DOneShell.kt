@@ -1078,9 +1078,7 @@ fun DOneShell(
             seriesVm.clearForPlaylistSwitch()
             runCatching { coil3.SingletonImageLoader.get(shellContext).memoryCache?.clear() }
             runCatching { app.done.dynamic.ui.stage.clearStageTitleArtCache() }
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { coil3.SingletonImageLoader.get(shellContext).diskCache?.clear() }
-            }
+            // v158: mantener diskCache de imagenes al cambiar de lista para no re-descargar posters/backdrops.
             if (activeProfileId != null && activeProfileId >= 0L) {
                 homeVm.refresh(activeProfileId)
             }

@@ -451,6 +451,24 @@ fun HomeScreen(
         LaunchedEffect(carouselOnScreen) {
             onHeaderVisibleChange(carouselOnScreen)
         }
+        val homePreloadCtx = LocalPlatformContext.current
+        LaunchedEffect(state.recentFeatured) {
+            if (state.recentFeatured.isEmpty()) return@LaunchedEffect
+            val loader = coil3.SingletonImageLoader.get(homePreloadCtx)
+            state.recentFeatured.forEach { feat ->
+                val u = feat.backdropUrl?.takeIf { it.isNotBlank() } ?: return@forEach
+                loader.enqueue(
+                    ImageRequest.Builder(homePreloadCtx)
+                        .data(u)
+                        .size(640, 360)
+                        .scale(coil3.size.Scale.FIT)
+                        .precision(coil3.size.Precision.INEXACT)
+                        .memoryCacheKey("bg_hw_640_$u")
+                        .allowHardware(true)
+                        .build(),
+                )
+            }
+        }
         if (showRecentHero && activeFeatured != null) {
             FeaturedHeroBackdrop(activeFeatured.backdropUrl, folded = !carouselOnScreen, modifier = Modifier.align(Alignment.TopEnd))
         }
@@ -1364,7 +1382,7 @@ private fun HeroItem.heroKey(): String = when (this) {
 }
 
 private fun trendingBackdrop(item: TrendingHomeItem): String? =
-    MetadataImages.backdrop(item.snapshot.backdropPath, size = "w1280")
+    MetadataImages.backdrop(item.snapshot.backdropPath, size = "w780")
         ?: when (item) {
             is TrendingHomeItem.Movie -> item.movie.backdropUrl ?: item.movie.posterUrl
             is TrendingHomeItem.Series -> item.series.backdropUrl ?: item.series.posterUrl
@@ -1861,10 +1879,10 @@ private fun StillArtwork(still: HomeStill) {
         }
         is HomeStill.Poster -> Box(Modifier.fillMaxSize().background(app.done.dynamic.ui.stage.stageStillBack), contentAlignment = Alignment.Center) {
             val bgReq = remember(still.url, platformCtx) {
-                ImageRequest.Builder(platformCtx).data(still.url).size(160, 240).precision(coil3.size.Precision.INEXACT).allowHardware(true).build()
+                ImageRequest.Builder(platformCtx).data(still.url).size(180, 270).precision(coil3.size.Precision.INEXACT).memoryCacheKey("poster_hw_180_${still.url}").allowHardware(true).build()
             }
             val fgReq = remember(still.url, platformCtx) {
-                ImageRequest.Builder(platformCtx).data(still.url).size(260, 390).precision(coil3.size.Precision.INEXACT).allowHardware(true).build()
+                ImageRequest.Builder(platformCtx).data(still.url).size(180, 270).precision(coil3.size.Precision.INEXACT).memoryCacheKey("poster_hw_180_${still.url}").allowHardware(true).build()
             }
             AsyncImage(model = bgReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(0.24f))
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
@@ -2129,11 +2147,11 @@ private fun TrendingHomeItem.toDetailsUi(meta: MetadataCacheEntity?, tmdbWins: B
     return MediaDetailsUi(
         title = providerTitle,
         subtitle = stringResource(if (this is TrendingHomeItem.Movie) R.string.home_trending_movie else R.string.home_trending_series),
-        backdropUrl = MetadataImages.backdrop(meta?.backdropPath ?: snapshot.backdropPath, size = "w1280") ?: providerBackdrop,
+        backdropUrl = MetadataImages.backdrop(meta?.backdropPath ?: snapshot.backdropPath, size = "w780") ?: providerBackdrop,
         posterUrl = if (tmdbWins) {
-            MetadataImages.poster(meta?.posterPath ?: snapshot.posterPath, size = "w500") ?: providerPoster
+            MetadataImages.poster(meta?.posterPath ?: snapshot.posterPath, size = "w342") ?: providerPoster
         } else {
-            providerPoster ?: MetadataImages.poster(meta?.posterPath ?: snapshot.posterPath, size = "w500")
+            providerPoster ?: MetadataImages.poster(meta?.posterPath ?: snapshot.posterPath, size = "w342")
         },
         metaLine = listOfNotNull(snapshot.year?.toString(), snapshot.rating?.let { stringResource(R.string.content_rating, it) }).joinToString(" · "),
         genres = trendingJsonList(meta?.genresJson),

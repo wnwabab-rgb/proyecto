@@ -192,7 +192,7 @@ internal fun vodCount(series: Boolean, count: Int): String =
     pluralStringResource(if (series) R.plurals.content_vod_series_count else R.plurals.content_vod_title_count, count, count)
 
 /** How long the cursor must rest on a title before its artwork is fetched (holding ▶ past a row loads nothing). */
-private const val BACKDROP_SETTLE_MS = 320L
+private const val BACKDROP_SETTLE_MS = 0L
 
 /**
  * `.fadeimg` behind the Cinematic hero: 1400 of the 1920 width at 1400×720, top right, dissolving into
@@ -210,7 +210,7 @@ internal fun VodCinematicBackdrop(
     val seen = remember { HashSet<String>() }
     LaunchedEffect(url) {
         if (url != settled) {
-            if (url == null || url !in seen) delay(BACKDROP_SETTLE_MS)
+            if (BACKDROP_SETTLE_MS > 0L && (url == null || url !in seen)) delay(BACKDROP_SETTLE_MS)
             settled = url
         }
         url?.let { if (seen.size > 300) seen.clear(); seen += it }
