@@ -490,55 +490,45 @@ internal fun LiveStagePane(
                     .padding(horizontal = 24.mpx, vertical = 12.mpx),
                 verticalArrangement = Arrangement.spacedBy(10.mpx),
             ) {
-                @Composable
-                fun renderProgRow(prog: app.done.dynamic.core.parser.XtEpgEntry) {
-                    val inMin = ((prog.startMs - clockMs) / 60_000L).coerceAtLeast(1L)
-                    val inLabel = if (inMin >= 60L) "en ${inMin / 60}h ${inMin % 60} min" else "en $inMin min"
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.mpx),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = formatTime(prog.startMs),
-                            style = stageText(23, 700).copy(fontFeatureSettings = Tabular),
-                            color = accent,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = prog.title,
-                            style = stageText(25, 700),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = inLabel,
-                            style = stageText(19, 500),
-                            color = StageColors.Muted,
-                            maxLines = 1,
-                        )
+                val grouped = listOf("HOY" to todayItems, "MAÑANA" to tomorrowItems).filter { it.second.isNotEmpty() }
+                grouped.forEachIndexed { gIdx, (dayLabel, items) ->
+                    if (gIdx > 0) Spacer(Modifier.height(4.mpx))
+                    Text(
+                        text = dayLabel,
+                        style = stageText(13, 800, 0.12.em),
+                        color = StageColors.Dim,
+                        maxLines = 1,
+                    )
+                    items.forEach { prog ->
+                        val inMin = ((prog.startMs - clockMs) / 60_000L).coerceAtLeast(1L)
+                        val inLabel = if (inMin >= 60L) "en ${inMin / 60}h ${inMin % 60} min" else "en $inMin min"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = formatTime(prog.startMs),
+                                style = stageText(23, 700).copy(fontFeatureSettings = Tabular),
+                                color = accent,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = prog.title,
+                                style = stageText(25, 700),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = inLabel,
+                                style = stageText(19, 500),
+                                color = StageColors.Muted,
+                                maxLines = 1,
+                            )
+                        }
                     }
-                }
-                if (todayItems.isNotEmpty()) {
-                    Text(
-                        text = "HOY",
-                        style = stageText(13, 800, 0.12.em),
-                        color = StageColors.Dim,
-                        maxLines = 1,
-                    )
-                    todayItems.forEach { renderProgRow(it) }
-                }
-                if (tomorrowItems.isNotEmpty()) {
-                    if (todayItems.isNotEmpty()) Spacer(Modifier.height(4.mpx))
-                    Text(
-                        text = "MAÑANA",
-                        style = stageText(13, 800, 0.12.em),
-                        color = StageColors.Dim,
-                        maxLines = 1,
-                    )
-                    tomorrowItems.forEach { renderProgRow(it) }
                 }
             }
         }

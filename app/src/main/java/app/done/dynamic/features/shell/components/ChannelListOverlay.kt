@@ -334,55 +334,45 @@ fun ChannelListOverlay(
                                 .padding(horizontal = 22.mpx, vertical = 14.mpx),
                             verticalArrangement = Arrangement.spacedBy(10.mpx),
                         ) {
-                            @Composable
-                            fun renderOverlayProg(p: EpgProgrammeEntity) {
-                                val inMin = ((p.startMs - overlayClockMs) / 60_000L).coerceAtLeast(1L)
-                                val inText = if (inMin >= 60L) "en ${inMin / 60}h ${inMin % 60} min" else "en $inMin min"
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(14.mpx),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = formatTime(p.startMs),
-                                        style = stageText(23, 700),
-                                        color = accent,
-                                        maxLines = 1,
-                                    )
-                                    Text(
-                                        text = p.title,
-                                        style = stageText(25, 700),
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = inText,
-                                        style = stageText(19, 500),
-                                        color = StageColors.Muted,
-                                        maxLines = 1,
-                                    )
+                            val grouped = listOf("HOY" to todayItems, "MAÑANA" to tomorrowItems).filter { it.second.isNotEmpty() }
+                            grouped.forEachIndexed { gIdx, (dayLabel, items) ->
+                                if (gIdx > 0) Spacer(Modifier.height(4.mpx))
+                                Text(
+                                    text = dayLabel,
+                                    style = stageText(13, 800, 0.12.em),
+                                    color = StageColors.Dim,
+                                    maxLines = 1,
+                                )
+                                items.forEach { p ->
+                                    val inMin = ((p.startMs - overlayClockMs) / 60_000L).coerceAtLeast(1L)
+                                    val inText = if (inMin >= 60L) "en ${inMin / 60}h ${inMin % 60} min" else "en $inMin min"
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = formatTime(p.startMs),
+                                            style = stageText(23, 700),
+                                            color = accent,
+                                            maxLines = 1,
+                                        )
+                                        Text(
+                                            text = p.title,
+                                            style = stageText(25, 700),
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = inText,
+                                            style = stageText(19, 500),
+                                            color = StageColors.Muted,
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
-                            }
-                            if (todayItems.isNotEmpty()) {
-                                Text(
-                                    text = "HOY",
-                                    style = stageText(13, 800, 0.12.em),
-                                    color = StageColors.Dim,
-                                    maxLines = 1,
-                                )
-                                todayItems.forEach { renderOverlayProg(it) }
-                            }
-                            if (tomorrowItems.isNotEmpty()) {
-                                if (todayItems.isNotEmpty()) Spacer(Modifier.height(4.mpx))
-                                Text(
-                                    text = "MAÑANA",
-                                    style = stageText(13, 800, 0.12.em),
-                                    color = StageColors.Dim,
-                                    maxLines = 1,
-                                )
-                                tomorrowItems.forEach { renderOverlayProg(it) }
                             }
                         }
                     }

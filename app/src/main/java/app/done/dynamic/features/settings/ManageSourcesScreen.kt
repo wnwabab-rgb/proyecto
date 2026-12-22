@@ -743,6 +743,68 @@ private fun FlatSourceRow(
 
 
 @Composable
+private fun AccordionActionRow(
+    icon: DOneIcon,
+    label: String,
+    subtitle: String? = null,
+    danger: Boolean = false,
+    expanded: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val accent = stageAccent.accent
+    StageSurface(
+        onClick = onClick,
+        radius = 12.mpx,
+        focusStyle = StageFocus.FX,
+        idle = Modifier,
+        modifier = modifier.fillMaxWidth().height(if (subtitle != null) 66.mpx else 56.mpx),
+    ) { focused ->
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 18.mpx),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.mpx),
+        ) {
+            DOneIcon(
+                icon = icon,
+                tint = when {
+                    focused -> Color.White
+                    danger -> StageColors.Danger
+                    else -> accent
+                },
+                modifier = Modifier.size(20.mpx),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = stageText(19, 700),
+                    color = when {
+                        focused -> Color.White
+                        danger -> StageColors.Danger
+                        expanded -> accent
+                        else -> StageColors.Text
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = stageText(14, 400),
+                        color = if (focused) Color.White.copy(alpha = 0.78f) else StageColors.Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (expanded) {
+                DOneIcon(DOneIcon.CHEVRON_DOWN, if (focused) Color.White else accent, Modifier.size(16.mpx))
+            }
+        }
+    }
+}
+
+@Composable
 private fun SourceAccordionPanel(
     source: SourceEntity,
     isDefault: Boolean,
@@ -772,68 +834,6 @@ private fun SourceAccordionPanel(
         assignedFirst = true
         Modifier.focusRequester(firstActionFocus)
     } else Modifier
-
-    @Composable
-    fun AccordionActionRow(
-        icon: DOneIcon,
-        label: String,
-        subtitle: String? = null,
-        danger: Boolean = false,
-        expanded: Boolean = false,
-        modifier: Modifier = Modifier,
-        onClick: () -> Unit,
-    ) {
-        StageSurface(
-            onClick = onClick,
-            radius = 12.mpx,
-            focusStyle = StageFocus.FX,
-            idle = Modifier,
-            modifier = modifier.fillMaxWidth().height(if (subtitle != null) 66.mpx else 56.mpx),
-        ) { focused ->
-            Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 18.mpx),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.mpx),
-            ) {
-                DOneIcon(
-                    icon = icon,
-                    tint = when {
-                        focused -> Color.White
-                        danger -> StageColors.Danger
-                        expanded -> accent
-                        else -> accent
-                    },
-                    modifier = Modifier.size(20.mpx),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = label,
-                        style = stageText(19, 700),
-                        color = when {
-                            focused -> Color.White
-                            danger -> StageColors.Danger
-                            expanded -> accent
-                            else -> StageColors.Text
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = stageText(14, 400),
-                            color = if (focused) Color.White.copy(alpha = 0.78f) else StageColors.Muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (expanded) {
-                    DOneIcon(DOneIcon.CHEVRON_DOWN, if (focused) Color.White else accent, Modifier.size(16.mpx))
-                }
-            }
-        }
-    }
 
     Column(
         modifier = Modifier
