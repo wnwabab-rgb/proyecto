@@ -230,9 +230,10 @@ internal fun VodCinematicBackdrop(
             val req = remember(u, platformCtx) {
                 ImageRequest.Builder(platformCtx)
                     .data(u)
-                    .size(720, 405)
+                    .size(640, 360)
                     .scale(coil3.size.Scale.FIT)
                     .precision(coil3.size.Precision.INEXACT)
+                    .memoryCacheKey("bg_hw_640_$u")
                     .allowHardware(true)
                     .build()
             }
@@ -408,11 +409,11 @@ internal fun VodMeta(
             if (i > 0) Text("•", style = stageText(size, 600), color = text.copy(alpha = 0.4f))
             if (part == "★" && i == items.lastIndex && rating != null) {
                 Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = StageColors.RatingStar)) { append("★") }
-                        append(" " + vodRating(rating))
-                    },
-                    style = stageText(size, 600), color = text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    text = "★ ${vodRating(rating)}",
+                    style = stageText(size, 700),
+                    color = StageColors.RatingStar,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             } else {
                 val highlighted = part in highlightParts
@@ -484,7 +485,7 @@ internal fun VodDetailsCard(info: VodTitleInfo?, hints: List<Pair<String, String
                     val art = info.backdropUrl ?: info.posterUrl
                     if (!art.isNullOrBlank()) {
                         val artCtx = LocalPlatformContext.current
-                        val artReq = remember(art, artCtx) { ImageRequest.Builder(artCtx).data(art).size(480, 270).build() }
+                        val artReq = remember(art, artCtx) { ImageRequest.Builder(artCtx).data(art).size(480, 270).precision(coil3.size.Precision.INEXACT).allowHardware(true).build() }
                         AsyncImage(
                             model = artReq, contentDescription = null, contentScale = ContentScale.Crop,
                             alignment = BiasAlignment(if (series) 1f else -0.4f, -0.2f), modifier = Modifier.fillMaxSize(),
@@ -545,7 +546,7 @@ internal fun vodLine(year: Int?, rating: Double?, runtimeSecs: Int?): AnnotatedS
     return buildAnnotatedString {
         val parts = mutableListOf<() -> Unit>()
         year?.let { y -> parts += { append(y.toString()) } }
-        rating?.takeIf { it > 0 }?.let { r -> parts += { withStyle(SpanStyle(color = StageColors.RatingStar)) { append("★") }; append(" " + vodRating(r)) } }
+        rating?.takeIf { it > 0 }?.let { r -> parts += { withStyle(SpanStyle(color = StageColors.RatingStar)) { append("★ " + vodRating(r)) } } }
         runtime?.let { t -> parts += { append(t) } }
         parts.forEachIndexed { i, part -> if (i > 0) append(" · "); part() }
     }
@@ -571,7 +572,7 @@ internal fun VodListRow(
         Box(Modifier.size(66.mpx, 99.mpx).clip(RoundedCornerShape(10.mpx)).background(StageColors.Ink.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
             if (!posterUrl.isNullOrBlank()) {
                 val rowCtx = LocalPlatformContext.current
-                val rowReq = remember(posterUrl, rowCtx) { ImageRequest.Builder(rowCtx).data(posterUrl).size(140, 210).build() }
+                val rowReq = remember(posterUrl, rowCtx) { ImageRequest.Builder(rowCtx).data(posterUrl).size(140, 210).precision(coil3.size.Precision.INEXACT).allowHardware(true).build() }
                 AsyncImage(model = rowReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 DOneIcon(placeholder, StageColors.Dim, Modifier.size(28.mpx))
@@ -614,10 +615,8 @@ internal fun VodPosterArt(url: String?, placeholder: DOneIcon, fallbackTitle: St
                     .data(url)
                     .size(180, 270)
                     .precision(coil3.size.Precision.INEXACT)
+                    .memoryCacheKey(if (retryAttempt > 0) "${url}_r$retryAttempt" else "poster_hw_180_$url")
                     .allowHardware(true)
-                    .apply {
-                        if (retryAttempt > 0) memoryCacheKey("${url}_r$retryAttempt")
-                    }
                     .build()
             }
             AsyncImage(

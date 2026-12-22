@@ -172,7 +172,7 @@ fun DOneShell(
     var focusedLayer by remember { mutableStateOf(ShellLayer.SIDEBAR) }
     var inHub by remember(activeProfileId) { mutableStateOf(true) }
     var settingsOpenedFromHub by remember { mutableStateOf(false) }
-    var sectionAutoFocusToken by remember { mutableIntStateOf(1) }
+    var sectionAutoFocusToken by remember { mutableIntStateOf(0) }
     val syncTracker = koinInject<app.done.dynamic.core.sync.SyncActivityTracker>()
     val activeSyncsNow by syncTracker.active.collectAsStateWithLifecycle()
     val categoryDao = koinInject<app.done.dynamic.core.database.dao.CategoryDao>()
@@ -303,6 +303,13 @@ fun DOneShell(
     var miniHasFocus by remember { mutableStateOf(false) }
     val subtitleController = koinInject<app.done.dynamic.core.subtitles.SubtitleController>()
     val subtitleContext by subtitleController.current.collectAsStateWithLifecycle()
+    val subtitleRepository = koinInject<app.done.dynamic.core.subtitles.SubtitleRepository>()
+    val openSubAccounts = koinInject<app.done.dynamic.core.subtitles.OpenSubtitlesAccountManager>()
+    val openSubSessions by openSubAccounts.sessions.collectAsStateWithLifecycle()
+    LaunchedEffect(activeProfileId) {
+        activeProfileId?.takeIf { it >= 0L }?.let { pid -> openSubAccounts.session(pid) }
+    }
+    val hasOpenSubSession = activeProfileId?.let { pid -> pid >= 0L && openSubSessions[pid] != null } == true
     val subtitleFolder by settingsRepo.subtitleFolder.collectAsStateWithLifecycle(null)
     var showSubtitleSearch by remember { mutableStateOf(false) }
     // Local subtitle-file picker — the same TV-safe in-app browser local M3U import uses.
@@ -719,6 +726,9 @@ fun DOneShell(
         if (selectedSection == MainSection.LIVE_TV) liveVm.stopPreviewKeepSelection() else liveVm.stopPreview()
         player.stop()
         subtitleController.clear() // leaving the player drops the OpenSubtitles item context
+        if (exitedVod) {
+            scope.launch { runCatching { subtitleRepository.clearAllTemporarySubtitles() } }
+        }
         if (selectedSection != MainSection.LIVE_TV) liveVm.clearLiveOnExo()
         // Closing back into a guide: it focuses the channel that was playing (zapped-to included).
         epgVm.focusPlayingOnLoad = selectedSection == MainSection.EPG ||
@@ -1315,9 +1325,7 @@ fun DOneShell(
               if (section == MainSection.EPG) epgVm.showCategoryFolders()
           }
           extraTab = null
-          if (section == MainSection.HOME || section == MainSection.MOVIES || section == MainSection.SERIES) {
-              sectionAutoFocusToken++
-          }
+          // v157: foco quieto en la barra superior al cambiar entre Inicio / Peliculas / Series.
           onSelectSection(section)
       }
       val openSettingsGroupFromMenu: (Int?, Boolean) -> Unit = { group, search ->
@@ -1373,8 +1381,8 @@ fun DOneShell(
                         extraTab = null
                         settingsOpenedFromHub = false
                         inHub = false
-                        sectionAutoFocusToken++
                         onSelectSection(MainSection.HOME)
+                        focusRail()
                     },
                     onOpenGuide = {
                         extraTab = null
@@ -2173,19 +2181,12 @@ fun DOneShell(
                     // engine handling above): flip the current item between mpv and ExoPlayer.
                     vodOnExo = if (!isLiveStream && !isTunedLive) vodExoActive else null,
                     onToggleVodEngine = if (!isLiveStream && !isTunedLive) player::toggleVodEngine else null,
-                    // ADD SUBTITLES entry: movies/episodes only, and only when the play path set an
-                    // item context. Opens the OpenSubtitles search overlay below.
-                    onSearchSubtitles = if (!isLiveStream && !isLiveChannel && subtitleContext != null) {
+                    // v157: OpenSubtitles solo visible si hay credenciales activas; archivo/carpeta local removidos.
+                    onSearchSubtitles = if (!isLiveStream && !isLiveChannel && subtitleContext != null && hasOpenSubSession) {
                         { showSubtitleSearch = true }
                     } else null,
-                    // Local subtitle file: same movie/episode gating, no account needed.
-                    onSelectLocalSubtitle = if (!isLiveStream && !isLiveChannel && subtitleContext != null) {
-                        { showLocalSubPicker = true }
-                    } else null,
-                    // Subtitles from the chosen folder: the folder browser first while none is chosen.
-                    onFindSubtitleInFolder = if (!isLiveStream && !isLiveChannel && subtitleContext != null) {
-                        { if (subtitleFolder == null) showSubFolderPicker = true else showFolderSubs = true }
-                    } else null,
+                    onSelectLocalSubtitle = null,
+                    onFindSubtitleInFolder = null,
                     // In-stream favorite toggle for the current channel/movie/series.
                     favorite = favActive,
                     onToggleFavorite = favToggle,
@@ -2316,6 +2317,10 @@ fun DOneShell(
                 if (showSubtitleSearch) {
                     app.done.dynamic.features.subtitles.SubtitleSearchScreen(
                         onDismiss = { showSubtitleSearch = false },
+                        onSessionExpired = {
+                            showSubtitleSearch = false
+                            localSubToast.show("Sesión de OpenSubtitles vencida · revisá Servicios externos")
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

@@ -494,26 +494,7 @@ private fun SeriesGrid(
             series.peek(0)?.let { vm.onSeriesFocused(it) }
         }
     }
-    // Always land focus on the first poster when entering the Series section (never leave focus in thin air).
-    var handledAutoFocusToken by remember { mutableIntStateOf(0) }
-    LaunchedEffect(autoFocusToken, series.itemCount, detailOpen, categoriesOpen) {
-        if (autoFocusToken <= 0 || autoFocusToken == handledAutoFocusToken) return@LaunchedEffect
-        if (detailOpen || categoriesOpen || restoreShowId != null || series.itemCount == 0) return@LaunchedEffect
-        scrollToIndex(0)
-        series.peek(0)?.let { vm.onSeriesFocused(it) }
-        repeat(16) { attempt ->
-            withFrameNanos { }
-            if (gridPaneFocused) {
-                handledAutoFocusToken = autoFocusToken
-                return@LaunchedEffect
-            }
-            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
-                focusCurrentTitle()
-            }
-            if (attempt == 5 || attempt == 10) delay(50)
-        }
-        handledAutoFocusToken = autoFocusToken
-    }
+    // v157: foco quieto en la barra superior al cambiar a Series (baja al primer poster al pulsar Abajo).
     val selectedMeta = selectedSeriesMeta?.takeIf { it.seriesId == selectedSeries?.id }?.cache
     val titleInfo = selectedSeries?.takeUnless { selectedItem?.sealed == true || series.itemCount == 0 }?.let { seriesTitleInfo(it, selectedMeta, metadataMode.tmdbWins) }
     val (categoryEntries, groupsHeading) = vodCategoryEntries(railItems, railCounts, playlistMarks, series = true)
@@ -754,14 +735,34 @@ private fun SeriesGrid(
                         onLongSelect = onCategoryLongSelect,
                         onNavigateRight = {
                             if (series.itemCount > 0 || selectedItem?.sealed == true) {
-                                categoriesOpen = false
-                                focusTitles(resetToFirst = searchQuery.isNotBlank() || pendingFirstForKey != null)
+                                scope.launch {
+                                    scrollToIndex(0)
+                                    series.peek(0)?.let { vm.onSeriesFocused(it) }
+                                    withFrameNanos { }
+                                    runCatching { firstItemFocus.requestFocus() }
+                                    categoriesOpen = false
+                                    repeat(10) {
+                                        withFrameNanos { }
+                                        if (gridPaneFocused) return@launch
+                                        runCatching { firstItemFocus.requestFocus() }
+                                    }
+                                }
                             }
                         },
                         onNavigateLeft = {
                             if (series.itemCount > 0 || selectedItem?.sealed == true) {
-                                categoriesOpen = false
-                                focusTitles(resetToFirst = true)
+                                scope.launch {
+                                    scrollToIndex(0)
+                                    series.peek(0)?.let { vm.onSeriesFocused(it) }
+                                    withFrameNanos { }
+                                    runCatching { firstItemFocus.requestFocus() }
+                                    categoriesOpen = false
+                                    repeat(10) {
+                                        withFrameNanos { }
+                                        if (gridPaneFocused) return@launch
+                                        runCatching { firstItemFocus.requestFocus() }
+                                    }
+                                }
                             }
                         },
                         modifier = categoriesModifier
@@ -1854,6 +1855,17 @@ private fun EpisodeView(
                             textSize = 21,
                         )
                     }
+                    if (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty() || !seriesCountryLine.isNullOrBlank()) {
+                        app.done.dynamic.features.shell.components.VodActionCircleButton(
+                            icon = DOneIcon.PERSON,
+                            label = "Elenco",
+                            active = openDrawer == 3,
+                            onClick = { openDrawer = if (openDrawer == 3) 0 else 3 },
+                            height = 62.mpx,
+                            textSize = 21,
+                            modifier = Modifier.focusRequester(seriesCastBtnFocus),
+                        )
+                    }
                     if (relatedShows.isNotEmpty()) {
                         app.done.dynamic.features.shell.components.VodActionCircleButton(
                             icon = DOneIcon.SPARKLE,
@@ -1879,17 +1891,6 @@ private fun EpisodeView(
                             height = 62.mpx,
                             textSize = 21,
                             modifier = Modifier.focusRequester(suggestionsBtnFocus),
-                        )
-                    }
-                    if (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty() || !seriesCountryLine.isNullOrBlank()) {
-                        app.done.dynamic.features.shell.components.VodActionCircleButton(
-                            icon = DOneIcon.PERSON,
-                            label = "Elenco",
-                            active = openDrawer == 3,
-                            onClick = { openDrawer = if (openDrawer == 3) 0 else 3 },
-                            height = 62.mpx,
-                            textSize = 21,
-                            modifier = Modifier.focusRequester(seriesCastBtnFocus),
                         )
                     }
             }
@@ -1938,7 +1939,7 @@ private fun EpisodeView(
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     val seasonAccent = app.done.dynamic.ui.theme.stageAccent.accent
-                    val seasonShape = RoundedCornerShape(999.mpx)
+                    val seasonEpCounts = remember(episodes) { episodes.groupingBy { it.seasonNumber }.eachCount() }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1954,59 +1955,62 @@ private fun EpisodeView(
                         )
                         androidx.compose.foundation.lazy.LazyRow(
                             state = seasonRowState,
-                            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                            horizontalArrangement = Arrangement.spacedBy(8.mpx),
                             contentPadding = PaddingValues(start = 4.mpx, end = fx(64)),
                             modifier = Modifier.weight(1f),
                         ) {
                             items(seasons, key = { it }) { season ->
                                 val isSelected = season == activeSeason
-                                val epCountStr = localizedInteger(episodes.count { it.seasonNumber == season }, grouping = false)
+                                val epCount = seasonEpCounts[season] ?: 0
                                 app.done.dynamic.ui.stage.StageSurface(
                                     onClick = {
-                                        if (activeSeason != season) vm.selectSeason(season)
+                                        if (activeSeason != season) {
+                                            vm.selectSeason(season)
+                                            scope.launch { runCatching { scrollEpisodes(0) } }
+                                        }
                                     },
-                                    radius = 999.mpx,
+                                    radius = 10.mpx,
                                     focusStyle = app.done.dynamic.ui.stage.StageFocus.FX,
-                                    idle = Modifier
-                                        .background(Color.Black.copy(alpha = 0.45f), seasonShape)
-                                        .border(
-                                            width = 1.mpx,
-                                            color = Color.White.copy(alpha = 0.16f),
-                                            shape = seasonShape,
-                                        ),
+                                    idle = Modifier,
                                     modifier = Modifier
                                         .height(42.mpx)
-                                        .then(if (isSelected) Modifier.focusRequester(activeSeasonFocus) else Modifier)
-                                        .onFocusChanged { st ->
-                                            if (st.isFocused && activeSeason != season) {
-                                                vm.selectSeason(season)
-                                                scope.launch {
-                                                    runCatching { scrollEpisodes(0) }
-                                                }
-                                            }
-                                        },
+                                        .then(if (isSelected) Modifier.focusRequester(activeSeasonFocus) else Modifier),
                                     contentAlignment = Alignment.Center,
                                 ) { focused ->
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 16.mpx),
-                                        horizontalArrangement = Arrangement.spacedBy(6.mpx),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 14.mpx, vertical = 4.mpx),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(3.mpx),
                                     ) {
-                                        Text(
-                                            text = if (season == 0) stringResource(R.string.content_season_specials) else season.toString(),
-                                            style = stageText(19, 800),
-                                            color = when {
-                                                focused -> Color.White
-                                                isSelected -> seasonAccent
-                                                else -> Color.White.copy(alpha = 0.86f)
-                                            },
-                                            maxLines = 1,
-                                        )
-                                        Text(
-                                            text = "($epCountStr)",
-                                            style = stageText(15, 600),
-                                            color = if (focused) Color.White.copy(alpha = 0.72f) else StageColors.Muted,
-                                            maxLines = 1,
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(5.mpx),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = if (season == 0) stringResource(R.string.content_season_specials) else season.toString(),
+                                                style = stageText(19, if (isSelected || focused) 800 else 600),
+                                                color = when {
+                                                    focused -> Color.White
+                                                    isSelected -> seasonAccent
+                                                    else -> Color.White.copy(alpha = 0.80f)
+                                                },
+                                                maxLines = 1,
+                                            )
+                                            Text(
+                                                text = "($epCount)",
+                                                style = stageText(15, 600),
+                                                color = if (focused) Color.White.copy(alpha = 0.72f) else StageColors.Muted,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        Box(
+                                            Modifier
+                                                .width(24.mpx)
+                                                .height(2.5.mpx)
+                                                .background(
+                                                    if (isSelected) (if (focused) Color.White else seasonAccent) else Color.Transparent,
+                                                    RoundedCornerShape(2.mpx),
+                                                ),
                                         )
                                     }
                                 }
@@ -2411,9 +2415,10 @@ private fun EpisodesBackdrop(url: String?, modifier: Modifier = Modifier) {
             val epBgReq = remember(url, epBgCtx) {
                 coil3.request.ImageRequest.Builder(epBgCtx)
                     .data(url)
-                    .size(720, 405)
+                    .size(640, 360)
                     .scale(coil3.size.Scale.FIT)
                     .precision(coil3.size.Precision.INEXACT)
+                    .memoryCacheKey("bg_hw_640_$url")
                     .allowHardware(true)
                     .build()
             }
@@ -2468,7 +2473,12 @@ private fun EpisodeStill(url: String?, filter: androidx.compose.ui.graphics.Colo
         if (!url.isNullOrBlank()) {
             val stCtx = coil3.compose.LocalPlatformContext.current
             val stReq = remember(url, stCtx) {
-                coil3.request.ImageRequest.Builder(stCtx).data(url).size(420, 236).build()
+                coil3.request.ImageRequest.Builder(stCtx)
+                    .data(url)
+                    .size(320, 180)
+                    .precision(coil3.size.Precision.INEXACT)
+                    .allowHardware(true)
+                    .build()
             }
             AsyncImage(model = stReq, contentDescription = null, contentScale = ContentScale.Crop, colorFilter = filter, modifier = Modifier.fillMaxSize())
         } else {

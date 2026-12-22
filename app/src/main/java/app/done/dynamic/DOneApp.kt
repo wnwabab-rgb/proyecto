@@ -112,6 +112,7 @@ class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Confi
         // Load custom UI/audio/AmLogic preferences and OTV/radio sidecar index before any screen initializes.
         app.done.dynamic.player.PlaybackUiPrefs.init(this)
         app.done.dynamic.core.parser.OtvMetadataStore.init(this)
+        app.done.dynamic.core.sync.SourceRefreshStore.init(this)
         // Fixed for this process before any player exists: the setting applies only after a restart.
         app.done.dynamic.core.player.FfmpegAudioSetting.load(this)
         // First thing after the context exists: a crash from here on leaves a trace on disk that the
@@ -149,6 +150,9 @@ class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Confi
                         f.delete()
                     }
                 }
+            }
+            runCatching {
+                GlobalContext.get().get<app.done.dynamic.core.subtitles.SubtitleRepository>().clearAllTemporarySubtitles()
             }
             runCatching {
                 val repo = GlobalContext.get().get<app.done.dynamic.core.settings.SettingsRepository>()

@@ -235,27 +235,26 @@ fun StageButton(
     trailingIcon: DOneIcon? = null,
 ) {
     val a = stageAccent
-    val r = StageRadii.Button
+    val r = 12.mpx
     StageSurface(
         onClick = onClick,
         radius = r,
         modifier = modifier.height(height).then(if (round) Modifier.width(height) else Modifier),
-        focusStyle = StageFocus.PRIMARY,
-        idle = if (tinted) Modifier.background(a.accent.copy(alpha = 0.2f), RoundedCornerShape(r)) else Modifier.stageGlass(r),
+        focusStyle = StageFocus.FX,
+        idle = Modifier,
         contentAlignment = Alignment.Center,
     ) { focused ->
-        val color = if (focused) a.onAccent else if (tinted) a.accent else StageColors.Text
+        val color = if (focused) Color.White else if (tinted) a.accent else StageColors.Text
         Row(
-            Modifier.then(if (round) Modifier else Modifier.padding(horizontal = 30.mpx)),
+            Modifier.then(if (round) Modifier else Modifier.padding(horizontal = 26.mpx)),
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) StageIcon(icon, color, textSize.mpx, iconFilled)
             if (text != null) Text(text, style = stageText(textSize, 700), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (trailing != null) {
-                // On a tinted button the trailing part is the label's accent at 70% ("· 12 min left").
-                val idle = if (tinted) a.accent.copy(alpha = 0.7f) else StageColors.Muted
-                Text(trailing, style = stageText(textSize, 600), color = if (focused) a.onAccent else idle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val idle = if (tinted) a.accent.copy(alpha = 0.75f) else StageColors.Muted
+                Text(trailing, style = stageText(textSize, 600), color = if (focused) Color.White.copy(alpha = 0.85f) else idle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (trailingIcon != null) StageIcon(trailingIcon, color, textSize.mpx)
         }
@@ -276,17 +275,16 @@ fun StageExpandableIconButton(
     height: Dp = 54.mpx,
     textSize: Int = 19,
 ) {
-    val a = stageAccent
-    val r = StageRadii.Button
+    val r = height / 2f
     StageSurface(
         onClick = onClick,
         radius = r,
         modifier = modifier.height(height).defaultMinSize(minWidth = height),
-        focusStyle = StageFocus.PRIMARY,
-        idle = Modifier.stageGlass(r),
+        focusStyle = StageFocus.FX,
+        idle = Modifier,
         contentAlignment = Alignment.Center,
     ) { focused ->
-        val color = if (focused) a.onAccent else StageColors.Text
+        val color = if (focused) Color.White else StageColors.Text
         Row(
             Modifier.padding(horizontal = if (focused) 22.mpx else 0.mpx),
             horizontalArrangement = Arrangement.spacedBy(10.mpx),
@@ -376,12 +374,13 @@ fun StageTool(
     enabled: Boolean = true,
 ) {
     val a = stageAccent
-    val r = StageRadii.Tool
+    val r = 12.mpx
     StageSurface(
         onClick = onClick,
         radius = r,
+        focusStyle = StageFocus.FX,
         modifier = modifier.height(48.mpx),
-        idle = if (boxed) Modifier.background(StageColors.ControlFill, RoundedCornerShape(r)) else Modifier,
+        idle = Modifier,
         enabled = enabled,
     ) { focused ->
         Row(
@@ -389,10 +388,10 @@ fun StageTool(
             horizontalArrangement = Arrangement.spacedBy(9.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val color = if (focused) a.onAccent else if (!enabled) StageColors.Dim else if (danger) StageColors.Danger else StageColors.Muted
-            if (icon != null) StageIcon(icon, color, 20.mpx)
+            val color = if (focused) Color.White else if (!enabled) StageColors.Dim else if (danger) StageColors.Danger else StageColors.Muted
+            if (icon != null) StageIcon(icon, if (focused) Color.White else if (!enabled) StageColors.Dim else if (danger) StageColors.Danger else a.accent, 20.mpx)
             if (text != null) Text(text, style = stageText(18, 700), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (value != null) Text(value, style = stageText(18, 700), color = if (focused) a.onAccent else if (!enabled) StageColors.Dim else if (valueAccent) a.accent else StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (value != null) Text(value, style = stageText(18, 700), color = if (focused) Color.White else if (!enabled) StageColors.Dim else if (valueAccent) a.accent else StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (trailingIcon != null) StageIcon(trailingIcon, color, 20.mpx)
         }
     }
@@ -1122,7 +1121,7 @@ fun StageRatingChip(rating: String, modifier: Modifier = Modifier, small: Boolea
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StageIcon(DOneIcon.STAR, StageColors.RatingStar, if (small) 14.mpx else 15.mpx, filled = true)
-        Text(rating, style = stageText(if (small) 14 else 15, 800), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(rating, style = stageText(if (small) 14 else 15, 800), color = StageColors.RatingStar, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

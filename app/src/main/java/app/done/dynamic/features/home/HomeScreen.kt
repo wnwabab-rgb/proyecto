@@ -344,25 +344,7 @@ fun HomeScreen(
         }
     }
 
-    // Always land focus on "Ver ahora" in the carousel (or first row) when entering Biblioteca / Inicio.
-    LaunchedEffect(autoFocusToken, state.isLoading, showRecentHero, renderRows.size) {
-        if (autoFocusToken <= 0 || autoFocusToken == handledAutoFocusToken) return@LaunchedEffect
-        if (state.isLoading || restoreFocus || restoreTrendingSearchFocus) return@LaunchedEffect
-        if (!showRecentHero && renderRows.isEmpty()) return@LaunchedEffect
-        val target = if (showRecentHero) featuredHeroFocus else renderRows.firstOrNull()?.let(rowFocusRequester)
-        if (target == null) return@LaunchedEffect
-        runCatching { listState.scrollToItem(0) }
-        repeat(16) { attempt ->
-            androidx.compose.runtime.withFrameNanos { }
-            if (homeListFocused) {
-                handledAutoFocusToken = autoFocusToken
-                return@LaunchedEffect
-            }
-            runCatching { target.requestFocus() }
-            if (attempt == 5 || attempt == 10) kotlinx.coroutines.delay(50)
-        }
-        handledAutoFocusToken = autoFocusToken
-    }
+    // v157: foco quieto en la barra superior al entrar/cambiar a Inicio (sin salto forzado a Ver ahora).
 
     // While the first load runs, nothing but the Stage background behind: not the empty state (which
     // would look wrong, and vanish, for a user who does have history), and no placeholder blocks.
@@ -1358,14 +1340,9 @@ private fun rowHasData(row: HomeRow, state: HomeUiState, sportsCards: Int): Bool
     HomeRow.TRENDING -> state.trendingItems.size >= TrendingDao.MIN_ELIGIBLE_ITEMS
     HomeRow.LIVE_SPORTS -> false
     HomeRow.HERO -> state.heroItems.any { it !is HeroItem.LiveHero }
-    HomeRow.RECENT_CHANNELS -> when (state.config.recentLiveMode) {
-        HomeLiveRowMode.CARDS -> state.recentLive.isNotEmpty()
-        HomeLiveRowMode.ON_NOW -> state.recentGuide.hasContent
-    }
-    HomeRow.FAVORITE_CHANNELS -> when (state.config.favoriteLiveMode) {
-        HomeLiveRowMode.CARDS -> state.favoriteLive.isNotEmpty()
-        HomeLiveRowMode.ON_NOW -> state.favoriteGuide.hasContent
-    }
+    // v157: Inicio de VODs muestra solo Peliculas y Series (Canales favoritos/recientes viven en TV en vivo y Mi lista).
+    HomeRow.RECENT_CHANNELS -> false
+    HomeRow.FAVORITE_CHANNELS -> false
     // Movies & Series favorites now live exclusively in the dedicated "Mi Lista" tab.
     HomeRow.FAVORITE_MOVIES -> false
     HomeRow.FAVORITE_SERIES -> false
@@ -1417,8 +1394,9 @@ private fun TrendingBackdrop(item: TrendingHomeItem, folded: Boolean, modifier: 
             val heroReq = remember(url, heroCtx) {
                 ImageRequest.Builder(heroCtx)
                     .data(url)
-                    .size(854, 480)
+                    .size(640, 360)
                     .precision(coil3.size.Precision.INEXACT)
+                    .memoryCacheKey("bg_hw_640_$url")
                     .allowHardware(true)
                     .build()
             }
@@ -1575,8 +1553,8 @@ private fun TrendingHero(
                 snapshot.rating?.let { rating ->
                     if (meta.isNotEmpty()) Text("•", style = metaStyle, color = metaColor.copy(alpha = 0.4f))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically) {
-                        Text("★", style = metaStyle, color = StageColors.RatingStar)
-                        Text(ratingText(rating), style = metaStyle, color = metaColor)
+                        Text("★", style = stageText(20, 700), color = StageColors.RatingStar)
+                        Text(ratingText(rating), style = stageText(20, 700), color = StageColors.RatingStar)
                     }
                 }
                 quality?.let { StageTag(it) }
@@ -1993,7 +1971,15 @@ private fun ContinuePosterRow(
                 ) {
                     val ctx = LocalPlatformContext.current
                     val pReq = remember(item.posterUrl, ctx) {
-                        ImageRequest.Builder(ctx).data(item.posterUrl).size(260, 390).build()
+                        item.posterUrl?.let { u ->
+                            ImageRequest.Builder(ctx)
+                                .data(u)
+                                .size(180, 270)
+                                .precision(coil3.size.Precision.INEXACT)
+                                .memoryCacheKey("poster_hw_180_$u")
+                                .allowHardware(true)
+                                .build()
+                        }
                     }
                     AsyncImage(model = pReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
@@ -2038,7 +2024,7 @@ private fun <T> FavoritePosterRow(
                 ) {
                     val pUrl = poster(item)
                     val pCtx = LocalPlatformContext.current
-                    val pReq = remember(pUrl, pCtx) { pUrl?.let { ImageRequest.Builder(pCtx).data(it).size(260, 390).build() } }
+                    val pReq = remember(pUrl, pCtx) { pUrl?.let { ImageRequest.Builder(pCtx).data(it).size(180, 270).precision(coil3.size.Precision.INEXACT).memoryCacheKey("poster_hw_180_$it").allowHardware(true).build() } }
                     AsyncImage(model = pReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
             }
@@ -2106,7 +2092,7 @@ private fun TrendingPosterRow(
                         is TrendingHomeItem.Series -> item.series.posterUrl
                     }
                     val tCtx = LocalPlatformContext.current
-                    val tReq = remember(tUrl, tCtx) { tUrl?.let { ImageRequest.Builder(tCtx).data(it).size(260, 390).build() } }
+                    val tReq = remember(tUrl, tCtx) { tUrl?.let { ImageRequest.Builder(tCtx).data(it).size(180, 270).precision(coil3.size.Precision.INEXACT).memoryCacheKey("poster_hw_180_$it").allowHardware(true).build() } }
                     AsyncImage(
                         model = tReq,
                         contentDescription = null,
@@ -2296,8 +2282,11 @@ private fun FeaturedHeroBackdrop(url: String?, folded: Boolean, modifier: Modifi
         val heroReq = remember(url, heroCtx) {
             ImageRequest.Builder(heroCtx)
                 .data(url)
-                .size(720, 405)
+                .size(640, 360)
                 .scale(coil3.size.Scale.FIT)
+                .precision(coil3.size.Precision.INEXACT)
+                .memoryCacheKey("bg_hw_640_$url")
+                .allowHardware(true)
                 .build()
         }
         AsyncImage(
@@ -2445,8 +2434,8 @@ private fun RecentlyAddedHeroCarousel(
                 item.rating?.takeIf { it > 0.0 }?.let { r ->
                     if (meta.isNotEmpty()) Text("•", style = metaStyle, color = metaColor.copy(alpha = 0.4f))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.mpx), verticalAlignment = Alignment.CenterVertically) {
-                        Text("★", style = metaStyle, color = StageColors.RatingStar)
-                        Text(ratingText(r), style = metaStyle, color = metaColor)
+                        Text("★", style = stageText(20, 700), color = StageColors.RatingStar)
+                        Text(ratingText(r), style = stageText(20, 700), color = StageColors.RatingStar)
                     }
                 }
             }

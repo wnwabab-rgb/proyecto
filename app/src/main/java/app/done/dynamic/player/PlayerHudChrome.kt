@@ -1147,6 +1147,7 @@ private fun EpisodesBottomStrip(
                     color = hudInk.copy(alpha = 0.65f),
                     maxLines = 1,
                 )
+                val seasonEpCounts = remember(episodes) { episodes.groupingBy { it.seasonNumber }.eachCount() }
                 LazyRow(
                     modifier = Modifier
                         .weight(1f)
@@ -1157,13 +1158,13 @@ private fun EpisodesBottomStrip(
                             } else false
                         }
                         .focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
                 ) {
                     itemsIndexed(seasons, key = { _, s -> s }) { _, s ->
                         val active = s == selectedSeason
                         val numLabel = if (s == 0) "Especiales" else s.toString()
-                        val epCount = episodes.count { it.seasonNumber == s }
+                        val epCount = seasonEpCounts[s] ?: 0
                         StageSurface(
                             onClick = {
                                 if (selectedSeason != s) {
@@ -1171,47 +1172,49 @@ private fun EpisodesBottomStrip(
                                     selectedSeason = s
                                 }
                             },
-                            radius = 999.dp,
+                            radius = 10.dp,
                             modifier = Modifier
-                                .height(36.dp)
-                                .then(if (active) Modifier.focusRequester(activeSeasonTabFocus) else Modifier)
-                                .onFocusChanged { st ->
-                                    if (st.isFocused && selectedSeason != s) {
-                                        seasonSwitchedByUser = true
-                                        selectedSeason = s
-                                    }
-                                },
+                                .height(38.dp)
+                                .then(if (active) Modifier.focusRequester(activeSeasonTabFocus) else Modifier),
                             focusStyle = StageFocus.FX,
-                            idle = Modifier
-                                .background(Color.Black.copy(alpha = 0.50f), RoundedCornerShape(999.dp))
-                                .border(
-                                    width = 1.dp,
-                                    color = Color.White.copy(alpha = 0.16f),
-                                    shape = RoundedCornerShape(999.dp),
-                                ),
+                            idle = Modifier,
                             accent = hudFocus(ring = hudAccent),
                             contentAlignment = Alignment.Center,
                         ) { focused ->
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Text(
-                                    text = numLabel,
-                                    style = app.done.dynamic.ui.theme.stageText(16, 800),
-                                    color = when {
-                                        focused -> Color.White
-                                        active -> hudAccent
-                                        else -> hudInk.copy(alpha = 0.85f)
-                                    },
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    text = "($epCount)",
-                                    style = app.done.dynamic.ui.theme.stageText(13, 600),
-                                    color = if (focused) Color.White.copy(alpha = 0.72f) else hudInk.copy(alpha = 0.55f),
-                                    maxLines = 1,
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = numLabel,
+                                        style = app.done.dynamic.ui.theme.stageText(16, if (active || focused) 800 else 600),
+                                        color = when {
+                                            focused -> Color.White
+                                            active -> hudAccent
+                                            else -> hudInk.copy(alpha = 0.80f)
+                                        },
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        text = "($epCount)",
+                                        style = app.done.dynamic.ui.theme.stageText(13, 600),
+                                        color = if (focused) Color.White.copy(alpha = 0.72f) else hudInk.copy(alpha = 0.55f),
+                                        maxLines = 1,
+                                    )
+                                }
+                                Box(
+                                    Modifier
+                                        .width(20.dp)
+                                        .height(2.dp)
+                                        .background(
+                                            if (active) (if (focused) Color.White else hudAccent) else Color.Transparent,
+                                            RoundedCornerShape(2.dp),
+                                        ),
                                 )
                             }
                         }

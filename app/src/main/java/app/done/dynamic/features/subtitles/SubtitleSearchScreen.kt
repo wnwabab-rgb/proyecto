@@ -40,6 +40,7 @@ import app.done.dynamic.ui.components.DOneSpinner
 fun SubtitleSearchScreen(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onSessionExpired: (() -> Unit)? = null,
 ) {
     val vm: SubtitleSearchViewModel = koinViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -50,6 +51,11 @@ fun SubtitleSearchScreen(
     // the one-shot "applied" event.
     LaunchedEffect(Unit) { vm.start() }
     LaunchedEffect(Unit) { vm.applied.collect { onDismiss() } }
+    LaunchedEffect(state) {
+        if (state is SubtitleSearchViewModel.UiState.SignedOut) {
+            onSessionExpired?.invoke() ?: onDismiss()
+        }
+    }
 
     var editing by remember { mutableStateOf(false) }
     BackHandler { if (editing) editing = false else onDismiss() }
@@ -67,7 +73,8 @@ fun SubtitleSearchScreen(
             title = stringResource(app.done.dynamic.R.string.player_subtitles_search_title),
             body = quotaText,
             eyebrow = null,
-            width = 1000.mpx,
+            width = 840.mpx,
+            transparent = true,
         ) {
                 if (editing) {
                     EditSearchField(
@@ -77,15 +84,8 @@ fun SubtitleSearchScreen(
                     )
                 } else {
                     when (val s = state) {
-                        // Not signed in (or session expired) — sign-in lives in Settings only.
-                        is SubtitleSearchViewModel.UiState.SignedOut -> Message(
-                            if (s.sessionExpired) {
-                                stringResource(app.done.dynamic.R.string.player_subtitles_session_expired)
-                            } else {
-                                stringResource(app.done.dynamic.R.string.player_subtitles_account_needed)
-                            },
-                            primary = stringResource(app.done.dynamic.R.string.settings_close), onPrimary = onDismiss,
-                        )
+                        // v157: si vencio la sesion se cierra automaticamente con toast y el aviso vive en Servicios externos.
+                        is SubtitleSearchViewModel.UiState.SignedOut -> Unit
                         SubtitleSearchViewModel.UiState.Loading ->
                             Centered { DOneSpinner(); Spacer(Modifier.height(12.mpx)); Text(stringResource(app.done.dynamic.R.string.player_subtitles_working), style = stageText(18, 400), color = StageColors.Muted) }
                         is SubtitleSearchViewModel.UiState.Empty -> Message(
@@ -129,15 +129,9 @@ fun SubtitleSearchScreen(
 /** Logo + credit line, mirroring the TMDB attribution in Metadata settings. */
 @Composable
 private fun OpenSubtitlesAttribution() {
-    androidx.compose.foundation.Image(
-        painter = androidx.compose.ui.res.painterResource(app.done.dynamic.R.drawable.ic_opensubtitles_logo),
-        contentDescription = stringResource(app.done.dynamic.R.string.settings_open_subtitles),
-        modifier = Modifier.height(28.mpx),
-    )
-    Spacer(Modifier.height(8.mpx))
     Text(
-        stringResource(app.done.dynamic.R.string.player_subtitles_api_notice),
-        style = stageText(15, 500),
+        text = "Subtítulos provistos por OpenSubtitles (servicio externo · archivos temporales).",
+        style = stageText(14, 500),
         color = StageColors.Dim,
     )
 }

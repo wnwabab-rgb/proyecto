@@ -455,26 +455,7 @@ fun MoviesScreen(
             movies.peek(0)?.let { vm.onMovieFocused(it) }
         }
     }
-    // Always land focus on the first poster when entering the Películas section (never leave focus in thin air).
-    var handledAutoFocusToken by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    LaunchedEffect(autoFocusToken, movies.itemCount, movieDetailOpen, categoriesOpen) {
-        if (autoFocusToken <= 0 || autoFocusToken == handledAutoFocusToken) return@LaunchedEffect
-        if (movieDetailOpen || categoriesOpen || restoreFocus || movies.itemCount == 0) return@LaunchedEffect
-        scrollToIndex(0)
-        movies.peek(0)?.let { vm.onMovieFocused(it) }
-        repeat(16) { attempt ->
-            withFrameNanos { }
-            if (gridPaneFocused) {
-                handledAutoFocusToken = autoFocusToken
-                return@LaunchedEffect
-            }
-            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
-                focusCurrentTitle()
-            }
-            if (attempt == 5 || attempt == 10) delay(50)
-        }
-        handledAutoFocusToken = autoFocusToken
-    }
+    // v157: foco quieto en la barra superior al cambiar a Peliculas (baja al primer poster al pulsar Abajo).
     val xtreamMetaVer by vm.xtreamMetaVersion.collectAsStateWithLifecycle()
     val effectiveSelectedMovie = remember(selectedMovie, xtreamMetaVer) { selectedMovie?.let { vm.enrichedMovie(it) } }
     val selectedMeta = selectedMovieMeta?.takeIf { it.movieId == effectiveSelectedMovie?.id }?.cache
@@ -725,14 +706,34 @@ fun MoviesScreen(
                         onLongSelect = onCategoryLongSelect,
                         onNavigateRight = {
                             if (movies.itemCount > 0 || selectedItem?.sealed == true) {
-                                categoriesOpen = false
-                                focusTitles(resetToFirst = searchQuery.isNotBlank() || pendingFirstForKey != null)
+                                scope.launch {
+                                    scrollToIndex(0)
+                                    movies.peek(0)?.let { vm.onMovieFocused(it) }
+                                    withFrameNanos { }
+                                    runCatching { firstItemFocus.requestFocus() }
+                                    categoriesOpen = false
+                                    repeat(10) {
+                                        withFrameNanos { }
+                                        if (gridPaneFocused) return@launch
+                                        runCatching { firstItemFocus.requestFocus() }
+                                    }
+                                }
                             }
                         },
                         onNavigateLeft = {
                             if (movies.itemCount > 0 || selectedItem?.sealed == true) {
-                                categoriesOpen = false
-                                focusTitles(resetToFirst = true)
+                                scope.launch {
+                                    scrollToIndex(0)
+                                    movies.peek(0)?.let { vm.onMovieFocused(it) }
+                                    withFrameNanos { }
+                                    runCatching { firstItemFocus.requestFocus() }
+                                    categoriesOpen = false
+                                    repeat(10) {
+                                        withFrameNanos { }
+                                        if (gridPaneFocused) return@launch
+                                        runCatching { firstItemFocus.requestFocus() }
+                                    }
+                                }
                             }
                         },
                         modifier = categoriesModifier
@@ -1754,6 +1755,17 @@ private fun MovieDetailOverlay(
                                     textSize = 21,
                                 )
                             }
+                            if (directorList.isNotEmpty() || castList.isNotEmpty() || !countryText.isNullOrBlank()) {
+                                app.done.dynamic.features.shell.components.VodActionCircleButton(
+                                    icon = DOneIcon.PERSON,
+                                    label = "Elenco",
+                                    active = openDrawer == 2,
+                                    onClick = { openDrawer = if (openDrawer == 2) 0 else 2 },
+                                    height = 62.mpx,
+                                    textSize = 21,
+                                    modifier = Modifier.focusRequester(castBtnFocus),
+                                )
+                            }
                             if (related.isNotEmpty()) {
                                 app.done.dynamic.features.shell.components.VodActionCircleButton(
                                     icon = DOneIcon.SPARKLE,
@@ -1779,17 +1791,6 @@ private fun MovieDetailOverlay(
                                     height = 62.mpx,
                                     textSize = 21,
                                     modifier = Modifier.focusRequester(suggestionsBtnFocus),
-                                )
-                            }
-                            if (directorList.isNotEmpty() || castList.isNotEmpty() || !countryText.isNullOrBlank()) {
-                                app.done.dynamic.features.shell.components.VodActionCircleButton(
-                                    icon = DOneIcon.PERSON,
-                                    label = "Elenco",
-                                    active = openDrawer == 2,
-                                    onClick = { openDrawer = if (openDrawer == 2) 0 else 2 },
-                                    height = 62.mpx,
-                                    textSize = 21,
-                                    modifier = Modifier.focusRequester(castBtnFocus),
                                 )
                             }
                 }

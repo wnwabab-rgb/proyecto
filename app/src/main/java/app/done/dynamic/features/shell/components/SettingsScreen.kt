@@ -896,6 +896,15 @@ fun SettingsScreen(
         )
         return
     }
+    // v157: Servicios externos (TMDB y OpenSubtitles en texto plano y acordeon).
+    if (group == SettingsGroup.CONTENT && !searching) {
+        app.done.dynamic.features.settings.ExternalServicesScreen(
+            settingsVm = settingsVm,
+            onBack = { onBack?.invoke() },
+            modifier = modifier,
+        )
+        return
+    }
 
     // Shared with the dialogs below, so the simple ones open in the page's panel.
     val panel = remember { app.done.dynamic.features.settings.SettingsPanelState() }

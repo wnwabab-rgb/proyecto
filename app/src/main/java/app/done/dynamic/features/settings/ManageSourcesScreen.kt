@@ -1,5 +1,10 @@
 package app.done.dynamic.features.settings
 
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.pluralStringResource
@@ -658,11 +663,23 @@ private fun FlatSourceRow(
     val accent = stageAccent.accent
     val activeSync = syncState as? CatalogSyncState.Syncing
     val activeCounts = activeSync?.countsLabel(source.type, counts)
+    val xtreamVer by app.done.dynamic.core.parser.XtreamAccountCache.version.collectAsStateWithLifecycle()
+    val xtreamInfo = remember(source.id, source.type, xtreamVer) {
+        if (source.type == SourceType.XTREAM) app.done.dynamic.core.parser.XtreamAccountCache.get(source.id) else null
+    }
+    val connectionsText = xtreamInfo?.let { info ->
+        when {
+            info.maxConnections > 0 && info.activeConnections >= 0 -> "Conexiones: ${info.activeConnections}/${info.maxConnections}"
+            info.maxConnections > 0 -> "Máx. ${info.maxConnections} conexiones"
+            else -> null
+        }
+    }
     val visibleCounts = if (activeSync == null) counts?.breakdownText() else activeCounts?.displayText()
     val sep = stringResource(R.string.settings_sources_details_separator)
     val subtitle = buildList {
         if (!visibleCounts.isNullOrBlank()) add(visibleCounts)
         else if (activeSync != null) add(stringResource(R.string.settings_sources_preparing_detail))
+        if (!connectionsText.isNullOrBlank()) add(connectionsText)
         if (!expiry.isNullOrBlank()) add(stringResource(R.string.settings_sources_expiry, expiry))
     }.joinToString(sep)
     val status = when {
@@ -953,6 +970,12 @@ private fun InlineSourceEditPanel(
     var pass by remember(source.id) { mutableStateOf(source.password.orEmpty()) }
     var mac by remember(source.id) { mutableStateOf(source.mac.orEmpty()) }
     var epgUrl by remember(source.id) { mutableStateOf(source.epgUrl.orEmpty()) }
+    val initialRefresh = remember(source.id) { app.done.dynamic.core.sync.SourceRefreshStore.get(source.id) }
+    var individualRefresh by remember(source.id) { mutableStateOf(initialRefresh.individual) }
+    var allHours by remember(source.id) { mutableStateOf(initialRefresh.allHours) }
+    var tvHours by remember(source.id) { mutableStateOf(initialRefresh.tvHours) }
+    var epgHours by remember(source.id) { mutableStateOf(initialRefresh.epgHours) }
+    var vodHours by remember(source.id) { mutableStateOf(initialRefresh.vodHours) }
     val firstFieldFocus = remember(source.id) { FocusRequester() }
     LaunchedEffect(source.id) {
         kotlinx.coroutines.delay(40)
@@ -1021,13 +1044,65 @@ private fun InlineSourceEditPanel(
             keyboardType = KeyboardType.Uri,
             modifier = Modifier.fillMaxWidth(),
         )
+        HourlyRefreshModeRow(
+            individual = individualRefresh,
+            onToggle = { individualRefresh = !individualRefresh },
+        )
+        if (!individualRefresh) {
+            HourlyRefreshStepperRow(
+                icon = DOneIcon.REFRESH,
+                label = "Actualizar todo",
+                subtitle = "TV, Radio, Guía EPG y Biblioteca juntos",
+                hours = allHours,
+                onChange = { allHours = it },
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.mpx, top = 2.mpx, bottom = 4.mpx),
+                verticalArrangement = Arrangement.spacedBy(2.mpx),
+            ) {
+                HourlyRefreshStepperRow(
+                    icon = DOneIcon.LIVE_TV,
+                    label = "TV y Radio",
+                    subtitle = "Lista de canales en vivo y emisoras de radio",
+                    hours = tvHours,
+                    onChange = { tvHours = it },
+                )
+                HourlyRefreshStepperRow(
+                    icon = DOneIcon.EPG,
+                    label = "Guía EPG",
+                    subtitle = "Programación de canales",
+                    hours = epgHours,
+                    onChange = { epgHours = it },
+                )
+                HourlyRefreshStepperRow(
+                    icon = DOneIcon.MOVIES,
+                    label = "Biblioteca VOD",
+                    subtitle = "Películas y series",
+                    hours = vodHours,
+                    onChange = { vodHours = it },
+                )
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 10.mpx),
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StageSurface(
-                onClick = { onSave(name.trim(), url.trim(), user.trim(), pass.trim(), mac.trim(), epgUrl.trim()) },
+                onClick = {
+                    app.done.dynamic.core.sync.SourceRefreshStore.saveUserConfig(
+                        sourceId = source.id,
+                        individual = individualRefresh,
+                        allHours = allHours,
+                        tvHours = tvHours,
+                        epgHours = epgHours,
+                        vodHours = vodHours,
+                    )
+                    onSave(name.trim(), url.trim(), user.trim(), pass.trim(), mac.trim(), epgUrl.trim())
+                },
                 radius = 12.mpx,
                 focusStyle = StageFocus.FX,
                 idle = Modifier,
@@ -1068,6 +1143,122 @@ private fun InlineSourceEditPanel(
                     )
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun HourlyRefreshModeRow(
+    individual: Boolean,
+    onToggle: () -> Unit,
+) {
+    val accent = stageAccent.accent
+    StageSurface(
+        onClick = onToggle,
+        radius = 12.mpx,
+        focusStyle = StageFocus.FX,
+        idle = Modifier,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.mpx)
+            .onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) {
+                    onToggle()
+                    true
+                } else false
+            },
+    ) { focused ->
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 18.mpx),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.mpx),
+        ) {
+            DOneIcon(DOneIcon.CLOCK, if (focused) Color.White else accent, Modifier.size(20.mpx))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Actualización automática",
+                    style = stageText(18, 700),
+                    color = if (focused) Color.White else StageColors.Text,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "Elegí actualizar todo junto o cada sección por separado (1 a 24 h)",
+                    style = stageText(13.5f, 400),
+                    color = if (focused) Color.White.copy(alpha = 0.78f) else StageColors.Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = if (individual) "Individual" else "Actualizar todo",
+                style = stageText(17, 700),
+                color = if (focused) Color.White else accent,
+                maxLines = 1,
+            )
+            DOneIcon(if (individual) DOneIcon.CHEVRON_DOWN else DOneIcon.CHEVRON, if (focused) Color.White else StageColors.Dim, Modifier.size(16.mpx))
+        }
+    }
+}
+
+@Composable
+private fun HourlyRefreshStepperRow(
+    icon: DOneIcon,
+    label: String,
+    subtitle: String,
+    hours: Int,
+    onChange: (Int) -> Unit,
+) {
+    val accent = stageAccent.accent
+    fun step(delta: Int) {
+        val next = (hours + delta + 25) % 25
+        onChange(next)
+    }
+    val valueText = if (hours <= 0) "Desactivado" else if (hours == 1) "Cada 1 h" else "Cada $hours h"
+    StageSurface(
+        onClick = { step(1) },
+        radius = 12.mpx,
+        focusStyle = StageFocus.FX,
+        idle = Modifier,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(62.mpx)
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.DirectionLeft -> { step(-1); true }
+                    Key.DirectionRight -> { step(1); true }
+                    else -> false
+                }
+            },
+    ) { focused ->
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 18.mpx),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.mpx),
+        ) {
+            DOneIcon(icon, if (focused) Color.White else accent, Modifier.size(20.mpx))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = stageText(18, 700),
+                    color = if (focused) Color.White else StageColors.Text,
+                    maxLines = 1,
+                )
+                Text(
+                    text = subtitle,
+                    style = stageText(13.5f, 400),
+                    color = if (focused) Color.White.copy(alpha = 0.78f) else StageColors.Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = "◀  $valueText  ▶",
+                style = stageText(16.5f, 700),
+                color = if (focused) Color.White else if (hours > 0) accent else StageColors.Dim,
+                maxLines = 1,
+            )
         }
     }
 }

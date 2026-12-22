@@ -278,12 +278,14 @@ private data class SideSettingsMenuEntry(
     val icon: DOneIcon,
     val titleRes: Int,
     val advancedOnly: Boolean = false,
+    val titleOverride: String? = null,
 )
 
 private val SideSettingsEntries = listOf(
     SideSettingsMenuEntry(SettingsGroup.SOURCES.ordinal, DOneIcon.LIST, app.done.dynamic.R.string.settings_group_sources),
     SideSettingsMenuEntry(SettingsGroup.PLAYER.ordinal, DOneIcon.PLAY_CIRCLE, app.done.dynamic.R.string.settings_vp_cat_player),
     SideSettingsMenuEntry(SettingsGroup.SOUND.ordinal, DOneIcon.HEADPHONES, app.done.dynamic.R.string.settings_group_sound_subtitles),
+    SideSettingsMenuEntry(SettingsGroup.CONTENT.ordinal, DOneIcon.EXTERNAL, app.done.dynamic.R.string.settings_group_content_metadata, titleOverride = "Servicios externos"),
     SideSettingsMenuEntry(SettingsGroup.APP.ordinal, DOneIcon.INFO, app.done.dynamic.R.string.settings_group_app),
 )
 
@@ -444,7 +446,7 @@ internal fun DOneSideMenuDrawer(
                         val isActiveGroup = activeSettingsGroup == entry.groupOrdinal
                         SideMenuItem(
                             icon = entry.icon,
-                            label = stringResource(entry.titleRes),
+                            label = entry.titleOverride ?: stringResource(entry.titleRes),
                             active = isActiveGroup,
                             onClick = { onOpenSettingsGroup(entry.groupOrdinal, false) },
                             modifier = Modifier

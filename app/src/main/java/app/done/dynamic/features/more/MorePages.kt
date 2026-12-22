@@ -226,7 +226,7 @@ private val SettingsCards = listOf(
     SettingsGroupCard(DOneIcon.LIST, R.string.settings_group_sources, R.string.settings_card_sources, 2),
     SettingsGroupCard(DOneIcon.PALETTE, R.string.settings_group_appearance, R.string.settings_card_appearance, 0),
     SettingsGroupCard(DOneIcon.GRID, R.string.settings_group_layout, R.string.settings_card_layout, 0),
-    SettingsGroupCard(DOneIcon.MOVIES, R.string.settings_group_content_metadata, R.string.settings_card_content, 0),
+    SettingsGroupCard(DOneIcon.EXTERNAL, R.string.settings_group_content_metadata, R.string.settings_card_content, 2),
     SettingsGroupCard(DOneIcon.PLAY_CIRCLE, R.string.settings_vp_cat_player, R.string.settings_card_player, 8),
     SettingsGroupCard(DOneIcon.EXPAND, R.string.settings_vp_cat_picture, R.string.settings_card_picture, 0),
     SettingsGroupCard(DOneIcon.HEADPHONES, R.string.settings_group_sound_subtitles, R.string.settings_card_sound, 4),
@@ -243,7 +243,7 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
     val back = lastOpenedCard
     val profiles = app.done.dynamic.features.settings.profileCount()
     val visibleEntries = remember {
-        val activeIndices = setOf(2, 6, 8, 11)
+        val activeIndices = setOf(2, 5, 6, 8, 11)
         SettingsCards.mapIndexedNotNull { idx, card ->
             if (idx in activeIndices) idx to card else null
         }
@@ -275,21 +275,21 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
                         DOneIcon(card.icon, if (focused) StageColors.FxText else stageAccent.accent, Modifier.size(26.mpx))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                stringResource(card.nameRes),
+                                if (index == 5) "Servicios externos" else stringResource(card.nameRes),
                                 style = stageText(21, 800),
                                 color = if (focused) StageColors.FxText else StageColors.Text,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                stringResource(card.summaryRes),
+                                if (index == 5) "TMDB y OpenSubtitles (cuentas opcionales de terceros)" else stringResource(card.summaryRes),
                                 style = stageText(15, 400),
                                 color = if (focused) StageColors.FxText.copy(alpha = 0.78f) else StageColors.Muted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (index != 2) {
+                        if (index != 2 && index != 5) {
                             Text(
                                 (if (index == 1) profiles else card.count ?: pinned).toString(),
                                 style = stageText(17, 700),
