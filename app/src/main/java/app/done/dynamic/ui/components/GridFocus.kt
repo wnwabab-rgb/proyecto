@@ -18,9 +18,7 @@ fun Modifier.gridFocusTarget(
     selectedId: Long?,
     selectedFocus: FocusRequester,
     firstItemFocus: FocusRequester,
-): Modifier = when {
-    itemId == contextId -> focusRequester(contextFocus)
-    itemId == selectedId -> focusRequester(selectedFocus)
-    index == 0 -> focusRequester(firstItemFocus)
-    else -> this
-}
+): Modifier = this
+    .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
+    .then(if (itemId == selectedId) Modifier.focusRequester(selectedFocus) else Modifier)
+    .then(if (itemId == contextId) Modifier.focusRequester(contextFocus) else Modifier)

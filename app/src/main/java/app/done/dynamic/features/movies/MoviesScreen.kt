@@ -452,7 +452,7 @@ fun MoviesScreen(
     val cinematicSheetPct by settingsVm.cinematicSheetWidth(PanelSection.MOVIES).collectAsStateWithLifecycle()
     LaunchedEffect(movies.itemCount, selectedMovie?.id) {
         if (selectedMovie == null && movies.itemCount > 0) {
-            movies.peek(0)?.let { vm.onMovieFocused(it) }
+            runCatching { movies.peek(0) }.getOrNull()?.let { vm.onMovieFocused(it) }
         }
     }
     // v157: foco quieto en la barra superior al cambiar a Peliculas (baja al primer poster al pulsar Abajo).
@@ -515,14 +515,14 @@ fun MoviesScreen(
     LaunchedEffect(selectedKey, pendingFirstForKey, categoriesOpen, movies.itemCount, firstSnapshotMovieId, moviesRefreshState) {
         val targetKey = pendingFirstForKey ?: return@LaunchedEffect
         if (selectedKey != targetKey || movies.itemCount == 0) return@LaunchedEffect
-        val firstItem = movies.peek(0) ?: movies.itemSnapshotList.items.firstOrNull() ?: return@LaunchedEffect
+        val firstItem = (if (movies.itemCount > 0) runCatching { movies.peek(0) }.getOrNull() else null) ?: movies.itemSnapshotList.items.firstOrNull() ?: return@LaunchedEffect
         // Wait for Paging to deliver the new category's list rather than reading the stale first item of the previous category.
         val isRefreshDone = moviesRefreshState is androidx.paging.LoadState.NotLoading
         if (pendingPrevFirstId != null && firstItem.id == pendingPrevFirstId && !isRefreshDone) return@LaunchedEffect
         if (pendingPrevFirstId != null && firstItem.id == pendingPrevFirstId) {
             delay(60)
         }
-        val settledFirst = movies.peek(0) ?: movies.itemSnapshotList.items.firstOrNull() ?: firstItem
+        val settledFirst = (if (movies.itemCount > 0) runCatching { movies.peek(0) }.getOrNull() else null) ?: movies.itemSnapshotList.items.firstOrNull() ?: firstItem
         val savedId = if (rememberMovies) perCategoryMovieIds[targetKey] else null
         val heroMovie = savedId?.let { id -> movies.itemSnapshotList.items.firstOrNull { it.id == id } } ?: settledFirst
         if (savedId == null) scrollToIndex(0)
@@ -555,7 +555,7 @@ fun MoviesScreen(
         val hasSavedInCat = item != null && rememberMovies && perCategoryMovieIds.containsKey(item.key)
         if (item != null) {
             if (!hasSavedInCat) perCategoryMovieIds.remove(item.key)
-            pendingPrevFirstId = movies.peek(0)?.id ?: movies.itemSnapshotList.items.firstOrNull()?.id
+            pendingPrevFirstId = (if (movies.itemCount > 0) runCatching { movies.peek(0) }.getOrNull() else null)?.id ?: movies.itemSnapshotList.items.firstOrNull()?.id
             pendingFirstForKey = item.key
             vm.select(item.key)
         }
@@ -697,8 +697,24 @@ fun MoviesScreen(
                         onSelect = { idx ->
                             val item = railItems.getOrNull(idx)
                             if (item != null && !item.sealed && item.key == selectedKey && movies.itemCount > 0) {
-                                categoriesOpen = false
-                                focusTitles(resetToFirst = pendingFirstForKey != null)
+                                scope.launch {
+                                    scrollToIndex(0)
+                                    val first = if (movies.itemCount > 0) runCatching { movies.peek(0) }.getOrNull() else null
+                                    (first ?: movies.itemSnapshotList.items.firstOrNull())?.let { vm.onMovieFocused(it) }
+                                    withFrameNanos { }
+                                    runCatching { firstItemFocus.requestFocus() }
+                                    categoriesOpen = false
+                                    repeat(14) { frame ->
+                                        withFrameNanos { }
+                                        if (!gridPaneFocused) {
+                                            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
+                                                runCatching { selFocus.requestFocus() }
+                                            }
+                                        } else if (frame >= 3) {
+                                            return@launch
+                                        }
+                                    }
+                                }
                             } else {
                                 onCategorySelect(idx)
                             }
@@ -707,15 +723,23 @@ fun MoviesScreen(
                         onNavigateRight = {
                             if (movies.itemCount > 0 || selectedItem?.sealed == true) {
                                 scope.launch {
-                                    scrollToIndex(0)
-                                    movies.peek(0)?.let { vm.onMovieFocused(it) }
+                                    if (movies.itemCount > 0) {
+                                        scrollToIndex(0)
+                                        val first = runCatching { movies.peek(0) }.getOrNull() ?: movies.itemSnapshotList.items.firstOrNull()
+                                        first?.let { vm.onMovieFocused(it) }
+                                    }
                                     withFrameNanos { }
                                     runCatching { firstItemFocus.requestFocus() }
                                     categoriesOpen = false
-                                    repeat(10) {
+                                    repeat(14) { frame ->
                                         withFrameNanos { }
-                                        if (gridPaneFocused) return@launch
-                                        runCatching { firstItemFocus.requestFocus() }
+                                        if (!gridPaneFocused) {
+                                            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
+                                                runCatching { selFocus.requestFocus() }
+                                            }
+                                        } else if (frame >= 3) {
+                                            return@launch
+                                        }
                                     }
                                 }
                             }
@@ -723,15 +747,23 @@ fun MoviesScreen(
                         onNavigateLeft = {
                             if (movies.itemCount > 0 || selectedItem?.sealed == true) {
                                 scope.launch {
-                                    scrollToIndex(0)
-                                    movies.peek(0)?.let { vm.onMovieFocused(it) }
+                                    if (movies.itemCount > 0) {
+                                        scrollToIndex(0)
+                                        val first = runCatching { movies.peek(0) }.getOrNull() ?: movies.itemSnapshotList.items.firstOrNull()
+                                        first?.let { vm.onMovieFocused(it) }
+                                    }
                                     withFrameNanos { }
                                     runCatching { firstItemFocus.requestFocus() }
                                     categoriesOpen = false
-                                    repeat(10) {
+                                    repeat(14) { frame ->
                                         withFrameNanos { }
-                                        if (gridPaneFocused) return@launch
-                                        runCatching { firstItemFocus.requestFocus() }
+                                        if (!gridPaneFocused) {
+                                            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
+                                                runCatching { selFocus.requestFocus() }
+                                            }
+                                        } else if (frame >= 3) {
+                                            return@launch
+                                        }
                                     }
                                 }
                             }

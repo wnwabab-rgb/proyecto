@@ -491,7 +491,7 @@ private fun SeriesGrid(
     val cinematicSheetPct by settingsVm.cinematicSheetWidth(PanelSection.SERIES).collectAsStateWithLifecycle()
     LaunchedEffect(series.itemCount, selectedSeries?.id) {
         if (selectedSeries == null && series.itemCount > 0) {
-            series.peek(0)?.let { vm.onSeriesFocused(it) }
+            runCatching { series.peek(0) }.getOrNull()?.let { vm.onSeriesFocused(it) }
         }
     }
     // v157: foco quieto en la barra superior al cambiar a Series (baja al primer poster al pulsar Abajo).
@@ -547,13 +547,13 @@ private fun SeriesGrid(
     LaunchedEffect(selectedKey, pendingFirstForKey, categoriesOpen, series.itemCount, firstSnapshotSeriesId, seriesRefreshState) {
         val targetKey = pendingFirstForKey ?: return@LaunchedEffect
         if (selectedKey != targetKey || series.itemCount == 0) return@LaunchedEffect
-        val firstItem = series.peek(0) ?: series.itemSnapshotList.items.firstOrNull() ?: return@LaunchedEffect
+        val firstItem = (if (series.itemCount > 0) runCatching { series.peek(0) }.getOrNull() else null) ?: series.itemSnapshotList.items.firstOrNull() ?: return@LaunchedEffect
         val isRefreshDone = seriesRefreshState is androidx.paging.LoadState.NotLoading
         if (pendingPrevFirstId != null && firstItem.id == pendingPrevFirstId && !isRefreshDone) return@LaunchedEffect
         if (pendingPrevFirstId != null && firstItem.id == pendingPrevFirstId) {
             delay(60)
         }
-        val settledFirst = series.peek(0) ?: series.itemSnapshotList.items.firstOrNull() ?: firstItem
+        val settledFirst = (if (series.itemCount > 0) runCatching { series.peek(0) }.getOrNull() else null) ?: series.itemSnapshotList.items.firstOrNull() ?: firstItem
         val savedId = if (rememberSeries) perCategorySeriesIds[targetKey] else null
         val heroShow = savedId?.let { id -> series.itemSnapshotList.items.firstOrNull { it.id == id } } ?: settledFirst
         if (savedId == null) scrollToIndex(0)
@@ -585,7 +585,7 @@ private fun SeriesGrid(
         val hasSavedInCat = item != null && rememberSeries && perCategorySeriesIds.containsKey(item.key)
         if (item != null) {
             if (!hasSavedInCat) perCategorySeriesIds.remove(item.key)
-            pendingPrevFirstId = series.peek(0)?.id ?: series.itemSnapshotList.items.firstOrNull()?.id
+            pendingPrevFirstId = (if (series.itemCount > 0) runCatching { series.peek(0) }.getOrNull() else null)?.id ?: series.itemSnapshotList.items.firstOrNull()?.id
             pendingFirstForKey = item.key
             vm.select(item.key)
         }
@@ -726,8 +726,24 @@ private fun SeriesGrid(
                         onSelect = { idx ->
                             val item = railItems.getOrNull(idx)
                             if (item != null && !item.sealed && item.key == selectedKey && series.itemCount > 0) {
-                                categoriesOpen = false
-                                focusTitles(resetToFirst = pendingFirstForKey != null)
+                                scope.launch {
+                                    scrollToIndex(0)
+                                    val first = if (series.itemCount > 0) runCatching { series.peek(0) }.getOrNull() else null
+                                    (first ?: series.itemSnapshotList.items.firstOrNull())?.let { vm.onSeriesFocused(it) }
+                                    withFrameNanos { }
+                                    runCatching { firstItemFocus.requestFocus() }
+                                    categoriesOpen = false
+                                    repeat(14) { frame ->
+                                        withFrameNanos { }
+                                        if (!gridPaneFocused) {
+                                            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
+                                                runCatching { selFocus.requestFocus() }
+                                            }
+                                        } else if (frame >= 3) {
+                                            return@launch
+                                        }
+                                    }
+                                }
                             } else {
                                 onCategorySelect(idx)
                             }
@@ -736,15 +752,23 @@ private fun SeriesGrid(
                         onNavigateRight = {
                             if (series.itemCount > 0 || selectedItem?.sealed == true) {
                                 scope.launch {
-                                    scrollToIndex(0)
-                                    series.peek(0)?.let { vm.onSeriesFocused(it) }
+                                    if (series.itemCount > 0) {
+                                        scrollToIndex(0)
+                                        val first = runCatching { series.peek(0) }.getOrNull() ?: series.itemSnapshotList.items.firstOrNull()
+                                        first?.let { vm.onSeriesFocused(it) }
+                                    }
                                     withFrameNanos { }
                                     runCatching { firstItemFocus.requestFocus() }
                                     categoriesOpen = false
-                                    repeat(10) {
+                                    repeat(14) { frame ->
                                         withFrameNanos { }
-                                        if (gridPaneFocused) return@launch
-                                        runCatching { firstItemFocus.requestFocus() }
+                                        if (!gridPaneFocused) {
+                                            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
+                                                runCatching { selFocus.requestFocus() }
+                                            }
+                                        } else if (frame >= 3) {
+                                            return@launch
+                                        }
                                     }
                                 }
                             }
@@ -752,15 +776,23 @@ private fun SeriesGrid(
                         onNavigateLeft = {
                             if (series.itemCount > 0 || selectedItem?.sealed == true) {
                                 scope.launch {
-                                    scrollToIndex(0)
-                                    series.peek(0)?.let { vm.onSeriesFocused(it) }
+                                    if (series.itemCount > 0) {
+                                        scrollToIndex(0)
+                                        val first = runCatching { series.peek(0) }.getOrNull() ?: series.itemSnapshotList.items.firstOrNull()
+                                        first?.let { vm.onSeriesFocused(it) }
+                                    }
                                     withFrameNanos { }
                                     runCatching { firstItemFocus.requestFocus() }
                                     categoriesOpen = false
-                                    repeat(10) {
+                                    repeat(14) { frame ->
                                         withFrameNanos { }
-                                        if (gridPaneFocused) return@launch
-                                        runCatching { firstItemFocus.requestFocus() }
+                                        if (!gridPaneFocused) {
+                                            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
+                                                runCatching { selFocus.requestFocus() }
+                                            }
+                                        } else if (frame >= 3) {
+                                            return@launch
+                                        }
                                     }
                                 }
                             }
