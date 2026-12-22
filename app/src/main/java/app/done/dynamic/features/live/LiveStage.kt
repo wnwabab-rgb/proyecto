@@ -461,12 +461,22 @@ internal fun LiveStagePane(
             }
         }
 
-        // Bottom card: 5-6 upcoming programmes
+        // Bottom schedule: up to 7 upcoming programmes grouped by HOY / MANANA (same typography).
         val upcomingList = buildList {
             nowNext?.next?.let(::add)
-            nowNext?.upcoming?.forEach { if (size < 6) add(it) }
+            nowNext?.upcoming?.forEach { if (size < 7) add(it) }
         }
         if (upcomingList.isNotEmpty()) {
+            val todayKey = remember(clockMs) {
+                val c = java.util.Calendar.getInstance().apply { timeInMillis = clockMs }
+                c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
+            }
+            fun dayKeyOf(ms: Long): Int {
+                val c = java.util.Calendar.getInstance().apply { timeInMillis = ms }
+                return c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
+            }
+            val todayItems = upcomingList.filter { dayKeyOf(it.startMs) <= todayKey }
+            val tomorrowItems = upcomingList.filter { dayKeyOf(it.startMs) > todayKey }
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -478,9 +488,10 @@ internal fun LiveStagePane(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.mpx, vertical = 12.mpx),
-                verticalArrangement = Arrangement.spacedBy(12.mpx),
+                verticalArrangement = Arrangement.spacedBy(10.mpx),
             ) {
-                upcomingList.forEach { prog ->
+                @Composable
+                fun renderProgRow(prog: app.done.dynamic.core.parser.XtEpgEntry) {
                     val inMin = ((prog.startMs - clockMs) / 60_000L).coerceAtLeast(1L)
                     val inLabel = if (inMin >= 60L) "en ${inMin / 60}h ${inMin % 60} min" else "en $inMin min"
                     Row(
@@ -509,6 +520,25 @@ internal fun LiveStagePane(
                             maxLines = 1,
                         )
                     }
+                }
+                if (todayItems.isNotEmpty()) {
+                    Text(
+                        text = "HOY",
+                        style = stageText(13, 800, 0.12.em),
+                        color = StageColors.Dim,
+                        maxLines = 1,
+                    )
+                    todayItems.forEach { renderProgRow(it) }
+                }
+                if (tomorrowItems.isNotEmpty()) {
+                    if (todayItems.isNotEmpty()) Spacer(Modifier.height(4.mpx))
+                    Text(
+                        text = "MAÑANA",
+                        style = stageText(13, 800, 0.12.em),
+                        color = StageColors.Dim,
+                        maxLines = 1,
+                    )
+                    tomorrowItems.forEach { renderProgRow(it) }
                 }
             }
         }

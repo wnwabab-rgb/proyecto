@@ -758,6 +758,12 @@ private fun SeriesGrid(
                                 focusTitles(resetToFirst = searchQuery.isNotBlank() || pendingFirstForKey != null)
                             }
                         },
+                        onNavigateLeft = {
+                            if (series.itemCount > 0 || selectedItem?.sealed == true) {
+                                categoriesOpen = false
+                                focusTitles(resetToFirst = true)
+                            }
+                        },
                         modifier = categoriesModifier
                             .width(400.mpx)
                             .fillMaxHeight(),
@@ -1368,10 +1374,16 @@ private fun EpisodeView(
     val heroPlayFocus = remember { FocusRequester() }
     val plotFocus = remember { FocusRequester() }
     val activeSeasonFocus = remember { FocusRequester() }
+    val seriesCastBtnFocus = remember { FocusRequester() }
     val drawerScope = rememberCoroutineScope()
     BackHandler {
         if (openDrawer != 0) {
-            val targetBtn = if (openDrawer == 1) episodesBtnFocus else suggestionsBtnFocus
+            val targetBtn = when (openDrawer) {
+                1 -> episodesBtnFocus
+                2 -> suggestionsBtnFocus
+                3 -> seriesCastBtnFocus
+                else -> heroPlayFocus
+            }
             openDrawer = 0
             drawerScope.launch {
                 withFrameNanos { }
@@ -1570,10 +1582,20 @@ private fun EpisodeView(
             val seriesOtv = remember(series.id, series.name) {
                 app.done.dynamic.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
             }
+            val tmdbCastExtra = remember(seriesMeta?.tmdbId) {
+                app.done.dynamic.core.metadata.TmdbExtraStore.get("tv", seriesMeta?.tmdbId)
+            }
+            val seriesDirectors = seriesOtv?.director.orEmpty().filter { it.isNotBlank() }
+                .ifEmpty { tmdbCastExtra?.directors.orEmpty() }
+                .take(4)
+            val seriesCast = seriesOtv?.cast.orEmpty().filter { it.isNotBlank() }
+                .ifEmpty { app.done.dynamic.core.metadata.MetadataCast.names(seriesMeta?.castJson) }
+                .take(12)
+            val seriesCountryLine = seriesOtv?.country.orEmpty().filter { it.isNotBlank() }
+                .ifEmpty { tmdbCastExtra?.countries.orEmpty() }
+                .take(2).joinToString(", ").ifBlank { null }
             val ageBadge = seriesOtv?.ageRating?.takeIf { it.isNotBlank() } ?: if (seriesOtv?.adult == true) "+18" else null
             var showFullSeriesPlot by remember(series.id) { mutableStateOf(false) }
-            var showSeriesCastDialog by remember(series.id) { mutableStateOf(false) }
-            val seriesCastBtnFocus = remember { FocusRequester() }
             val seriesPlotClean = info.plot?.takeIf { it.isNotBlank() }?.replace(Regex("""\s+"""), " ")?.trim()
             Column(
                 modifier = Modifier
@@ -1588,27 +1610,6 @@ private fun EpisodeView(
                 horizontalArrangement = Arrangement.spacedBy(26.mpx),
                 verticalAlignment = Alignment.Top,
             ) {
-                val seriesPosterUrl = info.posterUrl?.takeIf { it.isNotBlank() }
-                if (seriesPosterUrl != null) {
-                    val spCtx = coil3.compose.LocalPlatformContext.current
-                    val spReq = remember(seriesPosterUrl, spCtx) {
-                        coil3.request.ImageRequest.Builder(spCtx)
-                            .data(seriesPosterUrl)
-                            .size(200, 300)
-                            .precision(coil3.size.Precision.INEXACT)
-                            .allowHardware(true)
-                            .build()
-                    }
-                    AsyncImage(
-                        model = spReq,
-                        contentDescription = series.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .width(200.mpx)
-                            .height(300.mpx)
-                            .clip(RoundedCornerShape(16.mpx)),
-                    )
-                }
                 Column(Modifier.weight(1f)) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.mpx),
@@ -1880,77 +1881,16 @@ private fun EpisodeView(
                             modifier = Modifier.focusRequester(suggestionsBtnFocus),
                         )
                     }
-                    val tmdbCastExtra = remember(seriesMeta?.tmdbId) {
-                        app.done.dynamic.core.metadata.TmdbExtraStore.get("tv", seriesMeta?.tmdbId)
-                    }
-                    val seriesDirectors = seriesOtv?.director.orEmpty().filter { it.isNotBlank() }
-                        .ifEmpty { tmdbCastExtra?.directors.orEmpty() }
-                        .take(4)
-                    val seriesCast = seriesOtv?.cast.orEmpty().filter { it.isNotBlank() }
-                        .ifEmpty { app.done.dynamic.core.metadata.MetadataCast.names(seriesMeta?.castJson) }
-                        .take(12)
-                    val seriesCountryLine = seriesOtv?.country.orEmpty().filter { it.isNotBlank() }
-                        .ifEmpty { tmdbCastExtra?.countries.orEmpty() }
-                        .take(2).joinToString(", ").ifBlank { null }
                     if (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty() || !seriesCountryLine.isNullOrBlank()) {
                         app.done.dynamic.features.shell.components.VodActionCircleButton(
                             icon = DOneIcon.PERSON,
                             label = "Elenco",
-                            active = showSeriesCastDialog,
-                            onClick = { showSeriesCastDialog = true },
+                            active = openDrawer == 3,
+                            onClick = { openDrawer = if (openDrawer == 3) 0 else 3 },
                             height = 62.mpx,
                             textSize = 21,
                             modifier = Modifier.focusRequester(seriesCastBtnFocus),
                         )
-                    }
-                    if (showSeriesCastDialog && (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty() || !seriesCountryLine.isNullOrBlank())) {
-                        val accent = app.done.dynamic.ui.theme.stageAccent.accent
-                        app.done.dynamic.ui.stage.StagePopup(
-                            onDismiss = {
-                                showSeriesCastDialog = false
-                                scope.launch {
-                                    withFrameNanos { }
-                                    runCatching { seriesCastBtnFocus.requestFocus() }
-                                }
-                            },
-                            title = "Elenco",
-                            eyebrow = series.name,
-                            width = 860.mpx,
-                            transparent = true,
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(18.mpx)) {
-                                if (seriesDirectors.isNotEmpty()) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
-                                        Text("DIRECCIÓN", style = stageText(14, 800), color = accent)
-                                        Text(
-                                            text = seriesDirectors.joinToString(", "),
-                                            style = stageText(22f, 600).copy(lineHeight = 30.mpxSp),
-                                            color = StageColors.Text,
-                                        )
-                                    }
-                                }
-                                if (seriesCast.isNotEmpty()) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
-                                        Text("REPARTO", style = stageText(14, 800), color = accent)
-                                        Text(
-                                            text = seriesCast.joinToString("  ·  "),
-                                            style = stageText(21f, 500).copy(lineHeight = 30.mpxSp),
-                                            color = StageColors.Text,
-                                        )
-                                    }
-                                }
-                                if (!seriesCountryLine.isNullOrBlank()) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
-                                        Text("PAÍS", style = stageText(14, 800), color = accent)
-                                        Text(
-                                            text = seriesCountryLine,
-                                            style = stageText(21f, 500).copy(lineHeight = 30.mpxSp),
-                                            color = StageColors.Text,
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
             }
             }
@@ -2142,6 +2082,47 @@ private fun EpisodeView(
         }
         when {
             openDrawer == 0 -> Spacer(Modifier.weight(1f))
+            openDrawer == 3 && (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty() || !seriesCountryLine.isNullOrBlank()) -> {
+                val accent = app.done.dynamic.ui.theme.stageAccent.accent
+                Column(
+                    modifier = Modifier
+                        .padding(start = fx(84), end = fx(64), top = 24.mpx)
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(16.mpx),
+                ) {
+                    if (seriesDirectors.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
+                            Text("DIRECCIÓN", style = stageText(14, 800), color = accent)
+                            Text(
+                                text = seriesDirectors.joinToString(", "),
+                                style = stageText(22f, 600).copy(lineHeight = 30.mpxSp),
+                                color = StageColors.Text,
+                            )
+                        }
+                    }
+                    if (seriesCast.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
+                            Text("REPARTO", style = stageText(14, 800), color = accent)
+                            Text(
+                                text = seriesCast.joinToString("  ·  "),
+                                style = stageText(21f, 500).copy(lineHeight = 30.mpxSp),
+                                color = StageColors.Text,
+                            )
+                        }
+                    }
+                    if (!seriesCountryLine.isNullOrBlank()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
+                            Text("PAÍS", style = stageText(14, 800), color = accent)
+                            Text(
+                                text = seriesCountryLine,
+                                style = stageText(21f, 500).copy(lineHeight = 30.mpxSp),
+                                color = StageColors.Text,
+                            )
+                        }
+                    }
+                }
+            }
             openDrawer == 2 && relatedShows.isNotEmpty() -> {
                 val relDensity = LocalDensity.current
                 val relBringSpec = remember(relDensity, screenW) {

@@ -320,7 +320,7 @@ class SeriesViewModel(
     }
 
     /** Recommends related series from the local catalog ("Más como esto") using OTV genres/director/title + category. */
-    suspend fun relatedSeries(series: SeriesEntity, limit: Int = 14): List<SeriesEntity> {
+    suspend fun relatedSeries(series: SeriesEntity, limit: Int = 10): List<SeriesEntity> {
         val ids = ctx.value.sourceIds
         if (ids.isEmpty()) return emptyList()
         val pool = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

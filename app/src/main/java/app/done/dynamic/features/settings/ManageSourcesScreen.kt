@@ -1,5 +1,6 @@
 package app.done.dynamic.features.settings
 
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.verticalScroll
@@ -105,7 +106,9 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var editRemote by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<SourceEntity?>(null) }
     var resyncChoice by remember { mutableStateOf<SourceEntity?>(null) }
-    var actionMenuSource by remember { mutableStateOf<SourceEntity?>(null) }
+    // v156: acordeon desplegable hacia abajo (expandedSourceId + subPanel: "edit" | "resync" | "delete" | null)
+    var expandedSourceId by remember { mutableStateOf<Long?>(null) }
+    var expandedSubPanel by remember { mutableStateOf<String?>(null) }
     var nameCleanup by remember { mutableStateOf<SourceEntity?>(null) }
     // Set while the "this will stop playback and take a while" confirmation is on screen.
     var confirmRetest by remember { mutableStateOf<SourceEntity?>(null) }
@@ -123,8 +126,8 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     // Whenever the list view is showing (no add form / edit form / delete dialog on top), restore
     // focus inside the list — not on "Add Source" as before, which is what pushed focus out of the
     // menu. contextId/contextFocus decide the specific row; firstRowFocus is the empty-list fallback.
-    LaunchedEffect(showAdd, editingSource, confirmDelete, actionMenuSource, resyncChoice) {
-        if (showAdd || editingSource != null || confirmDelete != null || actionMenuSource != null || resyncChoice != null) return@LaunchedEffect
+    LaunchedEffect(showAdd, editingSource, confirmDelete, resyncChoice) {
+        if (showAdd || editingSource != null || confirmDelete != null || resyncChoice != null || expandedSourceId != null) return@LaunchedEffect
         kotlinx.coroutines.delay(120)
         val targetId = contextId
         if (targetId != null && sources.any { it.id == targetId }) {
@@ -166,7 +169,8 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     BackHandler {
         when {
-            actionMenuSource != null -> { actionMenuSource = null }
+            expandedSubPanel != null -> { expandedSubPanel = null }
+            expandedSourceId != null -> { expandedSourceId = null }
             showAdd -> { showAdd = false; addMode = null; vm.stopRemoteListener(); vm.cancelImport() }
             editingSource != null && editRemote -> { vm.stopRemoteListener(); editRemote = false }
             editingSource != null -> { editingSource = null; vm.consumeRemotePayload() }
@@ -484,6 +488,7 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     }
                     sources.forEachIndexed { index, source ->
                         val isDefault = source.id == effectiveActiveId
+                        val isExpanded = expandedSourceId == source.id
                         val counts by remember(source.id) { vm.contentCounts(source.id) }.collectAsStateWithLifecycle(null)
                         val syncState by remember(source.id) { vm.syncState(source.id) }.collectAsStateWithLifecycle(CatalogSyncState.Idle)
                         val rowFocus = when {
@@ -494,6 +499,7 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         FlatSourceRow(
                             source = source,
                             isDefault = isDefault,
+                            isExpanded = isExpanded,
                             expiry = sourceExpiry[source.id],
                             counts = counts,
                             syncState = syncState,
@@ -504,80 +510,86 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 if (source.id !in deletingIds) {
                                     contextId = source.id
                                     contextIndex = index
-                                    actionMenuSource = source
+                                    if (isExpanded) {
+                                        expandedSubPanel = null
+                                        expandedSourceId = null
+                                    } else {
+                                        expandedSubPanel = null
+                                        expandedSourceId = source.id
+                                    }
                                 }
                             },
                         )
-                    }
-                }
-            }
-
-            actionMenuSource?.let { src ->
-                val isDefault = src.id == effectiveActiveId
-                val syncState by remember(src.id) { vm.syncState(src.id) }.collectAsStateWithLifecycle(CatalogSyncState.Idle)
-                val firstActionFocus = remember(src.id) { FocusRequester() }
-                LaunchedEffect(src.id) {
-                    kotlinx.coroutines.delay(50)
-                    runCatching { firstActionFocus.requestFocus() }
-                }
-                val accent = stageAccent.accent
-                val canActivate = !isDefault && sources.size > 1 && !syncState.isActive
-                app.done.dynamic.ui.stage.StagePopup(
-                    onDismiss = { actionMenuSource = null },
-                    title = src.name,
-                    eyebrow = if (isDefault) "LISTA ACTIVA" else "EN ESPERA",
-                    eyebrowAccent = isDefault,
-                    width = 560.mpx,
-                ) {
-                    var firstAssigned = false
-                    fun nextFocusMod(): Modifier = if (!firstAssigned) {
-                        firstAssigned = true
-                        Modifier.focusRequester(firstActionFocus)
-                    } else Modifier
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
-                        if (canActivate) {
-                            app.done.dynamic.ui.stage.StagePopupOption(
-                                title = "Activar lista",
-                                leading = { focused -> DOneIcon(DOneIcon.CHECK, if (focused) Color.White else accent, Modifier.size(21.mpx)) },
-                                onClick = { actionMenuSource = null; vm.setDefaultSource(src.id) },
-                                modifier = nextFocusMod(),
-                            )
-                        }
-                        app.done.dynamic.ui.stage.StagePopupOption(
-                            title = stringResource(if (syncState.isActive) R.string.settings_sources_cancel else R.string.settings_sources_resync),
-                            leading = { focused -> DOneIcon(DOneIcon.REFRESH, if (focused) Color.White else accent, Modifier.size(21.mpx)) },
-                            onClick = {
-                                actionMenuSource = null
-                                if (syncState.isActive) vm.cancelResync(src) else resyncChoice = src
-                            },
-                            modifier = nextFocusMod(),
-                        )
-                        if (epgSources.isNotEmpty()) {
-                            app.done.dynamic.ui.stage.StagePopupOption(
-                                title = if (activeEpgSyncs.isNotEmpty()) "Sincronizando EPG…" else "Volver a sincronizar EPG",
-                                leading = { focused -> DOneIcon(DOneIcon.EPG, if (focused) Color.White else accent, Modifier.size(21.mpx)) },
-                                onClick = {
-                                    actionMenuSource = null
+                        if (isExpanded && source.id !in deletingIds) {
+                            SourceAccordionPanel(
+                                source = source,
+                                isDefault = isDefault,
+                                canActivate = !isDefault && sources.size > 1 && !syncState.isActive,
+                                syncActive = syncState.isActive,
+                                autoRefresh = playlistAutoRefresh[source.id] ?: PlaylistRefresh.OFF,
+                                hasEpg = epgSources.isNotEmpty(),
+                                epgSyncing = activeEpgSyncs.isNotEmpty(),
+                                subPanel = expandedSubPanel,
+                                onSetSubPanel = { expandedSubPanel = it },
+                                onActivate = {
+                                    expandedSubPanel = null
+                                    expandedSourceId = null
+                                    vm.setDefaultSource(source.id)
+                                },
+                                onResyncNormal = {
+                                    expandedSubPanel = null
+                                    expandedSourceId = null
+                                    vm.resync(source, clean = false)
+                                },
+                                onResyncClean = {
+                                    expandedSubPanel = null
+                                    expandedSourceId = null
+                                    vm.resync(source, clean = true)
+                                },
+                                onCancelSync = {
+                                    expandedSubPanel = null
+                                    expandedSourceId = null
+                                    vm.cancelResync(source)
+                                },
+                                onResyncEpg = {
+                                    expandedSubPanel = null
                                     epgSourcesVm.resyncAll()
                                     app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "RESYNC_ALL_EPG count=${epgSources.size}")
                                 },
-                                modifier = nextFocusMod(),
+                                onSaveEdit = { newName, newUrl, newUser, newPass, newMac, newEpg ->
+                                    val curRefresh = playlistAutoRefresh[source.id] ?: PlaylistRefresh.OFF
+                                    vm.updateSource(
+                                        id = source.id,
+                                        name = newName.ifBlank { source.name },
+                                        urlOrServer = newUrl.ifBlank { source.url },
+                                        user = newUser,
+                                        pass = newPass,
+                                        userAgent = source.userAgent.orEmpty(),
+                                        epgUrl = newEpg,
+                                        autoRefresh = curRefresh,
+                                        isDefault = isDefault,
+                                        mac = newMac,
+                                        stalkerSerialNumber = source.stalkerSerialNumber.orEmpty(),
+                                        stalkerDeviceId = source.stalkerDeviceId.orEmpty(),
+                                        stalkerDeviceId2 = source.stalkerDeviceId2.orEmpty(),
+                                        stalkerSignature = source.stalkerSignature.orEmpty(),
+                                        syncLive = source.syncLive,
+                                        syncMovies = source.syncMovies,
+                                        syncSeries = source.syncSeries,
+                                        preferHls = source.preferHls,
+                                        catchupPreferHls = source.catchupPreferHls,
+                                        httpReferer = source.httpReferer.orEmpty(),
+                                    )
+                                    expandedSubPanel = null
+                                    expandedSourceId = null
+                                },
+                                onConfirmDelete = {
+                                    expandedSubPanel = null
+                                    expandedSourceId = null
+                                    vm.delete(source)
+                                },
                             )
                         }
-                        app.done.dynamic.ui.stage.StagePopupOption(
-                            title = stringResource(R.string.settings_sources_edit),
-                            leading = { focused -> DOneIcon(DOneIcon.PENCIL, if (focused) Color.White else StageColors.Muted, Modifier.size(21.mpx)) },
-                            onClick = { actionMenuSource = null; editingSource = src },
-                            modifier = nextFocusMod(),
-                        )
-                        app.done.dynamic.ui.stage.StagePopupOption(
-                            title = stringResource(R.string.settings_sources_delete),
-                            danger = true,
-                            leading = { focused -> DOneIcon(DOneIcon.TRASH, if (focused) Color.White else StageColors.Danger, Modifier.size(21.mpx)) },
-                            onClick = { actionMenuSource = null; confirmDelete = src },
-                            modifier = nextFocusMod(),
-                        )
                     }
                 }
             }
@@ -634,6 +646,7 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 private fun FlatSourceRow(
     source: SourceEntity,
     isDefault: Boolean,
+    isExpanded: Boolean,
     expiry: String?,
     counts: SyncCounts?,
     syncState: CatalogSyncState,
@@ -713,7 +726,7 @@ private fun FlatSourceRow(
                 },
                 maxLines = 1,
             )
-            DOneIcon(DOneIcon.CHEVRON, if (focused) Color.White else StageColors.Dim, Modifier.size(18.mpx))
+            DOneIcon(if (isExpanded) DOneIcon.CHEVRON_DOWN else DOneIcon.CHEVRON, if (focused || isExpanded) accent else StageColors.Dim, Modifier.size(18.mpx))
         }
         if (!focused) {
             Box(
@@ -724,6 +737,337 @@ private fun FlatSourceRow(
                     .height(1.mpx)
                     .background(Color.White.copy(alpha = 0.10f)),
             )
+        }
+    }
+}
+
+
+@Composable
+private fun SourceAccordionPanel(
+    source: SourceEntity,
+    isDefault: Boolean,
+    canActivate: Boolean,
+    syncActive: Boolean,
+    autoRefresh: PlaylistRefresh,
+    hasEpg: Boolean,
+    epgSyncing: Boolean,
+    subPanel: String?,
+    onSetSubPanel: (String?) -> Unit,
+    onActivate: () -> Unit,
+    onResyncNormal: () -> Unit,
+    onResyncClean: () -> Unit,
+    onCancelSync: () -> Unit,
+    onResyncEpg: () -> Unit,
+    onSaveEdit: (name: String, url: String, user: String, pass: String, mac: String, epgUrl: String) -> Unit,
+    onConfirmDelete: () -> Unit,
+) {
+    val accent = stageAccent.accent
+    val firstActionFocus = remember(source.id) { FocusRequester() }
+    LaunchedEffect(source.id) {
+        kotlinx.coroutines.delay(40)
+        runCatching { firstActionFocus.requestFocus() }
+    }
+    var assignedFirst = false
+    fun maybeFirst(): Modifier = if (!assignedFirst) {
+        assignedFirst = true
+        Modifier.focusRequester(firstActionFocus)
+    } else Modifier
+
+    @Composable
+    fun AccordionActionRow(
+        icon: DOneIcon,
+        label: String,
+        subtitle: String? = null,
+        danger: Boolean = false,
+        expanded: Boolean = false,
+        modifier: Modifier = Modifier,
+        onClick: () -> Unit,
+    ) {
+        StageSurface(
+            onClick = onClick,
+            radius = 12.mpx,
+            focusStyle = StageFocus.FX,
+            idle = Modifier,
+            modifier = modifier.fillMaxWidth().height(if (subtitle != null) 66.mpx else 56.mpx),
+        ) { focused ->
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 18.mpx),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.mpx),
+            ) {
+                DOneIcon(
+                    icon = icon,
+                    tint = when {
+                        focused -> Color.White
+                        danger -> StageColors.Danger
+                        expanded -> accent
+                        else -> accent
+                    },
+                    modifier = Modifier.size(20.mpx),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = label,
+                        style = stageText(19, 700),
+                        color = when {
+                            focused -> Color.White
+                            danger -> StageColors.Danger
+                            expanded -> accent
+                            else -> StageColors.Text
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = stageText(14, 400),
+                            color = if (focused) Color.White.copy(alpha = 0.78f) else StageColors.Muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (expanded) {
+                    DOneIcon(DOneIcon.CHEVRON_DOWN, if (focused) Color.White else accent, Modifier.size(16.mpx))
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 36.mpx, top = 6.mpx, bottom = 14.mpx)
+            .focusGroup(),
+        verticalArrangement = Arrangement.spacedBy(2.mpx),
+    ) {
+        if (canActivate) {
+            AccordionActionRow(
+                icon = DOneIcon.CHECK,
+                label = "Activar lista",
+                modifier = maybeFirst(),
+                onClick = onActivate,
+            )
+        }
+        AccordionActionRow(
+            icon = DOneIcon.REFRESH,
+            label = stringResource(if (syncActive) R.string.settings_sources_cancel else R.string.settings_sources_resync),
+            expanded = subPanel == "resync",
+            modifier = maybeFirst(),
+            onClick = {
+                if (syncActive) onCancelSync()
+                else onSetSubPanel(if (subPanel == "resync") null else "resync")
+            },
+        )
+        if (subPanel == "resync" && !syncActive) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 30.mpx, top = 4.mpx, bottom = 8.mpx),
+                verticalArrangement = Arrangement.spacedBy(2.mpx),
+            ) {
+                AccordionActionRow(
+                    icon = DOneIcon.REFRESH,
+                    label = "Sincronización normal",
+                    subtitle = "Actualiza el catálogo conservando tus favoritos y progreso",
+                    onClick = onResyncNormal,
+                )
+                AccordionActionRow(
+                    icon = DOneIcon.REFRESH,
+                    label = "Sincronización limpia",
+                    subtitle = "Vuelve a descargar canales, películas y series desde cero",
+                    onClick = onResyncClean,
+                )
+            }
+        }
+        if (hasEpg) {
+            AccordionActionRow(
+                icon = DOneIcon.EPG,
+                label = if (epgSyncing) "Sincronizando EPG…" else "Volver a sincronizar EPG",
+                modifier = maybeFirst(),
+                onClick = onResyncEpg,
+            )
+        }
+        AccordionActionRow(
+            icon = DOneIcon.PENCIL,
+            label = stringResource(R.string.settings_sources_edit),
+            expanded = subPanel == "edit",
+            modifier = maybeFirst(),
+            onClick = { onSetSubPanel(if (subPanel == "edit") null else "edit") },
+        )
+        if (subPanel == "edit") {
+            InlineSourceEditPanel(
+                source = source,
+                onSave = onSaveEdit,
+                onCancel = { onSetSubPanel(null) },
+            )
+        }
+        AccordionActionRow(
+            icon = DOneIcon.TRASH,
+            label = stringResource(R.string.settings_sources_delete),
+            danger = true,
+            expanded = subPanel == "delete",
+            modifier = maybeFirst(),
+            onClick = { onSetSubPanel(if (subPanel == "delete") null else "delete") },
+        )
+        if (subPanel == "delete") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 30.mpx, top = 4.mpx, bottom = 8.mpx),
+                verticalArrangement = Arrangement.spacedBy(2.mpx),
+            ) {
+                AccordionActionRow(
+                    icon = DOneIcon.TRASH,
+                    label = "Confirmar eliminación de ${source.name}",
+                    danger = true,
+                    onClick = onConfirmDelete,
+                )
+                AccordionActionRow(
+                    icon = DOneIcon.CLOSE,
+                    label = stringResource(R.string.common_cancel),
+                    onClick = { onSetSubPanel(null) },
+                )
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 8.mpx)
+                .height(1.mpx)
+                .background(Color.White.copy(alpha = 0.10f)),
+        )
+    }
+}
+
+@Composable
+private fun InlineSourceEditPanel(
+    source: SourceEntity,
+    onSave: (name: String, url: String, user: String, pass: String, mac: String, epgUrl: String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var name by remember(source.id) { mutableStateOf(source.name) }
+    var url by remember(source.id) { mutableStateOf(source.url) }
+    var user by remember(source.id) { mutableStateOf(source.username.orEmpty()) }
+    var pass by remember(source.id) { mutableStateOf(source.password.orEmpty()) }
+    var mac by remember(source.id) { mutableStateOf(source.mac.orEmpty()) }
+    var epgUrl by remember(source.id) { mutableStateOf(source.epgUrl.orEmpty()) }
+    val firstFieldFocus = remember(source.id) { FocusRequester() }
+    LaunchedEffect(source.id) {
+        kotlinx.coroutines.delay(40)
+        runCatching { firstFieldFocus.requestFocus() }
+    }
+    val accent = stageAccent.accent
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 30.mpx, top = 6.mpx, bottom = 10.mpx)
+            .focusGroup(),
+        verticalArrangement = Arrangement.spacedBy(2.mpx),
+    ) {
+        StageFieldRow(
+            icon = DOneIcon.PENCIL,
+            label = stringResource(R.string.common_name),
+            value = name,
+            onValueChange = { name = it },
+            modifier = Modifier.fillMaxWidth().focusRequester(firstFieldFocus),
+        )
+        val urlLabel = when (source.type) {
+            SourceType.XTREAM -> "Servidor"
+            SourceType.STALKER -> "URL del portal"
+            else -> "URL de la lista"
+        }
+        StageFieldRow(
+            icon = DOneIcon.PLAYLIST,
+            label = urlLabel,
+            value = url,
+            onValueChange = { url = it },
+            keyboardType = KeyboardType.Uri,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (source.type == SourceType.XTREAM) {
+            StageFieldRow(
+                icon = DOneIcon.PERSON,
+                label = "Usuario",
+                value = user,
+                onValueChange = { user = it },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            StageFieldRow(
+                icon = DOneIcon.LOCK,
+                label = "Contraseña",
+                value = pass,
+                onValueChange = { pass = it },
+                password = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (source.type == SourceType.STALKER) {
+            StageFieldRow(
+                icon = DOneIcon.INFO,
+                label = "MAC",
+                value = mac,
+                onValueChange = { mac = it },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        StageFieldRow(
+            icon = DOneIcon.EPG,
+            label = "URL de EPG (opcional)",
+            value = epgUrl,
+            onValueChange = { epgUrl = it },
+            keyboardType = KeyboardType.Uri,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 10.mpx),
+            horizontalArrangement = Arrangement.spacedBy(12.mpx),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StageSurface(
+                onClick = { onSave(name.trim(), url.trim(), user.trim(), pass.trim(), mac.trim(), epgUrl.trim()) },
+                radius = 12.mpx,
+                focusStyle = StageFocus.FX,
+                idle = Modifier,
+                contentAlignment = Alignment.Center,
+            ) { focused ->
+                Row(
+                    modifier = Modifier.padding(horizontal = 22.mpx, vertical = 12.mpx),
+                    horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DOneIcon(DOneIcon.CHECK, if (focused) Color.White else accent, Modifier.size(18.mpx))
+                    Text(
+                        text = stringResource(R.string.common_save),
+                        style = stageText(18, 700),
+                        color = if (focused) Color.White else accent,
+                        maxLines = 1,
+                    )
+                }
+            }
+            StageSurface(
+                onClick = onCancel,
+                radius = 12.mpx,
+                focusStyle = StageFocus.FX,
+                idle = Modifier,
+                contentAlignment = Alignment.Center,
+            ) { focused ->
+                Row(
+                    modifier = Modifier.padding(horizontal = 22.mpx, vertical = 12.mpx),
+                    horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DOneIcon(DOneIcon.CLOSE, if (focused) Color.White else StageColors.Muted, Modifier.size(18.mpx))
+                    Text(
+                        text = stringResource(R.string.common_cancel),
+                        style = stageText(18, 700),
+                        color = if (focused) Color.White else StageColors.Muted,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }

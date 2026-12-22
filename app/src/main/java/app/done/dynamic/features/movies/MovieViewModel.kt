@@ -548,7 +548,7 @@ class MovieViewModel(
         } else emptyList()
     }
 
-    suspend fun relatedMovies(movie: MovieEntity, limit: Int = 14): List<MovieEntity> {
+    suspend fun relatedMovies(movie: MovieEntity, limit: Int = 10): List<MovieEntity> {
         val ids = ctx.value.sourceIds
         if (ids.isEmpty()) return emptyList()
         val sagaTerms = sagaSearchQueries(movie.name)

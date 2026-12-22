@@ -1,5 +1,7 @@
 package app.done.dynamic.player
 
+import app.done.dynamic.ui.theme.mpxSp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -350,7 +352,18 @@ internal fun PlayerParamsDialog(
             }
             return Modifier
         }
-        // Clean ParamsDialog (includes Formato / Aspect Ratio for both Live TV & VODs):
+        // Clean ParamsDialog (includes Calidad for multi-bitrate DASH/HLS + Formato for Live TV & VODs):
+        if (hasQuality) {
+            item {
+                app.done.dynamic.ui.stage.StagePopupOption(
+                    title = stringResource(R.string.player_tool_quality),
+                    value = qualityValue,
+                    leading = { app.done.dynamic.ui.stage.StagePopupIcon(DOneIcon.VIDEO) },
+                    modifier = firstMod(),
+                    onClick = { onDismiss(); onOpenQuality() },
+                )
+            }
+        }
         item {
             app.done.dynamic.ui.stage.StagePopupOption(
                 title = "Formato",
@@ -828,6 +841,74 @@ internal fun VodSourcesDialog(
                 leading = { f -> app.done.dynamic.ui.stage.StagePopupRadio(playing, f) },
                 onClick = { onDismiss(); if (!playing) onSelect(v) },
             )
+        }
+    }
+}
+
+@Composable
+internal fun ProgramInfoDialog(
+    isLive: Boolean,
+    title: String,
+    eyebrow: String?,
+    timeLine: String?,
+    categoryLine: String?,
+    description: String?,
+    nextProgrammeLine: String?,
+    onDismiss: () -> Unit,
+) {
+    BackHandler { onDismiss() }
+    val accent = app.done.dynamic.ui.theme.stageAccent.accent
+    app.done.dynamic.ui.stage.StagePopup(
+        onDismiss = onDismiss,
+        title = title.ifBlank { PlayerStyleCopy.infoDialogTitle },
+        eyebrow = eyebrow,
+        eyebrowAccent = true,
+        width = 780.mpx,
+        transparent = true,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.mpx)) {
+            if (!timeLine.isNullOrBlank() || !categoryLine.isNullOrBlank()) {
+                Text(
+                    text = listOfNotNull(timeLine?.takeIf { it.isNotBlank() }, categoryLine?.takeIf { it.isNotBlank() }).joinToString("  ·  "),
+                    style = app.done.dynamic.ui.theme.stageText(17, 600),
+                    color = app.done.dynamic.ui.theme.StageColors.Muted,
+                )
+            }
+            if (!description.isNullOrBlank()) {
+                Text(
+                    text = description.replace(Regex("\\s+"), " ").trim(),
+                    style = app.done.dynamic.ui.theme.stageText(20, 400).copy(lineHeight = 29.mpxSp),
+                    color = Color.White.copy(alpha = 0.92f),
+                )
+            } else {
+                Text(
+                    text = if (isLive) stringResource(R.string.content_epg_no_programme) else "Sin descripción disponible.",
+                    style = app.done.dynamic.ui.theme.stageText(18, 400),
+                    color = app.done.dynamic.ui.theme.StageColors.Muted,
+                )
+            }
+            if (!nextProgrammeLine.isNullOrBlank()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.mpx)
+                        .background(Color.White.copy(alpha = 0.10f)),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
+                    Text(
+                        text = "A CONTINUACIÓN",
+                        style = app.done.dynamic.ui.theme.stageText(13, 800),
+                        color = accent,
+                    )
+                    Text(
+                        text = nextProgrammeLine,
+                        style = app.done.dynamic.ui.theme.stageText(19, 600),
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

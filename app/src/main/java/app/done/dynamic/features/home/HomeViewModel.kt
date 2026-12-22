@@ -1026,7 +1026,7 @@ class HomeViewModel(
                 val ts = m.addedAt ?: 0L
                 if (ts > 10_000_000_000L) ts / 1000L else ts
             }.thenBy { it.sortOrder }.thenBy { it.id },
-        ).take(24)
+        ).take(15)
         val recentSeries = poolSeries.filter { s ->
             val ts = s.addedAt ?: return@filter false
             if (ts <= 0L) return@filter false
@@ -1037,7 +1037,7 @@ class HomeViewModel(
                 val ts = s.addedAt ?: 0L
                 if (ts > 10_000_000_000L) ts / 1000L else ts
             }.thenBy { it.sortOrder }.thenBy { it.id },
-        ).take(24)
+        ).take(15)
         // Personalized taste profile from watched history, in-progress items & favorites (genres, directors, cast, categories)
         val movieHistIds = runCatching { historyDao.getForProfileType(profileId, MediaType.MOVIE).map { it.itemId } }.getOrDefault(emptyList())
         val movieProgRows = runCatching { progressDao.getForProfileType(profileId, MediaType.MOVIE) }.getOrDefault(emptyList())
@@ -1052,8 +1052,8 @@ class HomeViewModel(
             poolMovies
                 .sortedByDescending { it.rating ?: 0.0 }
                 .filter { (it.rating ?: 0.0) >= 6.5 }
-                .ifEmpty { poolMovies.take(15) }
-                .take(15)
+                .ifEmpty { poolMovies.take(10) }
+                .take(10)
         } else {
             val favGenres = HashMap<String, Int>()
             val favDirectors = HashMap<String, Int>()
@@ -1081,8 +1081,8 @@ class HomeViewModel(
                 }
                 .sortedByDescending { it.second }
                 .map { it.first }
-                .ifEmpty { poolMovies.take(15) }
-                .take(15)
+                .ifEmpty { poolMovies.take(10) }
+                .take(10)
         }
 
         val seriesHistIds = runCatching { historyDao.getForProfileType(profileId, MediaType.SERIES).map { it.itemId } }.getOrDefault(emptyList())
@@ -1094,8 +1094,8 @@ class HomeViewModel(
             poolSeries
                 .sortedByDescending { it.rating ?: 0.0 }
                 .filter { (it.rating ?: 0.0) >= 6.5 }
-                .ifEmpty { poolSeries.take(15) }
-                .take(15)
+                .ifEmpty { poolSeries.take(10) }
+                .take(10)
         } else {
             val favGenres = HashMap<String, Int>()
             val favDirectors = HashMap<String, Int>()
@@ -1123,8 +1123,8 @@ class HomeViewModel(
                 }
                 .sortedByDescending { it.second }
                 .map { it.first }
-                .ifEmpty { poolSeries.take(15) }
-                .take(15)
+                .ifEmpty { poolSeries.take(10) }
+                .take(10)
         }
 
         val fallbackLive = if (poolMovies.isEmpty() && poolSeries.isEmpty() && heroItems.isEmpty()) {
@@ -1193,7 +1193,7 @@ class HomeViewModel(
             }.filter { it.second > 0 }
                 .sortedWith(compareByDescending<Pair<MovieEntity, Int>> { it.second }.thenByDescending { it.first.rating ?: 0.0 })
                 .map { it.first }
-                .take(14)
+                .take(10)
             if (scored.isNotEmpty()) {
                 becauseTitle = seedMovieHero.name
                 becauseMovies = scored
@@ -1213,11 +1213,11 @@ class HomeViewModel(
             }.filter { it.second > 0 }
                 .sortedWith(compareByDescending<Pair<SeriesEntity, Int>> { it.second }.thenByDescending { it.first.rating ?: 0.0 })
                 .map { it.first }
-                .take(14)
+                .take(10)
             val finalSeriesRecs = scored.ifEmpty {
                 poolSeries.filter { it.id != seedSeriesHero.id }
                     .sortedByDescending { it.rating ?: 0.0 }
-                    .take(14)
+                    .take(10)
             }
             if (finalSeriesRecs.isNotEmpty()) {
                 becauseSeriesTitle = seedSeriesHero.name
@@ -1227,10 +1227,10 @@ class HomeViewModel(
 
         return CatalogRecommendations(
             featured = featured,
-            recentMovies = recentMovies.take(24),
-            recentSeries = recentSeries.take(24),
-            topRatedMovies = topMovies.take(15),
-            topRatedSeries = topSeries.take(15),
+            recentMovies = recentMovies.take(15),
+            recentSeries = recentSeries.take(15),
+            topRatedMovies = topMovies.take(10),
+            topRatedSeries = topSeries.take(10),
             becauseWatchedTitle = becauseTitle,
             becauseWatchedMovies = becauseMovies,
             becauseWatchedSeriesTitle = becauseSeriesTitle,

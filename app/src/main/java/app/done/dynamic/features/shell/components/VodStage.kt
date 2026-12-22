@@ -1,5 +1,6 @@
 package app.done.dynamic.features.shell.components
 
+import androidx.compose.ui.focus.FocusDirection
 import coil3.request.allowHardware
 import app.done.dynamic.ui.theme.stageTone
 import app.done.dynamic.ui.stage.StageTitleArt
@@ -797,6 +798,7 @@ internal fun VodGenresSidebar(
     onSelect: (Int) -> Unit,
     onLongSelect: (Int) -> Unit,
     onNavigateRight: () -> Unit,
+    onNavigateLeft: () -> Unit = onNavigateRight,
     modifier: Modifier = Modifier,
 ) {
     val accent = stageAccent.accent
@@ -847,6 +849,12 @@ internal fun VodGenresSidebar(
                         val target = safeSelected
                         if (target in rowFocusers.indices) {
                             runCatching { rowFocusers[target].requestFocus() }
+                        }
+                    }
+                    onExit = {
+                        if (requestedFocusDirection == FocusDirection.Left) {
+                            cancelFocusChange()
+                            onNavigateLeft()
                         }
                     }
                 }
@@ -911,7 +919,10 @@ internal fun VodGenresSidebar(
                                                 onNavigateRight()
                                                 true
                                             }
-                                            androidx.compose.ui.input.key.Key.DirectionLeft -> true
+                                            androidx.compose.ui.input.key.Key.DirectionLeft -> {
+                                                onNavigateLeft()
+                                                true
+                                            }
                                             androidx.compose.ui.input.key.Key.Menu -> {
                                                 onLongSelect(idx)
                                                 true
@@ -992,20 +1003,14 @@ internal fun VodActionCircleButton(
 ) {
     val accent = stageAccent.accent
     val radius = height / 2f
-    val shape = RoundedCornerShape(radius)
     StageSurface(
         onClick = onClick,
         radius = radius,
         modifier = modifier
             .height(height)
-            .widthIn(min = height)
-            .background(Color.Black.copy(alpha = 0.54f), shape),
+            .widthIn(min = height),
         focusStyle = StageFocus.FX,
-        idle = Modifier.border(
-            width = 1.5.mpx,
-            color = Color.White.copy(alpha = 0.26f),
-            shape = shape,
-        ),
+        idle = Modifier,
         contentAlignment = Alignment.Center,
     ) { focused ->
         val showLabel = focused || alwaysExpanded

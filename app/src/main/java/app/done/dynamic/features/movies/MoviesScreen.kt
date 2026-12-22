@@ -2,6 +2,7 @@
 
 package app.done.dynamic.features.movies
 
+import androidx.compose.runtime.mutableIntStateOf
 import coil3.request.allowHardware
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -728,6 +729,12 @@ fun MoviesScreen(
                                 focusTitles(resetToFirst = searchQuery.isNotBlank() || pendingFirstForKey != null)
                             }
                         },
+                        onNavigateLeft = {
+                            if (movies.itemCount > 0 || selectedItem?.sealed == true) {
+                                categoriesOpen = false
+                                focusTitles(resetToFirst = true)
+                            }
+                        },
                         modifier = categoriesModifier
                             .width(400.mpx)
                             .fillMaxHeight(),
@@ -1401,8 +1408,10 @@ private fun MovieDetailOverlay(
     val otv = remember(movie.id, movie.streamUrl, movie.name, xtreamMetaVer) {
         app.done.dynamic.core.parser.OtvMetadataStore.findForItem(movie.streamUrl, movie.name, "movie")
     }
-    var showSuggestions by remember(movie.id) { mutableStateOf(false) }
+    // 0 = cerrado, 1 = Sugerencias, 2 = Elenco (texto plano inline sin popup flotante)
+    var openDrawer by remember(movie.id) { mutableIntStateOf(0) }
     val suggestionsBtnFocus = remember { FocusRequester() }
+    val castBtnFocus = remember { FocusRequester() }
     val firstSuggestionFocus = remember { FocusRequester() }
     val related by androidx.compose.runtime.produceState<List<MovieEntity>>(initialValue = emptyList(), movie.id) {
         value = vm.relatedMovies(movie)
@@ -1413,7 +1422,7 @@ private fun MovieDetailOverlay(
     var initialPositionedFocusDone by remember(movie.id) { mutableStateOf(false) }
     var userInteracted by remember(movie.id) { mutableStateOf(false) }
     LaunchedEffect(movie.id) {
-        showSuggestions = false
+        openDrawer = 0
         playBtnFocused = false
         initialPositionedFocusDone = false
         userInteracted = false
@@ -1431,17 +1440,18 @@ private fun MovieDetailOverlay(
             if (playBtnFocused && attempt >= 3) return@LaunchedEffect
         }
     }
-    LaunchedEffect(movie.id, related, showSuggestions) {
-        if (showSuggestions && related.isNotEmpty() && relatedRowState.firstVisibleItemIndex != 0) {
+    LaunchedEffect(movie.id, related, openDrawer) {
+        if (openDrawer == 1 && related.isNotEmpty() && relatedRowState.firstVisibleItemIndex != 0) {
             runCatching { relatedRowState.scrollToItem(0, 0) }
         }
     }
     BackHandler {
-        if (showSuggestions) {
-            showSuggestions = false
+        if (openDrawer != 0) {
+            val targetBtn = if (openDrawer == 2) castBtnFocus else suggestionsBtnFocus
+            openDrawer = 0
             detailScopeForBack.launch {
                 withFrameNanos { }
-                if (!runCatching { suggestionsBtnFocus.requestFocus() }.getOrDefault(false)) {
+                if (!runCatching { targetBtn.requestFocus() }.getOrDefault(false)) {
                     runCatching { playFocus.requestFocus() }
                 }
             }
@@ -1483,8 +1493,6 @@ private fun MovieDetailOverlay(
         .ifEmpty { app.done.dynamic.core.metadata.MetadataCast.names(meta?.castJson) }
         .take(8)
     var showFullPlotDialog by remember(movie.id) { mutableStateOf(false) }
-    var showCastDialog by remember(movie.id) { mutableStateOf(false) }
-    val castBtnFocus = remember { FocusRequester() }
     val accent = stageAccent.accent
 
     // Never shove the hero poster off-screen when Play button takes initial focus
@@ -1544,26 +1552,6 @@ private fun MovieDetailOverlay(
                     horizontalArrangement = Arrangement.spacedBy(26.mpx),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    if (!posterUrl.isNullOrBlank()) {
-                        val mpCtx = coil3.compose.LocalPlatformContext.current
-                        val mpReq = remember(posterUrl, mpCtx) {
-                            coil3.request.ImageRequest.Builder(mpCtx)
-                                .data(posterUrl)
-                                .size(200, 300)
-                                .precision(coil3.size.Precision.INEXACT)
-                                .allowHardware(true)
-                                .build()
-                        }
-                        AsyncImage(
-                            model = mpReq,
-                            contentDescription = movie.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .width(200.mpx)
-                                .height(300.mpx)
-                                .clip(RoundedCornerShape(16.mpx)),
-                        )
-                    }
                     Column(Modifier.weight(1f)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.mpx),
@@ -1698,7 +1686,7 @@ private fun MovieDetailOverlay(
                                             true
                                         }
                                         Key.DirectionDown -> {
-                                            if (showSuggestions && related.isNotEmpty()) {
+                                            if (openDrawer == 1 && related.isNotEmpty()) {
                                                 detailScope.launch {
                                                     runCatching { relatedRowState.scrollToItem(0) }
                                                     withFrameNanos { }
@@ -1770,11 +1758,11 @@ private fun MovieDetailOverlay(
                                 app.done.dynamic.features.shell.components.VodActionCircleButton(
                                     icon = DOneIcon.SPARKLE,
                                     label = "Sugerencias",
-                                    active = showSuggestions,
+                                    active = openDrawer == 1,
                                     onClick = {
-                                        val next = !showSuggestions
-                                        showSuggestions = next
-                                        if (next) {
+                                        val next = if (openDrawer == 1) 0 else 1
+                                        openDrawer = next
+                                        if (next == 1) {
                                             detailScope.launch {
                                                 withFrameNanos { }
                                                 if (relatedRowState.firstVisibleItemIndex != 0) {
@@ -1797,8 +1785,8 @@ private fun MovieDetailOverlay(
                                 app.done.dynamic.features.shell.components.VodActionCircleButton(
                                     icon = DOneIcon.PERSON,
                                     label = "Elenco",
-                                    active = showCastDialog,
-                                    onClick = { showCastDialog = true },
+                                    active = openDrawer == 2,
+                                    onClick = { openDrawer = if (openDrawer == 2) 0 else 2 },
                                     height = 62.mpx,
                                     textSize = 21,
                                     modifier = Modifier.focusRequester(castBtnFocus),
@@ -1807,7 +1795,7 @@ private fun MovieDetailOverlay(
                 }
                 }
 
-            if (showSuggestions && related.isNotEmpty()) {
+            if (openDrawer == 1 && related.isNotEmpty()) {
                     Column(Modifier.padding(top = 18.mpx).fillMaxWidth().weight(1f)) {
                         Text(
                             "Sugerencias",
@@ -1859,7 +1847,7 @@ private fun MovieDetailOverlay(
                                     watched = relWatched,
                                     favorite = rel.id in relFavIds,
                                     onClick = {
-                                        showSuggestions = false
+                                        openDrawer = 0
                                         onOpenRelated(rel)
                                     },
                                     modifier = if (idx == 0) Modifier.focusRequester(firstSuggestionFocus) else Modifier,
@@ -1870,40 +1858,14 @@ private fun MovieDetailOverlay(
                         }
                         }
                     }
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-        }
-
-        if (showFullPlotDialog && !plot.isNullOrBlank()) {
-            app.done.dynamic.ui.stage.StagePopup(
-                onDismiss = { showFullPlotDialog = false },
-                title = movie.name,
-                width = 860.mpx,
-                transparent = true,
-            ) {
-                Text(
-                    text = plot.replace(Regex("""\s+"""), " ").trim(),
-                    style = stageText(22f, 400).copy(lineHeight = 32.mpxSp),
-                    color = StageColors.Text,
-                )
-            }
-        }
-        if (showCastDialog && (directorList.isNotEmpty() || castList.isNotEmpty() || !countryText.isNullOrBlank())) {
-            app.done.dynamic.ui.stage.StagePopup(
-                onDismiss = {
-                    showCastDialog = false
-                    detailScope.launch {
-                        withFrameNanos { }
-                        runCatching { castBtnFocus.requestFocus() }
-                    }
-                },
-                title = "Elenco",
-                eyebrow = movie.name,
-                width = 860.mpx,
-                transparent = true,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(18.mpx)) {
+            } else if (openDrawer == 2 && (directorList.isNotEmpty() || castList.isNotEmpty() || !countryText.isNullOrBlank())) {
+                Column(
+                    modifier = Modifier
+                        .padding(top = 24.mpx)
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(16.mpx),
+                ) {
                     if (directorList.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
                             Text("DIRECCIÓN", style = stageText(14, 800), color = accent)
@@ -1935,6 +1897,23 @@ private fun MovieDetailOverlay(
                         }
                     }
                 }
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+        }
+
+        if (showFullPlotDialog && !plot.isNullOrBlank()) {
+            app.done.dynamic.ui.stage.StagePopup(
+                onDismiss = { showFullPlotDialog = false },
+                title = movie.name,
+                width = 860.mpx,
+                transparent = true,
+            ) {
+                Text(
+                    text = plot.replace(Regex("""\s+"""), " ").trim(),
+                    style = stageText(22f, 400).copy(lineHeight = 32.mpxSp),
+                    color = StageColors.Text,
+                )
             }
         }
     }

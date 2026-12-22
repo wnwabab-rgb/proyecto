@@ -101,7 +101,7 @@ private const val TRACK_POLL_TRIES = 20
 private const val RECONNECT_NOTICE_AFTER_MS = 4_500L
 
 internal enum class HudDialog {
-    NONE, AUDIO_SUBS, AUDIO, SUBS, SPEED, ZOOM, QUALITY, VOLUME, JUMP_BACK, SLEEP_TIMER, SOURCES, VOD_SOURCES, STYLE, PARAMS
+    NONE, AUDIO_SUBS, AUDIO, SUBS, SPEED, ZOOM, QUALITY, VOLUME, JUMP_BACK, SLEEP_TIMER, SOURCES, VOD_SOURCES, STYLE, PARAMS, PROGRAM_INFO
 }
 
 class HudSources(
@@ -1445,6 +1445,54 @@ fun PlayerHud(
             val heights = remember { player.videoQualities.value }
             val pick by player.videoQualityPick.collectAsStateWithLifecycle()
             QualityDialog(heights, pick, onSelect = { player.selectVideoQuality(it); dialog = HudDialog.NONE }, onDismiss = { dialog = HudDialog.NONE })
+        }
+        HudDialog.PROGRAM_INFO -> {
+            val curMeta by player.currentMeta.collectAsStateWithLifecycle()
+            val fmtInfoTime = app.done.dynamic.ui.format.rememberSystemTimeFormatter()
+            if (isLive) {
+                val nowProg = liveEpgNowNext?.now
+                val nextProg = liveEpgNowNext?.next
+                val chTitle = zapChannel?.name?.takeIf { it.isNotBlank() }
+                    ?: curMeta.title?.takeIf { it.isNotBlank() }
+                    ?: "TV en vivo"
+                val timeLine = nowProg?.let { p ->
+                    val durMin = ((p.stopMs - p.startMs) / 60_000L).coerceAtLeast(1L)
+                    val durTxt = if (durMin >= 60L) "${durMin / 60}h ${(durMin % 60).toString().padStart(2, '0')}m" else "${durMin}m"
+                    "${fmtInfoTime(p.startMs)} - ${fmtInfoTime(p.stopMs)}  ·  $durTxt"
+                }
+                val catLine = liveEpgNowNext?.nowDetails?.categoryList?.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+                val nextLine = nextProg?.let { p -> "${fmtInfoTime(p.startMs)}  ${p.title}" }
+                ProgramInfoDialog(
+                    isLive = true,
+                    title = nowProg?.title ?: chTitle,
+                    eyebrow = if (nowProg != null) chTitle else null,
+                    timeLine = timeLine,
+                    categoryLine = catLine,
+                    description = nowProg?.description,
+                    nextProgrammeLine = nextLine,
+                    onDismiss = { dialog = HudDialog.NONE },
+                )
+            } else {
+                val vodTitle = curMeta.title?.takeIf { it.isNotBlank() } ?: PlayerStyleCopy.infoDialogTitle
+                val vodMetaLine = listOfNotNull(
+                    vodYear?.toString(),
+                    vodRating?.takeIf { it > 0.0 }?.let { "★ ${String.format(java.util.Locale.getDefault(), "%.1f", it)}" },
+                    duration.takeIf { it >= 60_000L }?.let { ms ->
+                        val mins = (ms / 60_000L).toInt()
+                        if (mins >= 60) "${mins / 60}h ${(mins % 60).toString().padStart(2, '0')}m" else "${mins}m"
+                    },
+                ).joinToString("  ·  ").ifBlank { null }
+                ProgramInfoDialog(
+                    isLive = false,
+                    title = vodTitle,
+                    eyebrow = curMeta.subtitle?.takeIf { it.isNotBlank() },
+                    timeLine = vodMetaLine,
+                    categoryLine = null,
+                    description = vodPlot,
+                    nextProgrammeLine = null,
+                    onDismiss = { dialog = HudDialog.NONE },
+                )
+            }
         }
         HudDialog.VOLUME -> VolumeDialog(player, onDismiss = { dialog = HudDialog.NONE })
         HudDialog.SOURCES -> sources?.let { s ->

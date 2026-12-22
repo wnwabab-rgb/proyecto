@@ -221,7 +221,7 @@ private fun ExpandingLabel(visible: Boolean, label: String, value: String?, tint
     }
 }
 
-private const val TOOL_LABEL_MAX_DP = 152
+private const val TOOL_LABEL_MAX_DP = 200
 
 @Composable
 internal fun formatSpeed(speed: Double): String = if (speed == 1.0) {
@@ -256,14 +256,19 @@ internal fun CtrlButton(
         // Round outline-only focus (matches Inicio general); words show ONLY when focused; zero count bubbles.
         val showText = focused
         val pad = if (showText) 15.dp else 0.dp
-        val tint = when {
+        val iconTint = when {
+            active -> activeTint
+            focused -> Color.White
+            else -> Color.White.copy(alpha = 0.92f)
+        }
+        val labelTint = when {
             focused -> Color.White
             active -> activeTint
             else -> Color.White.copy(alpha = 0.92f)
         }
         Row(Modifier.padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) {
-            DOneIcon(icon, tint = tint, filled = true, modifier = Modifier.size(23.dp))
-            ExpandingLabel(showText, label, value, tint)
+            DOneIcon(icon, tint = iconTint, filled = true, modifier = Modifier.size(23.dp))
+            ExpandingLabel(showText, label, value, labelTint)
         }
     }
 }

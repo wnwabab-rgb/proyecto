@@ -216,10 +216,11 @@ fun StageRail(
                             )
                             Box(
                                 Modifier
-                                    .size(5.mpx)
+                                    .width(28.mpx)
+                                    .height(2.5.mpx)
                                     .background(
                                         if (active) (if (focused) accent else Color.White) else Color.Transparent,
-                                        CircleShape,
+                                        RoundedCornerShape(2.mpx),
                                     ),
                             )
                         }

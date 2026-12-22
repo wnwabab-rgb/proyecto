@@ -761,6 +761,11 @@ internal fun BottomBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        CtrlButton(
+                            DOneIcon.INFO,
+                            label = PlayerStyleCopy.infoToolLabel,
+                            alwaysShowLabel = false,
+                        ) { onOpenDialog(HudDialog.PROGRAM_INFO) }
                         if (onToggleFavorite != null) {
                             CtrlButton(
                                 DOneIcon.FAVORITE,
@@ -855,6 +860,11 @@ internal fun BottomBar(
                     Spacer(Modifier.weight(1f))
 
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CtrlButton(
+                            DOneIcon.INFO,
+                            label = PlayerStyleCopy.infoToolLabel,
+                            alwaysShowLabel = false,
+                        ) { onOpenDialog(HudDialog.PROGRAM_INFO) }
                         if (onToggleFavorite != null) {
                             CtrlButton(
                                 DOneIcon.FAVORITE,

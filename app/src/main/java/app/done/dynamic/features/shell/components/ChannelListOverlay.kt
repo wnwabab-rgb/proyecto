@@ -1,5 +1,6 @@
 package app.done.dynamic.features.shell.components
 
+import androidx.compose.ui.unit.em
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -189,7 +190,7 @@ fun ChannelListOverlay(
                 val accent = stageAccent.accent
                 val nowProg = focusedProgrammes.firstOrNull { overlayClockMs in it.startMs until it.stopMs }
                 val fallbackNow = nowProgrammes[ch.id]
-                val upcoming = focusedProgrammes.filter { it.startMs >= overlayClockMs }.take(5)
+                val upcoming = focusedProgrammes.filter { it.startMs >= overlayClockMs }.take(7)
                 val titleNow = nowProg?.title ?: fallbackNow?.title ?: nowPlaying[ch.id]
                 val startMs = nowProg?.startMs ?: fallbackNow?.startMs ?: 0L
                 val stopMs = nowProg?.stopMs ?: fallbackNow?.stopMs ?: 0L
@@ -308,8 +309,18 @@ fun ChannelListOverlay(
                         }
                     }
 
-                    // Bottom borderless upcoming schedule separated by a subtle 1.mpx hairline
+                    // Bottom borderless upcoming schedule: up to 7 items grouped by HOY / MANANA (same typography)
                     if (upcoming.isNotEmpty()) {
+                        val todayKey = remember(overlayClockMs) {
+                            val c = java.util.Calendar.getInstance().apply { timeInMillis = overlayClockMs }
+                            c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
+                        }
+                        fun dayKeyOf(ms: Long): Int {
+                            val c = java.util.Calendar.getInstance().apply { timeInMillis = ms }
+                            return c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
+                        }
+                        val todayItems = upcoming.filter { dayKeyOf(it.startMs) <= todayKey }
+                        val tomorrowItems = upcoming.filter { dayKeyOf(it.startMs) > todayKey }
                         Box(
                             Modifier
                                 .fillMaxWidth()
@@ -320,10 +331,11 @@ fun ChannelListOverlay(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 22.mpx, vertical = 18.mpx),
-                            verticalArrangement = Arrangement.spacedBy(12.mpx),
+                                .padding(horizontal = 22.mpx, vertical = 14.mpx),
+                            verticalArrangement = Arrangement.spacedBy(10.mpx),
                         ) {
-                            upcoming.forEach { p ->
+                            @Composable
+                            fun renderOverlayProg(p: EpgProgrammeEntity) {
                                 val inMin = ((p.startMs - overlayClockMs) / 60_000L).coerceAtLeast(1L)
                                 val inText = if (inMin >= 60L) "en ${inMin / 60}h ${inMin % 60} min" else "en $inMin min"
                                 Row(
@@ -352,6 +364,25 @@ fun ChannelListOverlay(
                                         maxLines = 1,
                                     )
                                 }
+                            }
+                            if (todayItems.isNotEmpty()) {
+                                Text(
+                                    text = "HOY",
+                                    style = stageText(13, 800, 0.12.em),
+                                    color = StageColors.Dim,
+                                    maxLines = 1,
+                                )
+                                todayItems.forEach { renderOverlayProg(it) }
+                            }
+                            if (tomorrowItems.isNotEmpty()) {
+                                if (todayItems.isNotEmpty()) Spacer(Modifier.height(4.mpx))
+                                Text(
+                                    text = "MAÑANA",
+                                    style = stageText(13, 800, 0.12.em),
+                                    color = StageColors.Dim,
+                                    maxLines = 1,
+                                )
+                                tomorrowItems.forEach { renderOverlayProg(it) }
                             }
                         }
                     }

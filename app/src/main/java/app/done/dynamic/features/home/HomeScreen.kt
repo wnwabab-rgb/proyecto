@@ -497,7 +497,7 @@ fun HomeScreen(
                         }
                     },
             )
-            merged.take(24).map { it.second }
+            merged.take(15).map { it.second }
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides homeBringIntoViewSpec) {
             LazyColumn(
