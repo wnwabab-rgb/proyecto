@@ -467,12 +467,6 @@ fun SettingsScreen(
             focus = rowFocus.getValue(SettingsTab.SOURCES),
             onClick = { open(SettingsTab.SOURCES) },
         ),
-        RootRow(
-            tabRowKey(SettingsTab.CUSTOMIZE), TileTone.PRIMARY, DOneIcon.SORT,
-            title = stringResource(R.string.settings_customize), desc = stringResource(R.string.settings_customize_nav_description),
-            focus = rowFocus.getValue(SettingsTab.CUSTOMIZE),
-            onClick = { open(SettingsTab.CUSTOMIZE) },
-        ),
         RootGroup("group_appearance", stringResource(R.string.settings_appearance_group), DOneIcon.PALETTE, stringResource(R.string.settings_group_summary_appearance)),
         RootGroup("group_layout", stringResource(R.string.settings_group_layout), DOneIcon.LIST_GRID, stringResource(R.string.settings_group_summary_layout)),
         RootGroup("group_content_metadata", stringResource(R.string.settings_group_content_metadata), DOneIcon.IMAGE, stringResource(R.string.settings_group_summary_content_metadata)),
@@ -828,7 +822,6 @@ fun SettingsScreen(
         )
         val activeSearchEntries = listOfNotNull(
             SettingsSearchEntry(stringResource(R.string.settings_group_sources), stringResource(R.string.settings_playlists), stringResource(R.string.settings_search_keywords_playlists), DOneIcon.PLAYLIST, TileTone.PRIMARY) { open(SettingsTab.SOURCES) },
-            SettingsSearchEntry(stringResource(R.string.settings_group_sources), stringResource(R.string.settings_customize), stringResource(R.string.settings_search_keywords_customize), DOneIcon.SORT, TileTone.PRIMARY) { open(SettingsTab.CUSTOMIZE) },
             SettingsSearchEntry(stringResource(R.string.settings_app_group), stringResource(R.string.settings_language), stringResource(R.string.settings_search_keywords_language), DOneIcon.LANGUAGE, TileTone.PRIMARY,
                 chip = languageChip, chipTone = TileTone.PRIMARY) { open(SettingsTab.LANGUAGE) },
             SettingsSearchEntry(stringResource(R.string.settings_group_app), stringResource(R.string.settings_app_startup), stringResource(R.string.settings_search_keywords_startup), DOneIcon.POWER, TileTone.SECONDARY,
@@ -895,6 +888,15 @@ fun SettingsScreen(
         onOpenZoom = { saveScroll(); dialogReturn = zoomRowFocus; showZoom = true },
         fontCustomization, onSetFontCustomization, playlistSources,
     )
+    // v155: Fuentes y guias abre directamente las listas de reproduccion sin submenu intermedio.
+    if (group == SettingsGroup.SOURCES && !searching) {
+        ManageSourcesScreen(
+            onBack = { onBack?.invoke() },
+            modifier = modifier,
+        )
+        return
+    }
+
     // Shared with the dialogs below, so the simple ones open in the page's panel.
     val panel = remember { app.done.dynamic.features.settings.SettingsPanelState() }
     CompositionLocalProvider(

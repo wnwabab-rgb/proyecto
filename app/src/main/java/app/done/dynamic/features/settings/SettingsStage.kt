@@ -242,8 +242,8 @@ fun StageSettingsPage(
     list: (@Composable (Modifier) -> Unit)? = null,
     /** Off: the path starts at [parents] ("Add a source › Type it here"), not at Settings. */
     settingsRoot: Boolean = true,
-    /** Off where there is no Settings to search (the setup wizard reuses the Add a source pages). */
-    showSearch: Boolean = true,
+    /** v155: buscador en Configuracion eliminado por innecesario y duplicado. */
+    showSearch: Boolean = false,
     rows: @Composable ColumnScope.() -> Unit = {},
 ) {
     val searching = searchQuery.isNotBlank()
@@ -272,17 +272,7 @@ fun StageSettingsPage(
                     Text(count, style = stageText(16, 600), color = StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.mpx))
                 }
                 if (tools != null) Row(horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically, content = tools)
-                if (showSearch) StageSearchField(
-                    query = searchQuery,
-                    onQueryChange = onSearchQuery,
-                    placeholder = stringResource(R.string.more_settings_search),
-                    modifier = Modifier.widthIn(max = if (tools != null) 360.mpx else 520.mpx).focusRequester(searchFocus),
-                    height = 52.mpx,
-                    radius = 18.mpx,
-                    horizontalPadding = 20.mpx,
-                    autoEdit = searchAutoEdit,
-                    onActivate = onSearchActivate,
-                )
+                // v155: barra de busqueda en Configuracion removida.
             }
             val help = panel.help
             val editor = panel.editor
@@ -911,8 +901,7 @@ fun StageFullPage(
         toolbar = toolbar,
         list = list,
         settingsRoot = settingsRoot,
-        // A full page outside Settings (the setup wizard) has nowhere to hand its search to.
-        showSearch = search != null,
+        showSearch = false,
         rows = rows,
     )
 }

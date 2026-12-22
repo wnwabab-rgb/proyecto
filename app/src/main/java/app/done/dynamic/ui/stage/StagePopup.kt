@@ -79,7 +79,7 @@ fun StagePopup(
     DOnePopup(onDismissRequest = onDismiss, dismissOnBackPress = dismissOnBackPress, stageLayout = true) {
         val ime = LocalTvImeMetrics.current
         val density = LocalDensity.current
-        val backdropColor = if (transparent) Color.Black.copy(alpha = 0.36f) else StageColors.Scrim
+        val backdropColor = if (transparent) Color.Black.copy(alpha = 0.56f) else Color.Black.copy(alpha = 0.78f)
         BoxWithConstraints(
             Modifier.fillMaxSize().background(backdropColor).longPressMenuGuard().trapAllFocusExit().focusGroup(),
             contentAlignment = if (ime.visible) Alignment.TopCenter else Alignment.Center,
@@ -87,13 +87,15 @@ fun StagePopup(
             val edge = 40.mpx
             // Room above the keyboard, less a gap; the whole height when it is down.
             val room = if (ime.visible) with(density) { ime.keyboardTopPx.toDp() } - edge - 24.mpx else maxHeight - edge * 2
+            val shape = RoundedCornerShape(16.mpx)
             val surfaceMod = if (transparent) {
-                val shape = RoundedCornerShape(22.mpx)
                 Modifier
-                    .background(Color.Black.copy(alpha = 0.66f), shape)
-                    .border(1.mpx, Color.White.copy(alpha = 0.16f), shape)
+                    .background(Color.Black.copy(alpha = 0.80f), shape)
+                    .border(1.mpx, Color.White.copy(alpha = 0.14f), shape)
             } else {
-                Modifier.stageGlass(30.mpx, overContent = true)
+                Modifier
+                    .background(Color(0xF5000000), shape)
+                    .border(1.mpx, Color.White.copy(alpha = 0.12f), shape)
             }
             Column(
                 modifier
@@ -183,7 +185,7 @@ private fun StagePopupHeading(title: String?, eyebrow: String?, accent: Boolean,
     }
     if (title != null) {
         Text(
-            title, style = stageText(38, 800, (-0.5).mpxSp), color = StageColors.Text,
+            title, style = stageText(30, 800, (-0.3).mpxSp), color = StageColors.Text,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = if (eyebrow != null) 6.mpx else 0.mpx),
         )
@@ -326,20 +328,20 @@ fun StagePopupButton(
     compact: Boolean = false,
 ) {
     val a = stageAccent
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
     StageSurface(
         onClick = onClick,
         onLongClick = onLongClick,
-        radius = 14.dp,
+        radius = 12.dp,
+        focusStyle = StageFocus.FX,
         enabled = enabled,
         modifier = modifier.then(if (enabled) Modifier else Modifier.alpha(0.45f)),
-        idle = Modifier.background(if (primary) a.accent.copy(alpha = 0.2f) else StageColors.Ink.copy(alpha = 0.08f), shape),
+        idle = Modifier,
         contentAlignment = Alignment.Center,
     ) { focused ->
         val content = when {
-            focused -> a.onAccent
+            focused -> Color.White
             primary -> a.accent
-            else -> StageColors.Text
+            else -> StageColors.Muted
         }
         Row(
             modifier = Modifier.padding(horizontal = if (compact) 13.dp else 22.dp, vertical = if (compact) 6.dp else 12.dp),

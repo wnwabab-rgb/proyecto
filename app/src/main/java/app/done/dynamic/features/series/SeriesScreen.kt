@@ -1658,22 +1658,12 @@ private fun EpisodeView(
                 } else {
                     app.done.dynamic.features.shell.components.VodHeroTitle(series.name, Modifier.heightIn(max = 88.mpx))
                 }
-                val seriesTagsOtv = remember(series.id, series.name) {
-                    app.done.dynamic.core.parser.OtvMetadataStore.findForItem(null, series.name, "series")
-                }
-                val tmdbSeriesExtra = remember(seriesMeta?.tmdbId) {
-                    app.done.dynamic.core.metadata.TmdbExtraStore.get("tv", seriesMeta?.tmdbId)
-                }
-                val seriesCountryLine = seriesTagsOtv?.country.orEmpty().filter { it.isNotBlank() }
-                    .ifEmpty { tmdbSeriesExtra?.countries.orEmpty() }
-                    .take(2).joinToString(", ").ifBlank { null }
                 val seasonsLabel = seasons.count { it > 0 }.takeIf { it > 0 }?.let {
                     androidx.compose.ui.res.pluralStringResource(R.plurals.home_trending_seasons, it, it)
                 }
                 VodMeta(
                     parts = listOfNotNull(
                         info.year?.toString(),
-                        seriesCountryLine,
                         info.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
                         seasonsLabel,
                     ),
@@ -1729,6 +1719,7 @@ private fun EpisodeView(
                         onDismiss = { showFullSeriesPlot = false },
                         title = series.name,
                         width = 860.mpx,
+                        transparent = true,
                     ) {
                         Text(
                             text = seriesPlotClean,
@@ -1898,7 +1889,10 @@ private fun EpisodeView(
                     val seriesCast = seriesOtv?.cast.orEmpty().filter { it.isNotBlank() }
                         .ifEmpty { app.done.dynamic.core.metadata.MetadataCast.names(seriesMeta?.castJson) }
                         .take(12)
-                    if (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty()) {
+                    val seriesCountryLine = seriesOtv?.country.orEmpty().filter { it.isNotBlank() }
+                        .ifEmpty { tmdbCastExtra?.countries.orEmpty() }
+                        .take(2).joinToString(", ").ifBlank { null }
+                    if (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty() || !seriesCountryLine.isNullOrBlank()) {
                         app.done.dynamic.features.shell.components.VodActionCircleButton(
                             icon = DOneIcon.PERSON,
                             label = "Elenco",
@@ -1909,7 +1903,7 @@ private fun EpisodeView(
                             modifier = Modifier.focusRequester(seriesCastBtnFocus),
                         )
                     }
-                    if (showSeriesCastDialog && (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty())) {
+                    if (showSeriesCastDialog && (seriesDirectors.isNotEmpty() || seriesCast.isNotEmpty() || !seriesCountryLine.isNullOrBlank())) {
                         val accent = app.done.dynamic.ui.theme.stageAccent.accent
                         app.done.dynamic.ui.stage.StagePopup(
                             onDismiss = {
@@ -1922,6 +1916,7 @@ private fun EpisodeView(
                             title = "Elenco",
                             eyebrow = series.name,
                             width = 860.mpx,
+                            transparent = true,
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(18.mpx)) {
                                 if (seriesDirectors.isNotEmpty()) {
@@ -1939,6 +1934,16 @@ private fun EpisodeView(
                                         Text("REPARTO", style = stageText(14, 800), color = accent)
                                         Text(
                                             text = seriesCast.joinToString("  ·  "),
+                                            style = stageText(21f, 500).copy(lineHeight = 30.mpxSp),
+                                            color = StageColors.Text,
+                                        )
+                                    }
+                                }
+                                if (!seriesCountryLine.isNullOrBlank()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
+                                        Text("PAÍS", style = stageText(14, 800), color = accent)
+                                        Text(
+                                            text = seriesCountryLine,
                                             style = stageText(21f, 500).copy(lineHeight = 30.mpxSp),
                                             color = StageColors.Text,
                                         )

@@ -453,20 +453,7 @@ internal fun DOneSideMenuDrawer(
                     }
                 }
 
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.mpx)
-                        .height(1.mpx)
-                        .background(Color.White.copy(alpha = 0.10f)),
-                )
-
-                SideMenuItem(
-                    icon = DOneIcon.SEARCH,
-                    label = stringResource(app.done.dynamic.R.string.common_search),
-                    active = false,
-                    onClick = { onOpenSettingsGroup(null, true) },
-                )
+                // v155: buscador duplicado en Configuracion eliminado.
             } else {
                 var assignedFirst = false
                 fun maybeFirst(): Modifier = if (!assignedFirst) {

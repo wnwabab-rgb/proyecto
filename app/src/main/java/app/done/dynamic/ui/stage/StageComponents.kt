@@ -1,5 +1,6 @@
 package app.done.dynamic.ui.stage
 
+import androidx.compose.foundation.border
 import app.done.dynamic.ui.theme.stageTone
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -571,10 +572,12 @@ fun StageRow(
 /** `.menu`: the options / picker panel (☰ menus, sort pickers, the playlist switcher). */
 @Composable
 fun StageMenu(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(16.mpx)
     Column(
         modifier
-            .stageGlass(StageRadii.Menu, overContent = true)
-            .padding(start = 16.mpx, end = 16.mpx, top = 22.mpx, bottom = 16.mpx),
+            .background(Color(0xF5000000), shape)
+            .border(1.mpx, Color.White.copy(alpha = 0.12f), shape)
+            .padding(start = 16.mpx, end = 16.mpx, top = 20.mpx, bottom = 16.mpx),
         content = content,
     )
 }
@@ -637,8 +640,9 @@ fun StageMenuItem(
     val a = stageAccent
     StageSurface(
         onClick = onClick,
-        radius = StageRadii.MenuItem,
-        modifier = modifier.fillMaxWidth().height(50.mpx).alpha(if (enabled) 1f else 0.45f),
+        radius = 12.mpx,
+        focusStyle = StageFocus.FX,
+        modifier = modifier.fillMaxWidth().height(52.mpx).alpha(if (enabled) 1f else 0.45f),
         enabled = enabled,
     ) { focused ->
         Row(
@@ -646,13 +650,12 @@ fun StageMenuItem(
             horizontalArrangement = Arrangement.spacedBy(14.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val on = if (focused) a.onAccent else null
-            if (icon != null) StageIcon(icon, on ?: StageColors.Muted, 21.mpx, iconFilled)
+            if (icon != null) StageIcon(icon, if (focused) Color.White else StageColors.Muted, 21.mpx, iconFilled)
             leading?.invoke()
-            Text(text, style = stageText(19, 600), color = on ?: StageColors.MenuItemText, maxLines = 1,
+            Text(text, style = stageText(19, 600), color = if (focused) Color.White else StageColors.MenuItemText, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (value != null) Text(value, style = stageText(15, 700), color = on ?: StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (checked) StageIcon(DOneIcon.CHECK, on ?: a.accent, 22.mpx)
+            if (value != null) Text(value, style = stageText(15, 700), color = if (focused) Color.White.copy(alpha = 0.80f) else StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (checked) StageIcon(DOneIcon.CHECK, if (focused) Color.White else a.accent, 22.mpx)
         }
     }
 }

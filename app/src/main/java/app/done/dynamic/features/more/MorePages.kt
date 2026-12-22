@@ -249,15 +249,7 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
         }
     }
     Column(Modifier.fillMaxSize().background(Color.Black).focusGroup()) {
-        PageHead(stringResource(R.string.common_nav_settings)) {
-            Spacer(Modifier.weight(1f))
-            StageTool(
-                text = stringResource(R.string.common_search),
-                icon = DOneIcon.SEARCH,
-                boxed = false,
-                onClick = { lastOpenedCard = null; onSearch() },
-            )
-        }
+        PageHead(stringResource(R.string.common_nav_settings))
         LazyColumn(
             modifier = Modifier.padding(top = 18.mpx).fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(0.mpx),
@@ -297,11 +289,13 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Text(
-                            (if (index == 1) profiles else card.count ?: pinned).toString(),
-                            style = stageText(17, 700),
-                            color = if (focused) StageColors.FxText.copy(alpha = 0.8f) else StageColors.Dim,
-                        )
+                        if (index != 2) {
+                            Text(
+                                (if (index == 1) profiles else card.count ?: pinned).toString(),
+                                style = stageText(17, 700),
+                                color = if (focused) StageColors.FxText.copy(alpha = 0.8f) else StageColors.Dim,
+                            )
+                        }
                         DOneIcon(DOneIcon.CHEVRON, if (focused) StageColors.FxText else StageColors.Dim, Modifier.size(18.mpx))
                     }
                     if (!focused) {

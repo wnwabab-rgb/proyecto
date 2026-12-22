@@ -1615,7 +1615,7 @@ private fun MovieDetailOverlay(
                             verticalArrangement = Arrangement.spacedBy(4.mpx),
                             itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
-                            listOfNotNull(yearText, countryText, genreText, durationText).forEachIndexed { idx, part ->
+                            listOfNotNull(yearText, genreText, durationText).forEachIndexed { idx, part ->
                                 if (idx > 0) Text("•", style = stageText(18, 500), color = StageColors.Dim)
                                 val isHighlight = (yearText != null && part == yearText) || (durationText != null && part == durationText)
                                 Text(
@@ -1793,7 +1793,7 @@ private fun MovieDetailOverlay(
                                     modifier = Modifier.focusRequester(suggestionsBtnFocus),
                                 )
                             }
-                            if (directorList.isNotEmpty() || castList.isNotEmpty()) {
+                            if (directorList.isNotEmpty() || castList.isNotEmpty() || !countryText.isNullOrBlank()) {
                                 app.done.dynamic.features.shell.components.VodActionCircleButton(
                                     icon = DOneIcon.PERSON,
                                     label = "Elenco",
@@ -1880,6 +1880,7 @@ private fun MovieDetailOverlay(
                 onDismiss = { showFullPlotDialog = false },
                 title = movie.name,
                 width = 860.mpx,
+                transparent = true,
             ) {
                 Text(
                     text = plot.replace(Regex("""\s+"""), " ").trim(),
@@ -1888,7 +1889,7 @@ private fun MovieDetailOverlay(
                 )
             }
         }
-        if (showCastDialog && (directorList.isNotEmpty() || castList.isNotEmpty())) {
+        if (showCastDialog && (directorList.isNotEmpty() || castList.isNotEmpty() || !countryText.isNullOrBlank())) {
             app.done.dynamic.ui.stage.StagePopup(
                 onDismiss = {
                     showCastDialog = false
@@ -1900,6 +1901,7 @@ private fun MovieDetailOverlay(
                 title = "Elenco",
                 eyebrow = movie.name,
                 width = 860.mpx,
+                transparent = true,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(18.mpx)) {
                     if (directorList.isNotEmpty()) {
@@ -1917,6 +1919,16 @@ private fun MovieDetailOverlay(
                             Text("REPARTO", style = stageText(14, 800), color = accent)
                             Text(
                                 text = castList.joinToString("  ·  "),
+                                style = stageText(21f, 500).copy(lineHeight = 30.mpxSp),
+                                color = StageColors.Text,
+                            )
+                        }
+                    }
+                    if (!countryText.isNullOrBlank()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.mpx)) {
+                            Text("PAÍS", style = stageText(14, 800), color = accent)
+                            Text(
+                                text = countryText,
                                 style = stageText(21f, 500).copy(lineHeight = 30.mpxSp),
                                 color = StageColors.Text,
                             )
