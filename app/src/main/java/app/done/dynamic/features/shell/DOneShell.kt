@@ -468,6 +468,124 @@ fun DOneShell(
         watchingSourceId?.let { watchSession.open(it) }
         onDispose { watchingSourceId?.let { watchSession.close(it) } }
     }
+    // Report lightweight live activity to the web portal (0 GPU/VRAM; VOD timestamps read lazily on heartbeat).
+    val portalActiveEngine = if (liveOnExo) liveVm.previewEngine else mpvEngine
+    val portalEnginePlaying by portalActiveEngine.isPlaying.collectAsStateWithLifecycle()
+    val portalEngineMeta by portalActiveEngine.currentMeta.collectAsStateWithLifecycle()
+    val portalRadioPlaying by liveVm.previewEngine.isPlaying.collectAsStateWithLifecycle()
+    LaunchedEffect(
+        inHub,
+        selectedSection,
+        extraTab,
+        playerMode,
+        zapSource,
+        liveOnExo,
+        portalEnginePlaying,
+        portalRadioPlaying,
+        previewChannel?.id,
+        playingMovie?.id,
+        playingSeries?.id,
+        portalEngineMeta.title,
+        portalEngineMeta.seasonNumber,
+        portalEngineMeta.episodeNumber,
+    ) {
+        val secCode = if (inHub) "HUB" else (extraTab?.name ?: selectedSection.name)
+        val secLabel = when {
+            inHub -> "Inicio"
+            extraTab == app.done.dynamic.features.shell.components.ShellExtraTab.RADIO -> "Radio"
+            extraTab == app.done.dynamic.features.shell.components.ShellExtraTab.MY_LIST -> "Mi lista"
+            selectedSection == MainSection.HOME -> "Biblioteca"
+            selectedSection == MainSection.LIVE_TV -> "Emisiones en directo"
+            selectedSection == MainSection.MOVIES -> "Películas"
+            selectedSection == MainSection.SERIES -> "Series"
+            selectedSection == MainSection.EPG -> "Guía TV"
+            selectedSection == MainSection.SEARCH -> "Buscar"
+            selectedSection == MainSection.SETTINGS || selectedSection == MainSection.MORE -> "Configuración"
+            else -> "Inicio"
+        }
+        if (playerMode != PlayerMode.NONE) {
+            when (zapSource) {
+                MainSection.LIVE_TV -> {
+                    val ch = previewChannel
+                    val isRadio = ch != null && (
+                        radioChannels.any { it.id == ch.id } ||
+                            app.done.dynamic.core.parser.OtvMetadataStore.isRadio(ch.sourceId, ch.remoteId, ch.streamUrl)
+                        )
+                    val cleanName = ch?.let {
+                        app.done.dynamic.core.live.ProviderTags.parse(it.name).name.ifBlank { it.name }
+                    } ?: portalEngineMeta.title.orEmpty()
+                    if (cleanName.isNotBlank()) {
+                        app.done.dynamic.core.portal.PortalActivityState.updatePlayback(
+                            playing = portalEnginePlaying,
+                            mediaType = if (isRadio) "radio" else "live",
+                            title = cleanName,
+                            subtitle = "",
+                            section = "LIVE_TV",
+                        )
+                    } else {
+                        app.done.dynamic.core.portal.PortalActivityState.updateBrowsing(secCode, secLabel)
+                    }
+                }
+                MainSection.MOVIES -> {
+                    val title = playingMovie?.name?.takeIf { it.isNotBlank() } ?: portalEngineMeta.title.orEmpty()
+                    if (title.isNotBlank()) {
+                        app.done.dynamic.core.portal.PortalActivityState.updatePlayback(
+                            playing = portalEnginePlaying,
+                            mediaType = "movie",
+                            title = title,
+                            subtitle = playingMovie?.year?.toString().orEmpty(),
+                            section = "MOVIES",
+                            positionProvider = { portalActiveEngine.position.value },
+                            durationProvider = { portalActiveEngine.duration.value },
+                        )
+                    } else {
+                        app.done.dynamic.core.portal.PortalActivityState.updateBrowsing(secCode, secLabel)
+                    }
+                }
+                MainSection.SERIES -> {
+                    val seriesName = playingSeries?.name?.takeIf { it.isNotBlank() } ?: portalEngineMeta.title.orEmpty()
+                    val ep = seriesVm.playingEpisode()
+                    val sNum = ep?.seasonNumber ?: portalEngineMeta.seasonNumber
+                    val eNum = ep?.episodeNumber ?: portalEngineMeta.episodeNumber
+                    val epSub = if (sNum != null && sNum > 0 && eNum != null && eNum > 0) {
+                        "T$sNum E${eNum.toString().padStart(2, '0')}"
+                    } else {
+                        portalEngineMeta.subtitle.orEmpty()
+                    }
+                    if (seriesName.isNotBlank()) {
+                        app.done.dynamic.core.portal.PortalActivityState.updatePlayback(
+                            playing = portalEnginePlaying,
+                            mediaType = "series",
+                            title = seriesName,
+                            subtitle = epSub,
+                            section = "SERIES",
+                            positionProvider = { portalActiveEngine.position.value },
+                            durationProvider = { portalActiveEngine.duration.value },
+                        )
+                    } else {
+                        app.done.dynamic.core.portal.PortalActivityState.updateBrowsing(secCode, secLabel)
+                    }
+                }
+                else -> app.done.dynamic.core.portal.PortalActivityState.updateBrowsing(secCode, secLabel)
+            }
+        } else if (
+            extraTab == app.done.dynamic.features.shell.components.ShellExtraTab.RADIO &&
+            portalRadioPlaying &&
+            previewChannel != null
+        ) {
+            val ch = previewChannel!!
+            val cleanName = app.done.dynamic.core.live.ProviderTags.parse(ch.name).name.ifBlank { ch.name }
+            app.done.dynamic.core.portal.PortalActivityState.updatePlayback(
+                playing = true,
+                mediaType = "radio",
+                title = cleanName,
+                subtitle = "",
+                section = "RADIO",
+            )
+        } else {
+            app.done.dynamic.core.portal.PortalActivityState.updateBrowsing(secCode, secLabel)
+        }
+    }
     // Current programme per channel for the in-player channel list overlay (small subtitle under each row).
     // Only resolved while the overlay is actually open. Keyed on the channel set so a zap-list change re-resolves.
     // Shares the Live list's resolved titles, so opening the overlay over a list already on screen

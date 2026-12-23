@@ -99,6 +99,13 @@ open class MainActivity : ComponentActivity() {
     private val shellViewModel: ShellViewModel by viewModel()
     // The sole locale authority (SharedPreferences-backed; see docs/internationalization.md 0b).
     private val localeStore: app.done.dynamic.core.i18n.LocaleStore by inject()
+    private val portalClient: app.done.dynamic.core.portal.PortalClient by inject()
+    private val deviceModelLabel: String by lazy {
+        listOfNotNull(
+            android.os.Build.MANUFACTURER?.trim()?.takeIf { it.isNotBlank() },
+            android.os.Build.MODEL?.trim()?.takeIf { it.isNotBlank() },
+        ).distinct().joinToString(" ")
+    }
 
     /**
      * Wrap the Activity base with the selected locale so its own `Resources` resolve correctly —
@@ -136,7 +143,13 @@ open class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // A picture-in-picture window only pauses the activity, so playback there never reaches this.
-        if (!isChangingConfigurations) visibility.activityStopped()
+        if (!isChangingConfigurations) {
+            visibility.activityStopped()
+            if (app.done.dynamic.core.portal.PortalStore.isLinked) {
+                app.done.dynamic.core.portal.PortalActivityState.markSuspended()
+                portalClient.sendSuspendedAsync(BuildConfig.VERSION_NAME, deviceModelLabel)
+            }
+        }
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -153,6 +166,7 @@ open class MainActivity : ComponentActivity() {
         super.onStart()
         // Paired with onStop (see [onVisibility]); notably the TV screensaver, which kicks in during a long pause.
         visibility.activityStarted()
+        app.done.dynamic.core.portal.PortalActivityState.notifyResumed()
         // Staleness-based auto refresh on resume (interval modes only — STARTUP is cold-start only). The
         // ViewModel throttles this internally so a quick toggle doesn't re-run the check.
         shellViewModel.checkAutoRefresh(includeStartup = false)
@@ -370,7 +384,10 @@ open class MainActivity : ComponentActivity() {
                     if (completedOnboardingThisSession) {
                         completedOnboardingThisSession = false
                     } else {
-                        portalSyncManager.syncFromPortal(force = false)
+                        val res = portalSyncManager.syncFromPortal(force = false)
+                        if (res == app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.Revoked) {
+                            app.done.dynamic.features.profiles.stopPlaybackForProfileGate(shellViewModel, engines)
+                        }
                     }
                 }
             }
@@ -382,9 +399,52 @@ open class MainActivity : ComponentActivity() {
                     if (now - lastResumePortalCheckMs >= 60_000L) {
                         lastResumePortalCheckMs = now
                         portalScope.launch {
-                            portalSyncManager.syncFromPortal(force = false)
+                            val res = portalSyncManager.syncFromPortal(force = false)
+                            if (res == app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.Revoked) {
+                                app.done.dynamic.features.profiles.stopPlaybackForProfileGate(shellViewModel, engines)
+                            }
                         }
                     }
+                }
+            }
+
+            // Live activity heartbeat (20s) + instant remote unlink: runs on Dispatchers.IO (0 GPU/VRAM).
+            LaunchedEffect(isPortalLinked, onboardingSyncing) {
+                if (!isPortalLinked || onboardingSyncing) return@LaunchedEffect
+                var lastSentVer = -1L
+                var lastSentAtMs = 0L
+                while (app.done.dynamic.core.portal.PortalStore.isLinked) {
+                    if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                        val ver = app.done.dynamic.core.portal.PortalActivityState.version.value
+                        val nowMs = SystemClock.elapsedRealtime()
+                        val changed = ver != lastSentVer
+                        val due = (nowMs - lastSentAtMs) >= 20_000L
+                        if (changed || due) {
+                            if (changed && lastSentVer != -1L) {
+                                // Debounce 2.5s on channel/screen changes so rapid zapping never spams requests.
+                                kotlinx.coroutines.delay(2_500L)
+                            }
+                            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                                kotlinx.coroutines.delay(1_000L)
+                                continue
+                            }
+                            val snapVer = app.done.dynamic.core.portal.PortalActivityState.version.value
+                            val snap = app.done.dynamic.core.portal.PortalActivityState.snapshot()
+                            val statusRes = portalClient.sendDeviceStatus(
+                                snapshot = snap,
+                                appVersion = BuildConfig.VERSION_NAME,
+                                model = deviceModelLabel,
+                            )
+                            lastSentVer = snapVer
+                            lastSentAtMs = SystemClock.elapsedRealtime()
+                            if (statusRes == app.done.dynamic.core.portal.PortalClient.StatusResult.Revoked) {
+                                app.done.dynamic.features.profiles.stopPlaybackForProfileGate(shellViewModel, engines)
+                                portalSyncManager.unlinkDevice()
+                                break
+                            }
+                        }
+                    }
+                    kotlinx.coroutines.delay(1_000L)
                 }
             }
 
