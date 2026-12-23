@@ -334,10 +334,14 @@ open class MainActivity : ComponentActivity() {
             LaunchedEffect(profilesLoaded) {
                 if (profilesLoaded) Perf.stamp("profiles-loaded")
             }
-            val destinationReady = loadedProfileId != null && profilesLoaded
-            // A profile or PIN gate is the destination itself; the shell's start-up choice comes after it.
-            LaunchedEffect(destinationReady, shellReady) {
-                if (destinationReady && !shellReady) startupSettled = true
+            val portalState by app.done.dynamic.core.portal.PortalStore.state.collectAsStateWithLifecycle()
+            val isPortalLinked = portalState.linked
+            val portalSyncManager = remember { org.koin.core.context.GlobalContext.get().get<app.done.dynamic.core.portal.PortalSyncManager>() }
+
+            val destinationReady = !isPortalLinked || (loadedProfileId != null && profilesLoaded)
+            // Unlinked TVs and profile/PIN gates dismiss the splash right away.
+            LaunchedEffect(destinationReady, shellReady, isPortalLinked) {
+                if (!isPortalLinked || (destinationReady && !shellReady)) startupSettled = true
             }
             LaunchedEffect(destinationReady) {
                 if (destinationReady && !contentReady) {
@@ -346,9 +350,16 @@ open class MainActivity : ComponentActivity() {
                 }
             }
 
-            // "Refresh on startup" — re-sync sources once the active profile is known.
-            LaunchedEffect(activeProfileId) {
-                if ((activeProfileId ?: -1L) >= 0L) viewModel.checkAutoRefresh(includeStartup = true)
+            // Portal ETag sync on launch (304 Not Modified = 0 KB if unchanged; 401 unlinks TV).
+            LaunchedEffect(isPortalLinked) {
+                if (isPortalLinked) {
+                    portalSyncManager.syncFromPortal(force = false)
+                }
+            }
+
+            // "Refresh on startup" — re-sync sources once linked and the active profile is known.
+            LaunchedEffect(activeProfileId, isPortalLinked) {
+                if (isPortalLinked && (activeProfileId ?: -1L) >= 0L) viewModel.checkAutoRefresh(includeStartup = true)
             }
 
             DOneTheme(
@@ -393,8 +404,11 @@ open class MainActivity : ComponentActivity() {
                         Box(modifier = Modifier.fillMaxSize()) {
                         val profile = activeProfileId
                         when {
+                            !isPortalLinked -> app.done.dynamic.features.portal.WebLinkWaitingScreen(
+                                modifier = Modifier.fillMaxSize(),
+                            )
                             profile == null || !profilesLoaded -> Unit // active id / Room list loading
-                            addingProfile || profile < 0L || !activeProfileKnown -> WebLinkWaitingScreen(
+                            addingProfile || profile < 0L || !activeProfileKnown -> app.done.dynamic.features.portal.WebLinkWaitingScreen(
                                 modifier = Modifier.fillMaxSize(),
                             )
                             // Run 2+ (or a single locked profile): "Who's watching?" — choose a profile or add one.
@@ -459,28 +473,4 @@ open class MainActivity : ComponentActivity() {
 @androidx.compose.runtime.Composable
 private fun BackgroundLayer(background: app.done.dynamic.core.theme.BackgroundConfig, blurred: BlurredBackdrop?) {
     // BackgroundPicture removed in D ONE pure-black flat mode.
-}
-
-@Composable
-private fun WebLinkWaitingScreen(modifier: Modifier = Modifier) {
-    androidx.compose.foundation.layout.Box(
-        modifier = modifier.background(androidx.compose.ui.graphics.Color.Black),
-        contentAlignment = androidx.compose.ui.Alignment.Center,
-    ) {
-        androidx.compose.foundation.layout.Column(
-            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.ui.unit.Dp(14f)),
-        ) {
-            androidx.tv.material3.Text(
-                text = "D ONE",
-                style = app.done.dynamic.ui.theme.stageText(38, 800),
-                color = androidx.compose.ui.graphics.Color.White,
-            )
-            androidx.tv.material3.Text(
-                text = "Esperando vinculación web (QR / código)",
-                style = app.done.dynamic.ui.theme.stageText(20, 500),
-                color = app.done.dynamic.ui.theme.StageColors.Muted,
-            )
-        }
-    }
 }

@@ -924,6 +924,7 @@ fun SettingsScreen(
                         )
                     }
                     if (group == SettingsGroup.APP) {
+                        PortalAccountRows()
                         AppModeAndDiagnosticRows()
                         ImageCacheMaintenanceRows()
                     }
@@ -2102,4 +2103,72 @@ private fun AppModeAndDiagnosticRows() {
     if (showReportDialog) {
         app.done.dynamic.features.diagnostics.QrDiagnosticDialog(onDismiss = { showReportDialog = false })
     }
+}
+
+@Composable
+private fun PortalAccountRows() {
+    val portalState by app.done.dynamic.core.portal.PortalStore.state.collectAsStateWithLifecycle()
+    val portalSync = remember { org.koin.core.context.GlobalContext.get().get<app.done.dynamic.core.portal.PortalSyncManager>() }
+    val scope = rememberCoroutineScope()
+    var syncStatus by remember { mutableStateOf<String?>(null) }
+    var syncing by remember { mutableStateOf(false) }
+    var confirmUnlink by remember { mutableStateOf(false) }
+
+    StageSettingsHeading("Portal web D ONE", 2, first = false)
+    StageSettingRow(
+        icon = DOneIcon.REFRESH,
+        title = "Sincronizar desde el portal",
+        desc = buildString {
+            if (portalState.userEmail.isNotBlank()) {
+                append("Cuenta vinculada: ")
+                append(portalState.userEmail)
+                append(" · ")
+            }
+            append(app.done.dynamic.core.portal.PortalStore.displayHost())
+        },
+        value = SettingValue.Action(
+            when {
+                syncing -> "Sincronizando..."
+                syncStatus != null -> syncStatus!!
+                else -> "Sincronizar"
+            },
+        ),
+        enabled = !syncing,
+        onClick = {
+            if (syncing) return@StageSettingRow
+            confirmUnlink = false
+            syncing = true
+            syncStatus = null
+            scope.launch {
+                val res = portalSync.syncFromPortal(force = true)
+                syncing = false
+                syncStatus = when (res) {
+                    is app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.Applied ->
+                        "Listas: ${res.playlistCount}"
+                    app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.Unchanged -> "Sin cambios"
+                    app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.Revoked -> "Desvinculado"
+                    app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.NotLinked -> "Sin vincular"
+                    is app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.Failed -> "Error"
+                }
+            }
+        },
+    )
+    StageSettingRow(
+        icon = DOneIcon.POWER,
+        title = if (confirmUnlink) "Confirmar desvinculación" else "Desvincular televisor",
+        desc = if (confirmUnlink) {
+            "Tocá OK otra vez para borrar las listas de este televisor y generar un nuevo código."
+        } else {
+            "Desconecta este televisor de tu cuenta web y vuelve a la pantalla de código."
+        },
+        value = SettingValue.Action(if (confirmUnlink) "Confirmar" else "Desvincular"),
+        onClick = {
+            if (!confirmUnlink) {
+                confirmUnlink = true
+            } else {
+                confirmUnlink = false
+                scope.launch { portalSync.unlinkDevice() }
+            }
+        },
+    )
 }
