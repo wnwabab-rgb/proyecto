@@ -2083,7 +2083,10 @@ private fun AppModeAndDiagnosticRows() {
     val context = LocalContext.current
     remember(context) { app.done.dynamic.player.PlaybackUiPrefs.init(context) }
     val silentSync by app.done.dynamic.player.PlaybackUiPrefs.silentSyncMode.collectAsStateWithLifecycle()
-    var showReportDialog by remember { mutableStateOf(false) }
+    val portalClient = remember { org.koin.core.context.GlobalContext.get().get<app.done.dynamic.core.portal.PortalClient>() }
+    val scope = rememberCoroutineScope()
+    var sendingReport by remember { mutableStateOf(false) }
+    var reportStatus by remember { mutableStateOf<String?>(null) }
 
     StageSettingsHeading("Sincronización y diagnóstico", 2, first = false)
     StageSettingRow(
@@ -2094,15 +2097,39 @@ private fun AppModeAndDiagnosticRows() {
         onClick = { app.done.dynamic.player.PlaybackUiPrefs.setSilentSyncMode(context, !silentSync) },
     )
     StageSettingRow(
-        icon = DOneIcon.INFO,
-        title = "Reporte de actividad local",
-        desc = "Muestra la dirección local (Wi-Fi o Ethernet) para bajar en tu PC o celular el registro de actividad, pantalla, reproductor y errores (no ocupa caché).",
-        value = SettingValue.Action("Ver enlace"),
-        onClick = { showReportDialog = true },
+        icon = DOneIcon.SEND,
+        title = "Reporte de diagnóstico",
+        desc = "Envía el registro de actividad, reproductor, EPG y errores directamente a tu portal web para descargarlo.",
+        value = SettingValue.Action(
+            when {
+                sendingReport -> "Enviando..."
+                reportStatus != null -> reportStatus!!
+                else -> "Enviar reporte"
+            },
+        ),
+        enabled = !sendingReport,
+        onClick = {
+            if (sendingReport) return@StageSettingRow
+            sendingReport = true
+            reportStatus = null
+            scope.launch {
+                val reportText = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    app.done.dynamic.features.diagnostics.UserActionTracker.buildFullReport(context)
+                }
+                val model = listOfNotNull(
+                    android.os.Build.MANUFACTURER?.trim()?.takeIf { it.isNotBlank() },
+                    android.os.Build.MODEL?.trim()?.takeIf { it.isNotBlank() },
+                ).distinct().joinToString(" ")
+                val res = portalClient.uploadDiagnosticReport(
+                    reportText = reportText,
+                    appVersion = app.done.dynamic.BuildConfig.VERSION_NAME,
+                    model = model,
+                )
+                sendingReport = false
+                reportStatus = if (res.isSuccess) "Enviado" else "Error al enviar"
+            }
+        },
     )
-    if (showReportDialog) {
-        app.done.dynamic.features.diagnostics.QrDiagnosticDialog(onDismiss = { showReportDialog = false })
-    }
 }
 
 @Composable

@@ -150,7 +150,7 @@ fun DOneHubScreen(
             ) {
                 StageClock(clockColors)
                 HubTopIconBtn(
-                    icon = DOneIcon.SETTINGS,
+                    icon = DOneIcon.GEAR,
                     onClick = onOpenSettings,
                     modifier = Modifier.focusRequester(topActionsFocus),
                 )
@@ -277,12 +277,11 @@ private fun HubTopIconBtn(
     modifier: Modifier = Modifier,
 ) {
     val accent = stageAccent.accent
-    val shape = RoundedCornerShape(12.mpx)
     StageSurface(
         onClick = onClick,
         radius = 12.mpx,
         focusStyle = StageFocus.FX,
-        idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.14f), shape),
+        idle = Modifier,
         modifier = modifier.size(54.mpx),
         contentAlignment = Alignment.Center,
     ) { focused ->
@@ -303,12 +302,11 @@ private fun HubPrimaryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(18.mpx)
     StageSurface(
         onClick = onClick,
         radius = 18.mpx,
         focusStyle = StageFocus.FX,
-        idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.14f), shape),
+        idle = Modifier,
         modifier = modifier.height(276.mpx),
         contentAlignment = Alignment.CenterStart,
     ) { focused ->
@@ -320,7 +318,7 @@ private fun HubPrimaryCard(
         ) {
             DOneIcon(
                 icon = icon,
-                tint = accent,
+                tint = if (focused) accent else Color.White.copy(alpha = 0.80f),
                 modifier = Modifier.size(74.mpx),
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.mpx)) {
@@ -351,12 +349,11 @@ private fun HubSecondaryTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(16.mpx)
     StageSurface(
         onClick = onClick,
         radius = 16.mpx,
         focusStyle = StageFocus.FX,
-        idle = Modifier.border(1.mpx, Color.White.copy(alpha = 0.14f), shape),
+        idle = Modifier,
         modifier = modifier.height(176.mpx),
         contentAlignment = Alignment.CenterStart,
     ) { focused ->
@@ -368,7 +365,7 @@ private fun HubSecondaryTile(
         ) {
             DOneIcon(
                 icon = icon,
-                tint = accent,
+                tint = if (focused) accent else Color.White.copy(alpha = 0.80f),
                 modifier = Modifier.size(52.mpx),
             )
             Text(

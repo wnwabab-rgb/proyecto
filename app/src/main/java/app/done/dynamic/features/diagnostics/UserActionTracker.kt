@@ -259,6 +259,24 @@ object UserActionTracker {
         sb.appendLine("  Audio Decoder: ${PlaybackUiPrefs.audioDecoderMode.value.displayName} | Regla es-419: ${PlaybackUiPrefs.smartLatamAudioSubs.value}")
         sb.appendLine("  Barra TV/EPG: ${PlaybackUiPrefs.liveBarPosition.value.displayName} | Vista EPG: ${PlaybackUiPrefs.epgViewMode.value.displayName}")
         sb.appendLine("  Almacenamiento reporte: filesDir (fuera de cacheDir)")
+        runCatching {
+            val koin = org.koin.core.context.GlobalContext.getOrNull()
+            if (koin != null) {
+                val epgStore = koin.get<app.done.dynamic.core.epg.EpgSourceStore>()
+                val sourceDao = koin.get<app.done.dynamic.core.database.dao.SourceDao>()
+                val epgDao = koin.get<app.done.dynamic.core.database.dao.EpgDao>()
+                val summary = kotlinx.coroutines.runBlocking {
+                    val srcs = sourceDao.getAllOnce()
+                    val epgs = epgStore.getAll()
+                    val progs = if (epgs.isEmpty()) 0 else epgDao.countForSources(epgs.map { it.id })
+                    val withEpgUrl = srcs.count { !it.epgUrl.isNullOrBlank() }
+                    val errs = epgs.mapNotNull { it.lastError?.takeIf { e -> e.isNotBlank() } }.distinct().take(2)
+                    "fuentes=${srcs.size} (con url-tvg=$withEpgUrl) | feedsEPG=${epgs.size} | programas=$progs" +
+                        (if (errs.isNotEmpty()) " | err=${errs.joinToString("; ")}" else "")
+                }
+                sb.appendLine("  Estado EPG: $summary")
+            }
+        }
         sb.appendLine()
 
         val crashFile = File(app.filesDir, CRASH_FILE)

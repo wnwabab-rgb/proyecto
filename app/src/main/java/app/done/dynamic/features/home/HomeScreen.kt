@@ -1993,14 +1993,13 @@ private fun <T> CatalogRecommendationRow(
 private fun TrendingPager(
     count: Int,
     activeIndex: Int,
-    progress: Float,
+    @Suppress("UNUSED_PARAMETER") progress: Float,
     onNavigate: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (count < 2) return
     var focused by remember { mutableStateOf(false) }
-    val activeW = 46.mpx
-    val idleW = 16.mpx
+    val accent = stageAccent.accent
     Row(
         modifier = modifier
             .onFocusChanged { focused = it.isFocused }
@@ -2013,31 +2012,32 @@ private fun TrendingPager(
                 }
             }
             .focusable()
-            .padding(vertical = 4.mpx),
-        horizontalArrangement = Arrangement.spacedBy(8.mpx),
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (focused) Color.White.copy(alpha = 0.10f) else Color.Transparent)
+            .padding(horizontal = if (focused) 12.mpx else 2.mpx, vertical = 7.mpx),
+        horizontalArrangement = Arrangement.spacedBy(10.mpx),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val accent = stageAccent.accent
         for (i in 0 until count) {
             val isCurrent = i == activeIndex
-            val w = if (isCurrent) activeW else idleW
-            val h = if (focused && isCurrent) 5.mpx else 3.mpx
+            val dotSize = when {
+                isCurrent && focused -> 13.mpx
+                isCurrent -> 11.mpx
+                else -> 8.mpx
+            }
             Box(
                 Modifier
-                    .width(w)
-                    .height(h)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color.White.copy(alpha = if (isCurrent) 0.28f else 0.18f)),
-            ) {
-                if (isCurrent) {
-                    Box(
-                        Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(progress.coerceIn(0.08f, 1f))
-                            .background(if (focused) accent else Color.White),
-                    )
-                }
-            }
+                    .size(dotSize)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(
+                        when {
+                            isCurrent && focused -> accent
+                            isCurrent -> Color.White
+                            focused -> Color.White.copy(alpha = 0.42f)
+                            else -> Color.White.copy(alpha = 0.26f)
+                        },
+                    ),
+            )
         }
     }
 }

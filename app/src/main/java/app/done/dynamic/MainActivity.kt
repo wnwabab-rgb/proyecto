@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -335,31 +336,63 @@ open class MainActivity : ComponentActivity() {
                 if (profilesLoaded) Perf.stamp("profiles-loaded")
             }
             val portalState by app.done.dynamic.core.portal.PortalStore.state.collectAsStateWithLifecycle()
+            val onboardingSyncing by app.done.dynamic.core.portal.PortalStore.onboardingSyncing.collectAsStateWithLifecycle()
             val isPortalLinked = portalState.linked
+            val showPortalWait = !isPortalLinked || onboardingSyncing
             val portalSyncManager = remember { org.koin.core.context.GlobalContext.get().get<app.done.dynamic.core.portal.PortalSyncManager>() }
+            val portalScope = androidx.compose.runtime.rememberCoroutineScope()
+            var lastResumePortalCheckMs by remember { mutableStateOf(0L) }
+            var completedOnboardingThisSession by remember { mutableStateOf(false) }
 
-            val destinationReady = !isPortalLinked || (loadedProfileId != null && profilesLoaded)
-            // Unlinked TVs and profile/PIN gates dismiss the splash right away.
-            LaunchedEffect(destinationReady, shellReady, isPortalLinked) {
-                if (!isPortalLinked || (destinationReady && !shellReady)) startupSettled = true
+            val destinationReady = showPortalWait || (loadedProfileId != null && profilesLoaded)
+            LaunchedEffect(destinationReady, shellReady, showPortalWait) {
+                if (showPortalWait || (destinationReady && !shellReady)) startupSettled = true
             }
             LaunchedEffect(destinationReady) {
                 if (destinationReady && !contentReady) {
                     contentReady = true
-                    Perf.stamp("destination-ready") // splash hand-off — the number startup work moves
+                    Perf.stamp("destination-ready")
                 }
             }
 
-            // Portal ETag sync on launch (304 Not Modified = 0 KB if unchanged; 401 unlinks TV).
-            LaunchedEffect(isPortalLinked) {
-                if (isPortalLinked) {
-                    portalSyncManager.syncFromPortal(force = false)
+            // Track if onboarding just ran so we never double-sync right when entering the Hub.
+            LaunchedEffect(onboardingSyncing) {
+                if (onboardingSyncing) {
+                    completedOnboardingThisSession = true
+                    lastResumePortalCheckMs = SystemClock.elapsedRealtime()
+                }
+            }
+
+            // Portal ETag sync on cold launch only (304 = 0 KB; skipped if onboarding just synced).
+            LaunchedEffect(isPortalLinked, onboardingSyncing) {
+                if (isPortalLinked && !onboardingSyncing) {
+                    lastResumePortalCheckMs = SystemClock.elapsedRealtime()
+                    if (completedOnboardingThisSession) {
+                        completedOnboardingThisSession = false
+                    } else {
+                        portalSyncManager.syncFromPortal(force = false)
+                    }
+                }
+            }
+
+            // Lightweight ETag check when returning to the app (60s throttle; picks up web "Sincronizar").
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                if (isPortalLinked && !onboardingSyncing) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastResumePortalCheckMs >= 60_000L) {
+                        lastResumePortalCheckMs = now
+                        portalScope.launch {
+                            portalSyncManager.syncFromPortal(force = false)
+                        }
+                    }
                 }
             }
 
             // "Refresh on startup" — re-sync sources once linked and the active profile is known.
-            LaunchedEffect(activeProfileId, isPortalLinked) {
-                if (isPortalLinked && (activeProfileId ?: -1L) >= 0L) viewModel.checkAutoRefresh(includeStartup = true)
+            LaunchedEffect(activeProfileId, isPortalLinked, onboardingSyncing) {
+                if (isPortalLinked && !onboardingSyncing && (activeProfileId ?: -1L) >= 0L) {
+                    viewModel.checkAutoRefresh(includeStartup = true)
+                }
             }
 
             DOneTheme(
@@ -404,7 +437,7 @@ open class MainActivity : ComponentActivity() {
                         Box(modifier = Modifier.fillMaxSize()) {
                         val profile = activeProfileId
                         when {
-                            !isPortalLinked -> app.done.dynamic.features.portal.WebLinkWaitingScreen(
+                            showPortalWait -> app.done.dynamic.features.portal.WebLinkWaitingScreen(
                                 modifier = Modifier.fillMaxSize(),
                             )
                             profile == null || !profilesLoaded -> Unit // active id / Room list loading

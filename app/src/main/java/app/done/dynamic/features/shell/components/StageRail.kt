@@ -375,7 +375,7 @@ internal fun DOneSideMenuDrawer(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = 18.mpx, top = 18.mpx, bottom = 18.mpx)
-                .width(340.mpx)
+                .width(420.mpx)
                 .fillMaxHeight()
                 .clip(drawerShape)
                 .background(Color.Black, drawerShape)
@@ -529,7 +529,7 @@ internal fun DOneSideMenuDrawer(
                 )
 
                 SideMenuItem(
-                    icon = DOneIcon.SETTINGS,
+                    icon = DOneIcon.GEAR,
                     label = "Configuración",
                     active = extraTab == null && (selected == MainSection.SETTINGS || selected == MainSection.MORE),
                     onClick = { inSettingsSubmenu = true },
@@ -579,11 +579,11 @@ private fun SideMenuItem(
                     active -> accent
                     else -> StageColors.Muted
                 },
-                modifier = Modifier.size(22.mpx),
+                modifier = Modifier.size(26.mpx),
             )
             Text(
                 text = label,
-                style = stageText(19, if (focused || active) 700 else 500),
+                style = stageText(24, if (focused || active) 700 else 600),
                 color = when {
                     focused -> Color.White
                     active -> accent

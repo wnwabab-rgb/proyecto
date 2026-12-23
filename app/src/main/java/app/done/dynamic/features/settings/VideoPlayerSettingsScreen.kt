@@ -448,10 +448,6 @@ internal class QuickPinScope(
 
 internal val LocalQuickPin = androidx.compose.runtime.staticCompositionLocalOf<QuickPinScope?> { null }
 
-/** Backdrop for both subtitle previews: a busy-ish frame, because a flat panel makes even a solid box look harmless. */
-private val SUB_PREVIEW_BRUSH = androidx.compose.ui.graphics.Brush.linearGradient(
-    listOf(Color(0xFF2E4A6B), Color(0xFF7A5C3E), Color(0xFF3B6B4A)),
-)
 private val SUB_SIZES = listOf(0.8f to R.string.settings_subtitle_small, 1.0f to R.string.settings_subtitle_normal, 1.3f to R.string.settings_subtitle_large, 1.6f to R.string.settings_subtitle_extra_large)
 
 @Composable
@@ -1841,44 +1837,169 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val color by vm.subtitleColor.collectAsStateWithLifecycle()
     val position by vm.subtitlePosition.collectAsStateWithLifecycle()
     val bgOpacity by vm.subtitleBgOpacity.collectAsStateWithLifecycle()
-    var editing by remember { mutableStateOf<SubEdit?>(null) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-    val sizes = SUB_SIZES.map { it.first.toString() to stringResource(it.second) }
+
+    val allowedFonts: List<AppFontFamily?> = remember {
+        listOf(null, AppFontFamily.PLUS_JAKARTA_SANS, AppFontFamily.SYSTEM_SANS, AppFontFamily.MONOSPACE)
+    }
+    val colorOptions: List<Pair<String, Int>> = remember {
+        listOf(SubtitleStyle.COLOR_DEFAULT to R.string.settings_subtitle_default) +
+            SUB_COLOR_PRESETS.map { (labelRes, hex) -> hex to labelRes }
+    }
+    val positionOptions: List<SubtitleStyle.Position> = remember {
+        listOf(SubtitleStyle.Position.DEFAULT) + SubtitleStyle.Position.ANCHORS
+    }
+
+    fun stepSize(delta: Int) {
+        val curIdx = SUB_SIZES.indexOfFirst { it.first == nearestSubSize(scaleExo).first }.coerceAtLeast(0)
+        val next = SUB_SIZES[(curIdx + delta + SUB_SIZES.size) % SUB_SIZES.size].first
+        vm.setSubtitleScaleExo(next)
+    }
+
+    fun stepFont(delta: Int) {
+        val curIdx = allowedFonts.indexOfFirst { it == font }.coerceAtLeast(0)
+        val next = allowedFonts[(curIdx + delta + allowedFonts.size) % allowedFonts.size]
+        vm.setSubtitleFont(next)
+    }
+
+    fun stepColor(delta: Int) {
+        val curHex = if (SubtitleStyle.hasColor(color)) color.uppercase() else SubtitleStyle.COLOR_DEFAULT
+        val curIdx = colorOptions.indexOfFirst { it.first.equals(curHex, ignoreCase = true) }.coerceAtLeast(0)
+        val next = colorOptions[(curIdx + delta + colorOptions.size) % colorOptions.size].first
+        vm.setSubtitleColor(next)
+    }
+
+    fun stepPosition(delta: Int) {
+        val curIdx = positionOptions.indexOfFirst { it == position }.coerceAtLeast(0)
+        val next = positionOptions[(curIdx + delta + positionOptions.size) % positionOptions.size]
+        vm.setSubtitlePosition(next)
+    }
+
     StageFullPage(
         parents = listOf(stringResource(R.string.settings_group_sound_subtitles)),
         title = stringResource(R.string.settings_subtitle_appearance),
         count = pluralStringResource(R.plurals.settings_setting_count, if (enabled) 7 else 1, if (enabled) 7 else 1),
         onBack = onBack,
         modifier = modifier,
-        // The point of every row is how the subtitle looks, so the preview stays at the top of the panel.
-        panelTop = { Box(Modifier.padding(bottom = 20.mpx)) { SubtitlePreview(enabled = enabled, scale = scaleExo, font = font, color = color, position = position, bgOpacity = bgOpacity) } },
+        panelTop = null,
     ) {
-        val custom = stringResource(R.string.settings_subtitle_customize)
-        val customValue = SettingValue.Switch(enabled)
         StageSettingRow(
-            icon = DOneIcon.SUBTITLE, title = custom, desc = stringResource(R.string.settings_subtitle_customize_off),
-            value = customValue, onClick = { vm.setSubtitleStyleEnabled(!enabled) },
-            help = settingHelp(null, custom, stringResource(R.string.settings_subtitle_customize_description), customValue, pinnable = false),
+            icon = DOneIcon.SUBTITLE,
+            title = stringResource(R.string.settings_subtitle_customize),
+            desc = stringResource(R.string.settings_subtitle_customize_off),
+            value = SettingValue.Switch(enabled),
+            onClick = { vm.setSubtitleStyleEnabled(!enabled) },
+            help = null,
             modifier = Modifier.focusRequester(first),
         )
         if (enabled) {
-            SubStyleRow(stringResource(R.string.settings_subtitle_size),
-                stringResource(R.string.settings_subtitle_size_description), SettingValue.Choice(subSizeName(scaleExo)), sizes.map { it.second }) { editing = SubEdit.SIZE_EXO }
-            val allowedSubFonts = listOf(AppFontFamily.PLUS_JAKARTA_SANS, AppFontFamily.SYSTEM_SANS, AppFontFamily.MONOSPACE)
-            val fonts = listOf("" to stringResource(R.string.settings_subtitle_default)) + allowedSubFonts.map { it.name to subtitleFontFamilyLabel(it) }
-            SubStyleRow(stringResource(R.string.settings_subtitle_font), stringResource(R.string.settings_choose_font),
-                SettingValue.Choice(font?.let { subtitleFontFamilyLabel(it) } ?: stringResource(R.string.settings_subtitle_default)), fonts.map { it.second }) { editing = SubEdit.FONT }
-            SubStyleRow(stringResource(R.string.settings_subtitle_color_short), stringResource(R.string.settings_subtitle_color_description),
-                SettingValue.Opens(subColorLabel(color)), emptyList()) { editing = SubEdit.COLOR }
-            val positions = listOf(SubtitleStyle.Position.DEFAULT) + SubtitleStyle.Position.ANCHORS
-            SubStyleRow(stringResource(R.string.settings_subtitle_position_short), stringResource(R.string.settings_subtitle_position_description),
-                SettingValue.Choice(subtitlePositionName(position)), positions.map { subtitlePositionName(it) }) { editing = SubEdit.POSITION }
-            SubStyleRow(stringResource(R.string.settings_subtitle_background_transparency), stringResource(R.string.settings_subtitle_background_description),
-                SettingValue.Stepper(subOpacityLabel(bgOpacity)), emptyList(), onStep = { d -> vm.setSubtitleBgOpacity(stepSubOpacity(bgOpacity, d)) }) { editing = SubEdit.BACKGROUND }
-            val reset = stringResource(R.string.settings_subtitle_reset_all)
             StageSettingRow(
-                icon = DOneIcon.REFRESH, title = reset, desc = null, value = null,
+                icon = DOneIcon.TEXT_SIZE,
+                title = stringResource(R.string.settings_subtitle_size),
+                desc = null,
+                value = SettingValue.Stepper(subSizeName(scaleExo)),
+                onStep = ::stepSize,
+                onClick = { stepSize(1) },
+                help = null,
+            )
+            val fontLabel = font?.let { subtitleFontFamilyLabel(it) } ?: stringResource(R.string.settings_subtitle_default)
+            val previewFamily = font?.asComposeFamily() ?: app.done.dynamic.ui.theme.LocalMainFontFamily.current
+            StageSettingRow(
+                icon = DOneIcon.SUBTITLE,
+                title = stringResource(R.string.settings_subtitle_font),
+                desc = null,
+                value = SettingValue.Custom {
+                    Row(
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.mpx),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "‹",
+                            style = app.done.dynamic.ui.theme.stageText(22, 600),
+                            color = app.done.dynamic.ui.theme.StageColors.Muted,
+                        )
+                        Text(
+                            text = fontLabel,
+                            style = app.done.dynamic.ui.theme.stageText(20, 700).copy(fontFamily = previewFamily),
+                            color = app.done.dynamic.ui.theme.stageAccent.accent,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "›",
+                            style = app.done.dynamic.ui.theme.stageText(22, 600),
+                            color = app.done.dynamic.ui.theme.StageColors.Muted,
+                        )
+                    }
+                },
+                onStep = ::stepFont,
+                onClick = { stepFont(1) },
+                help = null,
+            )
+            val curColorHex = if (SubtitleStyle.hasColor(color)) color.uppercase() else SubtitleStyle.COLOR_DEFAULT
+            val curColorEntry = colorOptions.firstOrNull { it.first.equals(curColorHex, ignoreCase = true) }
+            val colorName = curColorEntry?.let { stringResource(it.second) } ?: subColorLabel(color)
+            val swatchColor = if (SubtitleStyle.hasColor(color)) Color(SubtitleStyle.colorArgb(color)) else Color.White
+            StageSettingRow(
+                icon = DOneIcon.PALETTE,
+                title = stringResource(R.string.settings_subtitle_color_short),
+                desc = null,
+                value = SettingValue.Custom {
+                    Row(
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.mpx),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "‹",
+                            style = app.done.dynamic.ui.theme.stageText(22, 600),
+                            color = app.done.dynamic.ui.theme.StageColors.Muted,
+                        )
+                        Box(
+                            Modifier
+                                .size(14.mpx)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(swatchColor),
+                        )
+                        Text(
+                            text = colorName,
+                            style = app.done.dynamic.ui.theme.stageText(19, 700),
+                            color = swatchColor,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "›",
+                            style = app.done.dynamic.ui.theme.stageText(22, 600),
+                            color = app.done.dynamic.ui.theme.StageColors.Muted,
+                        )
+                    }
+                },
+                onStep = ::stepColor,
+                onClick = { stepColor(1) },
+                help = null,
+            )
+            StageSettingRow(
+                icon = DOneIcon.EXPAND,
+                title = stringResource(R.string.settings_subtitle_position_short),
+                desc = null,
+                value = SettingValue.Stepper(subtitlePositionName(position)),
+                onStep = ::stepPosition,
+                onClick = { stepPosition(1) },
+                help = null,
+            )
+            StageSettingRow(
+                icon = DOneIcon.THEME,
+                title = stringResource(R.string.settings_subtitle_background_transparency),
+                desc = null,
+                value = SettingValue.Stepper(subOpacityLabel(bgOpacity)),
+                onStep = { d -> vm.setSubtitleBgOpacity(stepSubOpacity(bgOpacity, d)) },
+                onClick = { vm.setSubtitleBgOpacity(stepSubOpacity(bgOpacity, 1)) },
+                help = null,
+            )
+            StageSettingRow(
+                icon = DOneIcon.REFRESH,
+                title = stringResource(R.string.settings_subtitle_reset_all),
+                desc = null,
+                value = SettingValue.Action("Restablecer"),
                 onClick = {
                     vm.setSubtitleScaleExo(SubtitleStyle.SCALE_DEFAULT)
                     vm.setSubtitleFont(null)
@@ -1886,75 +2007,16 @@ fun SubtitleStylePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     vm.setSubtitlePosition(SubtitleStyle.Position.DEFAULT)
                     vm.setSubtitleBgOpacity(SubtitleStyle.OPACITY_DEFAULT)
                 },
-                help = SettingHelp(reset, stringResource(R.string.settings_subtitle_customize_description), hints = settingHints(null, pinnable = false)),
+                help = null,
             )
-        }
-
-        val close = { editing = null }
-        when (editing) {
-            SubEdit.SIZE_EXO -> {
-                PickerDialog(
-                    title = stringResource(R.string.settings_subtitle_size),
-                    options = sizes,
-                    selected = nearestSubSize(scaleExo).first.toString(),
-                    onSelect = { v ->
-                        vm.setSubtitleScaleExo(v.toFloat())
-                        close()
-                    },
-                    onDismiss = close,
-                )
-            }
-            SubEdit.FONT -> PickerDialog(
-                title = stringResource(R.string.settings_subtitle_font),
-                options = listOf("" to stringResource(R.string.settings_subtitle_default)) + listOf(AppFontFamily.PLUS_JAKARTA_SANS, AppFontFamily.SYSTEM_SANS, AppFontFamily.MONOSPACE).map { it.name to subtitleFontFamilyLabel(it) },
-                selected = font?.name.orEmpty(),
-                onSelect = { v -> vm.setSubtitleFont(AppFontFamily.entries.firstOrNull { it.name == v }); close() },
-                onDismiss = close,
-            )
-            SubEdit.POSITION -> PickerDialog(
-                title = stringResource(R.string.settings_subtitle_position),
-                options = (listOf(SubtitleStyle.Position.DEFAULT) + SubtitleStyle.Position.ANCHORS).map { it.name to subtitlePositionName(it) },
-                selected = position.name,
-                onSelect = { v -> vm.setSubtitlePosition(SubtitleStyle.Position.valueOf(v)); close() },
-                onDismiss = close,
-            )
-            SubEdit.BACKGROUND -> panelEditor(close) {
-                PanelStepper(
-                    value = subOpacityLabel(bgOpacity),
-                    onStep = { d -> vm.setSubtitleBgOpacity(stepSubOpacity(bgOpacity, d)) },
-                    onReset = { vm.setSubtitleBgOpacity(SubtitleStyle.OPACITY_DEFAULT) },
-                    onDone = close,
-                )
-            }
-            SubEdit.COLOR -> PickerDialog(
-                title = stringResource(R.string.settings_subtitle_color),
-                options = listOf(SubtitleStyle.COLOR_DEFAULT to stringResource(R.string.settings_subtitle_default)) +
-                    SUB_COLOR_PRESETS.map { (label, hex) -> hex to stringResource(label) },
-                selected = if (SubtitleStyle.hasColor(color)) color.uppercase() else SubtitleStyle.COLOR_DEFAULT,
-                onSelect = { v -> vm.setSubtitleColor(v); close() },
-                onDismiss = close,
-            )
-            null -> Unit
         }
     }
-}
-
-/** A row of the subtitle page: its value on the right, its choices in the panel. */
-@Composable
-private fun SubStyleRow(title: String, line: String, value: SettingValue, choices: List<String>, onStep: ((Int) -> Unit)? = null, onClick: () -> Unit) {
-    StageSettingRow(
-        icon = DOneIcon.SUBTITLE, title = title, desc = line, value = value, onClick = onClick, onStep = onStep,
-        help = settingHelp(null, title, line, value, choices, pinnable = false),
-    )
 }
 
 /** ±10% on the background; from "Default" either way adopts the mid value first, so neither is a dead end. */
 private fun stepSubOpacity(current: Int, d: Int): Int =
     if (!SubtitleStyle.hasOpacity(current)) SubtitleStyle.OPACITY_START
     else (current + d * SubtitleStyle.OPACITY_STEP).coerceIn(SubtitleStyle.OPACITY_MIN, SubtitleStyle.OPACITY_MAX)
-
-/** What the subtitle page is editing in the panel or the colour popup. */
-private enum class SubEdit { SIZE_EXO, FONT, COLOR, POSITION, BACKGROUND }
 
 @Composable
 private fun subtitleFontFamilyLabel(family: AppFontFamily): String = stringResource(
@@ -1968,62 +2030,6 @@ private fun subtitleFontFamilyLabel(family: AppFontFamily): String = stringResou
         AppFontFamily.PLUS_JAKARTA_SANS -> R.string.settings_font_plus_jakarta_sans
     },
 )
-
-/**
- * A stand-in video frame with a sample subtitle drawn the way the renderers will draw it — same
- * color, background alpha, text scale and anchor. Anything on "Default" (or everything, while the
- * master toggle is off) falls back to the stock look.
- */
-@Composable
-private fun SubtitlePreview(
-    enabled: Boolean,
-    scale: Float,
-    font: AppFontFamily? = null,
-    color: String,
-    position: SubtitleStyle.Position,
-    bgOpacity: Int,
-    height: androidx.compose.ui.unit.Dp = 120.dp,
-) {
-    val textColor = if (enabled && SubtitleStyle.hasColor(color)) Color(SubtitleStyle.colorArgb(color)) else Color.White
-    val boxColor = if (enabled && SubtitleStyle.hasOpacity(bgOpacity)) {
-        Color(SubtitleStyle.backgroundArgb(bgOpacity))
-    } else {
-        Color.Black.copy(alpha = 0.45f)
-    }
-    val anchor = if (enabled) position else SubtitleStyle.Position.DEFAULT
-    val textScale = if (enabled) scale else SubtitleStyle.SCALE_DEFAULT
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(RoundedCornerShape(12.dp))
-            .background(SUB_PREVIEW_BRUSH),
-        contentAlignment = anchor.alignment(),
-    ) {
-        Text(
-            stringResource(R.string.settings_subtitle_preview_sample),
-            style = app.done.dynamic.ui.theme.stageText(29, 400).copy(
-                fontSize = app.done.dynamic.ui.theme.stageText(29, 400).fontSize * textScale,
-                fontFamily = if (enabled && font != null) font.asComposeFamily()
-                    else app.done.dynamic.ui.theme.stageText(29, 400).fontFamily,
-            ),
-            color = textColor,
-            modifier = Modifier
-                .padding(10.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(boxColor)
-                .padding(horizontal = 10.dp, vertical = 3.dp),
-        )
-        if (!enabled) {
-            Text(
-                stringResource(R.string.settings_subtitle_preview_stock),
-                style = app.done.dynamic.ui.theme.stageText(20, 500), color = app.done.dynamic.ui.theme.StageColors.Muted,
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-            )
-        }
-    }
-}
-
 
 /** "Bluetooth · 150 ms": the output playing now and its extra delay. */
 @Composable
