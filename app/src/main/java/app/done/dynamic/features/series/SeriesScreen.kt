@@ -7,6 +7,8 @@ import app.done.dynamic.ui.components.onDpadLeft
 import app.done.dynamic.ui.stage.backdropLeftWash
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.scrollBy
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.CompositionLocalProvider
@@ -390,9 +392,10 @@ private fun SeriesGrid(
                 val info = effectiveListState.layoutInfo.visibleItemsInfo
                 (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
             }
-        }.distinctUntilChanged().collect { (firstIdx, lastIdx) ->
+        }.distinctUntilChanged().collectLatest { (firstIdx, lastIdx) ->
             val count = series.itemCount
-            if (count <= 0) return@collect
+            if (count <= 0) return@collectLatest
+            delay(120L)
             val loader = coil3.SingletonImageLoader.get(seriesPreloadCtx)
             val end = (lastIdx + 12).coerceAtMost(count - 1)
             for (i in firstIdx.coerceAtLeast(0)..end) {
@@ -643,7 +646,7 @@ private fun SeriesGrid(
             vm.onSeriesFocused(show)
         } else {
             focusDebounceJob = scope.launch {
-                kotlinx.coroutines.delay(120L)
+                kotlinx.coroutines.delay(260L)
                 vm.onSeriesFocused(show)
             }
         }
@@ -915,14 +918,34 @@ private fun SeriesGrid(
                         val posterH = posterW * 1.5f
                         val gridCellFocusers = remember(selectedKey) { HashMap<Int, FocusRequester>() }
                         fun cellFocus(i: Int): FocusRequester = gridCellFocusers.getOrPut(i) { FocusRequester() }
+                        var verticalStepJob by remember(selectedKey) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+                        var pendingVerticalTarget by remember(selectedKey) { mutableIntStateOf(-1) }
+                        var lastVerticalStepMs by remember(selectedKey) { mutableStateOf(0L) }
                         fun stepGridVertical(target: Int) {
-                            scope.launch {
-                                val vis = effectiveGridState.layoutInfo.visibleItemsInfo.any { it.index == target }
-                                if (!vis) runCatching { effectiveGridState.scrollToItem(target) }
-                                withFrameNanos { }
-                                if (!runCatching { cellFocus(target).requestFocus() }.getOrDefault(false)) {
-                                    withFrameNanos { }
-                                    runCatching { cellFocus(target).requestFocus() }
+                            lastVerticalStepMs = android.os.SystemClock.uptimeMillis()
+                            pendingVerticalTarget = target
+                            verticalStepJob?.cancel()
+                            verticalStepJob = scope.launch {
+                                try {
+                                    val info = effectiveGridState.layoutInfo
+                                    if (info.visibleItemsInfo.none { it.index == target }) {
+                                        val lastVis = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                                        val rowH = (info.visibleItemsInfo.firstOrNull()?.size?.height ?: 0) + info.mainAxisItemSpacing
+                                        if (rowH > 0) {
+                                            val delta = if (target > lastVis) rowH.toFloat() else -rowH.toFloat()
+                                            runCatching { effectiveGridState.scrollBy(delta) }
+                                        }
+                                        if (effectiveGridState.layoutInfo.visibleItemsInfo.none { it.index == target }) {
+                                            val anchor = (target - columns).coerceAtLeast(0)
+                                            runCatching { effectiveGridState.scrollToItem(anchor) }
+                                        }
+                                    }
+                                    repeat(6) {
+                                        withFrameNanos { }
+                                        if (runCatching { cellFocus(target).requestFocus() }.getOrDefault(false)) return@launch
+                                    }
+                                } finally {
+                                    if (pendingVerticalTarget == target) pendingVerticalTarget = -1
                                 }
                             }
                         }
@@ -959,16 +982,26 @@ private fun SeriesGrid(
                                                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                                 when (e.key) {
                                                     Key.Menu -> { openMenu(show, index); true }
-                                                    // ◀ from the first column opens the categories.
-                                                    Key.DirectionLeft -> index % columns == 0 && run { categoriesOpen = true; true }
-                                                    // Exact same-column vertical step: stop cleanly at the bottom without jumping across to the last item.
+                                                    // ◀ from the first column opens Genres (blocked briefly during rapid vertical scroll).
+                                                    Key.DirectionLeft -> {
+                                                        if (index % columns == 0) {
+                                                            val now = android.os.SystemClock.uptimeMillis()
+                                                            if (pendingVerticalTarget < 0 && now - lastVerticalStepMs > 280L) {
+                                                                categoriesOpen = true
+                                                            }
+                                                            true
+                                                        } else false
+                                                    }
+                                                    // Exact same-column vertical step without stacking coroutines or losing focus on Paging3 pages.
                                                     Key.DirectionDown -> {
-                                                        val target = index + columns
+                                                        val base = if (pendingVerticalTarget >= 0) pendingVerticalTarget else index
+                                                        val target = base + columns
                                                         if (target < series.itemCount) { stepGridVertical(target) }
                                                         true
                                                     }
                                                     Key.DirectionUp -> {
-                                                        if (index >= columns) { stepGridVertical(index - columns); true } else false
+                                                        val base = if (pendingVerticalTarget >= 0) pendingVerticalTarget else index
+                                                        if (base >= columns) { stepGridVertical(base - columns); true } else false
                                                     }
                                                     else -> false
                                                 }
