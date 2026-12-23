@@ -222,7 +222,9 @@ fun PlayerHud(
     val subCount by player.subCount.collectAsStateWithLifecycle()
     val zoomMode by player.zoomMode.collectAsStateWithLifecycle()
     val speed by player.speed.collectAsStateWithLifecycle()
-    val isLive = player.isLiveContent
+    val audioOnlyMedia by player.audioOnlyMedia.collectAsStateWithLifecycle()
+    val isRadioActive = forceRadioMode || audioOnlyMedia
+    val isLive = player.isLiveContent || (zapChannel != null && !isRadioActive)
     val tuneNotFound = stringResource(R.string.player_channel_not_found)
     val multipleChannels = stringResource(R.string.player_multiple_channels)
     val tuneFailed = stringResource(R.string.player_tune_failed)
@@ -234,9 +236,8 @@ fun PlayerHud(
     // Single unified transparent edge-to-edge player design across Live TV & VOD.
     val hudStyle = PlayerHudStyle.UNIFIED_BAR
     val liveBarPos by PlaybackUiPrefs.liveBarPosition.collectAsStateWithLifecycle()
+    val showPlaybackSpinner by PlaybackUiPrefs.showPlaybackSpinner.collectAsStateWithLifecycle()
     val audioDecoderMode by PlaybackUiPrefs.audioDecoderMode.collectAsStateWithLifecycle()
-    val audioOnlyMedia by player.audioOnlyMedia.collectAsStateWithLifecycle()
-    val isRadioActive = forceRadioMode || audioOnlyMedia
     val isLiveTopBar = isLive && !isRadioActive && liveBarPos == LiveBarPosition.TOP
     val engineIcyTitle by player.icyTitle.collectAsStateWithLifecycle()
     val icyTitle = icyTitleOverride?.takeIf { it.isNotBlank() } ?: engineIcyTitle
@@ -354,19 +355,25 @@ fun PlayerHud(
     val canZap = onChannelUp != null && onChannelDown != null
     var channelFlash by remember { mutableIntStateOf(if (isLive && !isRadioActive) 1 else 0) }
     var showFlash by remember { mutableStateOf(isLive && !isRadioActive) }
-    LaunchedEffect(channelFlash) { if (channelFlash > 0) { showFlash = true; delay(3200); showFlash = false } }
-    // Whenever the live channel changes while full controls are hidden (e.g. CH+ / CH- via any path),
-    // automatically display the slim floating EPG zapping banner!
+    LaunchedEffect(channelFlash) {
+        if (channelFlash > 0) {
+            showFlash = true
+            delay(3_500L)
+            showFlash = false
+        }
+    }
+    // Whenever the live channel changes (via CH+/CH- from HUD or shell safety net), show the slim EPG banner!
     var lastFlashedChannelKey by remember { mutableStateOf<String?>(null) }
     val activeZapKey = remember(zapChannel?.number, zapChannel?.name) {
         zapChannel?.let { "${it.number ?: -1}|${it.name}" }
     }
-    LaunchedEffect(activeZapKey) {
+    LaunchedEffect(activeZapKey, isLive, isRadioActive) {
         if (activeZapKey == null) return@LaunchedEffect
         val prev = lastFlashedChannelKey
         lastFlashedChannelKey = activeZapKey
-        if (prev != null && prev != activeZapKey && isLive && !isRadioActive) {
+        if (isLive && !isRadioActive && (prev == null || prev != activeZapKey)) {
             controlsVisible = false
+            showFlash = true
             channelFlash++
         }
     }
@@ -1201,7 +1208,9 @@ fun PlayerHud(
                 }
             }
             buffering -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                DOneSpinner(sizeDp = 56)
+                if (showPlaybackSpinner) {
+                    DOneSpinner(sizeDp = 56)
+                }
                 val stalledSince = stalledSinceMs
                 if (providerBackOff == null && stalledSince != null) {
                     val showNotice by produceState(false, stalledSince) {

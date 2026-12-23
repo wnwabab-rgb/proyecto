@@ -282,7 +282,6 @@ private data class SideSettingsMenuEntry(
 )
 
 private val SideSettingsEntries = listOf(
-    SideSettingsMenuEntry(SettingsGroup.PLAYER.ordinal, DOneIcon.PLAY_CIRCLE, app.done.dynamic.R.string.settings_vp_cat_player),
     SideSettingsMenuEntry(SettingsGroup.SOUND.ordinal, DOneIcon.HEADPHONES, app.done.dynamic.R.string.settings_group_sound_subtitles),
     SideSettingsMenuEntry(SettingsGroup.APP.ordinal, DOneIcon.INFO, app.done.dynamic.R.string.settings_group_app),
 )

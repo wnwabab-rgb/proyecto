@@ -397,7 +397,6 @@ class LiveViewModel(
      *  stays on one channel; the reader answers from its cache until the programme on air has ended. */
     private val keyedNowNext: StateFlow<Pair<Long?, EpgNowNext?>> =
         combine(_previewChannel, epgRefresh, minuteTick) { ch, tick, minute -> Triple(ch, tick, minute) }
-        .debounce(120)
         .distinctUntilChanged { a, b -> a.first?.id == b.first?.id && a.second == b.second && a.third == b.third }
         .mapLatest { (ch, _, _) -> ch?.id to ch?.let { epgReader.nowNext(it, custom.value, epgOffset.value) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null to null)

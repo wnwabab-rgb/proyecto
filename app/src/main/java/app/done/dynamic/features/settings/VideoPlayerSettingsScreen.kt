@@ -1062,23 +1062,40 @@ internal fun VideoPlayerGroupRows(
         )
                     }
                     SECTION_LANGUAGES -> {
-        KeyedSettingRow(
-            quickKey = "vp_audio_lang",
+        val quickAudioLangs = remember { listOf("", "es", "en") }
+        val quickSubLangs = remember { listOf("", "es", "en") }
+        fun quickLangDisplay(code: String, isSub: Boolean): String = when {
+            code.isBlank() -> if (isSub) stringResource(R.string.common_off) else stringResource(R.string.settings_none_auto)
+            code.startsWith("es", ignoreCase = true) -> "Español"
+            code.startsWith("en", ignoreCase = true) -> "English"
+            else -> langName(code)
+        }
+        fun stepQuickLang(current: String, options: List<String>, delta: Int, apply: (String) -> Unit) {
+            val normalized = when {
+                current.startsWith("es", ignoreCase = true) -> "es"
+                current.startsWith("en", ignoreCase = true) -> "en"
+                else -> ""
+            }
+            val idx = options.indexOf(normalized).coerceAtLeast(0)
+            apply(options[(idx + delta + options.size) % options.size])
+        }
+        StageSettingRow(
             icon = DOneIcon.AUDIO,
             title = stringResource(R.string.settings_preferred_audio_language),
-            desc = stringResource(R.string.settings_preferred_audio_language_description),
-            value = SettingValue.Choice(langName(audioLang)),
-            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.AUDIO_LANG)),
-            onClick = { savedScroll = scrollState.value; dialog = Dialog.AUDIO_LANG },
+            desc = null,
+            value = SettingValue.Stepper(quickLangDisplay(audioLang, isSub = false)),
+            onStep = { d -> stepQuickLang(audioLang, quickAudioLangs, d, vm::setPreferredAudioLang) },
+            onClick = { stepQuickLang(audioLang, quickAudioLangs, 1, vm::setPreferredAudioLang) },
+            help = null,
         )
-        KeyedSettingRow(
-            quickKey = "vp_sub_lang",
+        StageSettingRow(
             icon = DOneIcon.SUBTITLE,
             title = stringResource(R.string.settings_preferred_subtitle_language),
-            desc = stringResource(R.string.settings_preferred_language_description),
-            value = SettingValue.Choice(langName(subLang)),
-            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.SUB_LANG)),
-            onClick = { savedScroll = scrollState.value; dialog = Dialog.SUB_LANG },
+            desc = null,
+            value = SettingValue.Stepper(quickLangDisplay(subLang, isSub = true)),
+            onStep = { d -> stepQuickLang(subLang, quickSubLangs, d, vm::setPreferredSubLang) },
+            onClick = { stepQuickLang(subLang, quickSubLangs, 1, vm::setPreferredSubLang) },
+            help = null,
         )
         KeyedSettingRow(
             quickKey = "vp_sub_style",

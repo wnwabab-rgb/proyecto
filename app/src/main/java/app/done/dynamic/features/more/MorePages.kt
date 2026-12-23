@@ -243,7 +243,7 @@ internal fun SettingsPage(entry: FocusRequester, pinned: Int, onOpenGroup: (Int)
     val back = lastOpenedCard
     val profiles = 1
     val visibleEntries = remember {
-        val activeIndices = setOf(6, 8, 11)
+        val activeIndices = setOf(8, 11)
         SettingsCards.mapIndexedNotNull { idx, card ->
             if (idx in activeIndices) idx to card else null
         }

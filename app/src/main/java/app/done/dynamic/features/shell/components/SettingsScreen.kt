@@ -206,7 +206,9 @@ fun SettingsScreen(
     // These belong to the two-pane Settings root, but stay remembered while a detail screen replaces
     // it. Otherwise Back briefly rebuilds Quick at row zero before restoring the real group/row.
     // Start on the card More opened, not Quick: waiting for the start effect drew Quick for a few frames first.
-    val initialGroup = (start?.group ?: SettingsGroup.SOURCES.ordinal).let { if (it == SettingsGroup.QUICK.ordinal) SettingsGroup.SOURCES.ordinal else it }
+    val initialGroup = (start?.group ?: SettingsGroup.APP.ordinal).let {
+        if (it == SettingsGroup.SOUND.ordinal || it == SettingsGroup.APP.ordinal) it else SettingsGroup.APP.ordinal
+    }
     var selectedGroup by rememberSaveable { mutableIntStateOf(initialGroup) }
     var displayedGroup by rememberSaveable { mutableIntStateOf(initialGroup) }
     var savedScrollPx by remember { mutableIntStateOf(0) }
@@ -470,26 +472,54 @@ fun SettingsScreen(
         // folder moved to the Downloads screen. With all four gone the group had nothing left in it.
         RootGroup("group_app", stringResource(R.string.settings_app_group), DOneIcon.INFO, stringResource(R.string.settings_group_summary_app)),
         // Sports Hub removed.
-        RootRow(
-            tabRowKey(SettingsTab.LANGUAGE), TileTone.PRIMARY, DOneIcon.LANGUAGE,
-            heading = stringResource(R.string.settings_group_app),
-            title = stringResource(R.string.settings_language),
-            desc = stringResource(R.string.settings_language_description),
-            chip = languageChip,
-            chipTone = TileTone.PRIMARY,
-            focus = rowFocus.getValue(SettingsTab.LANGUAGE),
-            onClick = { open(SettingsTab.LANGUAGE) },
-        ),
-        RootRow(
-            "app_startup", TileTone.SECONDARY, DOneIcon.POWER,
-            title = stringResource(R.string.settings_app_startup), desc = stringResource(R.string.settings_app_startup_description),
-            chip = if (startupMode == app.done.dynamic.core.settings.StartupMode.SPECIFIC_CHANNEL) {
-                startupChannel?.name ?: startupLabel(startupMode)
-            } else startupLabel(startupMode),
-            chipTone = TileTone.PRIMARY,
-            focus = startupRowFocus,
-            onClick = { saveScroll(); dialogReturn = startupRowFocus; showStartup = true },
-        ),
+        run {
+            val quickAppLangs = listOf("es-US" to "Español", "en-US" to "English")
+            val curIsEn = currentLocaleTag.startsWith("en", ignoreCase = true)
+            val curLangIdx = if (curIsEn) 1 else 0
+            val curLangLabel = quickAppLangs[curLangIdx].second
+            val stepAppLang: (Int) -> Unit = { d ->
+                val nextTag = quickAppLangs[(curLangIdx + d + quickAppLangs.size) % quickAppLangs.size].first
+                languageVm.setLocale(nextTag)
+            }
+            RootRow(
+                "app_language_inline", TileTone.PRIMARY, DOneIcon.LANGUAGE,
+                heading = stringResource(R.string.settings_group_app),
+                title = stringResource(R.string.settings_language),
+                desc = null,
+                value = SettingValue.Stepper(curLangLabel),
+                onStep = stepAppLang,
+                focus = rowFocus.getValue(SettingsTab.LANGUAGE),
+                onClick = { stepAppLang(1) },
+            )
+        },
+        run {
+            val quickStartupModes = listOf(
+                app.done.dynamic.core.settings.StartupMode.HOME,
+                app.done.dynamic.core.settings.StartupMode.LAST_CHANNEL,
+                app.done.dynamic.core.settings.StartupMode.FAVORITES,
+            )
+            val normalizedStartup = when (startupMode) {
+                app.done.dynamic.core.settings.StartupMode.LAST_CHANNEL_GUIDE,
+                app.done.dynamic.core.settings.StartupMode.LAST_CHANNEL_LIVE,
+                -> app.done.dynamic.core.settings.StartupMode.LAST_CHANNEL
+                app.done.dynamic.core.settings.StartupMode.SPECIFIC_CHANNEL -> app.done.dynamic.core.settings.StartupMode.HOME
+                else -> startupMode
+            }
+            val curStartupIdx = quickStartupModes.indexOf(normalizedStartup).coerceAtLeast(0)
+            val stepStartup: (Int) -> Unit = { d ->
+                val next = quickStartupModes[(curStartupIdx + d + quickStartupModes.size) % quickStartupModes.size]
+                settingsVm.setStartupMode(next)
+            }
+            RootRow(
+                "app_startup", TileTone.SECONDARY, DOneIcon.POWER,
+                title = stringResource(R.string.settings_app_startup),
+                desc = null,
+                value = SettingValue.Stepper(startupLabel(normalizedStartup)),
+                onStep = stepStartup,
+                focus = startupRowFocus,
+                onClick = { stepStartup(1) },
+            )
+        },
         RootRow(
             tabRowKey(SettingsTab.CH_NAV), TileTone.PRIMARY, DOneIcon.CH_NAV,
             title = "Control remoto y teclas",
@@ -856,7 +886,7 @@ fun SettingsScreen(
             pluralStringResource(R.plurals.settings_setting_count, n, n)
         }
         group == SettingsGroup.PROFILE -> pluralStringResource(R.plurals.settings_profile_count, 1, 1)
-        else -> (selectedRows.size + if (group == SettingsGroup.APP) 3 else 0).let { n ->
+        else -> (selectedRows.size + if (group == SettingsGroup.APP) 8 else 0).let { n ->
             pluralStringResource(R.plurals.settings_setting_count, n, n)
         }
     }
@@ -924,6 +954,7 @@ fun SettingsScreen(
                         )
                     }
                     if (group == SettingsGroup.APP) {
+                        AppPlaybackEssentialsRows(settingsVm)
                         PortalAccountRows()
                         AppModeAndDiagnosticRows()
                         ImageCacheMaintenanceRows()
@@ -1809,7 +1840,6 @@ private fun stageRowExtras(
             onStep = { vm.setVodLayout(cycle(vodLayouts, vodLayout, it)) },
             onClick = { vm.setVodLayout(cycle(vodLayouts, vodLayout, 1)) },
         ),
-        "tab_LANGUAGE" to RowExtra(help = pluralStringResource(R.plurals.settings_help_language, languages, languages)),
     ) + serviceRowExtras(vm)
 }
 
@@ -2079,6 +2109,66 @@ private fun TvSafeAreaSettingsRow() {
 }
 
 @Composable
+private fun AppPlaybackEssentialsRows(settingsVm: SettingsViewModel) {
+    val context = LocalContext.current
+    remember(context) { app.done.dynamic.player.PlaybackUiPrefs.init(context) }
+    val endCardOn by app.done.dynamic.player.PlaybackUiPrefs.endCardEnabled.collectAsStateWithLifecycle()
+    val endCardSecs by app.done.dynamic.player.PlaybackUiPrefs.endCardSeconds.collectAsStateWithLifecycle()
+    val directTune by settingsVm.directTune.collectAsStateWithLifecycle()
+    val showSpinner by app.done.dynamic.player.PlaybackUiPrefs.showPlaybackSpinner.collectAsStateWithLifecycle()
+
+    StageSettingsHeading("Reproducción", 4, first = false)
+    StageSettingRow(
+        icon = DOneIcon.AUTOPLAY_NEXT,
+        title = "Tarjeta al finalizar",
+        desc = "Muestra una vista previa con cuenta regresiva al terminar un episodio o película.",
+        value = SettingValue.Switch(endCardOn),
+        onClick = {
+            val next = !endCardOn
+            app.done.dynamic.player.PlaybackUiPrefs.setEndCardEnabled(context, next)
+            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "END_CARD=$next")
+        },
+    )
+    val endSecChoices = listOf(5, 10, 15, 20, 30)
+    StageSettingRow(
+        icon = DOneIcon.CLOCK,
+        title = "Cuenta regresiva al finalizar",
+        desc = "Segundos antes de pasar automáticamente al siguiente título.",
+        value = SettingValue.Stepper("${endCardSecs}s"),
+        onClick = {
+            val curIdx = endSecChoices.indexOf(endCardSecs).let { if (it < 0) 2 else it }
+            val next = endSecChoices[(curIdx + 1) % endSecChoices.size]
+            app.done.dynamic.player.PlaybackUiPrefs.setEndCardSeconds(context, next)
+            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "END_CARD_SEC=$next")
+        },
+        onStep = { d ->
+            val curIdx = endSecChoices.indexOf(endCardSecs).let { if (it < 0) 2 else it }
+            val next = endSecChoices[(curIdx + d).coerceIn(0, endSecChoices.lastIndex)]
+            app.done.dynamic.player.PlaybackUiPrefs.setEndCardSeconds(context, next)
+            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "END_CARD_SEC=$next")
+        },
+    )
+    StageSettingRow(
+        icon = DOneIcon.LIVE_TV,
+        title = stringResource(R.string.settings_channel_numbers),
+        desc = stringResource(R.string.settings_channel_numbers_description),
+        value = SettingValue.Switch(directTune),
+        onClick = { settingsVm.setDirectTune(!directTune) },
+    )
+    StageSettingRow(
+        icon = DOneIcon.REFRESH,
+        title = "Indicador de carga en reproducción",
+        desc = "Muestra el círculo giratorio al cambiar de canal o cargar un video.",
+        value = SettingValue.Switch(showSpinner),
+        onClick = {
+            val next = !showSpinner
+            app.done.dynamic.player.PlaybackUiPrefs.setShowPlaybackSpinner(context, next)
+            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "PLAYBACK_SPINNER=$next")
+        },
+    )
+}
+
+@Composable
 private fun AppModeAndDiagnosticRows() {
     val context = LocalContext.current
     remember(context) { app.done.dynamic.player.PlaybackUiPrefs.init(context) }
@@ -2091,15 +2181,15 @@ private fun AppModeAndDiagnosticRows() {
     StageSettingsHeading("Sincronización y diagnóstico", 2, first = false)
     StageSettingRow(
         icon = DOneIcon.REFRESH,
-        title = "Sincronización silenciosa de listas",
-        desc = "Oculta la barra inferior de carga mientras las listas y la guía EPG se actualizan en segundo plano.",
+        title = "Sincronización silenciosa",
+        desc = "Oculta la barra inferior de carga mientras se actualiza en segundo plano.",
         value = SettingValue.Switch(silentSync),
         onClick = { app.done.dynamic.player.PlaybackUiPrefs.setSilentSyncMode(context, !silentSync) },
     )
     StageSettingRow(
         icon = DOneIcon.SEND,
         title = "Reporte de diagnóstico",
-        desc = "Envía el registro de actividad, reproductor, EPG y errores directamente a tu portal web para descargarlo.",
+        desc = "Envío de reporte para analizar problemas de la app.",
         value = SettingValue.Action(
             when {
                 sendingReport -> "Enviando..."
@@ -2107,7 +2197,7 @@ private fun AppModeAndDiagnosticRows() {
                 else -> "Enviar reporte"
             },
         ),
-        enabled = !sendingReport,
+        enabled = true,
         onClick = {
             if (sendingReport) return@StageSettingRow
             sendingReport = true
@@ -2134,25 +2224,16 @@ private fun AppModeAndDiagnosticRows() {
 
 @Composable
 private fun PortalAccountRows() {
-    val portalState by app.done.dynamic.core.portal.PortalStore.state.collectAsStateWithLifecycle()
     val portalSync = remember { org.koin.core.context.GlobalContext.get().get<app.done.dynamic.core.portal.PortalSyncManager>() }
     val scope = rememberCoroutineScope()
     var syncStatus by remember { mutableStateOf<String?>(null) }
     var syncing by remember { mutableStateOf(false) }
-    var confirmUnlink by remember { mutableStateOf(false) }
 
-    StageSettingsHeading("Portal web D ONE", 2, first = false)
+    StageSettingsHeading("Dispositivo", 1, first = false)
     StageSettingRow(
         icon = DOneIcon.REFRESH,
-        title = "Sincronizar desde el portal",
-        desc = buildString {
-            if (portalState.userEmail.isNotBlank()) {
-                append("Cuenta vinculada: ")
-                append(portalState.userEmail)
-                append(" · ")
-            }
-            append(app.done.dynamic.core.portal.PortalStore.displayHost())
-        },
+        title = "Sincronizar dispositivo",
+        desc = "Actualiza el contenido del dispositivo si hubo cambios recientes.",
         value = SettingValue.Action(
             when {
                 syncing -> "Sincronizando..."
@@ -2160,41 +2241,21 @@ private fun PortalAccountRows() {
                 else -> "Sincronizar"
             },
         ),
-        enabled = !syncing,
+        enabled = true,
         onClick = {
             if (syncing) return@StageSettingRow
-            confirmUnlink = false
             syncing = true
             syncStatus = null
             scope.launch {
                 val res = portalSync.syncFromPortal(force = true)
                 syncing = false
                 syncStatus = when (res) {
-                    is app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.Applied ->
-                        "Listas: ${res.playlistCount}"
+                    is app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.Applied -> "Actualizado"
                     app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.Unchanged -> "Sin cambios"
                     app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.Revoked -> "Desvinculado"
                     app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.NotLinked -> "Sin vincular"
                     is app.done.dynamic.core.portal.PortalSyncManager.SyncOutcome.Failed -> "Error"
                 }
-            }
-        },
-    )
-    StageSettingRow(
-        icon = DOneIcon.POWER,
-        title = if (confirmUnlink) "Confirmar desvinculación" else "Desvincular televisor",
-        desc = if (confirmUnlink) {
-            "Tocá OK otra vez para borrar las listas de este televisor y generar un nuevo código."
-        } else {
-            "Desconecta este televisor de tu cuenta web y vuelve a la pantalla de código."
-        },
-        value = SettingValue.Action(if (confirmUnlink) "Confirmar" else "Desvincular"),
-        onClick = {
-            if (!confirmUnlink) {
-                confirmUnlink = true
-            } else {
-                confirmUnlink = false
-                scope.launch { portalSync.unlinkDevice() }
             }
         },
     )
