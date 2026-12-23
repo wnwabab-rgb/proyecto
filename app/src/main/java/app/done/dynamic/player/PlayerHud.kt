@@ -202,6 +202,9 @@ fun PlayerHud(
     radioStations: List<ChannelEntity> = emptyList(),
     radioFavoriteIds: Set<Long> = emptySet(),
     onSelectRadioStation: ((ChannelEntity) -> Unit)? = null,
+    skipTmdbId: Int? = null,
+    skipSeason: Int? = null,
+    skipEpisode: Int? = null,
 ) {
     val timeshiftOffset: () -> Int? = { timeshiftOffsetSec?.invoke() }
     val layoutDirection = LocalLayoutDirection.current
@@ -262,7 +265,43 @@ fun PlayerHud(
     val episodesStripFocus = remember { FocusRequester() }
     var focusSeekOnShow by remember { mutableStateOf(false) }
 
-    // v159: SkipSegmentController / TheIntroDB eliminados.
+    // v167: Omitir intro liviano via TheIntroDB; si no recibe OK en 8s se desmonta (0 GPU/VRAM).
+    var rawIntroSegments by remember(skipTmdbId, skipSeason, skipEpisode) {
+        mutableStateOf<List<app.done.dynamic.core.skip.RawSkipSegment>>(emptyList())
+    }
+    var dismissedIntroStarts by remember(skipTmdbId, skipSeason, skipEpisode) {
+        mutableStateOf<Set<Long>>(emptySet())
+    }
+    LaunchedEffect(skipTmdbId, skipSeason, skipEpisode, isLive, isRadioActive) {
+        if (isLive || isRadioActive || skipTmdbId == null || skipTmdbId <= 0) {
+            rawIntroSegments = emptyList()
+            return@LaunchedEffect
+        }
+        val s = skipSeason?.takeIf { it > 0 } ?: return@LaunchedEffect
+        val ep = skipEpisode?.takeIf { it > 0 } ?: return@LaunchedEffect
+        rawIntroSegments = SkipIntroFetcher.fetchEpisodeIntro(skipTmdbId, s, ep)
+    }
+    val normalizedIntros = remember(rawIntroSegments, duration) {
+        if (rawIntroSegments.isEmpty() || duration <= 0L) emptyList()
+        else app.done.dynamic.core.skip.SkipSegments
+            .normalize(rawIntroSegments, duration)
+            .filter { it.kind == app.done.dynamic.core.skip.SkipKind.INTRO }
+    }
+    val activeIntro by remember(normalizedIntros, isLive, isRadioActive, error) {
+        derivedStateOf {
+            if (isLive || isRadioActive || error != null || normalizedIntros.isEmpty()) null
+            else {
+                val pos = position.value
+                normalizedIntros.firstOrNull { seg -> pos >= seg.startMs && pos < (seg.endMs - 1_500L) }
+            }
+        }
+    }
+    val visibleIntro = activeIntro?.takeIf { it.startMs !in dismissedIntroStarts }
+    LaunchedEffect(visibleIntro?.startMs) {
+        val seg = visibleIntro ?: return@LaunchedEffect
+        delay(8_000L)
+        dismissedIntroStarts = dismissedIntroStarts + seg.startMs
+    }
 
     val endCardEnabled by PlaybackUiPrefs.endCardEnabled.collectAsStateWithLifecycle()
     val endCardSeconds by PlaybackUiPrefs.endCardSeconds.collectAsStateWithLifecycle()
@@ -339,6 +378,9 @@ fun PlayerHud(
         }
     }
     val forceShow = error != null || dialog != HudDialog.NONE
+    BackHandler(enabled = showSkipPill && !forceShow) {
+        visibleIntro?.let { dismissedIntroStarts = dismissedIntroStarts + it.startMs }
+    }
     BackHandler(enabled = showNextCard && !forceShow) {
         autoNextDismissed = true
         player.cancelAutoNext()
@@ -382,7 +424,7 @@ fun PlayerHud(
     var engineFlash by remember { mutableIntStateOf(0) }
     LaunchedEffect(engineFlash) { if (engineFlash > 0) { delay(1800); engineMsg = null } }
 
-    val showSkipPill = false
+    val showSkipPill = visibleIntro != null && !controlsVisible && !showNextCard && dialog == HudDialog.NONE && !inert
 
     // Simplified Decoder labels (Hardware / Software — never shows EXO or MPV)
     val decoderLabel: String? = when {
@@ -656,6 +698,14 @@ fun PlayerHud(
             // - VOD (Movies/Series): toggles Play/Pause immediately and reveals the clean HUD
             // - Live TV: follows configured OK action (default opens the clean unified HUD)
             if (isPlayerOkKey(e.key) && e.type != KeyEventType.Unknown) {
+                if (showSkipPill && visibleIntro != null) {
+                    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
+                        val targetEnd = visibleIntro.endMs
+                        dismissedIntroStarts = dismissedIntroStarts + visibleIntro.startMs
+                        player.seekTo(targetEnd)
+                    }
+                    return@onPreviewKeyEvent true
+                }
                 if (!controlsVisible && !isLive && !showNextCard && !showSkipPill && !inert && dialog == HudDialog.NONE && !digitsActive && onToastOk == null) {
                     if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
                         val nextPlay = !isPlaying
@@ -1149,6 +1199,28 @@ fun PlayerHud(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 140.dp),
             )
         }
+        if (showSkipPill && visibleIntro != null) {
+            val pillShape = RoundedCornerShape(999.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 36.dp, bottom = 54.dp)
+                    .clip(pillShape)
+                    .background(Color(0xE6000000), pillShape)
+                    .border(2.dp, hudAccent, pillShape)
+                    .padding(horizontal = 22.dp, vertical = 12.dp),
+            ) {
+                DOneIcon(DOneIcon.SKIP_NEXT, tint = hudAccent, modifier = Modifier.size(20.dp))
+                Text(
+                    text = "Omitir intro",
+                    style = app.done.dynamic.ui.theme.stageText(20, 700),
+                    color = Color.White,
+                    maxLines = 1,
+                )
+            }
+        }
         if (showNextNotice) {
             NextEpisodeNotice(
                 title = nextUpTitle ?: "",
@@ -1551,5 +1623,37 @@ internal object RadioSongArtworkResolver {
         if (cache.size > 120) cache.clear()
         cache[key] = found.orEmpty()
         found
+    }
+}
+
+internal object SkipIntroFetcher {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, List<app.done.dynamic.core.skip.RawSkipSegment>>()
+
+    suspend fun fetchEpisodeIntro(
+        tmdbId: Int,
+        season: Int,
+        episode: Int,
+    ): List<app.done.dynamic.core.skip.RawSkipSegment> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val key = "$tmdbId:$season:$episode"
+        cache[key]?.let { return@withContext it }
+        val result = runCatching {
+            val url = java.net.URL("https://api.theintrodb.org/v4/media?tmdb_id=$tmdbId&season=$season&episode=$episode")
+            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 3_500
+                readTimeout = 3_500
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "D-ONE/1.0")
+            }
+            try {
+                if (conn.responseCode != 200) return@runCatching emptyList()
+                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                app.done.dynamic.core.skip.SkipSegments.parse(body)
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault(emptyList())
+        if (cache.size > 40) cache.clear()
+        cache[key] = result
+        result
     }
 }

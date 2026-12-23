@@ -840,7 +840,6 @@ fun StagePoster(
         Box(
             Modifier
                 .size(width, height)
-                .graphicsLayer { scaleX = posterScale; scaleY = posterScale }
                 .then(
                     if (focused) {
                         Modifier.stageFocusDecor(StageFocus.POSTER, r, accent, LocalStagePalette.current)

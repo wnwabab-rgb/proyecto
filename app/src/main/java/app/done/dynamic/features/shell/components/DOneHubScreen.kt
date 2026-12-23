@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
@@ -182,7 +183,6 @@ fun DOneHubScreen(
                         HubPrimaryCard(
                             icon = DOneIcon.LIVE_TV,
                             title = "Emisiones en directo",
-                            subtitle = "Canales en vivo",
                             accent = accent,
                             onClick = onOpenLiveTv,
                             modifier = Modifier
@@ -194,7 +194,6 @@ fun DOneHubScreen(
                         HubPrimaryCard(
                             icon = DOneIcon.MOVIES,
                             title = "Biblioteca",
-                            subtitle = if (vodSyncing) "Actualizando catálogo…" else "Películas, series y continuar viendo",
                             accent = accent,
                             onClick = onOpenLibrary,
                             modifier = Modifier
@@ -297,7 +296,6 @@ private fun HubTopIconBtn(
 private fun HubPrimaryCard(
     icon: DOneIcon,
     title: String,
-    subtitle: String,
     accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -307,36 +305,29 @@ private fun HubPrimaryCard(
         radius = 18.mpx,
         focusStyle = StageFocus.FX,
         idle = Modifier,
-        modifier = modifier.height(276.mpx),
-        contentAlignment = Alignment.CenterStart,
+        modifier = modifier.height(260.mpx),
+        contentAlignment = Alignment.Center,
     ) { focused ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 36.mpx, vertical = 32.mpx),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 28.mpx, vertical = 28.mpx),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(22.mpx, Alignment.CenterVertically),
         ) {
             DOneIcon(
                 icon = icon,
-                tint = if (focused) accent else Color.White.copy(alpha = 0.80f),
-                modifier = Modifier.size(74.mpx),
+                tint = if (focused) accent else Color.White.copy(alpha = 0.82f),
+                modifier = Modifier.size(76.mpx),
             )
-            Column(verticalArrangement = Arrangement.spacedBy(8.mpx)) {
-                Text(
-                    text = title,
-                    style = stageText(34, 800),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = stageText(18, 500),
-                    color = if (focused) Color.White.copy(alpha = 0.85f) else StageColors.Muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = title,
+                style = stageText(34, 800),
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -354,24 +345,26 @@ private fun HubSecondaryTile(
         radius = 16.mpx,
         focusStyle = StageFocus.FX,
         idle = Modifier,
-        modifier = modifier.height(176.mpx),
-        contentAlignment = Alignment.CenterStart,
+        modifier = modifier.height(172.mpx),
+        contentAlignment = Alignment.Center,
     ) { focused ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 26.mpx, vertical = 24.mpx),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 22.mpx, vertical = 22.mpx),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.mpx, Alignment.CenterVertically),
         ) {
             DOneIcon(
                 icon = icon,
-                tint = if (focused) accent else Color.White.copy(alpha = 0.80f),
+                tint = if (focused) accent else Color.White.copy(alpha = 0.82f),
                 modifier = Modifier.size(52.mpx),
             )
             Text(
                 text = label,
                 style = stageText(24, if (focused) 800 else 700),
                 color = Color.White,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

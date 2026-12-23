@@ -390,7 +390,7 @@ fun SettingsScreen(
         SettingsTab.CONTENT_MENUS -> { tab = SettingsTab.ROOT }
             SettingsTab.PANEL_WIDTH -> { tab = SettingsTab.ROOT }
             SettingsTab.GUIDE_WIDTH -> { tab = SettingsTab.ROOT }
-            SettingsTab.SUBTITLE_STYLE -> app.done.dynamic.features.settings.SubtitleStylePage(onBack = { tab = SettingsTab.ROOT }, modifier = modifier)
+            SettingsTab.SUBTITLE_STYLE -> { tab = SettingsTab.ROOT }
             SettingsTab.BROWSING -> { tab = SettingsTab.ROOT }
             SettingsTab.SPORTS -> { tab = SettingsTab.ROOT }
             SettingsTab.FONTS -> { tab = SettingsTab.ROOT }
@@ -483,7 +483,7 @@ fun SettingsScreen(
             }
             RootRow(
                 "app_language_inline", TileTone.PRIMARY, DOneIcon.LANGUAGE,
-                heading = stringResource(R.string.settings_group_app),
+                heading = "General",
                 title = stringResource(R.string.settings_language),
                 desc = null,
                 value = SettingValue.Stepper(curLangLabel),
@@ -904,63 +904,40 @@ fun SettingsScreen(
         app.done.dynamic.features.settings.LocalOpenSubtitleStyle provides { saveScroll(); open(SettingsTab.SUBTITLE_STYLE) },
         app.done.dynamic.features.settings.LocalSubtitleStyleRowFocus provides rowFocus.getValue(SettingsTab.SUBTITLE_STYLE),
     ) {
+        val appRows = categories.getOrNull(SettingsGroup.APP.ordinal)?.second.orEmpty()
         StageSettingsPage(
             panel = panel,
-            group = if (searching) stringResource(R.string.common_nav_settings) else stringResource(group.titleRes),
-            count = pageCount,
+            group = stringResource(R.string.common_nav_settings),
+            count = "",
             searchQuery = searchQuery,
             onSearchQuery = { searchQuery = it },
             scroll = pageScroll,
-            crumb = !searching,
+            crumb = false,
             searchFocus = searchFieldFocus,
             rowsFocus = rowsFocus,
             modifier = modifier,
             searchAutoEdit = searchAutoEdit,
             panelTop = null,
         ) {
-            when {
-                // A search page with nothing typed yet (or the text cleared) says what to do, not a blank page.
-                searching && searchQuery.isBlank() -> StageSettingsNote(stringResource(R.string.settings_search_empty_hint), null)
-                searching && searchResults.isEmpty() -> StageSettingsNote(stringResource(R.string.settings_no_settings_match, searchQuery.trim()), null)
-                searching -> searchResults.forEach { e ->
-                    StageSearchResultRow(e.icon, e.group, e.title, e.chip, onClick = e.onClick)
+            app.done.dynamic.features.settings.UnifiedSoundAndSubtitleRows(settingsVm)
+            appRows.forEachIndexed { i, row ->
+                row.heading?.let { heading ->
+                    val under = appRows.drop(i).let { rest -> 1 + rest.drop(1).takeWhile { it.heading == null }.size }
+                    StageSettingsHeading(heading, under, first = false)
                 }
-                group == SettingsGroup.PLAYER -> {
-                    CustomPlaybackPreferencesRows(settingsVm)
-                }
-                group.video != null -> {
-                    VideoPlayerGroupRows(
-                        group.video, pageScroll,
-                        openMiniPlayer = openMiniPlayer,
-                        focusRowKey = videoRowKey,
-                    )
-                }
-                group == SettingsGroup.PROFILE -> Unit
-                // Only Quick can be empty, and only because the user emptied it.
-                selectedRows.isEmpty() -> StageSettingsNote(stringResource(R.string.settings_quick_empty_title), stringResource(R.string.settings_quick_empty_hint))
-                else -> {
-                    selectedRows.forEachIndexed { i, row ->
-                        row.heading?.let { heading ->
-                            val under = selectedRows.drop(i).let { rest -> 1 + rest.drop(1).takeWhile { it.heading == null }.size }
-                            StageSettingsHeading(heading, under, first = i == 0)
-                        }
-                        RootRowStage(
-                            row,
-                            pinned = false,
-                            inQuick = false,
-                            extra = extras[row.key],
-                            onLongClick = null,
-                            focus = if (row.key == menuReturnKey) menuReturnFocus else null,
-                        )
-                    }
-                    if (group == SettingsGroup.APP) {
-                        AppPlaybackEssentialsRows(settingsVm)
-                        PortalAccountRows()
-                        AppModeAndDiagnosticRows()
-                        ImageCacheMaintenanceRows()
-                    }
-                }
+                RootRowStage(
+                    row,
+                    pinned = false,
+                    inQuick = false,
+                    extra = extras[row.key],
+                    onLongClick = null,
+                    focus = if (row.key == menuReturnKey) menuReturnFocus else null,
+                )
             }
+            AppPlaybackEssentialsRows(settingsVm)
+            PortalAccountRows()
+            AppModeAndDiagnosticRows()
+            ImageCacheMaintenanceRows()
         }
     }
 

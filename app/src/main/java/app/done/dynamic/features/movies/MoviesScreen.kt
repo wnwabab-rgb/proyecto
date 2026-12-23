@@ -878,7 +878,9 @@ fun MoviesScreen(
                         }
                     }
                     if (movies.itemCount == 0) {
-                        app.done.dynamic.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
+                        if (moviesRefreshState is LoadState.NotLoading || sealed) {
+                            app.done.dynamic.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
+                        }
                     } else {
                         // Keep exact same physical poster size (~156mpx); columns adapt automatically when Genres opens.
                         val gapH = 12.mpx
@@ -1039,8 +1041,10 @@ fun MoviesScreen(
                     layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
                 }
                 if (movies.itemCount == 0) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        app.done.dynamic.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, horizontalAlignment = Alignment.CenterHorizontally, onNavigateLeft = { openCategories() }.takeIf { lockedKey == null })
+                    if (moviesRefreshState is LoadState.NotLoading || sealed) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            app.done.dynamic.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, horizontalAlignment = Alignment.CenterHorizontally, onNavigateLeft = { openCategories() }.takeIf { lockedKey == null })
+                        }
                     }
                 } else if (viewMode == SettingsRepository.VodViewMode.LIST) {
                     Spacer(Modifier.height(20.mpx))

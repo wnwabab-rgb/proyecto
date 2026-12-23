@@ -202,34 +202,37 @@ fun SeriesScreen(
     val detailOpen = openedSeries != null
     if (!detailOpen && restoreFocus) onRestored()
     Box(modifier = Modifier.fillMaxSize()) {
-        SeriesGrid(
-            vm = vm,
-            onChildFocused = onChildFocused,
-            restoreShowId = if (detailOpen) null else returnToShowId,
-            restoreShowIndex = if (detailOpen) -1 else returnToIndex,
-            onOpenAt = { returnToIndex = it },
-            onRestoredSelected = { returnToShowId = null; returnToIndex = -1 },
-            lockedKey = lockedKey,
-            detailOpen = detailOpen,
-            onRegisterFocusCurrent = { focusSeriesGridNow = it },
-            onEntryHook = if (detailOpen) null else onEntryHook,
-            autoFocusToken = autoFocusToken,
-            onHeaderVisibleChange = onHeaderVisibleChange,
-            modifier = modifier,
-        )
-        openedSeries?.let { show ->
-            EpisodeView(
-                series = show,
+        if (!detailOpen) {
+            SeriesGrid(
                 vm = vm,
-                onFullscreen = onFullscreen,
                 onChildFocused = onChildFocused,
-                restoreFocus = restoreFocus,
-                onRestored = onRestored,
+                restoreShowId = returnToShowId,
+                restoreShowIndex = returnToIndex,
+                onOpenAt = { returnToIndex = it },
+                onRestoredSelected = { returnToShowId = null; returnToIndex = -1 },
+                lockedKey = lockedKey,
+                detailOpen = false,
+                onRegisterFocusCurrent = { focusSeriesGridNow = it },
                 onEntryHook = onEntryHook,
-                onFocusHeader = onFocusHeader,
-                onBeforeClose = { focusSeriesGridNow?.invoke() },
+                autoFocusToken = autoFocusToken,
+                onHeaderVisibleChange = onHeaderVisibleChange,
                 modifier = modifier,
             )
+        } else {
+            openedSeries?.let { show ->
+                EpisodeView(
+                    series = show,
+                    vm = vm,
+                    onFullscreen = onFullscreen,
+                    onChildFocused = onChildFocused,
+                    restoreFocus = restoreFocus,
+                    onRestored = onRestored,
+                    onEntryHook = onEntryHook,
+                    onFocusHeader = onFocusHeader,
+                    onBeforeClose = { focusSeriesGridNow?.invoke() },
+                    modifier = modifier,
+                )
+            }
         }
     }
 }
@@ -899,7 +902,9 @@ private fun SeriesGrid(
                         }
                     }
                     if (series.itemCount == 0) {
-                        app.done.dynamic.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
+                        if (seriesRefreshState is LoadState.NotLoading || sealed) {
+                            app.done.dynamic.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
+                        }
                     } else {
                         // Unified 186x279 poster sizing (8 across on 1080p) matching Home, Movies & "Más como esto".
                         // Keep exact same physical poster size (~156mpx); columns adapt automatically when Genres opens.
@@ -1054,8 +1059,10 @@ private fun SeriesGrid(
                     layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
                 }
                 if (series.itemCount == 0) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        app.done.dynamic.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, horizontalAlignment = Alignment.CenterHorizontally, onNavigateLeft = { openCategories() }.takeIf { lockedKey == null })
+                    if (seriesRefreshState is LoadState.NotLoading || sealed) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            app.done.dynamic.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, horizontalAlignment = Alignment.CenterHorizontally, onNavigateLeft = { openCategories() }.takeIf { lockedKey == null })
+                        }
                     }
                 } else if (viewMode == SettingsRepository.VodViewMode.LIST) {
                     Spacer(Modifier.height(20.mpx))
@@ -1483,12 +1490,16 @@ private fun EpisodeView(
 
     // Seasons and episodes are ordered independently (the Episode order menu); both sort explicitly.
     // Specials (season 0) always come after the numbered seasons, in either order.
-    val seasons = episodes.map { it.seasonNumber }.distinct()
-        .let { if (seriesOrder.seasonsDescending) it.sortedDescending() else it.sorted() }
-        .sortedBy { it == 0 }
+    val seasons = remember(episodes, seriesOrder.seasonsDescending) {
+        episodes.map { it.seasonNumber }.distinct()
+            .let { if (seriesOrder.seasonsDescending) it.sortedDescending() else it.sorted() }
+            .sortedBy { it == 0 }
+    }
     val activeSeason = if (seasons.contains(selectedSeason)) selectedSeason else seasons.firstOrNull() ?: 1
-    val seasonEpisodes = episodes.filter { it.seasonNumber == activeSeason }
-        .sortedBy { ep -> ep.episodeNumber }
+    val seasonEpisodes = remember(episodes, activeSeason) {
+        episodes.filter { it.seasonNumber == activeSeason }
+            .sortedBy { ep -> ep.episodeNumber }
+    }
     // "Hide watched" drops episodes watched to ≥95%. Focus-index math below uses this list so a
     // filtered-out last-watched episode falls back to the first visible one instead of losing focus.
     val visibleEpisodes = remember(seasonEpisodes, hideWatched, completedIds) {
@@ -1650,7 +1661,7 @@ private fun EpisodeView(
                 .take(2).joinToString(", ").ifBlank { null }
             val ageBadge = seriesOtv?.ageRating?.takeIf { it.isNotBlank() } ?: if (seriesOtv?.adult == true) "+18" else null
             var showFullSeriesPlot by remember(series.id) { mutableStateOf(false) }
-            val seriesPlotClean = info.plot?.takeIf { it.isNotBlank() }?.replace(Regex("""\s+"""), " ")?.trim()
+            val seriesPlotClean = remember(info.plot) { info.plot?.takeIf { it.isNotBlank() }?.replace(Regex("""\s+"""), " ")?.trim() }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

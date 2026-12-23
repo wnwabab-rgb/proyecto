@@ -255,15 +255,14 @@ fun DOneShell(
     }
     var settingsReturnSection by remember { mutableStateOf(MainSection.HOME) }
     val exitSettingsToMenu: () -> Unit = {
+        sideMenuStartInSettings = false
+        sideMenuOpen = false
         if (settingsOpenedFromHub) {
+            settingsOpenedFromHub = false
             inHub = true
-            sideMenuStartInSettings = true
-            sideMenuOpen = true
         } else {
-            restoreFocus = false
+            restoreFocus = true
             onSelectSection(settingsReturnSection)
-            sideMenuStartInSettings = true
-            sideMenuOpen = true
         }
     }
     var myListEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
@@ -806,8 +805,20 @@ fun DOneShell(
             RemoteShortcutAction.OPEN_SEARCH -> openShortcutSection(MainSection.SEARCH)
             RemoteShortcutAction.OPEN_SETTINGS -> {
                 if (playerMode == PlayerMode.FULLSCREEN) exitPlayer()
-                sideMenuStartInSettings = true
-                sideMenuOpen = true
+                if (inHub) settingsOpenedFromHub = true
+                else if (selectedSection != MainSection.SETTINGS) {
+                    settingsOpenedFromHub = false
+                    settingsReturnSection = selectedSection
+                }
+                sideMenuStartInSettings = false
+                sideMenuOpen = false
+                inHub = false
+                extraTab = null
+                settingsStart = app.done.dynamic.features.shell.components.SettingsStart(
+                    app.done.dynamic.features.shell.components.SettingsGroup.APP.ordinal,
+                    false,
+                )
+                onSelectSection(MainSection.SETTINGS)
             }
             RemoteShortcutAction.OPEN_PROFILE_SWITCHER -> {
                 if (playerMode == PlayerMode.FULLSCREEN) exitPlayer()
@@ -1202,8 +1213,15 @@ fun DOneShell(
                     },
                     onOpenSettings = {
                         settingsOpenedFromHub = true
-                        sideMenuStartInSettings = true
-                        sideMenuOpen = true
+                        sideMenuStartInSettings = false
+                        sideMenuOpen = false
+                        extraTab = null
+                        inHub = false
+                        settingsStart = app.done.dynamic.features.shell.components.SettingsStart(
+                            app.done.dynamic.features.shell.components.SettingsGroup.APP.ordinal,
+                            false,
+                        )
+                        onSelectSection(MainSection.SETTINGS)
                     },
                     onSwitchProfile = onSwitchProfile,
                     onExitApp = { showExit = true },
@@ -1309,8 +1327,19 @@ fun DOneShell(
                     onSelectExtraTab = { tab -> extraTab = tab },
                     modifier = Modifier.weight(1f),
                     onOpenSettingsDirect = {
-                        sideMenuStartInSettings = true
-                        sideMenuOpen = true
+                        if (selectedSection != MainSection.SETTINGS) {
+                            settingsOpenedFromHub = false
+                            settingsReturnSection = selectedSection
+                        }
+                        sideMenuStartInSettings = false
+                        sideMenuOpen = false
+                        extraTab = null
+                        inHub = false
+                        settingsStart = app.done.dynamic.features.shell.components.SettingsStart(
+                            app.done.dynamic.features.shell.components.SettingsGroup.APP.ordinal,
+                            false,
+                        )
+                        onSelectSection(MainSection.SETTINGS)
                     },
                     preferEntryHookOnDown = (selectedSection == MainSection.MOVIES && openedMovie != null) ||
                         (selectedSection == MainSection.SERIES && openedSeries != null),
@@ -2045,6 +2074,18 @@ fun DOneShell(
                     radioStations = radioChannels,
                     radioFavoriteIds = liveFavoriteIds,
                     onSelectRadioStation = if (radioChannels.size > 1) { { st -> liveVm.watchFullscreen(st, radioChannels) } } else null,
+                    skipTmdbId = if (zapSource == MainSection.SERIES && playingSeries != null) {
+                        remember(playingSeries?.id, playingSeries?.name) {
+                            val fromOtv = app.done.dynamic.core.parser.OtvMetadataStore
+                                .findForItem(null, playingSeries?.name, "series")
+                                ?.tmdbId?.trim()?.toIntOrNull()
+                            fromOtv ?: seriesVm.selectedSeriesMeta.value
+                                ?.takeIf { it.seriesId == playingSeries?.id }
+                                ?.cache?.tmdbId
+                        }
+                    } else null,
+                    skipSeason = if (zapSource == MainSection.SERIES) currentPlayingEpisode?.seasonNumber else null,
+                    skipEpisode = if (zapSource == MainSection.SERIES) currentPlayingEpisode?.episodeNumber else null,
                     modifier = Modifier.fillMaxSize().padding(horizontal = safeH, vertical = safeV),
                 )
 

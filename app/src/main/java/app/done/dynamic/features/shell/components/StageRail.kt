@@ -531,7 +531,7 @@ internal fun DOneSideMenuDrawer(
                     icon = DOneIcon.GEAR,
                     label = "Configuración",
                     active = extraTab == null && (selected == MainSection.SETTINGS || selected == MainSection.MORE),
-                    onClick = { inSettingsSubmenu = true },
+                    onClick = { onOpenSettingsGroup(SettingsGroup.APP.ordinal, false) },
                     modifier = Modifier.focusRequester(configItemFocus),
                 )
                 SideMenuItem(

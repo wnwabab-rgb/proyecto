@@ -868,13 +868,17 @@ fun LiveScreen(
                     Spacer(Modifier.height(10.mpx))
                 }
                 if (channels.itemCount == 0) {
-                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        app.done.dynamic.features.categorylock.CategoryEmptyState(
-                            if (selectedItem?.sealed == true) stringResource(R.string.content_category_locked_placeholder) else if (searchQuery.isNotBlank()) stringResource(R.string.content_no_channels_found, searchQuery.trim()) else stringResource(R.string.content_no_channels_here),
-                            sealed = selectedItem?.sealed == true, pinFocus = firstItemFocus, horizontalAlignment = Alignment.CenterHorizontally,
-                            onEnterPin = { selectedItem?.let { listPin.askedFromList(); lockVm.open(app.done.dynamic.core.model.MediaType.LIVE, it.key) } },
-                            onNavigateLeft = { openCategories() }.takeIf { lockedKey == null },
-                        )
+                    if (channels.loadState.refresh is androidx.paging.LoadState.NotLoading || selectedItem?.sealed == true) {
+                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            app.done.dynamic.features.categorylock.CategoryEmptyState(
+                                if (selectedItem?.sealed == true) stringResource(R.string.content_category_locked_placeholder) else if (searchQuery.isNotBlank()) stringResource(R.string.content_no_channels_found, searchQuery.trim()) else stringResource(R.string.content_no_channels_here),
+                                sealed = selectedItem?.sealed == true, pinFocus = firstItemFocus, horizontalAlignment = Alignment.CenterHorizontally,
+                                onEnterPin = { selectedItem?.let { listPin.askedFromList(); lockVm.open(app.done.dynamic.core.model.MediaType.LIVE, it.key) } },
+                                onNavigateLeft = { openCategories() }.takeIf { lockedKey == null },
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.fillMaxWidth().weight(1f))
                     }
                 } else {
                     // The list clips whatever is drawn outside it, which cut the focused row's 44 px glow.
