@@ -27,7 +27,11 @@ private val PlusJakartaSansFamily = FontFamily(
     variableFont(R.font.plus_jakarta_sans_variable, FontWeight.ExtraBold),
 )
 
-fun AppFontFamily.asComposeFamily(): FontFamily = PlusJakartaSansFamily
+fun AppFontFamily.asComposeFamily(): FontFamily = when (this) {
+    AppFontFamily.SYSTEM_SANS -> FontFamily.SansSerif
+    AppFontFamily.MONOSPACE -> FontFamily.Monospace
+    else -> PlusJakartaSansFamily
+}
 
 /** Android/mpv equivalents used by subtitle renderers outside Compose typography. */
 fun AppFontFamily.asAndroidTypeface(context: android.content.Context): android.graphics.Typeface = when (this) {

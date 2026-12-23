@@ -907,7 +907,7 @@ fun SettingsScreen(
         val appRows = categories.getOrNull(SettingsGroup.APP.ordinal)?.second.orEmpty()
         StageSettingsPage(
             panel = panel,
-            group = stringResource(R.string.common_nav_settings),
+            group = "", 
             count = "",
             searchQuery = searchQuery,
             onSearchQuery = { searchQuery = it },

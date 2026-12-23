@@ -783,19 +783,7 @@ fun EpgScreen(
                     // Single unified transparent Guide design (legacy 3 header styles removed).
                     if (liveMode && !transparentOverlay) StageTool(text = stringResource(R.string.content_live_list_view), icon = DOneIcon.LIST, onClick = onListView)
                 }
-                if (searchOpen || query.isNotEmpty()) {
-                    StageSearchField(
-                        query = query, onQueryChange = vm::setQuery,
-                        placeholder = "Buscar canal o programa",
-                        modifier = Modifier.width(280.mpx).focusRequester(searchFocus)
-                            .onFocusChanged {
-                                if (it.hasFocus) searchHadFocus = true
-                                else if (searchHadFocus && query.isEmpty()) { searchHadFocus = false; searchOpen = false }
-                            },
-                    )
-                } else {
-                    StageTool(text = null, icon = DOneIcon.SEARCH, onClick = { searchOpen = true })
-                }
+                LaunchedEffect(Unit) { if (query.isNotEmpty()) vm.setQuery("") }
             }
 
             if (query.trim().length >= 2 && (programmeSearching || programmeHits.isNotEmpty())) {

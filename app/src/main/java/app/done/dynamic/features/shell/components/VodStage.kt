@@ -798,11 +798,15 @@ internal fun VodGenresSidebar(
     onLongSelect: (Int) -> Unit,
     onNavigateRight: () -> Unit,
     onNavigateLeft: () -> Unit = onNavigateRight,
+    searchQuery: String = "",
+    onSearchQueryChange: ((String) -> Unit)? = null,
+    searchPlaceholder: String = "Buscar",
     modifier: Modifier = Modifier,
 ) {
     val accent = stageAccent.accent
     val rowFocusers = remember(entries.size) { List(entries.size) { FocusRequester() } }
     val safeSelected = selectedIndex.coerceIn(0, (entries.size - 1).coerceAtLeast(0))
+    var searchEditing by remember { mutableStateOf(false) }
     // Todas las peliculas/series y Agregados recientemente no cuentan como genero:
     // el encabezado GENEROS aparece recien antes del primer genero/carpeta real.
     val firstGenreIndex = remember(entries) {
@@ -851,7 +855,7 @@ internal fun VodGenresSidebar(
                         }
                     }
                     onExit = {
-                        if (requestedFocusDirection == FocusDirection.Left) {
+                        if (requestedFocusDirection == FocusDirection.Left && !searchEditing) {
                             cancelFocusChange()
                             onNavigateLeft()
                         }
@@ -859,6 +863,30 @@ internal fun VodGenresSidebar(
                 }
                 .focusGroup(),
         ) {
+            if (onSearchQueryChange != null) {
+                app.done.dynamic.ui.stage.StageSearchField(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    placeholder = searchPlaceholder,
+                    height = 46.mpx,
+                    radius = 12.mpx,
+                    horizontalPadding = 14.mpx,
+                    onEditingChange = { searchEditing = it },
+                    onSearchSubmitted = { onNavigateRight() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.mpx, end = 16.mpx, top = 6.mpx, bottom = 10.mpx)
+                        .onPreviewKeyEvent { e ->
+                            if (!searchEditing && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) {
+                                when (e.key) {
+                                    androidx.compose.ui.input.key.Key.DirectionRight -> { onNavigateRight(); true }
+                                    androidx.compose.ui.input.key.Key.DirectionLeft -> { onNavigateLeft(); true }
+                                    else -> false
+                                }
+                            } else false
+                        },
+                )
+            }
             androidx.compose.foundation.lazy.LazyColumn(
                 state = listState,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(

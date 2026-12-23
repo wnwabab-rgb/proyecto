@@ -256,29 +256,35 @@ fun StageSettingsPage(
         BoxWithConstraints(modifier.fillMaxSize().background(Color.Black)) {
             // The 1920 px design frame as fractions of the real width, so other zooms reflow.
             val w = maxWidth / 1920f
-            Row(
-                Modifier.fillMaxWidth().padding(start = w * 64, end = w * 64, top = 24.mpx).height(56.mpx),
-                horizontalArrangement = Arrangement.spacedBy(16.mpx),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            val showPageHeader = group.isNotBlank() || count.isNotBlank() || tools != null
+            if (showPageHeader) {
                 Row(
-                    // A long path shortens before it pushes the tools and the search off the band.
-                    Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                    Modifier.fillMaxWidth().padding(start = w * 64, end = w * 64, top = 24.mpx).height(56.mpx),
+                    horizontalArrangement = Arrangement.spacedBy(16.mpx),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // v154: titulo limpio y proporcionado sin el prefijo gigante "Configuracion >".
-                    Text(group, style = stageText(30, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(count, style = stageText(16, 600), color = StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.mpx))
+                    Row(
+                        Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(14.mpx),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(group, style = stageText(30, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (count.isNotBlank()) {
+                            Text(count, style = stageText(16, 600), color = StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.mpx))
+                        }
+                    }
+                    if (tools != null) Row(horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically, content = tools)
                 }
-                if (tools != null) Row(horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically, content = tools)
-                // v155: barra de busqueda en Configuracion removida.
             }
             val help = panel.help
             val editor = panel.editor
             val showRightPanel = editor != null || panelTop != null || help?.extra != null
             val contentW = if (showRightPanel) w * 1060 else w * 1792
-            val rowsTop = if (toolbar != null) 182.mpx else 98.mpx
+            val rowsTop = when {
+                toolbar != null -> if (showPageHeader) 182.mpx else 98.mpx
+                showPageHeader -> 98.mpx
+                else -> 12.mpx
+            }
             if (toolbar != null) {
                 Row(
                     Modifier.padding(start = w * 50, top = 98.mpx).width(contentW).height(76.mpx).padding(horizontal = 6.mpx),

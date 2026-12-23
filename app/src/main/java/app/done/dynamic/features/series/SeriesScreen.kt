@@ -778,7 +778,7 @@ private fun SeriesGrid(
                         },
                         onLongSelect = onCategoryLongSelect,
                         onNavigateRight = {
-                            if (series.itemCount > 0 || selectedItem?.sealed == true) {
+                            if (series.itemCount > 0 || selectedItem?.sealed == true || searchQuery.isNotBlank()) {
                                 scope.launch {
                                     if (series.itemCount > 0) {
                                         scrollToIndex(0)
@@ -801,8 +801,11 @@ private fun SeriesGrid(
                                 }
                             }
                         },
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = vm::setSearchQuery,
+                        searchPlaceholder = "Buscar series",
                         onNavigateLeft = {
-                            if (series.itemCount > 0 || selectedItem?.sealed == true) {
+                            if (series.itemCount > 0 || selectedItem?.sealed == true || searchQuery.isNotBlank()) {
                                 scope.launch {
                                     if (series.itemCount > 0) {
                                         scrollToIndex(0)

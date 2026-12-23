@@ -754,7 +754,7 @@ fun MoviesScreen(
                         },
                         onLongSelect = onCategoryLongSelect,
                         onNavigateRight = {
-                            if (movies.itemCount > 0 || selectedItem?.sealed == true) {
+                            if (movies.itemCount > 0 || selectedItem?.sealed == true || searchQuery.isNotBlank()) {
                                 scope.launch {
                                     if (movies.itemCount > 0) {
                                         scrollToIndex(0)
@@ -777,8 +777,11 @@ fun MoviesScreen(
                                 }
                             }
                         },
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = vm::setSearchQuery,
+                        searchPlaceholder = "Buscar películas",
                         onNavigateLeft = {
-                            if (movies.itemCount > 0 || selectedItem?.sealed == true) {
+                            if (movies.itemCount > 0 || selectedItem?.sealed == true || searchQuery.isNotBlank()) {
                                 scope.launch {
                                     if (movies.itemCount > 0) {
                                         scrollToIndex(0)
