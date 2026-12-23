@@ -797,16 +797,13 @@ internal fun VodGenresSidebar(
     onSelect: (Int) -> Unit,
     onLongSelect: (Int) -> Unit,
     onNavigateRight: () -> Unit,
-    onNavigateLeft: () -> Unit = onNavigateRight,
-    searchQuery: String = "",
-    onSearchQueryChange: ((String) -> Unit)? = null,
-    searchPlaceholder: String = "Buscar",
+    onNavigateLeft: () -> Unit = {},
+    autoFocusOnMount: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val accent = stageAccent.accent
     val rowFocusers = remember(entries.size) { List(entries.size) { FocusRequester() } }
     val safeSelected = selectedIndex.coerceIn(0, (entries.size - 1).coerceAtLeast(0))
-    var searchEditing by remember { mutableStateOf(false) }
     // Todas las peliculas/series y Agregados recientemente no cuentan como genero:
     // el encabezado GENEROS aparece recien antes del primer genero/carpeta real.
     val firstGenreIndex = remember(entries) {
@@ -824,8 +821,10 @@ internal fun VodGenresSidebar(
             val li = listIndexOf(safeSelected)
             val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == li }
             if (!visible) runCatching { listState.scrollToItem(li) }
-            androidx.compose.runtime.withFrameNanos { }
-            runCatching { rowFocusers[safeSelected].requestFocus() }
+            if (autoFocusOnMount) {
+                androidx.compose.runtime.withFrameNanos { }
+                runCatching { rowFocusers[safeSelected].requestFocus() }
+            }
         }
     }
     LaunchedEffect(focusRowIndex) {
@@ -855,38 +854,13 @@ internal fun VodGenresSidebar(
                         }
                     }
                     onExit = {
-                        if (requestedFocusDirection == FocusDirection.Left && !searchEditing) {
+                        if (requestedFocusDirection == FocusDirection.Left) {
                             cancelFocusChange()
-                            onNavigateLeft()
                         }
                     }
                 }
                 .focusGroup(),
         ) {
-            if (onSearchQueryChange != null) {
-                app.done.dynamic.ui.stage.StageSearchField(
-                    query = searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    placeholder = searchPlaceholder,
-                    height = 46.mpx,
-                    radius = 12.mpx,
-                    horizontalPadding = 14.mpx,
-                    onEditingChange = { searchEditing = it },
-                    onSearchSubmitted = { onNavigateRight() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 18.mpx, end = 16.mpx, top = 6.mpx, bottom = 10.mpx)
-                        .onPreviewKeyEvent { e ->
-                            if (!searchEditing && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) {
-                                when (e.key) {
-                                    androidx.compose.ui.input.key.Key.DirectionRight -> { onNavigateRight(); true }
-                                    androidx.compose.ui.input.key.Key.DirectionLeft -> { onNavigateLeft(); true }
-                                    else -> false
-                                }
-                            } else false
-                        },
-                )
-            }
             androidx.compose.foundation.lazy.LazyColumn(
                 state = listState,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -936,7 +910,7 @@ internal fun VodGenresSidebar(
                                 idle = Modifier,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(60.mpx)
+                                    .height(52.mpx)
                                     .focusRequester(rowFocusers[idx])
                                     .onFocusChanged { if (it.hasFocus) onRowFocus(idx) }
                                     .onPreviewKeyEvent { e ->
@@ -946,10 +920,7 @@ internal fun VodGenresSidebar(
                                                 onNavigateRight()
                                                 true
                                             }
-                                            androidx.compose.ui.input.key.Key.DirectionLeft -> {
-                                                onNavigateLeft()
-                                                true
-                                            }
+                                            androidx.compose.ui.input.key.Key.DirectionLeft -> true
                                             androidx.compose.ui.input.key.Key.Menu -> {
                                                 onLongSelect(idx)
                                                 true
@@ -968,7 +939,7 @@ internal fun VodGenresSidebar(
                                 ) {
                                     Text(
                                         text = entry.label,
-                                        style = stageText(21.5f, if (isSelected || focused) 700 else 500),
+                                        style = stageText(19.5f, if (isSelected || focused) 700 else 500),
                                         color = when {
                                             focused -> Color.White
                                             isSelected -> accent

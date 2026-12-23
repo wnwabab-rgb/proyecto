@@ -362,7 +362,7 @@ private fun SeriesGrid(
     var sheetHadFocus by remember { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
     val sortFocus = remember { FocusRequester() }
-    val categoriesVisible = lockedKey == null && (!cinematic || categoriesOpen)
+    val categoriesVisible = lockedKey == null
     val railCounts by (if (categoriesVisible) vm.railCounts else remember { kotlinx.coroutines.flow.MutableStateFlow(emptyMap<LiveKey, Int>()) })
         .collectAsStateWithLifecycle()
     val catListState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -547,7 +547,7 @@ private fun SeriesGrid(
         else sheetHadFocus = false
     }
     // CH± in the categories moves the highlight only; OK picks.
-    var catFocusIndex by remember { mutableStateOf<Int?>(null) }
+    val catFocusRef = remember { arrayOfNulls<Int>(1) }
     val categoriesModifier = Modifier
         .onFocusChanged {
             railPaneFocused = it.hasFocus
@@ -565,8 +565,8 @@ private fun SeriesGrid(
             downSkip = chNavDownSkip,
             isFocused = { railPaneFocused },
             lastIndex = { railItems.size - 1 },
-            currentTargetIndex = { catFocusIndex ?: selectedIndex },
-            onJumpToIndex = { idx -> catFocusIndex = idx; railFocusRow = idx },
+            currentTargetIndex = { catFocusRef[0] ?: selectedIndex },
+            onJumpToIndex = { idx -> catFocusRef[0] = idx; railFocusRow = idx },
         )
     var pendingFirstForKey by remember { mutableStateOf<LiveKey?>(null) }
     var pendingPrevFirstId by remember { mutableStateOf<Long?>(null) }
@@ -586,7 +586,7 @@ private fun SeriesGrid(
         val heroShow = savedId?.let { id -> series.itemSnapshotList.items.firstOrNull { it.id == id } } ?: settledFirst
         if (savedId == null) scrollToIndex(0)
         vm.onSeriesFocused(heroShow)
-        if (!categoriesOpen) {
+        if (!railPaneFocused) {
             withFrameNanos { }
             if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
                 withFrameNanos { }
@@ -597,8 +597,8 @@ private fun SeriesGrid(
         pendingPrevFirstId = null
     }
     // Keep hero plot synchronized whenever a new category's first item finishes loading while GÉNEROS is open.
-    LaunchedEffect(categoriesOpen, selectedKey, firstSnapshotSeriesId, seriesRefreshState) {
-        if (!categoriesOpen || seriesRefreshState !is androidx.paging.LoadState.NotLoading) return@LaunchedEffect
+    LaunchedEffect(railPaneFocused, selectedKey, firstSnapshotSeriesId, seriesRefreshState) {
+        if (!railPaneFocused || seriesRefreshState !is androidx.paging.LoadState.NotLoading) return@LaunchedEffect
         val items = series.itemSnapshotList.items
         if (items.isEmpty()) return@LaunchedEffect
         val curId = selectedSeries?.id
@@ -619,7 +619,7 @@ private fun SeriesGrid(
         }
         if (item?.sealed == true) {
             lockVm.open(app.done.dynamic.core.model.MediaType.SERIES, item.key)
-        } else if (categoriesOpen) {
+        } else if (cinematic && lockedKey == null) {
             // Keep Categories open and focus pinned on the selected category while showing the grid behind it!
             railFocusRow = idx
         }
@@ -721,7 +721,7 @@ private fun SeriesGrid(
     // found nothing here may be in another category), but not while typing, where ◀ moves the cursor.
     // A locked category's Enter PIN opens them the same way.
     var searchEditing by remember { mutableStateOf(false) }
-    fun openCategories() { if (cinematic) categoriesOpen = true else runCatching { railFocus.requestFocus() } }
+    fun openCategories() { if (lockedKey == null) runCatching { railFocus.requestFocus() } }
     val searchLeft = Modifier.onDpadLeft({ !searchEditing && lockedKey == null }) { openCategories() }
     val listPin = app.done.dynamic.features.categorylock.rememberListPinFocus(series.itemCount, firstItemFocus, { scrollToIndex(0) }) { focusTitles() }
     val sealed = selectedItem?.sealed == true
@@ -740,9 +740,10 @@ private fun SeriesGrid(
             val heroTop = 76.mpx
             val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 304.mpx
             val toolTop = heroTop + heroH
-            val dockedGenresOpen = categoriesOpen && lockedKey == null
+            val dockedGenresOpen = lockedKey == null
             Row(Modifier.fillMaxSize()) {
                 if (dockedGenresOpen) {
+                    LaunchedEffect(Unit) { if (searchQuery.isNotEmpty()) vm.setSearchQuery("") }
                     app.done.dynamic.features.shell.components.VodGenresSidebar(
                         entries = categoryEntries,
                         selectedIndex = selectedIndex,
@@ -750,26 +751,16 @@ private fun SeriesGrid(
                         focusRequester = railFocus,
                         focusRowIndex = railFocusRow,
                         onRowFocused = { railFocusRow = null },
-                        onRowFocus = { catFocusIndex = it },
+                        onRowFocus = { catFocusRef[0] = it },
+                        autoFocusOnMount = false,
                         onSelect = { idx ->
                             val item = railItems.getOrNull(idx)
                             if (item != null && !item.sealed && item.key == selectedKey && series.itemCount > 0) {
-                                scope.launch {
-                                    scrollToIndex(0)
-                                    val first = if (series.itemCount > 0) runCatching { series.peek(0) }.getOrNull() else null
-                                    (first ?: series.itemSnapshotList.items.firstOrNull())?.let { vm.onSeriesFocused(it) }
-                                    withFrameNanos { }
-                                    runCatching { firstItemFocus.requestFocus() }
-                                    categoriesOpen = false
-                                    repeat(14) { frame ->
+                                if (!focusCurrentTitle()) {
+                                    scope.launch {
+                                        scrollToIndex(0)
                                         withFrameNanos { }
-                                        if (!gridPaneFocused) {
-                                            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
-                                                runCatching { gridSelFocus.requestFocus() }
-                                            }
-                                        } else if (frame >= 3) {
-                                            return@launch
-                                        }
+                                        runCatching { firstItemFocus.requestFocus() }
                                     }
                                 }
                             } else {
@@ -778,58 +769,20 @@ private fun SeriesGrid(
                         },
                         onLongSelect = onCategoryLongSelect,
                         onNavigateRight = {
-                            if (series.itemCount > 0 || selectedItem?.sealed == true || searchQuery.isNotBlank()) {
-                                scope.launch {
-                                    if (series.itemCount > 0) {
-                                        scrollToIndex(0)
-                                        val first = runCatching { series.peek(0) }.getOrNull() ?: series.itemSnapshotList.items.firstOrNull()
-                                        first?.let { vm.onSeriesFocused(it) }
-                                    }
-                                    withFrameNanos { }
-                                    runCatching { firstItemFocus.requestFocus() }
-                                    categoriesOpen = false
-                                    repeat(14) { frame ->
+                            if (series.itemCount > 0 || selectedItem?.sealed == true) {
+                                if (!focusCurrentTitle()) {
+                                    scope.launch {
                                         withFrameNanos { }
-                                        if (!gridPaneFocused) {
-                                            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
-                                                runCatching { gridSelFocus.requestFocus() }
-                                            }
-                                        } else if (frame >= 3) {
-                                            return@launch
+                                        if (!runCatching { gridSelFocus.requestFocus() }.getOrDefault(false)) {
+                                            runCatching { firstItemFocus.requestFocus() }
                                         }
                                     }
                                 }
                             }
                         },
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = vm::setSearchQuery,
-                        searchPlaceholder = "Buscar series",
-                        onNavigateLeft = {
-                            if (series.itemCount > 0 || selectedItem?.sealed == true || searchQuery.isNotBlank()) {
-                                scope.launch {
-                                    if (series.itemCount > 0) {
-                                        scrollToIndex(0)
-                                        val first = runCatching { series.peek(0) }.getOrNull() ?: series.itemSnapshotList.items.firstOrNull()
-                                        first?.let { vm.onSeriesFocused(it) }
-                                    }
-                                    withFrameNanos { }
-                                    runCatching { firstItemFocus.requestFocus() }
-                                    categoriesOpen = false
-                                    repeat(14) { frame ->
-                                        withFrameNanos { }
-                                        if (!gridPaneFocused) {
-                                            if (!runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)) {
-                                                runCatching { gridSelFocus.requestFocus() }
-                                            }
-                                        } else if (frame >= 3) {
-                                            return@launch
-                                        }
-                                    }
-                                }
-                            }
-                        },
+                        onNavigateLeft = {},
                         modifier = categoriesModifier
-                            .width(400.mpx)
+                            .width(320.mpx)
                             .fillMaxHeight(),
                     )
                 }
@@ -989,8 +942,8 @@ private fun SeriesGrid(
                                                     Key.DirectionLeft -> {
                                                         if (index % columns == 0) {
                                                             val now = android.os.SystemClock.uptimeMillis()
-                                                            if (pendingVerticalTarget < 0 && now - lastVerticalStepMs > 280L) {
-                                                                categoriesOpen = true
+                                                            if (pendingVerticalTarget < 0 && now - lastVerticalStepMs > 280L && lockedKey == null) {
+                                                                runCatching { railFocus.requestFocus() }
                                                             }
                                                             true
                                                         } else false
@@ -1055,7 +1008,7 @@ private fun SeriesGrid(
                     focusRequester = railFocus,
                     focusRowIndex = railFocusRow,
                     onRowFocused = { railFocusRow = null },
-                    onRowFocus = { catFocusIndex = it },
+                    onRowFocus = { catFocusRef[0] = it },
                     modifier = categoriesModifier
                         .padding(start = margin, top = top, bottom = 24.mpx)
                         .width(colW)
