@@ -1064,11 +1064,17 @@ internal fun VideoPlayerGroupRows(
                     SECTION_LANGUAGES -> {
         val quickAudioLangs = remember { listOf("", "es", "en") }
         val quickSubLangs = remember { listOf("", "es", "en") }
-        fun quickLangDisplay(code: String, isSub: Boolean): String = when {
-            code.isBlank() -> if (isSub) stringResource(R.string.common_off) else stringResource(R.string.settings_none_auto)
-            code.startsWith("es", ignoreCase = true) -> "Español"
-            code.startsWith("en", ignoreCase = true) -> "English"
-            else -> langName(code)
+        val audioLangLabel = when {
+            audioLang.isBlank() -> stringResource(R.string.settings_none_auto)
+            audioLang.startsWith("es", ignoreCase = true) -> "Español"
+            audioLang.startsWith("en", ignoreCase = true) -> "English"
+            else -> langName(audioLang)
+        }
+        val subLangLabel = when {
+            subLang.isBlank() -> stringResource(R.string.common_off)
+            subLang.startsWith("es", ignoreCase = true) -> "Español"
+            subLang.startsWith("en", ignoreCase = true) -> "English"
+            else -> langName(subLang)
         }
         fun stepQuickLang(current: String, options: List<String>, delta: Int, apply: (String) -> Unit) {
             val normalized = when {
@@ -1083,7 +1089,7 @@ internal fun VideoPlayerGroupRows(
             icon = DOneIcon.AUDIO,
             title = stringResource(R.string.settings_preferred_audio_language),
             desc = null,
-            value = SettingValue.Stepper(quickLangDisplay(audioLang, isSub = false)),
+            value = SettingValue.Stepper(audioLangLabel),
             onStep = { d -> stepQuickLang(audioLang, quickAudioLangs, d, vm::setPreferredAudioLang) },
             onClick = { stepQuickLang(audioLang, quickAudioLangs, 1, vm::setPreferredAudioLang) },
             help = null,
@@ -1092,7 +1098,7 @@ internal fun VideoPlayerGroupRows(
             icon = DOneIcon.SUBTITLE,
             title = stringResource(R.string.settings_preferred_subtitle_language),
             desc = null,
-            value = SettingValue.Stepper(quickLangDisplay(subLang, isSub = true)),
+            value = SettingValue.Stepper(subLangLabel),
             onStep = { d -> stepQuickLang(subLang, quickSubLangs, d, vm::setPreferredSubLang) },
             onClick = { stepQuickLang(subLang, quickSubLangs, 1, vm::setPreferredSubLang) },
             help = null,
