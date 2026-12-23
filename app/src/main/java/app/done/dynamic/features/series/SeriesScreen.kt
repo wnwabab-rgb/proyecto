@@ -905,7 +905,7 @@ private fun SeriesGrid(
                         }
                     }
                     if (series.itemCount == 0) {
-                        if (seriesRefreshState is LoadState.NotLoading || sealed) {
+                        if (seriesRefreshState is androidx.paging.LoadState.NotLoading || sealed) {
                             app.done.dynamic.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
                         }
                     } else {
@@ -1092,7 +1092,7 @@ private fun SeriesGrid(
                     layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
                 }
                 if (series.itemCount == 0) {
-                    if (seriesRefreshState is LoadState.NotLoading || sealed) {
+                    if (seriesRefreshState is androidx.paging.LoadState.NotLoading || sealed) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             app.done.dynamic.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, horizontalAlignment = Alignment.CenterHorizontally, onNavigateLeft = { openCategories() }.takeIf { lockedKey == null })
                         }

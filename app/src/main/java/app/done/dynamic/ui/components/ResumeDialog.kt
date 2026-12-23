@@ -85,7 +85,7 @@ fun ResumeDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     StageButton(
-                        label = stringResource(R.string.common_resume),
+                        text = stringResource(R.string.common_resume),
                         onClick = onResume,
                         height = 54.mpx,
                         textSize = 19,
@@ -93,7 +93,7 @@ fun ResumeDialog(
                         modifier = Modifier.focusRequester(resumeFocus),
                     )
                     StageButton(
-                        label = stringResource(R.string.common_start_over),
+                        text = stringResource(R.string.common_start_over),
                         onClick = onStartOver,
                         height = 54.mpx,
                         textSize = 19,

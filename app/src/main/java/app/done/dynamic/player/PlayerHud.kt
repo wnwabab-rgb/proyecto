@@ -378,6 +378,7 @@ fun PlayerHud(
         }
     }
     val forceShow = error != null || dialog != HudDialog.NONE
+    val showSkipPill = visibleIntro != null && !controlsVisible && !showNextCard && dialog == HudDialog.NONE && !inert
     BackHandler(enabled = showSkipPill && !forceShow) {
         visibleIntro?.let { dismissedIntroStarts = dismissedIntroStarts + it.startMs }
     }
@@ -424,7 +425,6 @@ fun PlayerHud(
     var engineFlash by remember { mutableIntStateOf(0) }
     LaunchedEffect(engineFlash) { if (engineFlash > 0) { delay(1800); engineMsg = null } }
 
-    val showSkipPill = visibleIntro != null && !controlsVisible && !showNextCard && dialog == HudDialog.NONE && !inert
 
     // Simplified Decoder labels (Hardware / Software — never shows EXO or MPV)
     val decoderLabel: String? = when {

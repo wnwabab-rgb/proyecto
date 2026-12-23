@@ -882,7 +882,7 @@ fun MoviesScreen(
                         }
                     }
                     if (movies.itemCount == 0) {
-                        if (moviesRefreshState is LoadState.NotLoading || sealed) {
+                        if (moviesRefreshState is androidx.paging.LoadState.NotLoading || sealed) {
                             app.done.dynamic.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
                         }
                     } else {
@@ -1075,7 +1075,7 @@ fun MoviesScreen(
                     layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
                 }
                 if (movies.itemCount == 0) {
-                    if (moviesRefreshState is LoadState.NotLoading || sealed) {
+                    if (moviesRefreshState is androidx.paging.LoadState.NotLoading || sealed) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             app.done.dynamic.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, horizontalAlignment = Alignment.CenterHorizontally, onNavigateLeft = { openCategories() }.takeIf { lockedKey == null })
                         }
