@@ -910,7 +910,7 @@ internal fun VodGenresSidebar(
                                 idle = Modifier,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(52.mpx)
+                                    .height(54.mpx)
                                     .focusRequester(rowFocusers[idx])
                                     .onFocusChanged { if (it.hasFocus) onRowFocus(idx) }
                                     .onPreviewKeyEvent { e ->
@@ -939,7 +939,7 @@ internal fun VodGenresSidebar(
                                 ) {
                                     Text(
                                         text = entry.label,
-                                        style = stageText(19.5f, if (isSelected || focused) 700 else 500),
+                                        style = stageText(22.5f, if (isSelected || focused) 700 else 500),
                                         color = when {
                                             focused -> Color.White
                                             isSelected -> accent
@@ -960,7 +960,7 @@ internal fun VodGenresSidebar(
                                         entry.count?.let { cnt ->
                                             Text(
                                                 text = app.done.dynamic.ui.components.formatCount(cnt),
-                                                style = stageText(16.5f, 700),
+                                                style = stageText(17.5f, 700),
                                                 color = when {
                                                     focused -> Color.White.copy(alpha = 0.85f)
                                                     isSelected -> accent.copy(alpha = 0.85f)

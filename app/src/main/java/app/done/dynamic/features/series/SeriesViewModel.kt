@@ -1722,7 +1722,7 @@ class SeriesViewModel(
         private const val GRID_DWELL_MS = 1_000L
         private val defaultRail = listOf(
             LiveRailItem(LiveKey.All),
-            LiveRailItem(RECENT_14_DAYS_LIVE_KEY, title = "Agregados recientemente", icon = DOneIcon.SPARKLE),
+            LiveRailItem(RECENT_14_DAYS_LIVE_KEY, title = "Recientes", icon = DOneIcon.SPARKLE),
             LiveRailItem(LiveKey.Favorites, icon = DOneIcon.FAVORITE),
         )
     }

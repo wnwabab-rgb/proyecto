@@ -209,7 +209,7 @@ private class OkHttpNewPipeDownloader(
     }
 }
 
-private object NewPipeTrailerEngine {
+internal object NewPipeTrailerEngine {
     @Volatile private var initialized = false
     private val youtubeIdRegex = Regex("""(?:[?&]v=|youtu\.be/|shorts/|embed/)([A-Za-z0-9_-]{11})""")
     private val trailingYearRegex = Regex("""\s*[\(\[]\s*(?:19|20)\d{2}\s*[\)\]]\s*$""")
@@ -389,6 +389,41 @@ private object NewPipeTrailerEngine {
 
     suspend fun resolve(videoId: String, maxHeight: Int = 1080): Pair<List<HardwareTrailerStream>, String?> = withContext(Dispatchers.IO) {
         resolveBlocking(videoId, maxHeight = maxHeight, tagPrefix = "NPE")
+    }
+
+    /** Resolves a YouTube Live (or video) URL from an M3U channel into a direct HLS/progressive stream URL. */
+    suspend fun resolveYouTubeLiveStreamUrl(rawUrl: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureInit()
+            val info = StreamInfo.getInfo(ServiceList.YouTube, rawUrl.trim())
+            val hls = info.hlsUrl?.trim()?.takeIf { it.startsWith("http") }
+            if (hls != null) {
+                app.done.dynamic.features.diagnostics.UserActionTracker.record("YT_LIVE", "OK_HLS")
+                return@runCatching hls
+            }
+            val dash = info.dashMpdUrl?.trim()?.takeIf { it.startsWith("http") }
+            if (dash != null) {
+                app.done.dynamic.features.diagnostics.UserActionTracker.record("YT_LIVE", "OK_DASH")
+                return@runCatching dash
+            }
+            val muxed = info.videoStreams.orEmpty()
+                .filter { v ->
+                    v.isUrl && v.content.startsWith("http") &&
+                        parseHeight(v.resolution) in 1..1080
+                }
+                .maxWithOrNull(compareBy<org.schabi.newpipe.extractor.stream.VideoStream> { parseHeight(it.resolution) }.thenBy { it.bitrate })
+            if (muxed != null) {
+                app.done.dynamic.features.diagnostics.UserActionTracker.record("YT_LIVE", "OK_MUXED")
+                return@runCatching muxed.content
+            }
+            app.done.dynamic.features.diagnostics.UserActionTracker.record("YT_LIVE", "EMPTY")
+            null
+        }.onFailure { err ->
+            app.done.dynamic.features.diagnostics.UserActionTracker.record(
+                "YT_LIVE",
+                "ERR ${err.javaClass.simpleName}",
+            )
+        }.getOrNull()
     }
 
     /**
@@ -1284,7 +1319,8 @@ fun TrailerPlayerScreen(
                 }
             }
 
-            if (isBuffering && errorMessage == null) {
+            val showTrailerSpinner by app.done.dynamic.player.PlaybackUiPrefs.showPlaybackSpinner.collectAsStateWithLifecycle()
+            if (showTrailerSpinner && isBuffering && errorMessage == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     DOneSpinner(sizeDp = 44)
                 }

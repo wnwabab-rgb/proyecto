@@ -171,6 +171,7 @@ fun HomeScreen(
     /** Sports Hub: ▶ on a Live sports card opens its match page. */
     autoFocusToken: Int = 0,
     onHeaderVisibleChange: (Boolean) -> Unit = {},
+    onFocusHeader: (() -> Unit)? = null,
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     // Asked for only while the row is switched on (Layout → Home rows); off costs nothing.
@@ -435,6 +436,21 @@ fun HomeScreen(
         }
         LaunchedEffect(carouselOnScreen) {
             onHeaderVisibleChange(carouselOnScreen)
+        }
+        androidx.activity.compose.BackHandler(
+            enabled = !carouselOnScreen &&
+                detailsItem == null &&
+                trailerVideoKey == null &&
+                contextContinueHero == null &&
+                contextContinuePoster == null,
+        ) {
+            inRows = false
+            vm.setHeroFocused(false)
+            previewIndex = -1
+            homeScope.launch {
+                runCatching { listState.scrollToItem(0) }
+                onFocusHeader?.invoke()
+            }
         }
         val homePreloadCtx = LocalPlatformContext.current
         LaunchedEffect(state.recentFeatured) {

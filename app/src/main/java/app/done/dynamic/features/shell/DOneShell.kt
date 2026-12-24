@@ -143,8 +143,9 @@ fun DOneShell(
     var sideMenuStartInSettings by remember { mutableStateOf(false) }
     var lastSettingsGroup by remember { mutableStateOf<Int?>(null) }
     var hideTopHeader by remember { mutableStateOf(false) }
+    var headerForcedVisible by remember { mutableStateOf(false) }
     val focusRail = {
-        hideTopHeader = false
+        headerForcedVisible = true
         scope.launch {
             withFrameNanos { }
             runCatching { sidebarFocus.requestFocus() }
@@ -1399,7 +1400,7 @@ fun DOneShell(
               (selectedSection == MainSection.SERIES && openedSeries != null)
           )
           val overlayHeaderOverContent = isLibrarySection
-          val showHeaderNow = !detailOverlayOpen && (!isLibrarySection || !hideTopHeader || focusedLayer == ShellLayer.SIDEBAR || sideMenuOpen)
+          val showHeaderNow = !detailOverlayOpen && (!isLibrarySection || !hideTopHeader || headerForcedVisible || focusedLayer == ShellLayer.SIDEBAR || sideMenuOpen)
           val transparentHeaderBar: @Composable () -> Unit = {
             Row(
                 modifier = Modifier
@@ -1437,7 +1438,7 @@ fun DOneShell(
                             else -> null
                         }
                     },
-                    onFocused = { focusedLayer = ShellLayer.SIDEBAR; hideTopHeader = false },
+                    onFocused = { focusedLayer = ShellLayer.SIDEBAR; headerForcedVisible = true },
                     nowPlaying = nowPlayingRail,
                     onNowPlaying = enterNowPlaying,
                     extraTab = extraTab,
@@ -1668,7 +1669,7 @@ fun DOneShell(
                                 searchTakesFocus = true
                                 onSelectSection(MainSection.SEARCH)
                             },
-                            onChildFocused = { focusedLayer = ShellLayer.CONTENT },
+                            onChildFocused = { focusedLayer = ShellLayer.CONTENT; headerForcedVisible = false },
                             restoreFocus = restoreFocus,
                             restoreTrendingSearchFocus = restoreTrendingSearchFocus,
                             onRestored = {
@@ -1682,6 +1683,7 @@ fun DOneShell(
                             contentStart = 64.mpx,
                             autoFocusToken = sectionAutoFocusToken,
                             onHeaderVisibleChange = { visible -> hideTopHeader = !visible },
+                            onFocusHeader = focusRail,
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1738,7 +1740,7 @@ fun DOneShell(
 
                         selectedSection == MainSection.MOVIES -> MoviesScreen(
                             onFullscreen = { openFullscreen() },
-                            onChildFocused = { focusedLayer = ShellLayer.CONTENT },
+                            onChildFocused = { focusedLayer = ShellLayer.CONTENT; headerForcedVisible = false },
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },
                             onEntryHook = { vodEntry = it },
@@ -1750,7 +1752,7 @@ fun DOneShell(
 
                         selectedSection == MainSection.SERIES -> SeriesScreen(
                             onFullscreen = { openFullscreen() },
-                            onChildFocused = { focusedLayer = ShellLayer.CONTENT },
+                            onChildFocused = { focusedLayer = ShellLayer.CONTENT; headerForcedVisible = false },
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },
                             onEntryHook = { vodEntry = it },
@@ -1782,7 +1784,12 @@ fun DOneShell(
             }
           }
           if (overlayHeaderOverContent && showHeaderNow) {
-              Box(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+              Box(
+                  Modifier
+                      .align(Alignment.TopStart)
+                      .fillMaxWidth()
+                      .then(if (hideTopHeader) Modifier.background(Color.Black) else Modifier),
+              ) {
                   transparentHeaderBar()
               }
           }

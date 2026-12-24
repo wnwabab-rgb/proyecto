@@ -934,6 +934,7 @@ fun SettingsScreen(
                     focus = if (row.key == menuReturnKey) menuReturnFocus else null,
                 )
             }
+            AppAppearanceAccentRows(settingsVm)
             AppPlaybackEssentialsRows(settingsVm)
             PortalAccountRows()
             AppModeAndDiagnosticRows()
@@ -2086,6 +2087,63 @@ private fun TvSafeAreaSettingsRow() {
 }
 
 @Composable
+private fun AppAppearanceAccentRows(settingsVm: SettingsViewModel) {
+    val currentAccent by settingsVm.accent.collectAsStateWithLifecycle()
+    val presets = remember {
+        listOf(
+            Triple(app.done.dynamic.core.theme.AccentColor.TEAL, "Esmeralda", Color(0xFF10B981)),
+            Triple(app.done.dynamic.core.theme.AccentColor.GREEN, "Cian", Color(0xFF06B6D4)),
+            Triple(app.done.dynamic.core.theme.AccentColor.BLUE, "Azul", Color(0xFF3B82F6)),
+            Triple(app.done.dynamic.core.theme.AccentColor.VIOLET, "Violeta", Color(0xFF8B5CF6)),
+            Triple(app.done.dynamic.core.theme.AccentColor.AMBER, "Ámbar", Color(0xFFF59E0B)),
+        )
+    }
+    val activeIdx = presets.indexOfFirst { it.first == currentAccent }.coerceAtLeast(0)
+    val activeEntry = presets[activeIdx]
+    val stepAccent: (Int) -> Unit = { delta ->
+        val next = presets[(activeIdx + delta + presets.size) % presets.size].first
+        settingsVm.setCustomAccent("")
+        settingsVm.setAccent(next)
+        app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "ACCENT=${next.name}")
+    }
+
+    StageSettingsHeading("Apariencia", 1, first = false)
+    StageSettingRow(
+        icon = DOneIcon.PALETTE,
+        title = "Color de acento",
+        desc = "Cambia el color del foco, controles y del ícono principal en toda la app (◀ ▶ u OK).",
+        value = SettingValue.Custom {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.mpx),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                presets.forEach { (preset, _, swatch) ->
+                    val selected = preset == currentAccent
+                    Box(
+                        modifier = Modifier
+                            .size(if (selected) 24.mpx else 18.mpx)
+                            .background(swatch, androidx.compose.foundation.shape.CircleShape)
+                            .then(
+                                if (selected) Modifier.border(2.mpx, Color.White, androidx.compose.foundation.shape.CircleShape)
+                                else Modifier
+                            ),
+                    )
+                }
+                Text(
+                    text = activeEntry.second,
+                    style = app.done.dynamic.ui.theme.stageText(18, 700),
+                    color = activeEntry.third,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 6.mpx),
+                )
+            }
+        },
+        onClick = { stepAccent(1) },
+        onStep = stepAccent,
+    )
+}
+
+@Composable
 private fun AppPlaybackEssentialsRows(settingsVm: SettingsViewModel) {
     val context = LocalContext.current
     remember(context) { app.done.dynamic.player.PlaybackUiPrefs.init(context) }
@@ -2093,8 +2151,9 @@ private fun AppPlaybackEssentialsRows(settingsVm: SettingsViewModel) {
     val endCardSecs by app.done.dynamic.player.PlaybackUiPrefs.endCardSeconds.collectAsStateWithLifecycle()
     val directTune by settingsVm.directTune.collectAsStateWithLifecycle()
     val showSpinner by app.done.dynamic.player.PlaybackUiPrefs.showPlaybackSpinner.collectAsStateWithLifecycle()
+    val showBitrate by app.done.dynamic.player.PlaybackUiPrefs.showStreamBitrate.collectAsStateWithLifecycle()
 
-    StageSettingsHeading("Reproducción", 4, first = false)
+    StageSettingsHeading("Reproducción", 5, first = false)
     StageSettingRow(
         icon = DOneIcon.AUTOPLAY_NEXT,
         title = "Tarjeta al finalizar",
@@ -2141,6 +2200,17 @@ private fun AppPlaybackEssentialsRows(settingsVm: SettingsViewModel) {
             val next = !showSpinner
             app.done.dynamic.player.PlaybackUiPrefs.setShowPlaybackSpinner(context, next)
             app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "PLAYBACK_SPINNER=$next")
+        },
+    )
+    StageSettingRow(
+        icon = DOneIcon.INFO,
+        title = "Mostrar tasa de bits (Mb/s)",
+        desc = "Muestra la etiqueta de velocidad en Mb/s en la barra del reproductor.",
+        value = SettingValue.Switch(showBitrate),
+        onClick = {
+            val next = !showBitrate
+            app.done.dynamic.player.PlaybackUiPrefs.setShowStreamBitrate(context, next)
+            app.done.dynamic.features.diagnostics.UserActionTracker.record("CFG", "STREAM_BITRATE=$next")
         },
     )
 }

@@ -1535,7 +1535,7 @@ class MovieViewModel(
         private const val TAG = "OwnTVHome"
         private val defaultRail = listOf(
             LiveRailItem(LiveKey.All),
-            LiveRailItem(RECENT_14_DAYS_LIVE_KEY, title = "Agregados recientemente", icon = DOneIcon.SPARKLE),
+            LiveRailItem(RECENT_14_DAYS_LIVE_KEY, title = "Recientes", icon = DOneIcon.SPARKLE),
             LiveRailItem(LiveKey.Favorites, icon = DOneIcon.FAVORITE),
         )
     }

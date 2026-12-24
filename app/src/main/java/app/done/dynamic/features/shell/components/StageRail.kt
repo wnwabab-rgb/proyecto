@@ -206,7 +206,7 @@ fun StageRail(
                         ) {
                             Text(
                                 text = label,
-                                style = stageText(21, if (active || focused) 800 else 500),
+                                style = stageText(22.5f, if (active || focused) 800 else 500),
                                 color = when {
                                     focused -> accent
                                     active -> Color.White

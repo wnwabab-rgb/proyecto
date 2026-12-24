@@ -129,10 +129,13 @@ fun dOneColors(
         onPrimaryContainer = accent.onPrimaryContainer(true),
     )
     val focus = parseAccentHex(focusHighlight) ?: primary
-    val emerald = Color(0xFF10B981)
-    val onEmerald = Color(0xFF04150E)
-    val emeraldFocus = Color(0xFF34D399)
-    val emeraldContainer = Color(0xFF064E3B)
+    val resolvedFocus = parseAccentHex(focusHighlight) ?: when (accent) {
+        AccentColor.TEAL -> Color(0xFF34D399)
+        AccentColor.GREEN -> Color(0xFF22D3EE)
+        AccentColor.BLUE -> Color(0xFF60A5FA)
+        AccentColor.VIOLET -> Color(0xFFA78BFA)
+        AccentColor.AMBER -> Color(0xFFFBBF24)
+    }.let { presetFocus -> if (parseAccentHex(customAccent) != null) primary else presetFocus }
     return if (true) {
         DOneColors(
             isDark = true,
@@ -147,23 +150,23 @@ fun dOneColors(
             onSurfaceVariant = Color(0xFF9EA8A4),
             outline = Color(0xFF2D333B),
             outlineVariant = Color(0xFF1D2228),
-            primary = emerald,
-            onPrimary = onEmerald,
-            primaryContainer = emeraldContainer,
-            onPrimaryContainer = Color(0xFFD1FAE5),
-            secondary = emerald,
-            onSecondary = onEmerald,
-            secondaryContainer = emeraldContainer,
-            onSecondaryContainer = Color(0xFFD1FAE5),
-            tertiary = emeraldFocus,
-            onTertiary = onEmerald,
-            tertiaryContainer = emeraldContainer,
-            onTertiaryContainer = Color(0xFFD1FAE5),
-            focusBorder = emeraldFocus,
+            primary = primary,
+            onPrimary = roles.onPrimary,
+            primaryContainer = roles.primaryContainer,
+            onPrimaryContainer = roles.onPrimaryContainer,
+            secondary = primary,
+            onSecondary = roles.onPrimary,
+            secondaryContainer = roles.primaryContainer,
+            onSecondaryContainer = roles.onPrimaryContainer,
+            tertiary = resolvedFocus,
+            onTertiary = roles.onPrimary,
+            tertiaryContainer = roles.primaryContainer,
+            onTertiaryContainer = roles.onPrimaryContainer,
+            focusBorder = resolvedFocus,
             focusGlow = Color.Transparent,
             favorite = DarkError,
-            accentOnVideo = emerald,
-            onAccentOnVideo = onEmerald,
+            accentOnVideo = onVideoRoles.primary,
+            onAccentOnVideo = onVideoRoles.onPrimary,
         )
     } else {
         DOneColors(

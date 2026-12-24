@@ -232,11 +232,10 @@ data class StageAccent(val accent: Color, val onAccent: Color, val focus: Color)
 val stageAccent: StageAccent
     @Composable
     @ReadOnlyComposable
-    // In light the pale focus colour vanishes on white, so every ring is the accent itself.
     get() = StageAccent(
-        accent = Color(0xFF10B981),
-        onAccent = Color(0xFF04150E),
-        focus = Color(0xFF34D399),
+        accent = DOneTheme.colors.primary,
+        onAccent = DOneTheme.colors.onPrimary,
+        focus = DOneTheme.colors.focusBorder,
     )
 
 /**

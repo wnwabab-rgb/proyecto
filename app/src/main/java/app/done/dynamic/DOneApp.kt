@@ -106,6 +106,8 @@ class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Confi
         app.done.dynamic.core.parser.OtvMetadataStore.init(this)
         app.done.dynamic.core.sync.SourceRefreshStore.init(this)
         app.done.dynamic.core.portal.PortalStore.init(this)
+        app.done.dynamic.core.stalker.StreamUrlResolver.youtubeLiveResolver =
+            app.done.dynamic.ui.components.NewPipeTrailerEngine::resolveYouTubeLiveStreamUrl
         // Fixed for this process before any player exists: the setting applies only after a restart.
         app.done.dynamic.core.player.FfmpegAudioSetting.load(this)
         // First thing after the context exists: a crash from here on leaves a trace on disk that the
