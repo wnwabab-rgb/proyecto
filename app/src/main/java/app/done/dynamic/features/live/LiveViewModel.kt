@@ -1411,9 +1411,12 @@ class LiveViewModel(
         val pid = currentProfileId()?.takeIf { !customize.sealsCategory(it, categoryId) } ?: return emptyList()
         val ctxKey = folderContextKeys.value[categoryId] ?: ""
         val nums = tvDisplayNumbers.value
-        return channelDao.snapshotByCategoryManual(categoryId, pid, ctxKey, sortMode.value == SettingsRepository.SortMode.ALPHA, ZAP_LIST_LIMIT)
-            .filterNot { app.done.dynamic.core.parser.OtvMetadataStore.isRadioChannel(it.sourceId, it.remoteId, it.name, it.streamUrl) }
-            .map { it.withTvNumber(nums) }
+        val alpha = sortMode.value == SettingsRepository.SortMode.ALPHA
+        return withContext(Dispatchers.IO) {
+            channelDao.snapshotByCategoryManual(categoryId, pid, ctxKey, alpha, ZAP_LIST_LIMIT)
+                .filterNot { app.done.dynamic.core.parser.OtvMetadataStore.isRadioChannel(it.sourceId, it.remoteId, it.name, it.streamUrl) }
+                .map { it.withTvNumber(nums) }
+        }
     }
 
     /** [channel]'s own provider category, with the same hide/rename treatment the browsing lists get,

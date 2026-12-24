@@ -594,7 +594,12 @@ fun DOneShell(
     // asks for nothing, and only genuinely new channels cost a query.
     val overlayNowPlaying by liveVm.nowPlaying.collectAsStateWithLifecycle()
     LaunchedEffect(showChannelList, zapChannels) {
-        if (showChannelList && zapChannels.size > 1) liveVm.ensureNowPlaying(zapChannels)
+        if (showChannelList && zapChannels.size > 1) {
+            val curIdx = previewChannel?.id?.let { cid -> zapChannels.indexOfFirst { it.id == cid } }?.takeIf { it >= 0 } ?: 0
+            val from = (curIdx - 8).coerceAtLeast(0)
+            val to = (curIdx + 16).coerceAtMost(zapChannels.size)
+            liveVm.ensureNowPlaying(zapChannels.subList(from, to))
+        }
     }
     LaunchedEffect(showChannelList, showCategoryBrowser, peekChannels) {
         if (showChannelList && showCategoryBrowser && peekChannels.isNotEmpty()) liveVm.ensureNowPlaying(peekChannels)

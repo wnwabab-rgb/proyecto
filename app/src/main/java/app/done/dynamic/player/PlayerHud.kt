@@ -398,11 +398,14 @@ fun PlayerHud(
     }
 
     val canZap = onChannelUp != null && onChannelDown != null
+    val hudHostView = androidx.compose.ui.platform.LocalView.current
     var channelFlash by remember { mutableIntStateOf(if (isLive && !isRadioActive) 1 else 0) }
     var showFlash by remember { mutableStateOf(isLive && !isRadioActive) }
     LaunchedEffect(channelFlash) {
         if (channelFlash > 0) {
             showFlash = true
+            hudHostView.requestLayout()
+            hudHostView.invalidate()
             delay(3_500L)
             showFlash = false
         }
@@ -481,6 +484,12 @@ fun PlayerHud(
         showFlash = true
         (if (d < 0) onChannelUp else onChannelDown)?.invoke()
         channelFlash++
+        hudHostView.requestLayout()
+        hudHostView.invalidate()
+        app.done.dynamic.features.diagnostics.UserActionTracker.record(
+            "ZAP_HUD",
+            "d=$d live=$isLive radio=$isRadioActive inert=$inert err=${error != null} top=$isLiveTopBar ch=${zapChannel?.name ?: playerMetaNow.title ?: "-"}",
+        )
     }
 
     LaunchedEffect(digitBuffer) {
@@ -883,23 +892,7 @@ fun PlayerHud(
 
         val cleanChips = streamChips.ifEmpty { listOfNotNull(videoRes) }
 
-        // Zapping-only rounded EPG card (shown ONLY while controls are hidden; pressing OK shows EPG + buttons together).
         val showZapBannerNow = isLive && !isRadioActive && !inert && !controlsVisible && error == null && (tuned != null || showFlash)
-        if (showZapBannerNow) {
-            UnifiedZapBanner(
-                player = player,
-                zapChannel = tuned ?: zapChannel,
-                chips = cleanChips,
-                watchingWallMs = watchingWallMs?.invoke(),
-                liveEpgCard = liveEpgCard,
-                liveEpgNowNext = liveEpgNowNext,
-                zapGuide = zapGuide,
-                matchLine = matchLine,
-                style = hudStyle,
-                topDock = isLiveTopBar,
-                modifier = Modifier.align(if (isLiveTopBar) Alignment.TopCenter else Alignment.BottomCenter),
-            )
-        }
 
         // Clean Radio Stage: ambient cover backdrop, large station/album art, equalizer & ICY track info.
         // Pressing Left or Right opens the station list drawer (just like Live TV channels).
@@ -1035,6 +1028,22 @@ fun PlayerHud(
                     }
                 }
             }
+        }
+
+        if (showZapBannerNow && dialog == HudDialog.NONE) {
+            UnifiedZapBanner(
+                player = player,
+                zapChannel = tuned ?: zapChannel,
+                chips = cleanChips,
+                watchingWallMs = watchingWallMs?.invoke(),
+                liveEpgCard = liveEpgCard,
+                liveEpgNowNext = liveEpgNowNext,
+                zapGuide = zapGuide,
+                matchLine = matchLine,
+                style = hudStyle,
+                topDock = isLiveTopBar,
+                modifier = Modifier.align(if (isLiveTopBar) Alignment.TopCenter else Alignment.BottomCenter),
+            )
         }
 
         if (controlsVisible && dialog == HudDialog.NONE) {

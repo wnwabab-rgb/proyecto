@@ -466,21 +466,25 @@ internal fun UnifiedZapBanner(
     val numberLabel = zapChannel?.number?.let { "#$it" }
     val logoUrl = zapChannel?.logoUrl ?: meta.logoUrl
 
-    Dock(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 28.dp, vertical = 18.dp),
-        style = PlayerHudStyle.UNIFIED_BAR,
     ) {
-        LiveEpgBannerContent(
-            title = title,
-            numberLabel = numberLabel,
-            logoUrl = logoUrl,
-            chips = chips,
-            watchingWallMs = watchingWallMs,
-            liveEpgCard = liveEpgCard,
-            matchLine = matchLine,
-        )
+        Dock(
+            modifier = Modifier.fillMaxWidth(),
+            style = PlayerHudStyle.UNIFIED_BAR,
+        ) {
+            LiveEpgBannerContent(
+                title = title,
+                numberLabel = numberLabel,
+                logoUrl = logoUrl,
+                chips = chips,
+                watchingWallMs = watchingWallMs,
+                liveEpgCard = liveEpgCard,
+                matchLine = matchLine,
+            )
+        }
     }
 }
 
