@@ -392,13 +392,15 @@ private fun SeriesGrid(
                 val info = effectiveListState.layoutInfo.visibleItemsInfo
                 (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
             }
-        }.distinctUntilChanged().collectLatest { (firstIdx, lastIdx) ->
+        }.distinctUntilChanged().collectLatest { (_, lastIdx) ->
             val count = series.itemCount
             if (count <= 0) return@collectLatest
-            delay(120L)
+            delay(250L)
             val loader = coil3.SingletonImageLoader.get(seriesPreloadCtx)
-            val end = (lastIdx + 12).coerceAtMost(count - 1)
-            for (i in firstIdx.coerceAtLeast(0)..end) {
+            val start = (lastIdx + 1).coerceAtLeast(0)
+            val end = (lastIdx + 18).coerceAtMost(count - 1)
+            if (start > end) return@collectLatest
+            for (i in start..end) {
                 val s = runCatching { series.peek(i) }.getOrNull() ?: continue
                 val u = s.posterUrl?.takeIf { it.isNotBlank() } ?: cachedPosters[s.id] ?: continue
                 loader.enqueue(

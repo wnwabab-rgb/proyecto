@@ -173,8 +173,18 @@ internal fun TopBar(
             } else {
                 Modifier.height(112.dp).aspectRatio(2f / 3f)
             }
+            val artCtx = coil3.compose.LocalPlatformContext.current
+            val artReq = remember(vodArtworkUrl, vodArtworkLandscape, artCtx) {
+                coil3.request.ImageRequest.Builder(artCtx)
+                    .data(vodArtworkUrl)
+                    .size(if (vodArtworkLandscape) 320 else 180, if (vodArtworkLandscape) 180 else 270)
+                    .precision(coil3.size.Precision.INEXACT)
+                    .memoryCacheKey(if (vodArtworkLandscape) "ep_hw_320_$vodArtworkUrl" else "poster_hw_180_$vodArtworkUrl")
+                    .allowHardware(true)
+                    .build()
+            }
             AsyncImage(
-                model = vodArtworkUrl,
+                model = artReq,
                 contentDescription = displayTitle,
                 contentScale = ContentScale.Crop,
                 modifier = artMod
@@ -1482,8 +1492,18 @@ internal fun NextEpisodeCard(
             contentAlignment = Alignment.Center,
         ) {
             if (!backdropUrl.isNullOrBlank()) {
+                val bgCtx = coil3.compose.LocalPlatformContext.current
+                val bgReq = remember(backdropUrl, bgCtx) {
+                    coil3.request.ImageRequest.Builder(bgCtx)
+                        .data(backdropUrl)
+                        .size(320, 180)
+                        .precision(coil3.size.Precision.INEXACT)
+                        .memoryCacheKey("ep_hw_320_$backdropUrl")
+                        .allowHardware(true)
+                        .build()
+                }
                 AsyncImage(
-                    model = backdropUrl,
+                    model = bgReq,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -1590,8 +1610,18 @@ internal fun RecommendedMovieEndCard(
             contentAlignment = Alignment.Center,
         ) {
             if (!posterUrl.isNullOrBlank()) {
+                val pCtx = coil3.compose.LocalPlatformContext.current
+                val pReq = remember(posterUrl, pCtx) {
+                    coil3.request.ImageRequest.Builder(pCtx)
+                        .data(posterUrl)
+                        .size(180, 270)
+                        .precision(coil3.size.Precision.INEXACT)
+                        .memoryCacheKey("poster_hw_180_$posterUrl")
+                        .allowHardware(true)
+                        .build()
+                }
                 AsyncImage(
-                    model = posterUrl,
+                    model = pReq,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),

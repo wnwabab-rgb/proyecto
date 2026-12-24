@@ -39,6 +39,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
@@ -284,6 +287,25 @@ fun LiveScreen(
             runCatching { listState.scrollToItem(0) }
         } else {
             lastResetKey = selectedKey
+        }
+    }
+    LaunchedEffect(inFolderGrid, effectiveListState, channels.itemCount) {
+        if (inFolderGrid) return@LaunchedEffect
+        snapshotFlow {
+            val info = effectiveListState.layoutInfo.visibleItemsInfo
+            (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
+        }.distinctUntilChanged().collectLatest { (firstVis, lastVis) ->
+            val total = channels.itemCount
+            if (total <= 0) return@collectLatest
+            delay(120L)
+            val from = (firstVis - headerOffset).coerceAtLeast(0)
+            val to = (lastVis - headerOffset + 6).coerceAtMost(total - 1)
+            if (from > to) return@collectLatest
+            val visible = ArrayList<app.done.dynamic.core.database.entity.ChannelEntity>(to - from + 1)
+            for (idx in from..to) {
+                runCatching { channels.peek(idx) }.getOrNull()?.let(visible::add)
+            }
+            if (visible.isNotEmpty()) vm.ensureNowPlaying(visible)
         }
     }
     DisposableEffect(selectedKey, effectiveListState, inFolderGrid) {

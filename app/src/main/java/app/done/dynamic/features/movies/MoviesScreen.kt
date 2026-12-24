@@ -329,13 +329,15 @@ fun MoviesScreen(
                 val info = effectiveListState.layoutInfo.visibleItemsInfo
                 (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
             }
-        }.distinctUntilChanged().collectLatest { (firstIdx, lastIdx) ->
+        }.distinctUntilChanged().collectLatest { (_, lastIdx) ->
             val count = movies.itemCount
             if (count <= 0) return@collectLatest
-            delay(120L)
+            delay(250L)
             val loader = coil3.SingletonImageLoader.get(moviePreloadCtx)
-            val end = (lastIdx + 12).coerceAtMost(count - 1)
-            for (i in firstIdx.coerceAtLeast(0)..end) {
+            val start = (lastIdx + 1).coerceAtLeast(0)
+            val end = (lastIdx + 18).coerceAtMost(count - 1)
+            if (start > end) return@collectLatest
+            for (i in start..end) {
                 val m = runCatching { movies.peek(i) }.getOrNull() ?: continue
                 val u = m.posterUrl?.takeIf { it.isNotBlank() } ?: cachedPosters[m.id] ?: continue
                 loader.enqueue(

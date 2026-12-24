@@ -4,6 +4,7 @@ import app.done.dynamic.ui.theme.hudShade
 import app.done.dynamic.ui.theme.hudInk
 import app.done.dynamic.ui.theme.animationsOn
 import coil3.compose.AsyncImage
+import coil3.request.allowHardware
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.blur
@@ -835,7 +836,16 @@ fun PlayerHud(
         if (!controlsVisible && !showNextCard) {
             Box(
                 Modifier.fillMaxSize().focusRequester(catchFocus).focusable()
-                    .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key != Key.Back) { controlsVisible = true; true } else false },
+                    .onKeyEvent { e ->
+                        val kc = e.nativeKeyEvent.keyCode
+                        val isZapKey = e.key == Key.ChannelUp || e.key == Key.ChannelDown ||
+                            e.key == Key.PageUp || e.key == Key.PageDown ||
+                            kc == android.view.KeyEvent.KEYCODE_CHANNEL_UP || kc == android.view.KeyEvent.KEYCODE_CHANNEL_DOWN ||
+                            kc == android.view.KeyEvent.KEYCODE_PAGE_UP || kc == android.view.KeyEvent.KEYCODE_PAGE_DOWN
+                        if (e.type == KeyEventType.KeyDown && e.key != Key.Back && !isZapKey) {
+                            controlsVisible = true; true
+                        } else false
+                    },
             )
         }
 
@@ -932,15 +942,37 @@ fun PlayerHud(
                             .border(2.dp, hudAccent.copy(alpha = 0.55f), RoundedCornerShape(28.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
+                        val radioImgCtx = coil3.compose.LocalPlatformContext.current
+                        val songCoverReq = remember(songCoverUrl, radioImgCtx) {
+                            songCoverUrl?.takeIf { it.isNotBlank() }?.let { u ->
+                                coil3.request.ImageRequest.Builder(radioImgCtx)
+                                    .data(u)
+                                    .size(320, 320)
+                                    .precision(coil3.size.Precision.INEXACT)
+                                    .allowHardware(true)
+                                    .build()
+                            }
+                        }
+                        val radioLogoReq = remember(radioMeta.logoUrl, radioImgCtx) {
+                            radioMeta.logoUrl?.takeIf { it.isNotBlank() }?.let { u ->
+                                coil3.request.ImageRequest.Builder(radioImgCtx)
+                                    .data(u)
+                                    .size(240, 240)
+                                    .scale(coil3.size.Scale.FIT)
+                                    .precision(coil3.size.Precision.INEXACT)
+                                    .allowHardware(true)
+                                    .build()
+                            }
+                        }
                         when {
-                            !songCoverUrl.isNullOrBlank() -> AsyncImage(
-                                model = songCoverUrl,
+                            songCoverReq != null -> AsyncImage(
+                                model = songCoverReq,
                                 contentDescription = icyTitle,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
                             )
-                            !radioMeta.logoUrl.isNullOrBlank() -> AsyncImage(
-                                model = radioMeta.logoUrl,
+                            radioLogoReq != null -> AsyncImage(
+                                model = radioLogoReq,
                                 contentDescription = radioMeta.title,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize().padding(24.dp),

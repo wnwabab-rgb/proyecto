@@ -40,6 +40,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.request.allowHardware
 import kotlinx.coroutines.launch
 import app.done.dynamic.R
 import androidx.compose.foundation.layout.widthIn
@@ -102,8 +103,18 @@ fun MediaDetailsScreen(details: MediaDetailsUi, onExit: () -> Unit, modifier: Mo
         LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { focus.requestFocus() } }
         Box(modifier.fillMaxSize().background(page).trapAllFocusExit()) {
             if (!details.backdropUrl.isNullOrBlank()) {
+                val bgCtx = coil3.compose.LocalPlatformContext.current
+                val bgReq = remember(details.backdropUrl, bgCtx) {
+                    coil3.request.ImageRequest.Builder(bgCtx)
+                        .data(details.backdropUrl)
+                        .size(640, 360)
+                        .precision(coil3.size.Precision.INEXACT)
+                        .memoryCacheKey("bg_hw_640_${details.backdropUrl}")
+                        .allowHardware(true)
+                        .build()
+                }
                 AsyncImage(
-                    model = details.backdropUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                    model = bgReq, contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 )
             }
@@ -117,8 +128,18 @@ fun MediaDetailsScreen(details: MediaDetailsUi, onExit: () -> Unit, modifier: Mo
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(36.mpx), verticalAlignment = Alignment.Bottom) {
                     if (!details.posterUrl.isNullOrBlank()) {
+                        val pCtx = coil3.compose.LocalPlatformContext.current
+                        val pReq = remember(details.posterUrl, pCtx) {
+                            coil3.request.ImageRequest.Builder(pCtx)
+                                .data(details.posterUrl)
+                                .size(180, 270)
+                                .precision(coil3.size.Precision.INEXACT)
+                                .memoryCacheKey("poster_hw_180_${details.posterUrl}")
+                                .allowHardware(true)
+                                .build()
+                        }
                         AsyncImage(
-                            model = details.posterUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                            model = pReq, contentDescription = null, contentScale = ContentScale.Crop,
                             modifier = Modifier.width(220.mpx).aspectRatio(2f / 3f).clip(RoundedCornerShape(20.mpx)),
                         )
                     }
@@ -179,7 +200,16 @@ private fun CastGrid(cast: List<app.done.dynamic.core.metadata.CastMember>) {
                     contentAlignment = Alignment.Center,
                 ) {
                     if (photo != null) {
-                        AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        val castCtx = coil3.compose.LocalPlatformContext.current
+                        val castReq = remember(photo, castCtx) {
+                            coil3.request.ImageRequest.Builder(castCtx)
+                                .data(photo)
+                                .size(140, 140)
+                                .precision(coil3.size.Precision.INEXACT)
+                                .allowHardware(true)
+                                .build()
+                        }
+                        AsyncImage(model = castReq, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     } else {
                         // Plenty of credited actors have no TMDB photo; initials read better than a gap.
                         Text(

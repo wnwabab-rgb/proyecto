@@ -192,7 +192,7 @@ internal fun vodCount(series: Boolean, count: Int): String =
     pluralStringResource(if (series) R.plurals.content_vod_series_count else R.plurals.content_vod_title_count, count, count)
 
 /** How long the cursor must rest on a title before its artwork is fetched (holding ▶ past a row loads nothing). */
-private const val BACKDROP_SETTLE_MS = 0L
+private const val BACKDROP_SETTLE_MS = 240L
 
 /**
  * `.fadeimg` behind the Cinematic hero: 1400 of the 1920 width at 1400×720, top right, dissolving into

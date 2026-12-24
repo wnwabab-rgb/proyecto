@@ -784,9 +784,9 @@ private fun MyListPosterArt(url: String?, fallbackIcon: DOneIcon) {
         url?.trim()?.takeIf { it.isNotEmpty() }?.let { clean ->
             ImageRequest.Builder(ctx)
                 .data(clean)
-                .size(200, 300)
-                .scale(Scale.FILL)
+                .size(180, 270)
                 .precision(Precision.INEXACT)
+                .memoryCacheKey("poster_hw_180_$clean")
                 .allowHardware(true)
                 .build()
         }

@@ -1117,6 +1117,21 @@ fun DOneShell(
     Box(
         modifier = modifier.fillMaxSize().background(shellBase)
             .onPreviewKeyEvent { e ->
+                if (playerMode == PlayerMode.FULLSCREEN && zapSource == MainSection.LIVE_TV &&
+                    !showChannelList && !showTransparentGuide && !showHistoryList && !showCategoryBrowser
+                ) {
+                    val kc = e.nativeKeyEvent.keyCode
+                    val isChUp = e.key == Key.ChannelUp || e.key == Key.PageUp ||
+                        kc == android.view.KeyEvent.KEYCODE_CHANNEL_UP || kc == android.view.KeyEvent.KEYCODE_PAGE_UP
+                    val isChDown = e.key == Key.ChannelDown || e.key == Key.PageDown ||
+                        kc == android.view.KeyEvent.KEYCODE_CHANNEL_DOWN || kc == android.view.KeyEvent.KEYCODE_PAGE_DOWN
+                    if (isChUp || isChDown) {
+                        if (e.type == KeyEventType.KeyDown) {
+                            liveVm.zap(app.done.dynamic.player.zapDirection(up = isChUp, playerRemoteOptions))
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                }
                 if (e.key != Key.Back) return@onPreviewKeyEvent false
                 when (e.type) {
                     KeyEventType.KeyDown -> {
@@ -1141,19 +1156,6 @@ fun DOneShell(
                 }
             }
             .onKeyEvent { e ->
-                // Safety net: if a Live fullscreen channel is playing and no overlay is open, never let CH±/Page± die.
-                if (playerMode == PlayerMode.FULLSCREEN && zapSource == MainSection.LIVE_TV &&
-                    !showChannelList && !showTransparentGuide && !showHistoryList && !showCategoryBrowser
-                ) {
-                    val isChUp = e.key == Key.ChannelUp || e.key == Key.PageUp
-                    val isChDown = e.key == Key.ChannelDown || e.key == Key.PageDown
-                    if (isChUp || isChDown) {
-                        if (e.type == KeyEventType.KeyDown) {
-                            liveVm.zap(app.done.dynamic.player.zapDirection(up = isChUp, playerRemoteOptions))
-                        }
-                        return@onKeyEvent true
-                    }
-                }
                 val shortcutKey = e.nativeKeyEvent.keyCode
                 val shellBindings = remoteShortcutBindings.filter {
                     it.keyCode == shortcutKey &&

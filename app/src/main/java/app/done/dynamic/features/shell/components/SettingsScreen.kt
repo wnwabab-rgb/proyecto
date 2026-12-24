@@ -2111,7 +2111,7 @@ private fun AppAppearanceAccentRows(settingsVm: SettingsViewModel) {
     StageSettingsHeading("Apariencia", 1, first = false)
     StageSettingRow(
         icon = DOneIcon.PALETTE,
-        title = "Color de acento",
+        title = "Color de la app",
         desc = "Cambia el color del foco, controles y del ícono principal en toda la app (◀ ▶ u OK).",
         value = SettingValue.Custom {
             Row(

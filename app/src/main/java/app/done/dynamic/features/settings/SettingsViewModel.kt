@@ -919,7 +919,7 @@ class SettingsViewModel(
 
     /** Separate panels (the default) or the Cinematic frame, shared by Movies and Series. */
     val vodLayout: StateFlow<app.done.dynamic.core.settings.SettingsRepository.VodLayout> =
-        settings.vodLayout.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), app.done.dynamic.core.settings.SettingsRepository.VodLayout.SEPARATE)
+        settings.vodLayout.stateIn(viewModelScope, SharingStarted.Eagerly, app.done.dynamic.core.settings.SettingsRepository.VodLayout.CINEMATIC)
     fun setVodLayout(layout: app.done.dynamic.core.settings.SettingsRepository.VodLayout) { viewModelScope.launch { settings.setVodLayout(layout) } }
     val liveLayout: StateFlow<app.done.dynamic.core.settings.SettingsRepository.LiveLayout> =
         settings.liveLayout.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), app.done.dynamic.core.settings.SettingsRepository.LiveLayout.STAGE)
