@@ -395,10 +395,10 @@ private fun SeriesGrid(
         }.distinctUntilChanged().collectLatest { (_, lastIdx) ->
             val count = series.itemCount
             if (count <= 0) return@collectLatest
-            delay(250L)
+            delay(450L)
             val loader = coil3.SingletonImageLoader.get(seriesPreloadCtx)
             val start = (lastIdx + 1).coerceAtLeast(0)
-            val end = (lastIdx + 18).coerceAtMost(count - 1)
+            val end = (lastIdx + 9).coerceAtMost(count - 1)
             if (start > end) return@collectLatest
             for (i in start..end) {
                 val s = runCatching { series.peek(i) }.getOrNull() ?: continue

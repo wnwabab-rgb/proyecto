@@ -130,6 +130,7 @@ fun PlayerHud(
     onRecordThis: (() -> Unit)? = null,
     recordingThis: Boolean = false,
     inert: Boolean = false,
+    externalZapTick: Int = 0,
     onChannelUp: (() -> Unit)? = null,
     onChannelDown: (() -> Unit)? = null,
     onOpenChannelList: (() -> Unit)? = null,
@@ -421,6 +422,13 @@ fun PlayerHud(
             channelFlash++
         }
     }
+    LaunchedEffect(externalZapTick) {
+        if (externalZapTick > 0 && isLive && !isRadioActive) {
+            controlsVisible = false
+            showFlash = true
+            channelFlash++
+        }
+    }
 
     var engineMsg by remember { mutableStateOf<String?>(null) }
     var engineFlash by remember { mutableIntStateOf(0) }
@@ -468,6 +476,7 @@ fun PlayerHud(
     val zap: (Int) -> Unit = { d ->
         cancelDirectTune()
         controlsVisible = false
+        showFlash = true
         (if (d < 0) onChannelUp else onChannelDown)?.invoke()
         channelFlash++
     }
@@ -654,8 +663,11 @@ fun PlayerHud(
                     return@onPreviewKeyEvent true
                 }
             }
-            val isChUp = e.key == Key.ChannelUp || e.key == Key.PageUp
-            val isChDown = e.key == Key.ChannelDown || e.key == Key.PageDown
+            val kc = e.nativeKeyEvent.keyCode
+            val isChUp = e.key == Key.ChannelUp || e.key == Key.PageUp ||
+                kc == android.view.KeyEvent.KEYCODE_CHANNEL_UP || kc == android.view.KeyEvent.KEYCODE_PAGE_UP
+            val isChDown = e.key == Key.ChannelDown || e.key == Key.PageDown ||
+                kc == android.view.KeyEvent.KEYCODE_CHANNEL_DOWN || kc == android.view.KeyEvent.KEYCODE_PAGE_DOWN
             if (canZap && !inert && dialog == HudDialog.NONE && (isChUp || isChDown)) {
                 if (e.type == KeyEventType.KeyDown) {
                     zap(zapDirection(up = isChUp, remoteOptions))

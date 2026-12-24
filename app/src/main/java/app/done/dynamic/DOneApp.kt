@@ -33,10 +33,10 @@ class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Confi
 
     companion object {
         /** Lightweight OTT-style upper bound for image disk cache (24 MB). */
-        private const val MAX_IMAGE_CACHE_BYTES = 96L * 1024 * 1024
+        private const val MAX_IMAGE_CACHE_BYTES = 24L * 1024 * 1024
 
-        /** Lower bound (16 MB) so icons & posters stay cached without bloating storage. */
-        private const val MIN_IMAGE_CACHE_BYTES = 16L * 1024 * 1024
+        /** Lower bound (12 MB) so icons & posters stay cached without bloating storage. */
+        private const val MIN_IMAGE_CACHE_BYTES = 12L * 1024 * 1024
 
         /** Sports' Auto rebuild waits this long after launch, so it never competes with the first screen. */
         private const val SPORTS_START_DELAY_MS = 15_000L
@@ -191,10 +191,10 @@ class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Confi
         // queue behind OkHttp's per-host connection limit; over h2 they multiplex on a single connection.
         // Restore protocol negotiation for images only — the panel-facing client keeps its 1.1 pin.
         val imageDispatcher = okhttp3.Dispatcher().apply {
-            maxRequests = 64
-            maxRequestsPerHost = 24
+            maxRequests = 12
+            maxRequestsPerHost = 6
         }
-        val imagePool = okhttp3.ConnectionPool(16, 5, java.util.concurrent.TimeUnit.MINUTES)
+        val imagePool = okhttp3.ConnectionPool(6, 3, java.util.concurrent.TimeUnit.MINUTES)
         val imageHttpClient = GlobalContext.get().get<OkHttpClient>()
             .newBuilder()
             .dispatcher(imageDispatcher)
@@ -260,6 +260,6 @@ class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Confi
 
 /** Balanced 12% of heap capped at 32 MB (avoids poster eviction lag); low-RAM keeps 10% capped at 20 MB. */
 internal fun imageMemoryCacheBytes(heapBytes: Long, lowRam: Boolean): Long {
-    if (lowRam) return minOf((heapBytes * 0.12).toLong(), 24L * 1024 * 1024)
-    return minOf((heapBytes * 0.16).toLong(), 44L * 1024 * 1024)
+    if (lowRam) return minOf((heapBytes * 0.10).toLong(), 16L * 1024 * 1024)
+    return minOf((heapBytes * 0.12).toLong(), 24L * 1024 * 1024)
 }

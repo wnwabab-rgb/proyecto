@@ -359,6 +359,7 @@ fun DOneShell(
     var showTransparentGuide by remember { mutableStateOf(false) }
     // In-player watch-history list (Right while controls hidden, live only).
     var showHistoryList by remember { mutableStateOf(false) }
+    var liveZapFlashTick by remember { mutableIntStateOf(0) }
     val liveLeftRightRewinds by settingsRepo.liveLeftRightRewinds.collectAsStateWithLifecycle(false)
     LaunchedEffect(liveOnExo, playerMode) {
         playbackSession.attach(
@@ -1117,21 +1118,6 @@ fun DOneShell(
     Box(
         modifier = modifier.fillMaxSize().background(shellBase)
             .onPreviewKeyEvent { e ->
-                if (playerMode == PlayerMode.FULLSCREEN && zapSource == MainSection.LIVE_TV &&
-                    !showChannelList && !showTransparentGuide && !showHistoryList && !showCategoryBrowser
-                ) {
-                    val kc = e.nativeKeyEvent.keyCode
-                    val isChUp = e.key == Key.ChannelUp || e.key == Key.PageUp ||
-                        kc == android.view.KeyEvent.KEYCODE_CHANNEL_UP || kc == android.view.KeyEvent.KEYCODE_PAGE_UP
-                    val isChDown = e.key == Key.ChannelDown || e.key == Key.PageDown ||
-                        kc == android.view.KeyEvent.KEYCODE_CHANNEL_DOWN || kc == android.view.KeyEvent.KEYCODE_PAGE_DOWN
-                    if (isChUp || isChDown) {
-                        if (e.type == KeyEventType.KeyDown) {
-                            liveVm.zap(app.done.dynamic.player.zapDirection(up = isChUp, playerRemoteOptions))
-                        }
-                        return@onPreviewKeyEvent true
-                    }
-                }
                 if (e.key != Key.Back) return@onPreviewKeyEvent false
                 when (e.type) {
                     KeyEventType.KeyDown -> {
@@ -1156,6 +1142,23 @@ fun DOneShell(
                 }
             }
             .onKeyEvent { e ->
+                // Safety net (igual que v165): solo actua si PlayerHud no consumio CH+/CH-.
+                if (playerMode == PlayerMode.FULLSCREEN && zapSource == MainSection.LIVE_TV &&
+                    !showChannelList && !showTransparentGuide && !showHistoryList && !showCategoryBrowser
+                ) {
+                    val kc = e.nativeKeyEvent.keyCode
+                    val isChUp = e.key == Key.ChannelUp || e.key == Key.PageUp ||
+                        kc == android.view.KeyEvent.KEYCODE_CHANNEL_UP || kc == android.view.KeyEvent.KEYCODE_PAGE_UP
+                    val isChDown = e.key == Key.ChannelDown || e.key == Key.PageDown ||
+                        kc == android.view.KeyEvent.KEYCODE_CHANNEL_DOWN || kc == android.view.KeyEvent.KEYCODE_PAGE_DOWN
+                    if (isChUp || isChDown) {
+                        if (e.type == KeyEventType.KeyDown) {
+                            liveVm.zap(app.done.dynamic.player.zapDirection(up = isChUp, playerRemoteOptions))
+                            liveZapFlashTick++
+                        }
+                        return@onKeyEvent true
+                    }
+                }
                 val shortcutKey = e.nativeKeyEvent.keyCode
                 val shellBindings = remoteShortcutBindings.filter {
                     it.keyCode == shortcutKey &&
@@ -2032,6 +2035,7 @@ fun DOneShell(
                     // The channel-list overlay draws ABOVE the HUD; while it's open the HUD goes inert so
                     // its hide/error focus grabs can't yank D-pad focus off the overlay.
                     inert = showChannelList || showTransparentGuide || showHistoryList || showCategoryBrowser || showOtherChannels || archiveFor != null,
+                    externalZapTick = liveZapFlashTick,
                     onChannelUp = zap?.let { z -> { z(-1) } },
                     onChannelDown = zap?.let { z -> { z(1) } },
                     onOpenChannelList = if (isTunedLive && liveCanZap) { { showTransparentGuide = false; showChannelList = true } } else null,
@@ -2115,6 +2119,12 @@ fun DOneShell(
                     liveEpgCard = if (isLiveChannel && !(previewChannel != null && (radioChannels.any { it.id == previewChannel?.id } || previewChannel?.name?.contains("radio", ignoreCase = true) == true || previewChannel?.name?.contains("fm ", ignoreCase = true) == true || previewChannel?.name?.contains("am ", ignoreCase = true) == true))) {
                         {
                             val epg by liveVm.nowNext.collectAsStateWithLifecycle()
+                            val cachedNowMap by liveVm.nowProgrammes.collectAsStateWithLifecycle()
+                            val effectiveEpg = epg ?: previewChannel?.id?.let { cid ->
+                                cachedNowMap[cid]?.let { nowEntry ->
+                                    app.done.dynamic.core.live.EpgNowNext(nowEntry, null)
+                                }
+                            }
                             val archiveEpg by liveVm.archiveNowNext.collectAsStateWithLifecycle()
                             val watching by liveVm.watchingWallMs.collectAsStateWithLifecycle()
                             // Stacked: what was on air at the replayed moment, then what is on air now.
@@ -2132,7 +2142,7 @@ fun DOneShell(
                                     )
                                 }
                                 app.done.dynamic.features.shell.components.LiveEpgCard(
-                                    epg = epg,
+                                    epg = effectiveEpg,
                                     modifier = if (watching == null) Modifier else Modifier.alpha(0.55f),
                                 )
                             }

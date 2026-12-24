@@ -194,6 +194,17 @@ internal fun vodCount(series: Boolean, count: Int): String =
 /** How long the cursor must rest on a title before its artwork is fetched (holding ▶ past a row loads nothing). */
 private const val BACKDROP_SETTLE_MS = 240L
 
+private fun compactTmdbUrl(raw: String?, sizeSegment: String): String? {
+    val u = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val marker = "image.tmdb.org/t/p/"
+    val idx = u.indexOf(marker, ignoreCase = true)
+    if (idx < 0) return u
+    val sizeStart = idx + marker.length
+    val slashAfter = u.indexOf('/', sizeStart)
+    if (slashAfter <= sizeStart) return u
+    return u.substring(0, sizeStart) + sizeSegment + u.substring(slashAfter)
+}
+
 /**
  * `.fadeimg` behind the Cinematic hero: 1400 of the 1920 width at 1400×720, top right, dissolving into
  * the page on its left (34%) and bottom (38%), under the left and bottom washes so the hero always reads.
@@ -229,7 +240,7 @@ internal fun VodCinematicBackdrop(
         if (!u.isNullOrBlank()) {
             val req = remember(u, platformCtx) {
                 ImageRequest.Builder(platformCtx)
-                    .data(u)
+                    .data(compactTmdbUrl(u, "w780") ?: u)
                     .size(640, 360)
                     .scale(coil3.size.Scale.FIT)
                     .precision(coil3.size.Precision.INEXACT)
@@ -612,7 +623,7 @@ internal fun VodPosterArt(url: String?, placeholder: DOneIcon, fallbackTitle: St
         if (hasUrl) {
             val req = remember(url, retryAttempt, platformCtx) {
                 ImageRequest.Builder(platformCtx)
-                    .data(url)
+                    .data(compactTmdbUrl(url, "w185") ?: url)
                     .size(180, 270)
                     .precision(coil3.size.Precision.INEXACT)
                     .memoryCacheKey(if (retryAttempt > 0) "${url}_r$retryAttempt" else "poster_hw_180_$url")

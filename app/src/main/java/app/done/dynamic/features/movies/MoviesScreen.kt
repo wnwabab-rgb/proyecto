@@ -332,10 +332,10 @@ fun MoviesScreen(
         }.distinctUntilChanged().collectLatest { (_, lastIdx) ->
             val count = movies.itemCount
             if (count <= 0) return@collectLatest
-            delay(250L)
+            delay(450L)
             val loader = coil3.SingletonImageLoader.get(moviePreloadCtx)
             val start = (lastIdx + 1).coerceAtLeast(0)
-            val end = (lastIdx + 18).coerceAtMost(count - 1)
+            val end = (lastIdx + 9).coerceAtMost(count - 1)
             if (start > end) return@collectLatest
             for (i in start..end) {
                 val m = runCatching { movies.peek(i) }.getOrNull() ?: continue
