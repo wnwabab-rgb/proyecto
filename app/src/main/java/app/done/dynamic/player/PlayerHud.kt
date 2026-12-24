@@ -408,9 +408,11 @@ fun PlayerHud(
         }
     }
     // Whenever the live channel changes (via CH+/CH- from HUD or shell safety net), show the slim EPG banner!
+    val playerMetaNow by player.currentMeta.collectAsStateWithLifecycle()
     var lastFlashedChannelKey by remember { mutableStateOf<String?>(null) }
-    val activeZapKey = remember(zapChannel?.number, zapChannel?.name) {
-        zapChannel?.let { "${it.number ?: -1}|${it.name}" }
+    val activeZapKey = remember(zapChannel?.number, zapChannel?.name, playerMetaNow.title) {
+        val name = zapChannel?.name?.takeIf { it.isNotBlank() } ?: playerMetaNow.title?.takeIf { it.isNotBlank() }
+        name?.let { "${zapChannel?.number ?: -1}|$it" }
     }
     LaunchedEffect(activeZapKey, isLive, isRadioActive) {
         if (activeZapKey == null) return@LaunchedEffect

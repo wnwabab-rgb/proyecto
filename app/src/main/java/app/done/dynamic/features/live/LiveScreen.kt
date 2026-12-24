@@ -179,41 +179,12 @@ fun LiveScreen(
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
     // "Seguir viendo" now lives cleanly inside Live TV Categories (LiveKey.History) instead of an extra top strip.
     val loadedChannels = if (inFolderGrid) emptyList() else channels.itemSnapshotList.items.filterNotNull()
-    val liveLogoCtx = coil3.compose.LocalPlatformContext.current
     LaunchedEffect(inFolderGrid, loadedChannels.size, loadedChannels.firstOrNull()?.id, loadedChannels.lastOrNull()?.id) {
         if (!inFolderGrid && loadedChannels.isNotEmpty()) {
             vm.ensureNowPlaying(loadedChannels)
-            val loader = coil3.SingletonImageLoader.get(liveLogoCtx)
-            loadedChannels.take(24).forEach { ch ->
-                val u = (ch.displayLogoUrl ?: ch.logoUrl)?.trim()?.takeIf { it.isNotEmpty() } ?: return@forEach
-                loader.enqueue(
-                    coil3.request.ImageRequest.Builder(liveLogoCtx)
-                        .data(u)
-                        .size(112, 76)
-                        .scale(coil3.size.Scale.FIT)
-                        .precision(coil3.size.Precision.INEXACT)
-                        .memoryCacheKey("logo_hw_112_$u")
-                        .allowHardware(true)
-                        .build(),
-                )
-            }
         }
     }
-    // Fast EPG warm-up after entering a channel list (skipped while browsing the folder grid to save CPU/RAM)
-    LaunchedEffect(inFolderGrid, selectedKey) {
-        if (inFolderGrid) return@LaunchedEffect
-        for (waitMs in listOf(600L, 1_600L)) {
-            kotlinx.coroutines.delay(waitMs)
-            val snap = channels.itemSnapshotList.items.filterNotNull()
-            if (snap.isNotEmpty()) {
-                vm.refreshNowPlaying(snap)
-                if (nowNext == null) {
-                    val target = previewChannel ?: snap.firstOrNull()
-                    if (target != null) vm.onChannelFocused(target)
-                }
-            }
-        }
-    }
+    // v177: sin rafaga de 24 logos ni doble refreshNowPlaying al entrar (evita trabas en Amlogic).
     // Turnover happens on the minute while viewing channels
     LaunchedEffect(inFolderGrid) {
         if (inFolderGrid) return@LaunchedEffect
@@ -297,7 +268,7 @@ fun LiveScreen(
         }.distinctUntilChanged().collectLatest { (firstVis, lastVis) ->
             val total = channels.itemCount
             if (total <= 0) return@collectLatest
-            delay(120L)
+            delay(240L)
             val from = (firstVis - headerOffset).coerceAtLeast(0)
             val to = (lastVis - headerOffset + 6).coerceAtMost(total - 1)
             if (from > to) return@collectLatest
@@ -318,6 +289,7 @@ fun LiveScreen(
     val catListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val categoryQuery by vm.categoryQuery.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    var liveFocusJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var channelPaneFocused by remember { mutableStateOf(false) }
     var railPaneFocused by remember { mutableStateOf(false) }
     val multiviewToast = app.done.dynamic.ui.components.rememberInAppToast()
@@ -1049,10 +1021,19 @@ fun LiveScreen(
                                         }
                                     },
                                     onFocus = {
-                                        vm.onChannelFocused(channel)
                                         if (rememberLive) perCategoryChannelIds[selectedKey] = channel.id
+                                        liveFocusJob?.cancel()
+                                        if (previewChannel == null) {
+                                            vm.onChannelFocused(channel)
+                                        } else {
+                                            liveFocusJob = scope.launch {
+                                                delay(180L)
+                                                vm.onChannelFocused(channel)
+                                            }
+                                        }
                                     },
                                     onClick = {
+                                        liveFocusJob?.cancel()
                                         vm.saveListScroll(selectedKey, effectiveListState.firstVisibleItemIndex, effectiveListState.firstVisibleItemScrollOffset)
                                         vm.watchFullscreen(channel, channels.itemSnapshotList.items.filterNotNull())
                                         onFullscreen()

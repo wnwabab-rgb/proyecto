@@ -191,16 +191,16 @@ class DOneApp : Application(), SingletonImageLoader.Factory, androidx.work.Confi
         // queue behind OkHttp's per-host connection limit; over h2 they multiplex on a single connection.
         // Restore protocol negotiation for images only — the panel-facing client keeps its 1.1 pin.
         val imageDispatcher = okhttp3.Dispatcher().apply {
-            maxRequests = 4
+            maxRequests = 8
             maxRequestsPerHost = 4
         }
-        val imagePool = okhttp3.ConnectionPool(4, 3, java.util.concurrent.TimeUnit.MINUTES)
+        val imagePool = okhttp3.ConnectionPool(6, 3, java.util.concurrent.TimeUnit.MINUTES)
         val imageHttpClient = GlobalContext.get().get<OkHttpClient>()
             .newBuilder()
             .dispatcher(imageDispatcher)
             .connectionPool(imagePool)
-            .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+            .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
             .build()
