@@ -428,8 +428,9 @@ internal object NewPipeTrailerEngine {
 
     /**
      * Automatic fallback for YouTube Kids / UNPLAYABLE trailer IDs:
-     * Searches YouTube via NewPipeExtractor for non-Kids uploads of the same title's trailer
-     * (filtering to trailer durations 20s..6m) and returns the first playable ExoPlayer stream.
+     * 1) Searches YouTube first for a genuine Latin American Spanish trailer (excluding AI dubs,
+     *    fandubs, concept trailers and Spain Spanish).
+     * 2) Falls back to original-language official trailers if no playable LatAm stream is found.
      */
     suspend fun resolveAlternativeByTitle(
         rawTitle: String?,
@@ -440,83 +441,146 @@ internal object NewPipeTrailerEngine {
         if (cleanTitle.length < 2) return@withContext Triple(emptyList(), null, 0)
         ensureInit()
 
-        val searchQueries = listOf(
-            "$cleanTitle trailer",
-            "$cleanTitle official trailer",
-        )
-        val scoredCandidates = LinkedHashMap<String, Int>()
         val titleTokens = cleanTitle.lowercase(Locale.ROOT)
             .split(Regex("""[^\p{L}\p{N}]+"""))
             .filter { it.length >= 3 }
+        val aiWordRegex = Regex("""\b(?:ia|ai)\b""")
+        val attemptedIds = excludedIds.toMutableSet()
+        var totalTried = 0
 
-        for (q in searchQueries) {
-            if (scoredCandidates.size >= 4) break
-            val items = runCatching {
-                val qhFactory = ServiceList.YouTube.searchQHFactory
-                val qh = runCatching { qhFactory.fromQuery(q, listOf("videos"), "") }
-                    .getOrElse { qhFactory.fromQuery(q) }
-                SearchInfo.getInfo(ServiceList.YouTube, qh).relatedItems.orEmpty()
-            }.getOrDefault(emptyList())
+        fun collectCandidates(
+            queries: List<String>,
+            preferLatam: Boolean,
+            maxCandidates: Int,
+        ): List<String> {
+            val scored = LinkedHashMap<String, Int>()
+            for (q in queries) {
+                if (scored.size >= maxCandidates) break
+                val items = runCatching {
+                    val qhFactory = ServiceList.YouTube.searchQHFactory
+                    val qh = runCatching { qhFactory.fromQuery(q, listOf("videos"), "") }
+                        .getOrElse { qhFactory.fromQuery(q) }
+                    SearchInfo.getInfo(ServiceList.YouTube, qh).relatedItems.orEmpty()
+                }.getOrDefault(emptyList())
 
-            for (raw in items) {
-                val item = raw as? StreamInfoItem ?: continue
-                if (item.streamType != StreamType.VIDEO_STREAM) continue
-                val dur = item.duration
-                if (dur < 20L || dur > 360L) continue
-                val id = extractVideoId(item.url) ?: continue
-                if (id in excludedIds || id in scoredCandidates) continue
+                for (raw in items) {
+                    val item = raw as? StreamInfoItem ?: continue
+                    if (item.streamType != StreamType.VIDEO_STREAM) continue
+                    val dur = item.duration
+                    if (dur < 20L || dur > 360L) continue
+                    val id = extractVideoId(item.url) ?: continue
+                    if (id in attemptedIds || id in scored) continue
 
-                val nameLower = item.name.orEmpty().lowercase(Locale.ROOT)
-                val uploaderLower = item.uploaderName.orEmpty().lowercase(Locale.ROOT)
-                val isTrailerText = "trailer" in nameLower || "tráiler" in nameLower ||
-                    "avance" in nameLower || "teaser" in nameLower
-                val isBadText = "reaction" in nameLower || "reacción" in nameLower ||
-                    "review" in nameLower || "reseña" in nameLower ||
-                    "explained" in nameLower || "ending" in nameLower ||
-                    "gameplay" in nameLower || "full episode" in nameLower ||
-                    "episodio completo" in nameLower
-                if (isBadText && !isTrailerText) continue
+                    val nameLower = item.name.orEmpty().lowercase(Locale.ROOT)
+                    val uploaderLower = item.uploaderName.orEmpty().lowercase(Locale.ROOT)
+                    val isTrailerText = "trailer" in nameLower || "tráiler" in nameLower ||
+                        "avance" in nameLower || "teaser" in nameLower
+                    val isFakeOrAi = "fandub" in nameLower || "fan dub" in nameLower ||
+                        "fan made" in nameLower || "fan-made" in nameLower ||
+                        "concept" in nameLower || "concepto" in nameLower ||
+                        "doblaje ia" in nameLower || "con ia" in nameLower ||
+                        "ai dub" in nameLower || "autodub" in nameLower ||
+                        "auto-dub" in nameLower || "parodia" in nameLower ||
+                        "parody" in nameLower || aiWordRegex.containsMatchIn(nameLower)
+                    if (isFakeOrAi) continue
 
-                val matchedTokens = titleTokens.count { it in nameLower }
-                if (titleTokens.isNotEmpty() && matchedTokens == 0) continue
+                    val isBadText = "reaction" in nameLower || "reacción" in nameLower ||
+                        "review" in nameLower || "reseña" in nameLower ||
+                        "explained" in nameLower || "ending" in nameLower ||
+                        "gameplay" in nameLower || "full episode" in nameLower ||
+                        "episodio completo" in nameLower || "resumen" in nameLower
+                    if (isBadText && !isTrailerText) continue
 
-                var score = 0
-                if (isTrailerText) score += 50
-                if ("official" in nameLower || "oficial" in nameLower) score += 15
-                if (dur in 45L..210L) score += 15
-                score += matchedTokens * 8
-                if ("kids" in uploaderLower || "jr" in uploaderLower) score -= 20
-                if ("trailers" in uploaderLower || "netflix" in uploaderLower ||
-                    "disney" in uploaderLower || "warner" in uploaderLower ||
-                    "universal" in uploaderLower || "sony" in uploaderLower ||
-                    "paramount" in uploaderLower || "ign" in uploaderLower ||
-                    "rotten tomatoes" in uploaderLower
-                ) {
-                    score += 12
+                    val matchedTokens = titleTokens.count { it in nameLower }
+                    if (titleTokens.isNotEmpty() && matchedTokens == 0) continue
+
+                    if (preferLatam) {
+                        val isSpain = "castellano" in nameLower ||
+                            "español españa" in nameLower ||
+                            "espanol espana" in nameLower ||
+                            "español de españa" in nameLower ||
+                            "spain" in nameLower ||
+                            "españa" in uploaderLower
+                        if (isSpain) continue
+                        val hasLatamMarker = "latino" in nameLower || "latam" in nameLower ||
+                            "latinoam" in nameLower || "español" in nameLower ||
+                            "espanol" in nameLower || "doblado" in nameLower ||
+                            "latinoam" in uploaderLower || "latam" in uploaderLower ||
+                            "méxico" in uploaderLower || "mexico" in uploaderLower ||
+                            "hispanoam" in uploaderLower || "español" in uploaderLower
+                        if (!hasLatamMarker) continue
+                    }
+
+                    var score = 0
+                    if (isTrailerText) score += 50
+                    if (preferLatam && ("latino" in nameLower || "latam" in nameLower || "latinoam" in uploaderLower || "latam" in uploaderLower)) {
+                        score += 30
+                    }
+                    if ("official" in nameLower || "oficial" in nameLower) score += 15
+                    if (dur in 45L..210L) score += 15
+                    score += matchedTokens * 8
+                    if ("kids" in uploaderLower || "jr" in uploaderLower) score -= 20
+                    if ("trailers" in uploaderLower || "netflix" in uploaderLower ||
+                        "disney" in uploaderLower || "warner" in uploaderLower ||
+                        "universal" in uploaderLower || "sony" in uploaderLower ||
+                        "paramount" in uploaderLower || "20th century" in uploaderLower ||
+                        "lionsgate" in uploaderLower || "prime video" in uploaderLower ||
+                        "cinépolis" in uploaderLower || "cinepolis" in uploaderLower ||
+                        "sensacine" in uploaderLower || "ign" in uploaderLower ||
+                        "rotten tomatoes" in uploaderLower
+                    ) {
+                        score += 12
+                    }
+                    scored[id] = score
                 }
-                scoredCandidates[id] = score
             }
+            return scored.entries
+                .sortedByDescending { it.value }
+                .map { it.key }
+                .take(maxCandidates)
         }
 
-        val orderedIds = scoredCandidates.entries
-            .sortedByDescending { it.value }
-            .map { it.key }
-            .take(4)
-
+        // Phase 1: Latin American Spanish (native track only; resolveBlocking excludes AI/auto-dubs)
+        val latamIds = collectCandidates(
+            queries = listOf("$cleanTitle trailer español latino"),
+            preferLatam = true,
+            maxCandidates = 3,
+        )
         app.done.dynamic.features.diagnostics.UserActionTracker.record(
             "TRL",
-            "NPE_ALT_SEARCH title=${cleanTitle.take(36)} found=${orderedIds.size}",
+            "NPE_ALT_LAT_SEARCH title=${cleanTitle.take(36)} found=${latamIds.size}",
         )
-
-        var tried = 0
-        for (altId in orderedIds) {
-            tried++
-            val (streams, _) = resolveBlocking(altId, maxHeight = maxHeight, tagPrefix = "NPE_ALT")
+        for (altId in latamIds) {
+            attemptedIds += altId
+            totalTried++
+            val (streams, _) = resolveBlocking(altId, maxHeight = maxHeight, tagPrefix = "NPE_ALT_LAT")
             if (streams.isNotEmpty()) {
-                return@withContext Triple(streams, altId, tried)
+                return@withContext Triple(streams, altId, totalTried)
             }
         }
-        Triple(emptyList(), null, tried)
+
+        // Phase 2: Original language fallback
+        val origIds = collectCandidates(
+            queries = listOf(
+                "$cleanTitle trailer",
+                "$cleanTitle official trailer",
+            ),
+            preferLatam = false,
+            maxCandidates = 4,
+        )
+        app.done.dynamic.features.diagnostics.UserActionTracker.record(
+            "TRL",
+            "NPE_ALT_SEARCH title=${cleanTitle.take(36)} found=${origIds.size}",
+        )
+        for (altId in origIds) {
+            attemptedIds += altId
+            totalTried++
+            val (streams, _) = resolveBlocking(altId, maxHeight = maxHeight, tagPrefix = "NPE_ALT")
+            if (streams.isNotEmpty()) {
+                return@withContext Triple(streams, altId, totalTried)
+            }
+        }
+        Triple(emptyList(), null, totalTried)
     }
 }
 
