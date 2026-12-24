@@ -270,8 +270,8 @@ private fun SeriesGrid(
     var genreFilterOpen by remember { mutableStateOf(false) }
     var yearFilterOpen by remember { mutableStateOf(false) }
     val storedViewMode by vm.viewMode.collectAsStateWithLifecycle()
-    val selectedSeries by vm.selectedSeries.collectAsStateWithLifecycle()
-    val selectedSeriesMeta by vm.selectedSeriesMeta.collectAsStateWithLifecycle()
+    // v176: selectedSeries y selectedSeriesMeta se observan solo dentro de SeriesCinematicHero
+    // para que cambiar de fila NO recomponga el LazyVerticalGrid.
     val metadataMode by vm.metadataMode.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val toast = rememberInAppToast()
@@ -320,7 +320,9 @@ private fun SeriesGrid(
     // (fixes the cross-category scroll-leak bug).
     val perCategoryGrid = remember { mutableStateMapOf<LiveKey, androidx.compose.foundation.lazy.grid.LazyGridState>() }
     val perCategoryList = remember { mutableStateMapOf<LiveKey, androidx.compose.foundation.lazy.LazyListState>() }
-    val perCategorySeriesIds = remember { mutableStateMapOf<LiveKey, Long>() }
+    val perCategorySeriesIds = remember { HashMap<LiveKey, Long>() }
+    val lastFocusedSeriesIdRef = remember { arrayOfNulls<Long>(1) }
+    var pinnedFocusSeriesId by remember { mutableStateOf<Long?>(null) }
     // NOTE: plain constructors, not remember*State() — these are created lazily inside getOrPut, so a
     // @Composable/rememberSaveable call here would register slots conditionally and corrupt the slot table.
     val effectiveGridState = if (rememberSeries) perCategoryGrid.getOrPut(selectedKey) { androidx.compose.foundation.lazy.grid.LazyGridState() } else gridState
@@ -371,50 +373,7 @@ private fun SeriesGrid(
     // Tiles the provider gave no artwork for: ask for the TMDB poster already cached from an earlier
     // focus, so the placeholder is only shown when nothing at all is known (mirrors Movies).
     val cachedPosters by vm.cachedPosters.collectAsStateWithLifecycle()
-    LaunchedEffect(effectiveGridState, effectiveListState, viewMode, series) {
-        val grid = !usesList
-        snapshotFlow {
-            val indices = if (grid) effectiveGridState.layoutInfo.visibleItemsInfo.map { it.index }
-            else effectiveListState.layoutInfo.visibleItemsInfo.map { it.index }
-            indices.filter { it < series.itemCount }
-                .mapNotNull { series.peek(it) }
-                .filter { it.posterUrl.isNullOrBlank() }
-        }.distinctUntilChanged().collect { vm.onPosterlessVisible(it) }
-    }
-    val seriesPreloadCtx = coil3.compose.LocalPlatformContext.current
-    LaunchedEffect(effectiveGridState, effectiveListState, viewMode, series.itemCount, selectedKey, cachedPosters) {
-        val grid = !usesList
-        snapshotFlow {
-            if (grid) {
-                val info = effectiveGridState.layoutInfo.visibleItemsInfo
-                (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
-            } else {
-                val info = effectiveListState.layoutInfo.visibleItemsInfo
-                (info.minOfOrNull { it.index } ?: 0) to (info.maxOfOrNull { it.index } ?: 0)
-            }
-        }.distinctUntilChanged().collectLatest { (_, lastIdx) ->
-            val count = series.itemCount
-            if (count <= 0) return@collectLatest
-            delay(450L)
-            val loader = coil3.SingletonImageLoader.get(seriesPreloadCtx)
-            val start = (lastIdx + 1).coerceAtLeast(0)
-            val end = (lastIdx + 9).coerceAtMost(count - 1)
-            if (start > end) return@collectLatest
-            for (i in start..end) {
-                val s = runCatching { series.peek(i) }.getOrNull() ?: continue
-                val u = s.posterUrl?.takeIf { it.isNotBlank() } ?: cachedPosters[s.id] ?: continue
-                loader.enqueue(
-                    coil3.request.ImageRequest.Builder(seriesPreloadCtx)
-                        .data(u)
-                        .size(180, 270)
-                        .precision(coil3.size.Precision.INEXACT)
-                        .memoryCacheKey("poster_hw_180_$u")
-                        .allowHardware(true)
-                        .build(),
-                )
-            }
-        }
-    }
+    // v176: onPosterlessVisible (no-op) y precarga paralela eliminados para priorizar posters visibles.
 
     // Back from a show's episodes: scroll the grid to the poster you opened, then focus it. It may be
     // far down and not composed, so without scrolling the focus request fails and focus falls to the
@@ -436,18 +395,20 @@ private fun SeriesGrid(
         }
         val show = series.itemSnapshotList.getOrNull(idx)
         if (show != null) {
+            pinnedFocusSeriesId = show.id
+            lastFocusedSeriesIdRef[0] = show.id
             // Keep the exact viewport scroll position when the poster is ALREADY visible on screen!
             scrollToIndexIfOffscreen(idx)
             var landed = false
             repeat(24) {
                 if (!landed) {
-                    if (selectedSeries?.id != show.id) vm.onSeriesFocused(show)
+                    if (vm.selectedSeries.value?.id != show.id) vm.onSeriesFocused(show)
                     if (rememberSeries) perCategorySeriesIds[selectedKey] = show.id
                     if (it > 0) scrollToIndexIfOffscreen(idx)
                 }
                 withFrameNanos { }
                 if (!landed || !gridPaneFocused) {
-                    landed = runCatching { gridSelFocus.requestFocus() }.getOrDefault(false) && selectedSeries?.id == show.id
+                    landed = runCatching { gridSelFocus.requestFocus() }.getOrDefault(false) && vm.selectedSeries.value?.id == show.id
                     if (landed) return@repeat
                     if (it >= 10 && !gridPaneFocused) runCatching { firstItemFocus.requestFocus() }
                 }
@@ -519,14 +480,11 @@ private fun SeriesGrid(
     // the posters and the details card (Poster panel 0% = no card); Cinematic = the sheet and the hero height.
     val panelShares = rememberPanelShares(PanelSection.SERIES, settingsVm)
     val cinematicSheetPct by settingsVm.cinematicSheetWidth(PanelSection.SERIES).collectAsStateWithLifecycle()
-    LaunchedEffect(series.itemCount, selectedSeries?.id) {
-        if (selectedSeries == null && series.itemCount > 0) {
+    LaunchedEffect(series.itemCount, selectedKey) {
+        if (vm.selectedSeries.value == null && series.itemCount > 0) {
             runCatching { series.peek(0) }.getOrNull()?.let { vm.onSeriesFocused(it) }
         }
     }
-    // v157: foco quieto en la barra superior al cambiar a Series (baja al primer poster al pulsar Abajo).
-    val selectedMeta = selectedSeriesMeta?.takeIf { it.seriesId == selectedSeries?.id }?.cache
-    val titleInfo = selectedSeries?.takeUnless { selectedItem?.sealed == true || series.itemCount == 0 }?.let { seriesTitleInfo(it, selectedMeta, metadataMode.tmdbWins) }
     val (categoryEntries, groupsHeading) = vodCategoryEntries(railItems, railCounts, playlistMarks, series = true)
     val headerLabel = if (selectedItem?.key is LiveKey.Folder || selectedItem?.key is LiveKey.Custom) ProviderTags.parse(selectedLabel).name else selectedLabel
 
@@ -603,7 +561,7 @@ private fun SeriesGrid(
         if (!railPaneFocused || seriesRefreshState !is androidx.paging.LoadState.NotLoading) return@LaunchedEffect
         val items = series.itemSnapshotList.items
         if (items.isEmpty()) return@LaunchedEffect
-        val curId = selectedSeries?.id
+        val curId = vm.selectedSeries.value?.id
         if (curId == null || items.none { it.id == curId }) {
             val savedId = if (rememberSeries) perCategorySeriesIds[selectedKey] else null
             val chosen = savedId?.let { id -> items.firstOrNull { it.id == id } } ?: items.first()
@@ -634,7 +592,7 @@ private fun SeriesGrid(
             }
         }
     }
-    val targetSeriesId = (if (rememberSeries) perCategorySeriesIds[selectedKey] else null) ?: selectedSeries?.id
+    val targetSeriesId = pinnedFocusSeriesId
     val openMenu: (app.done.dynamic.core.database.entity.SeriesEntity, Int) -> Unit = { show, _ ->
         val wasFav = favoriteIds.contains(show.id)
         vm.toggleFavorite(show)
@@ -643,12 +601,13 @@ private fun SeriesGrid(
     var focusDebounceJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val onShowFocus: (app.done.dynamic.core.database.entity.SeriesEntity) -> Unit = { show ->
         if (rememberSeries) perCategorySeriesIds[selectedKey] = show.id
+        lastFocusedSeriesIdRef[0] = show.id
         focusDebounceJob?.cancel()
-        if (selectedSeries == null) {
+        if (vm.selectedSeries.value == null) {
             vm.onSeriesFocused(show)
         } else {
             focusDebounceJob = scope.launch {
-                kotlinx.coroutines.delay(260L)
+                kotlinx.coroutines.delay(380L)
                 vm.onSeriesFocused(show)
             }
         }
@@ -659,7 +618,14 @@ private fun SeriesGrid(
 
     // The toolbar and the titles: one focus group, entered on a title, never the search field.
     val paneModifier = Modifier
-        .onFocusChanged { gridPaneFocused = it.hasFocus }
+        .onFocusChanged {
+            gridPaneFocused = it.hasFocus
+            if (!it.hasFocus) {
+                pinnedFocusSeriesId = (if (rememberSeries) perCategorySeriesIds[selectedKey] else null)
+                    ?: lastFocusedSeriesIdRef[0]
+                    ?: vm.selectedSeries.value?.id
+            }
+        }
         .chNavPaging(
             enabled = chNavEnabled,
             upSkip = chNavUpSkip,
@@ -670,8 +636,8 @@ private fun SeriesGrid(
             longPressEnabled = { selectedKey != LiveKey.All },
             lastIndex = { series.itemCount - 1 },
             currentTargetIndex = {
-                val sel = selectedSeries
-                val idx = if (sel != null) series.itemSnapshotList.items.indexOfFirst { it.id == sel.id } else -1
+                val selId = lastFocusedSeriesIdRef[0] ?: vm.selectedSeries.value?.id
+                val idx = if (selId != null) series.itemSnapshotList.items.indexOfFirst { it.id == selId } else -1
                 if (idx >= 0) idx
                 else if (usesList) effectiveListState.firstVisibleItemIndex
                 else effectiveGridState.firstVisibleItemIndex
@@ -684,7 +650,7 @@ private fun SeriesGrid(
                     scrollToIndex(idx)
                     withFrameNanos { }
                     if (item != null) {
-                        // The remembered show is the focus target, so it must move with the jump.
+                        pinnedFocusSeriesId = item.id
                         onShowFocus(item)
                         withFrameNanos { }
                         runCatching { gridSelFocus.requestFocus() }
@@ -791,39 +757,16 @@ private fun SeriesGrid(
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                     val contentW = maxWidth
                     val sidePad = if (dockedGenresOpen) 32.mpx else fx(64)
-                var showSeriesBrowsePlot by remember(titleInfo?.title) { mutableStateOf(false) }
-                VodCinematicBackdrop(
-                    url = titleInfo?.backdropUrl,
-                    series = true,
-                    modifier = Modifier.align(Alignment.TopEnd),
-                    height = toolTop,
+                SeriesCinematicHero(
+                    vm = vm,
+                    tmdbWins = metadataMode.tmdbWins,
+                    hidden = selectedItem?.sealed == true || series.itemCount == 0,
+                    sidePad = sidePad,
+                    heroTop = heroTop,
+                    heroW = (contentW * 0.56f).coerceAtMost(980.mpx),
+                    heroH = heroH,
+                    toolTop = toolTop,
                 )
-                titleInfo?.let { info ->
-                    VodHero(
-                        info = info,
-                        modifier = Modifier
-                            .padding(start = sidePad, top = heroTop)
-                            .width((contentW * 0.56f).coerceAtMost(980.mpx))
-                            .height(heroH),
-                        onClickPlot = null,
-                        sectionLabel = null,
-                        categoryLabel = null,
-                        itemCount = null,
-                    )
-                }
-                if (showSeriesBrowsePlot && !titleInfo?.plot.isNullOrBlank()) {
-                    app.done.dynamic.ui.stage.StagePopup(
-                        onDismiss = { showSeriesBrowsePlot = false },
-                        title = titleInfo?.title.orEmpty(),
-                        width = 860.mpx,
-                    ) {
-                        Text(
-                            text = titleInfo?.plot.orEmpty().replace(Regex("""\s+"""), " ").trim(),
-                            style = stageText(22f, 400).copy(lineHeight = 32.mpxSp),
-                            color = StageColors.Text,
-                        )
-                    }
-                }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
                     // Clean Series view (same as Live TV & Movies): no redundant top bar; ◀ opens Categories.
                     if (searchQuery.isNotBlank() || !catalogFilter.isEmpty) {
@@ -1144,10 +1087,11 @@ private fun SeriesGrid(
                 }
             }
             if (cardShown) {
-                VodDetailsCard(
-                    info = titleInfo,
+                SeriesSeparateDetailsCard(
+                    vm = vm,
+                    tmdbWins = metadataMode.tmdbWins,
+                    hidden = selectedItem?.sealed == true || series.itemCount == 0,
                     hints = listOf(playHint, optionsHint),
-                    series = true,
                     modifier = Modifier
                         .padding(start = rightEdge - cardW, top = if (locked) 0.mpx else 118.mpx, bottom = if (locked) 0.mpx else 32.mpx)
                         .width(cardW)
@@ -2596,4 +2540,61 @@ private fun episodeStyledLine(
             }
         }
     }
+}
+
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.SeriesCinematicHero(
+    vm: SeriesViewModel,
+    tmdbWins: Boolean,
+    hidden: Boolean,
+    sidePad: androidx.compose.ui.unit.Dp,
+    heroTop: androidx.compose.ui.unit.Dp,
+    heroW: androidx.compose.ui.unit.Dp,
+    heroH: androidx.compose.ui.unit.Dp,
+    toolTop: androidx.compose.ui.unit.Dp,
+) {
+    val selectedSeries by vm.selectedSeries.collectAsStateWithLifecycle()
+    val selectedSeriesMeta by vm.selectedSeriesMeta.collectAsStateWithLifecycle()
+    val selectedMeta = selectedSeriesMeta?.takeIf { it.seriesId == selectedSeries?.id }?.cache
+    val titleInfo = if (hidden) null else selectedSeries?.let { seriesTitleInfo(it, selectedMeta, tmdbWins) }
+    VodCinematicBackdrop(
+        url = titleInfo?.backdropUrl,
+        series = true,
+        modifier = Modifier.align(Alignment.TopEnd),
+        height = toolTop,
+    )
+    titleInfo?.let { info ->
+        VodHero(
+            info = info,
+            modifier = Modifier
+                .padding(start = sidePad, top = heroTop)
+                .width(heroW)
+                .height(heroH),
+            onClickPlot = null,
+            sectionLabel = null,
+            categoryLabel = null,
+            itemCount = null,
+        )
+    }
+}
+
+@Composable
+private fun SeriesSeparateDetailsCard(
+    vm: SeriesViewModel,
+    tmdbWins: Boolean,
+    hidden: Boolean,
+    hints: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+) {
+    val selectedSeries by vm.selectedSeries.collectAsStateWithLifecycle()
+    val selectedSeriesMeta by vm.selectedSeriesMeta.collectAsStateWithLifecycle()
+    val selectedMeta = selectedSeriesMeta?.takeIf { it.seriesId == selectedSeries?.id }?.cache
+    val titleInfo = if (hidden) null else selectedSeries?.let { seriesTitleInfo(it, selectedMeta, tmdbWins) }
+    VodDetailsCard(
+        info = titleInfo,
+        hints = hints,
+        series = true,
+        modifier = modifier,
+    )
 }

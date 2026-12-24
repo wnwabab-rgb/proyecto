@@ -408,22 +408,25 @@ open class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Live activity heartbeat (20s) + instant remote unlink: runs on Dispatchers.IO (0 GPU/VRAM).
+            // Live activity heartbeat (20s) + real 5s quiet debounce on zapping + remote unlink (Dispatchers.IO, 0 GPU/VRAM).
             LaunchedEffect(isPortalLinked, onboardingSyncing) {
                 if (!isPortalLinked || onboardingSyncing) return@LaunchedEffect
                 var lastSentVer = -1L
                 var lastSentAtMs = 0L
+                var lastSeenVer = -1L
+                var lastChangeAtMs = 0L
                 while (app.done.dynamic.core.portal.PortalStore.isLinked) {
                     if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                         val ver = app.done.dynamic.core.portal.PortalActivityState.version.value
                         val nowMs = SystemClock.elapsedRealtime()
+                        if (ver != lastSeenVer) {
+                            lastSeenVer = ver
+                            lastChangeAtMs = nowMs
+                        }
                         val changed = ver != lastSentVer
+                        val settled = !changed || lastSentVer == -1L || (nowMs - lastChangeAtMs) >= 5_000L
                         val due = (nowMs - lastSentAtMs) >= 20_000L
-                        if (changed || due) {
-                            if (changed && lastSentVer != -1L) {
-                                // Debounce 2.5s on channel/screen changes so rapid zapping never spams requests.
-                                kotlinx.coroutines.delay(2_500L)
-                            }
+                        if ((changed && settled) || due) {
                             if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                                 kotlinx.coroutines.delay(1_000L)
                                 continue

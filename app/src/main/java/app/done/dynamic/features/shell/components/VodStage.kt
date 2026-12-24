@@ -68,7 +68,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
@@ -240,11 +239,11 @@ internal fun VodCinematicBackdrop(
         if (!u.isNullOrBlank()) {
             val req = remember(u, platformCtx) {
                 ImageRequest.Builder(platformCtx)
-                    .data(compactTmdbUrl(u, "w780") ?: u)
-                    .size(640, 360)
+                    .data(compactTmdbUrl(u, "w500") ?: u)
+                    .size(480, 270)
                     .scale(coil3.size.Scale.FIT)
                     .precision(coil3.size.Precision.INEXACT)
-                    .memoryCacheKey("bg_hw_640_$u")
+                    .memoryCacheKey("bg_hw_480_$u")
                     .allowHardware(true)
                     .build()
             }
@@ -361,14 +360,9 @@ internal fun VodHero(
         )
         info.plot?.takeIf { it.isNotBlank() }?.let { rawPlot ->
             val cleanPlot = rawPlot.replace(Regex("""\s+"""), " ").trim()
-            val shadow = androidx.compose.ui.graphics.Shadow(
-                color = Color.Black.copy(alpha = 0.75f),
-                offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
-                blurRadius = 6f,
-            )
             Text(
                 cleanPlot,
-                style = stageText(18.5f, 500).copy(lineHeight = 24.mpxSp, shadow = shadow),
+                style = stageText(18.5f, 500).copy(lineHeight = 24.mpxSp),
                 color = Color.White.copy(alpha = 0.94f),
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
@@ -390,10 +384,9 @@ internal fun VodHeroTitle(title: String, modifier: Modifier = Modifier) {
     BasicText(
         HeadlineTitle.of(title),
         modifier,
-        style = stageText(52, 800, (-1.2f / 52f).em).copy(lineHeight = 1.15.em, color = StageColors.Text),
+        style = stageText(40, 800, (-0.8f / 40f).em).copy(lineHeight = 1.08.em, color = StageColors.Text),
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        autoSize = TextAutoSize.StepBased(minFontSize = 30.mpxSp, maxFontSize = 52.mpxSp, stepSize = 2.mpxSp),
     )
 }
 
