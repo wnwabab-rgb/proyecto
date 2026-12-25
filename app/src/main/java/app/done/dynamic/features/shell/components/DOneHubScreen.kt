@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +50,9 @@ import app.done.dynamic.ui.theme.stageText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val HubCardFill = Color(0xFF0B0E13)
+private val HubCardBorder = Color(0xFF1F2530)
 
 @Composable
 fun DOneHubScreen(
@@ -93,32 +98,44 @@ fun DOneHubScreen(
         }
     }
 
-    val topActionsFocus = remember { FocusRequester() }
-    val primaryFocus = remember { FocusRequester() }
-    val secondaryFocus = remember { FocusRequester() }
+    val quickActions = buildList {
+        if (showGuide) add(HubQuickAction(DOneIcon.EPG, "Guía TV", onOpenGuide))
+        if (showRadio) add(HubQuickAction(DOneIcon.HEADPHONES, "Radio", onOpenRadio))
+        add(HubQuickAction(DOneIcon.FAVORITE, "Mi lista", onOpenMyList))
+        add(HubQuickAction(DOneIcon.SEARCH, "Buscar", onOpenSearch))
+    }
 
-    val hasPrimaryCard = showLiveTv || showLibrary
-    LaunchedEffect(showLiveTv, showLibrary) {
-        val target = if (hasPrimaryCard) primaryFocus else secondaryFocus
+    val topActionsFocus = remember { FocusRequester() }
+    val liveFocus = remember { FocusRequester() }
+    val libraryFocus = remember { FocusRequester() }
+    val quickRequesters = remember { List(4) { FocusRequester() } }
+    val firstQuickFocus = quickRequesters[0]
+
+    val initialTarget = when {
+        showLiveTv -> liveFocus
+        showLibrary -> libraryFocus
+        else -> firstQuickFocus
+    }
+
+    LaunchedEffect(showLiveTv, showLibrary, quickActions.size) {
         withFrameNanos { }
-        if (!runCatching { target.requestFocus() }.getOrDefault(false)) {
+        if (!runCatching { initialTarget.requestFocus() }.getOrDefault(false)) {
             withFrameNanos { }
-            runCatching { target.requestFocus() }
+            runCatching { initialTarget.requestFocus() }
         }
     }
 
     val expiryLabel = formatHubExpiry(cachedAccount)
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .padding(horizontal = 64.mpx, vertical = 44.mpx),
+            .padding(horizontal = 64.mpx, vertical = 42.mpx),
     ) {
+        // Header: official ▶ ON≡ isotipo on the left; clock, Settings and Exit on the right.
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -143,13 +160,14 @@ fun DOneHubScreen(
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(16.mpx),
+                horizontalArrangement = Arrangement.spacedBy(14.mpx),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .focusProperties { down = if (hasPrimaryCard) primaryFocus else secondaryFocus }
+                    .focusProperties { down = initialTarget }
                     .focusGroup(),
             ) {
                 StageClock(clockColors)
+                Spacer(Modifier.width(4.mpx))
                 HubTopIconBtn(
                     icon = DOneIcon.GEAR,
                     onClick = onOpenSettings,
@@ -162,80 +180,160 @@ fun DOneHubScreen(
             }
         }
 
-        Column(
+        // Main asymmetrical Bento grid (pure flat surfaces, 0% extra GPU/VRAM).
+        Box(
             modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(24.mpx),
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(vertical = 32.mpx),
+            contentAlignment = Alignment.Center,
         ) {
-            if (hasPrimaryCard) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusProperties {
-                            up = topActionsFocus
-                            down = secondaryFocus
-                        }
-                        .focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(24.mpx),
-                ) {
-                    if (showLiveTv) {
-                        HubPrimaryCard(
+            val bentoModifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 650.mpx)
+                .fillMaxHeight()
+
+            when {
+                showLiveTv && showLibrary -> {
+                    Row(
+                        modifier = bentoModifier,
+                        horizontalArrangement = Arrangement.spacedBy(24.mpx),
+                    ) {
+                        HubLiveHeroCard(
                             icon = DOneIcon.LIVE_TV,
                             title = "Emisiones en directo",
                             accent = accent,
                             onClick = onOpenLiveTv,
                             modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(primaryFocus),
+                                .weight(0.45f)
+                                .fillMaxHeight()
+                                .focusRequester(liveFocus)
+                                .focusProperties {
+                                    up = topActionsFocus
+                                    right = libraryFocus
+                                },
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .weight(0.55f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(22.mpx),
+                        ) {
+                            HubLibraryWideCard(
+                                icon = DOneIcon.MOVIES,
+                                title = "Biblioteca",
+                                accent = accent,
+                                onClick = onOpenLibrary,
+                                modifier = Modifier
+                                    .weight(0.46f)
+                                    .fillMaxWidth()
+                                    .focusRequester(libraryFocus)
+                                    .focusProperties {
+                                        up = topActionsFocus
+                                        left = liveFocus
+                                        down = firstQuickFocus
+                                    },
+                            )
+
+                            HubQuickActionsBlock(
+                                actions = quickActions,
+                                requesters = quickRequesters,
+                                accent = accent,
+                                upTarget = libraryFocus,
+                                leftTarget = liveFocus,
+                                modifier = Modifier
+                                    .weight(0.54f)
+                                    .fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+
+                showLiveTv -> {
+                    Row(
+                        modifier = bentoModifier,
+                        horizontalArrangement = Arrangement.spacedBy(24.mpx),
+                    ) {
+                        HubLiveHeroCard(
+                            icon = DOneIcon.LIVE_TV,
+                            title = "Emisiones en directo",
+                            accent = accent,
+                            onClick = onOpenLiveTv,
+                            modifier = Modifier
+                                .weight(0.45f)
+                                .fillMaxHeight()
+                                .focusRequester(liveFocus)
+                                .focusProperties {
+                                    up = topActionsFocus
+                                    right = firstQuickFocus
+                                },
+                        )
+
+                        HubQuickActionsBlock(
+                            actions = quickActions,
+                            requesters = quickRequesters,
+                            accent = accent,
+                            upTarget = topActionsFocus,
+                            leftTarget = liveFocus,
+                            modifier = Modifier
+                                .weight(0.55f)
+                                .fillMaxHeight(),
                         )
                     }
-                    if (showLibrary) {
-                        HubPrimaryCard(
+                }
+
+                showLibrary -> {
+                    Column(
+                        modifier = bentoModifier,
+                        verticalArrangement = Arrangement.spacedBy(22.mpx),
+                    ) {
+                        HubLibraryWideCard(
                             icon = DOneIcon.MOVIES,
                             title = "Biblioteca",
                             accent = accent,
                             onClick = onOpenLibrary,
                             modifier = Modifier
-                                .weight(1f)
-                                .then(if (!showLiveTv) Modifier.focusRequester(primaryFocus) else Modifier),
+                                .weight(0.50f)
+                                .fillMaxWidth()
+                                .focusRequester(libraryFocus)
+                                .focusProperties {
+                                    up = topActionsFocus
+                                    down = firstQuickFocus
+                                },
+                        )
+
+                        HubQuickActionsRow(
+                            actions = quickActions,
+                            requesters = quickRequesters,
+                            accent = accent,
+                            upTarget = libraryFocus,
+                            leftTarget = null,
+                            modifier = Modifier
+                                .weight(0.50f)
+                                .fillMaxWidth(),
                         )
                     }
                 }
-            }
 
-            val quickActions = buildList {
-                if (showGuide) add(HubQuickAction(DOneIcon.EPG, "Guía TV", onOpenGuide))
-                if (showRadio) add(HubQuickAction(DOneIcon.HEADPHONES, "Radio", onOpenRadio))
-                add(HubQuickAction(DOneIcon.FAVORITE, "Mi lista", onOpenMyList))
-                add(HubQuickAction(DOneIcon.SEARCH, "Buscar", onOpenSearch))
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusProperties { up = if (hasPrimaryCard) primaryFocus else topActionsFocus }
-                    .focusGroup(),
-                horizontalArrangement = Arrangement.spacedBy(22.mpx),
-            ) {
-                quickActions.forEachIndexed { idx, action ->
-                    HubSecondaryTile(
-                        icon = action.icon,
-                        label = action.label,
+                else -> {
+                    HubQuickActionsRow(
+                        actions = quickActions,
+                        requesters = quickRequesters,
                         accent = accent,
-                        onClick = action.onClick,
+                        upTarget = topActionsFocus,
+                        leftTarget = null,
                         modifier = Modifier
-                            .weight(1f)
-                            .then(if (idx == 0) Modifier.focusRequester(secondaryFocus) else Modifier),
+                            .fillMaxWidth()
+                            .height(220.mpx),
                     )
                 }
             }
         }
 
+        // Minimal footer: Xtream expiry (when applicable) and background sync notice only.
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -270,55 +368,236 @@ private data class HubQuickAction(
 )
 
 @Composable
+private fun HubQuickActionsBlock(
+    actions: List<HubQuickAction>,
+    requesters: List<FocusRequester>,
+    accent: Color,
+    upTarget: FocusRequester,
+    leftTarget: FocusRequester?,
+    modifier: Modifier = Modifier,
+) {
+    if (actions.size == 4) {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(22.mpx),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(22.mpx),
+            ) {
+                HubSecondaryTile(
+                    icon = actions[0].icon,
+                    label = actions[0].label,
+                    accent = accent,
+                    onClick = actions[0].onClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .focusRequester(requesters[0])
+                        .focusProperties {
+                            up = upTarget
+                            down = requesters[2]
+                            right = requesters[1]
+                            if (leftTarget != null) left = leftTarget
+                        },
+                )
+                HubSecondaryTile(
+                    icon = actions[1].icon,
+                    label = actions[1].label,
+                    accent = accent,
+                    onClick = actions[1].onClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .focusRequester(requesters[1])
+                        .focusProperties {
+                            up = upTarget
+                            down = requesters[3]
+                            left = requesters[0]
+                        },
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(22.mpx),
+            ) {
+                HubSecondaryTile(
+                    icon = actions[2].icon,
+                    label = actions[2].label,
+                    accent = accent,
+                    onClick = actions[2].onClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .focusRequester(requesters[2])
+                        .focusProperties {
+                            up = requesters[0]
+                            right = requesters[3]
+                            if (leftTarget != null) left = leftTarget
+                        },
+                )
+                HubSecondaryTile(
+                    icon = actions[3].icon,
+                    label = actions[3].label,
+                    accent = accent,
+                    onClick = actions[3].onClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .focusRequester(requesters[3])
+                        .focusProperties {
+                            up = requesters[1]
+                            left = requesters[2]
+                        },
+                )
+            }
+        }
+    } else {
+        HubQuickActionsRow(
+            actions = actions,
+            requesters = requesters,
+            accent = accent,
+            upTarget = upTarget,
+            leftTarget = leftTarget,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun HubQuickActionsRow(
+    actions: List<HubQuickAction>,
+    requesters: List<FocusRequester>,
+    accent: Color,
+    upTarget: FocusRequester,
+    leftTarget: FocusRequester?,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(22.mpx),
+    ) {
+        actions.forEachIndexed { idx, action ->
+            val req = requesters.getOrNull(idx)
+            HubSecondaryTile(
+                icon = action.icon,
+                label = action.label,
+                accent = accent,
+                onClick = action.onClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(if (req != null) Modifier.focusRequester(req) else Modifier)
+                    .focusProperties {
+                        up = upTarget
+                        if (idx == 0 && leftTarget != null) left = leftTarget
+                        if (idx > 0) requesters.getOrNull(idx - 1)?.let { left = it }
+                        if (idx + 1 < actions.size) requesters.getOrNull(idx + 1)?.let { right = it }
+                    },
+            )
+        }
+    }
+}
+
+@Composable
 private fun HubTopIconBtn(
     icon: DOneIcon,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val accent = stageAccent.accent
+    val shape = RoundedCornerShape(12.mpx)
     StageSurface(
         onClick = onClick,
         radius = 12.mpx,
         focusStyle = StageFocus.FX,
-        idle = Modifier,
-        modifier = modifier.size(54.mpx),
+        idle = Modifier.border(1.mpx, HubCardBorder, shape),
+        modifier = modifier
+            .size(54.mpx)
+            .background(HubCardFill, shape),
         contentAlignment = Alignment.Center,
     ) { focused ->
         DOneIcon(
             icon = icon,
             tint = if (focused) accent else StageColors.Muted,
-            modifier = Modifier.size(28.mpx),
+            modifier = Modifier.size(26.mpx),
         )
     }
 }
 
 @Composable
-private fun HubPrimaryCard(
+private fun HubLiveHeroCard(
     icon: DOneIcon,
     title: String,
     accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val shape = RoundedCornerShape(20.mpx)
     StageSurface(
         onClick = onClick,
-        radius = 18.mpx,
+        radius = 20.mpx,
         focusStyle = StageFocus.FX,
-        idle = Modifier,
-        modifier = modifier.height(260.mpx),
+        idle = Modifier.border(1.mpx, HubCardBorder, shape),
+        modifier = modifier.background(HubCardFill, shape),
         contentAlignment = Alignment.Center,
     ) { focused ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 28.mpx, vertical = 28.mpx),
+                .padding(horizontal = 36.mpx, vertical = 32.mpx),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(22.mpx, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(26.mpx, Alignment.CenterVertically),
         ) {
             DOneIcon(
                 icon = icon,
-                tint = if (focused) accent else Color.White.copy(alpha = 0.82f),
-                modifier = Modifier.size(76.mpx),
+                tint = if (focused) accent else Color.White.copy(alpha = 0.80f),
+                modifier = Modifier.size(92.mpx),
+            )
+            Text(
+                text = title,
+                style = stageText(38, 800),
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HubLibraryWideCard(
+    icon: DOneIcon,
+    title: String,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(20.mpx)
+    StageSurface(
+        onClick = onClick,
+        radius = 20.mpx,
+        focusStyle = StageFocus.FX,
+        idle = Modifier.border(1.mpx, HubCardBorder, shape),
+        modifier = modifier.background(HubCardFill, shape),
+        contentAlignment = Alignment.Center,
+    ) { focused ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 32.mpx, vertical = 24.mpx),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.mpx, Alignment.CenterVertically),
+        ) {
+            DOneIcon(
+                icon = icon,
+                tint = if (focused) accent else Color.White.copy(alpha = 0.80f),
+                modifier = Modifier.size(66.mpx),
             )
             Text(
                 text = title,
@@ -340,25 +619,26 @@ private fun HubSecondaryTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val shape = RoundedCornerShape(18.mpx)
     StageSurface(
         onClick = onClick,
-        radius = 16.mpx,
+        radius = 18.mpx,
         focusStyle = StageFocus.FX,
-        idle = Modifier,
-        modifier = modifier.height(172.mpx),
+        idle = Modifier.border(1.mpx, HubCardBorder, shape),
+        modifier = modifier.background(HubCardFill, shape),
         contentAlignment = Alignment.Center,
     ) { focused ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 22.mpx, vertical = 22.mpx),
+                .padding(horizontal = 20.mpx, vertical = 18.mpx),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.mpx, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(14.mpx, Alignment.CenterVertically),
         ) {
             DOneIcon(
                 icon = icon,
-                tint = if (focused) accent else Color.White.copy(alpha = 0.82f),
-                modifier = Modifier.size(52.mpx),
+                tint = if (focused) accent else Color.White.copy(alpha = 0.80f),
+                modifier = Modifier.size(46.mpx),
             )
             Text(
                 text = label,

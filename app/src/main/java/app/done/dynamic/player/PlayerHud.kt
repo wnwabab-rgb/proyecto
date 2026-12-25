@@ -486,10 +486,6 @@ fun PlayerHud(
         channelFlash++
         hudHostView.requestLayout()
         hudHostView.invalidate()
-        app.done.dynamic.features.diagnostics.UserActionTracker.record(
-            "ZAP_HUD",
-            "d=$d live=$isLive radio=$isRadioActive inert=$inert err=${error != null} top=$isLiveTopBar ch=${zapChannel?.name ?: playerMetaNow.title ?: "-"}",
-        )
     }
 
     LaunchedEffect(digitBuffer) {
